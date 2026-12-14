@@ -4,7 +4,6 @@ expression: "snapshot(&fixture(\"synthetic/run-steps.json\"))"
 ---
 {
   "summary": "start=started_at, end=finished_at, by=type, color=result, 36 rows",
-  "notes": "ignored: id, parent_id, name; left out 3 rows with no started_at",
   "explain": {
     "chart": "timeline",
     "rows": 36,
@@ -60,6 +59,12 @@ expression: "snapshot(&fixture(\"synthetic/run-steps.json\"))"
     "open": 0,
     "rows_without_start": 3,
     "rows_ending_before_start": 0,
-    "left_out": ""
+    "left_out": "",
+    "warnings": [
+      "left out 3 rows with no started_at"
+    ],
+    "info": [
+      "ignored: id, parent_id, name"
+    ]
   }
 }

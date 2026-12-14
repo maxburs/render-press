@@ -19,9 +19,10 @@ export def "render linechart" [
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
   --theme: string       # dark or light (default: dark inline, light in files)
   --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
+  --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
 ]: any -> any {
   let flags = [] | append (flag x $x) | append (flag y $y) | append (flag by $by)
-  $in | chart linechart $flags {explain: $explain, out: $out, theme: $theme, detect: (not $no_detect_types)}
+  $in | chart linechart $flags {explain: $explain, out: $out, theme: $theme, detect: (not $no_detect_types), verbose: $verbose}
 }
 
 # Draw spans of time in lanes, picking the columns by itself: intervals with a
@@ -36,9 +37,10 @@ export def "render timeline" [
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
   --theme: string       # dark or light (default: dark inline, light in files)
   --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
+  --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
 ]: any -> any {
   let flags = [] | append (flag start $start) | append (flag end $end) | append (flag duration $duration) | append (flag by $by) | append (flag color $color)
-  $in | chart timeline $flags {explain: $explain, out: $out, theme: $theme, detect: (not $no_detect_types)}
+  $in | chart timeline $flags {explain: $explain, out: $out, theme: $theme, detect: (not $no_detect_types), verbose: $verbose}
 }
 
 # Draw nested spans of time as a flame chart, picking the columns by itself:
@@ -57,9 +59,10 @@ export def "render flamechart" [
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
   --theme: string       # dark or light (default: dark inline, light in files)
   --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
+  --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
 ]: any -> any {
   let flags = [] | append (flag start $start) | append (flag end $end) | append (flag duration $duration) | append (flag name $name) | append (flag color $color) | append (flag id $id) | append (flag parent $parent) | append (flag path $path)
-  $in | chart flamechart $flags {explain: $explain, out: $out, theme: $theme, detect: (not $no_detect_types)}
+  $in | chart flamechart $flags {explain: $explain, out: $out, theme: $theme, detect: (not $no_detect_types), verbose: $verbose}
 }
 
 # Draw a chart inline, or say why not
@@ -109,15 +112,18 @@ def chart [name: string, flags: list<string>, o: record]: any -> any {
   if $o.explain { return (call-render $name ($flags | append '--explain') $json | from json) }
   if $o.out != null {
     let theme = if $o.theme == null { [] } else { ['--theme' $o.theme] }
-    print -n (call-render $name ($flags | append ['--out' $o.out] | append $theme) $json)
+    let verbose = if $o.verbose { ['--verbose'] } else { [] }
+    print -n (call-render $name ($flags | append ['--out' $o.out] | append $theme | append $verbose) $json)
     return
   }
   let made = call-render $name ($flags | append '--plan') $json | from json
-  if $made.notes? != null { print -e $"render ($name): ($made.notes)" }
+  if $o.verbose { for info in $made.info { print -e $"render ($name): ($info)" } }
+  for warning in $made.warnings { print -e $"render ($name): warning: ($warning)" }
   {$MARKER: chart, chart: $name, summary: $made.summary, plan: $made.plan}
 }
 
-# Runs render, turning a failure into a Nushell error with its help.
+# Runs render, turning a failure into a Nushell error with its help, and
+# passing on what it prints on stderr when it works, such as warnings.
 def call-render [name: string, flags: list<string>, input: string]: nothing -> string {
   let result = $input | ^render $name ...$flags | complete
   if $result.exit_code != 0 {
@@ -125,6 +131,7 @@ def call-render [name: string, flags: list<string>, input: string]: nothing -> s
     let help = $lines | skip 1 | str replace -r '^help: ' '' | str join "\n"
     error make --unspanned {msg: ($lines | get -o 0 | default $"render ($name) failed"), help: (if $help == '' { null } else { $help })}
   }
+  if $result.stderr != '' { print -e -n $result.stderr }
   $result.stdout
 }
 

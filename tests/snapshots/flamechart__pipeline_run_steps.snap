@@ -4,7 +4,6 @@ expression: snapshot(&run_steps())
 ---
 {
   "summary": "start=started_at, end=finished_at, name=name, id=id, parent=parent_id, color=result, 36 rows",
-  "notes": "ignored: type; left out 3 spans with no started_at: Docs, build, publish",
   "explain": {
     "chart": "flamechart",
     "rows": 36,
@@ -49,7 +48,13 @@ expression: snapshot(&run_steps())
     ],
     "colors_not_listed": 0,
     "open": 0,
-    "left_out": 3
+    "left_out": 3,
+    "warnings": [
+      "left out 3 spans with no started_at: Docs, build, publish"
+    ],
+    "info": [
+      "ignored: type"
+    ]
   },
   "rows": [
     "release #482",

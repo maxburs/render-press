@@ -100,24 +100,49 @@ fn out_md_writes_markdown_and_the_png_beside_it() {
 }
 
 #[test]
-fn notes_go_to_stderr() {
+fn warnings_go_to_stderr_and_info_only_with_verbose() {
     let dir = tempfile::tempdir().unwrap();
     let png = dir.path().join("chart.png");
+    let file = fixture("synthetic/ci-runs.json");
+    let args = ["linechart", "--out", png.to_str().unwrap(), &file];
+    let out = render(&args, None);
+    assert!(out.status.success());
+    let stderr = text(&out.stderr);
+    assert!(
+        stderr.starts_with("render linechart: warning: left out 23 lines: "),
+        "{stderr}"
+    );
+    assert_eq!(stderr.lines().count(), 1, "{stderr}");
+
+    let out = render(&[&args[..], &["--verbose"]].concat(), None);
+    assert!(out.status.success());
+    let stderr = text(&out.stderr);
+    assert!(
+        stderr.starts_with(
+            "render linechart: ignored: run_id, finished_at\nrender linechart: warning: left out 23 lines: "
+        ),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn explain_has_the_warnings_and_the_info() {
     let out = render(
         &[
-            "linechart",
-            "--out",
-            png.to_str().unwrap(),
-            &fixture("synthetic/ci-runs.json"),
+            "flamechart",
+            "--explain",
+            &fixture("synthetic/run-steps.json"),
         ],
         None,
     );
     assert!(out.status.success());
-    let stderr = text(&out.stderr);
-    assert!(
-        stderr.starts_with("render linechart: ignored: run_id, finished_at; left out 23 lines: "),
-        "{stderr}"
+    assert!(out.stderr.is_empty(), "{}", text(&out.stderr));
+    let explain: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        explain["warnings"],
+        serde_json::json!(["left out 3 spans with no started_at: Docs, build, publish"])
     );
+    assert_eq!(explain["info"], serde_json::json!(["ignored: type"]));
 }
 
 #[test]
@@ -185,8 +210,7 @@ fn a_timeline_without_a_terminal_says_what_it_would_draw() {
     assert!(out.stdout.is_empty());
     assert_eq!(
         text(&out.stderr),
-        "render timeline: ignored: attributes, last_updated\n\
-         render: didn't draw a timeline (start=last_changed, by=entity_id, color=state, 270 rows): \
+        "render: didn't draw a timeline (start=last_changed, by=entity_id, color=state, 270 rows): \
          output isn't a terminal. Use --out chart.png or --out chart.md to write a file, or --explain.\n"
     );
 }
@@ -216,10 +240,7 @@ fn a_timeline_out_png_says_what_it_drew() {
             png.display()
         )
     );
-    assert_eq!(
-        text(&out.stderr),
-        "render timeline: ignored: run_id, duration_s, result\n"
-    );
+    assert!(out.stderr.is_empty(), "{}", text(&out.stderr));
     assert!(is_png(&png));
 }
 
@@ -236,9 +257,10 @@ fn a_timeline_plan_draws_the_same_through_render_draw() {
         made["summary"],
         "start=started_at, duration=duration_s, by=pipeline, color=result, 1363 rows"
     );
+    assert_eq!(made["warnings"], serde_json::json!([]));
     assert_eq!(
-        made["notes"],
-        "ignored: run_id, branch, finished_at, trigger"
+        made["info"],
+        serde_json::json!(["ignored: run_id, branch, finished_at, trigger"])
     );
     let plan = made["plan"].as_str().unwrap();
     let svg = render(&["draw", "--to", "svg"], Some(plan.as_bytes()));
@@ -303,7 +325,7 @@ fn a_flamechart_out_png_says_what_it_drew() {
     );
     assert_eq!(
         text(&out.stderr),
-        "render flamechart: ignored: type; left out 3 spans with no started_at: Docs, build, publish\n"
+        "render flamechart: warning: left out 3 spans with no started_at: Docs, build, publish\n"
     );
     assert!(is_png(&png));
 }
@@ -319,8 +341,8 @@ main;run;step,2026-01-01T00:00:02Z,2026-01-01T00:00:05Z
     let made: serde_json::Value = serde_json::from_slice(&made.stdout).unwrap();
     assert_eq!(made["summary"], "start=start, end=end, path=stack, 2 rows");
     assert_eq!(
-        made["notes"],
-        "added 2 spans for paths with no row: main, main;run"
+        made["info"],
+        serde_json::json!(["added 2 spans for paths with no row: main, main;run"])
     );
     let plan = made["plan"].as_str().unwrap();
     let svg = render(&["draw", "--to", "svg"], Some(plan.as_bytes()));

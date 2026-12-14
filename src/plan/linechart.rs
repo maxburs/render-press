@@ -614,7 +614,7 @@ fn largest(values: impl Iterator<Item = f64>) -> f64 {
 }
 
 /// Why a column the flags made unnecessary is ignored. `--explain` lists these,
-/// but the note on stderr doesn't: the user chose to leave them out.
+/// but `--verbose` doesn't print them: the user chose to leave them out.
 const NOT_NEEDED: &str = "not needed";
 
 fn why_ignored(c: &Typed, roles: &Roles) -> &'static str {
@@ -763,15 +763,19 @@ impl LinePlan {
         parts.join(", ")
     }
 
-    pub(super) fn notes(&self) -> Option<String> {
-        let mut notes = Vec::new();
+    pub(super) fn info(&self) -> Vec<String> {
         let names: Vec<&str> = (self.ignored().into_iter())
             .filter(|(_, why)| *why != NOT_NEEDED)
             .map(|(c, _)| c)
             .collect();
-        if !names.is_empty() {
-            notes.push(format!("ignored: {}", names.join(", ")));
+        if names.is_empty() {
+            return Vec::new();
         }
+        vec![format!("ignored: {}", names.join(", "))]
+    }
+
+    pub(super) fn warnings(&self) -> Vec<String> {
+        let mut notes = Vec::new();
         if !self.left_out.is_empty() {
             let mut names: Vec<&str> = self.left_out.iter().take(5).map(String::as_str).collect();
             if self.left_out.len() > 5 {
@@ -794,7 +798,7 @@ impl LinePlan {
                 self.x_name()
             ));
         }
-        (!notes.is_empty()).then(|| notes.join("; "))
+        notes
     }
 }
 

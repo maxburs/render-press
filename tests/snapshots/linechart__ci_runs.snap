@@ -4,7 +4,6 @@ expression: "snapshot(&fixture(\"synthetic/ci-runs.json\"))"
 ---
 {
   "summary": "x=started_at, y=duration_s, by=pipeline · branch · result · trigger, 1363 rows",
-  "notes": "ignored: run_id, finished_at; left out 23 lines: build · feature/search · succeeded · pull_request, build · fix/retry-timeouts · succeeded · pull_request, nightly · main · succeeded · manual, test · docs/readme · succeeded · pull_request, test · feature/search · failed · pull_request, …",
   "explain": {
     "chart": "linechart",
     "rows": 1363,
@@ -95,6 +94,12 @@ expression: "snapshot(&fixture(\"synthetic/ci-runs.json\"))"
         "dots": 0
       }
     ],
-    "left_out": "build · feature/search · succeeded · pull_request, build · fix/retry-timeouts · succeeded · pull_request, nightly · main · succeeded · manual, test · docs/readme · succeeded · pull_request, test · feature/search · failed · pull_request, test · feature/export · failed · pull_request, test · docs/readme · failed · pull_request, build · docs/readme · succeeded · pull_request, build · main · failed · push, test · feature/export · canceled · pull_request, test · fix/retry-timeouts · canceled · pull_request, test · fix/retry-timeouts · failed · pull_request, deploy · main · succeeded · manual, deploy · main · failed · push, test · feature/search · canceled · pull_request, build · feature/export · canceled · pull_request, test · main · canceled · push, build · main · canceled · push, build · fix/retry-timeouts · failed · pull_request, build · feature/search · canceled · pull_request, build · feature/export · failed · pull_request, build · fix/retry-timeouts · canceled · pull_request, deploy · main · null · push"
+    "left_out": "build · feature/search · succeeded · pull_request, build · fix/retry-timeouts · succeeded · pull_request, nightly · main · succeeded · manual, test · docs/readme · succeeded · pull_request, test · feature/search · failed · pull_request, test · feature/export · failed · pull_request, test · docs/readme · failed · pull_request, build · docs/readme · succeeded · pull_request, build · main · failed · push, test · feature/export · canceled · pull_request, test · fix/retry-timeouts · canceled · pull_request, test · fix/retry-timeouts · failed · pull_request, deploy · main · succeeded · manual, deploy · main · failed · push, test · feature/search · canceled · pull_request, build · feature/export · canceled · pull_request, test · main · canceled · push, build · main · canceled · push, build · fix/retry-timeouts · failed · pull_request, build · feature/search · canceled · pull_request, build · feature/export · failed · pull_request, build · fix/retry-timeouts · canceled · pull_request, deploy · main · null · push",
+    "warnings": [
+      "left out 23 lines: build · feature/search · succeeded · pull_request, build · fix/retry-timeouts · succeeded · pull_request, nightly · main · succeeded · manual, test · docs/readme · succeeded · pull_request, test · feature/search · failed · pull_request, …"
+    ],
+    "info": [
+      "ignored: run_id, finished_at"
+    ]
   }
 }

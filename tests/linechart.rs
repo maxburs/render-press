@@ -45,7 +45,6 @@ fn full(plan: &Plan) -> Value {
 fn snapshot(plan: &Plan) -> Value {
     json!({
         "summary": plan.summary(),
-        "notes": plan.notes(),
         "explain": plan.explain(),
     })
 }
@@ -221,7 +220,7 @@ fn at_most_ten_lines_keeping_the_largest() {
     let plan = auto(&csv);
     assert_eq!(explain(&plan)["lines"].as_array().unwrap().len(), 10);
     assert_eq!(explain(&plan)["left_out"], "h01, h00");
-    assert_eq!(plan.notes().unwrap(), "left out 2 lines: h01, h00");
+    assert_eq!(plan.warnings(), ["left out 2 lines: h01, h00"]);
 }
 
 #[test]
@@ -241,7 +240,7 @@ fn several_measures_leave_room_for_fewer_series() {
     }
     let plan = auto(&csv);
     assert_eq!(explain(&plan)["lines"].as_array().unwrap().len(), 10);
-    assert_eq!(plan.notes().unwrap(), "left out 1 series (2 lines): h5");
+    assert_eq!(plan.warnings(), ["left out 1 series (2 lines): h5"]);
 }
 
 #[test]
@@ -350,12 +349,13 @@ fn columns_left_out_by_flags_get_no_note() {
     )
     .unwrap();
     assert_eq!(explain(&plan)["ignored"], "b (not needed), up (not needed)");
-    assert_eq!(plan.notes(), None);
+    assert!(plan.info().is_empty());
 }
 
 #[test]
 fn bools_beside_measures_get_a_note() {
     let plan = auto("date,a,up\n2026-01-01,1,true\n2026-01-02,3,false\n");
     assert_eq!(explain(&plan)["ignored"], "up (a bool beside measures)");
-    assert_eq!(plan.notes().unwrap(), "ignored: up");
+    assert_eq!(plan.info(), ["ignored: up"]);
+    assert!(plan.warnings().is_empty());
 }

@@ -22,7 +22,7 @@ use crate::input::Table;
 /// levels out, up to this; past it, deeper levels are left out to fit, then
 /// roots that overlap others.
 const MAX_ROWS: usize = 64;
-/// The most names a note lists.
+/// The most names a warning lists.
 const NAMED: usize = 5;
 /// The most spans `--explain` lists as having parallel children.
 const LISTED: usize = 20;
@@ -166,7 +166,7 @@ impl Listed {
     }
 }
 
-/// What the data needed fixing for, for `notes`.
+/// What the data needed fixing for, for the warnings and info.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Notes {
     #[serde(default, skip_serializing_if = "Listed::is_empty")]
@@ -1293,13 +1293,26 @@ impl FlamePlan {
         parts.join(", ")
     }
 
-    pub(super) fn notes(&self) -> Option<String> {
-        let mut notes = Vec::new();
+    pub(super) fn info(&self) -> Vec<String> {
+        let mut info = Vec::new();
         let ignored = self.ignored();
         if !ignored.is_empty() {
             let names: Vec<&str> = ignored.iter().map(|(c, _)| *c).collect();
-            notes.push(format!("ignored: {}", names.join(", ")));
+            info.push(format!("ignored: {}", names.join(", ")));
         }
+        let l = &self.notes.added;
+        if !l.is_empty() {
+            info.push(format!(
+                "added {} for paths with no row: {}",
+                l.count("span"),
+                l.names()
+            ));
+        }
+        info
+    }
+
+    pub(super) fn warnings(&self) -> Vec<String> {
+        let mut warnings = Vec::new();
         let n = &self.notes;
         let (id, parent, path) = match &self.nest {
             Nest::Ids { id, parent } => (id.as_str(), parent.as_str(), ""),
@@ -1310,21 +1323,21 @@ impl FlamePlan {
         let one = |l: &Listed, one: &'static str, many: &'static str| {
             if l.count == 1 { one } else { many }
         };
-        let mut note = |listed: &Listed, text: String| {
+        let mut warn = |listed: &Listed, text: String| {
             if !listed.is_empty() {
-                notes.push(format!("{text}: {}", listed.names()));
+                warnings.push(format!("{text}: {}", listed.names()));
             }
         };
         let l = &n.without_start;
-        note(l, format!("left out {} with no {}", spans(l), self.start));
+        warn(l, format!("left out {} with no {}", spans(l), self.start));
         let l = &n.ending_before_start;
         let ends = one(l, "ends before it starts", "end before they start");
-        note(l, format!("left out {} that {ends}", spans(l)));
+        warn(l, format!("left out {} that {ends}", spans(l)));
         let l = &n.without_path;
-        note(l, format!("left out {} with no {path}", spans(l)));
+        warn(l, format!("left out {} with no {path}", spans(l)));
         let l = &n.unknown_parent;
         let (roots, their) = (one(l, "a root", "roots"), one(l, "its", "their"));
-        note(
+        warn(
             l,
             format!(
                 "drew {} as {roots}, as no {id} matches {their} {parent}",
@@ -1333,24 +1346,22 @@ impl FlamePlan {
         );
         let l = &n.loops;
         let roots = one(l, "a root", "roots");
-        note(
+        warn(
             l,
             format!("drew {} as {roots} to break loops in {parent}", spans(l)),
         );
         let l = &n.moved_up;
         let parents = one(l, "a parent that was", "parents that were");
-        note(l, format!("moved {} up past {parents} left out", spans(l)));
+        warn(l, format!("moved {} up past {parents} left out", spans(l)));
         let l = &n.outside_parent;
         let start = one(
             l,
             "starts before or ends after its",
             "start before or end after their",
         );
-        note(l, format!("{} {start} parent", spans(l)));
-        let l = &n.added;
-        note(l, format!("added {} for paths with no row", spans(l)));
+        warn(l, format!("{} {start} parent", spans(l)));
         let l = &n.roots_left_out;
-        note(
+        warn(
             l,
             format!(
                 "left out {} that overlap others, to fit {MAX_ROWS} rows",
@@ -1360,20 +1371,20 @@ impl FlamePlan {
         if !n.duplicates.is_empty() {
             let what = if path.is_empty() { id } else { path };
             let are = if n.duplicates.count == 1 { "is" } else { "are" };
-            notes.push(format!(
+            warnings.push(format!(
                 "{} {are} on more than one row: {}; each child goes under the last of them to start by its start",
                 n.duplicates.count(what),
                 n.duplicates.names()
             ));
         }
         if n.levels > 0 {
-            notes.push(format!(
+            warnings.push(format!(
                 "drew {} of {} levels to fit {MAX_ROWS} rows, leaving out {}",
                 self.levels(),
                 n.levels,
                 n.deeper.count("deeper span")
             ));
         }
-        (!notes.is_empty()).then(|| notes.join("; "))
+        warnings
     }
 }

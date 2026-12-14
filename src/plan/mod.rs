@@ -5,7 +5,8 @@
 //! report them, and the same plan draws the same chart at any size or in
 //! either theme. It holds no plotters types, colors or pixel sizes, and it
 //! round-trips through JSON, so the Nushell module can keep it in a chart
-//! value and pass it back to be drawn.
+//! value and pass it back to be drawn. Its warnings come from what it holds,
+//! so they go wherever it goes and are drawn with it.
 
 mod flamechart;
 mod kinds;
@@ -96,13 +97,17 @@ impl Plan {
         }
     }
 
-    /// The plan without its data, as `--explain` prints it.
+    /// The plan without its data, as `--explain` prints it, with its
+    /// warnings and info.
     pub fn explain(&self) -> serde_json::Value {
-        match self {
+        let mut out = match self {
             Plan::Linechart(plan) => plan.explain(),
             Plan::Timeline(plan) => plan.explain(),
             Plan::Flamechart(plan) => plan.explain(),
-        }
+        };
+        out["warnings"] = self.warnings().into();
+        out["info"] = self.info().into();
+        out
     }
 
     /// What was drawn, in one line: `x=date, y=active_users, by=platform, 355 rows`.
@@ -114,12 +119,24 @@ impl Plan {
         }
     }
 
-    /// Columns ignored and lines left out, worth a line on stderr, if any.
-    pub fn notes(&self) -> Option<String> {
+    /// Where the chart differs from the data, or the data doesn't add up:
+    /// rows or lines left out, spans moved, values lumped together. They're
+    /// drawn under the chart and printed on stderr.
+    pub fn warnings(&self) -> Vec<String> {
         match self {
-            Plan::Linechart(plan) => plan.notes(),
-            Plan::Timeline(plan) => plan.notes(),
-            Plan::Flamechart(plan) => plan.notes(),
+            Plan::Linechart(plan) => plan.warnings(),
+            Plan::Timeline(plan) => plan.warnings(),
+            Plan::Flamechart(plan) => plan.warnings(),
+        }
+    }
+
+    /// Everything else worth knowing, such as the columns ignored, printed
+    /// with `--verbose`.
+    pub fn info(&self) -> Vec<String> {
+        match self {
+            Plan::Linechart(plan) => plan.info(),
+            Plan::Timeline(plan) => plan.info(),
+            Plan::Flamechart(plan) => plan.info(),
         }
     }
 }

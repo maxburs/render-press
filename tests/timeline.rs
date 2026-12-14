@@ -81,7 +81,6 @@ fn spans(plan: &Plan) -> Vec<String> {
 fn snapshot(plan: &Plan) -> Value {
     json!({
         "summary": plan.summary(),
-        "notes": plan.notes(),
         "explain": plan.explain(),
     })
 }
@@ -215,9 +214,13 @@ fn intervals_without_an_end_run_open_to_the_end_of_the_data() {
          2026-01-01T02:00,2026-01-01T01:00,c\n,2026-01-01T05:00,d\n",
     );
     assert_eq!(spans(&plan), [": 0-4", ": 1-4+"]);
+    assert_eq!(plan.info(), ["ignored: task"]);
     assert_eq!(
-        plan.notes().unwrap(),
-        "ignored: task; left out 1 row with no start; left out 1 row that ends before it starts"
+        plan.warnings(),
+        [
+            "left out 1 row with no start",
+            "left out 1 row that ends before it starts"
+        ]
     );
 }
 
@@ -241,8 +244,8 @@ fn lanes_past_six_rows_overlap_and_say_so() {
     let plan = auto(&csv);
     assert_eq!(explain(&plan)["lanes"][0]["rows"], 6);
     assert_eq!(
-        plan.notes().unwrap(),
-        "a has up to 8 spans at once, drawn on 6 rows, so some overlap"
+        plan.warnings(),
+        ["a has up to 8 spans at once, drawn on 6 rows, so some overlap"]
     );
 }
 
@@ -270,8 +273,8 @@ fn at_most_24_rows_of_lanes() {
     let plan = auto(&csv);
     assert_eq!(explain(&plan)["lanes"].as_array().unwrap().len(), 24);
     assert_eq!(
-        plan.notes().unwrap(),
-        "left out 6 lanes: h24, h25, h26, h27, h28, …"
+        plan.warnings(),
+        ["left out 6 lanes: h24, h25, h26, h27, h28, …"]
     );
 }
 
@@ -314,8 +317,12 @@ fn values_past_the_palette_share_a_color() {
     }
     let plan = auto(&csv);
     assert_eq!(
-        plan.notes().unwrap(),
-        "state has 12 values; the 5 after the 7 longest share one color, and most are numbers: try render linechart"
+        plan.warnings(),
+        ["state has 12 values; the 5 after the 7 longest share one color"]
+    );
+    assert_eq!(
+        plan.info(),
+        ["most state values are numbers: try render linechart"]
     );
 }
 

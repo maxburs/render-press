@@ -4,7 +4,6 @@ expression: "snapshot(&fixture(\"derived/ha-states.json\"))"
 ---
 {
   "summary": "start=last_changed, by=entity_id, color=state, 270 rows",
-  "notes": "ignored: attributes, last_updated",
   "explain": {
     "chart": "timeline",
     "rows": 270,
@@ -83,6 +82,10 @@ expression: "snapshot(&fixture(\"derived/ha-states.json\"))"
     "open": 7,
     "rows_without_start": 0,
     "rows_ending_before_start": 0,
-    "left_out": ""
+    "left_out": "",
+    "warnings": [],
+    "info": [
+      "ignored: attributes, last_updated"
+    ]
   }
 }

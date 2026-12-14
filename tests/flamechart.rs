@@ -145,10 +145,6 @@ fn parents(plan: &Plan) -> Vec<String> {
         .collect()
 }
 
-fn notes(plan: &Plan) -> String {
-    plan.notes().unwrap_or_default()
-}
-
 /// The rules the layout keeps, whatever the data: no two spans on a row
 /// overlap; each span is below its parent; a span is only pushed down a
 /// band by a sibling it overlaps; and each span's subtree has rows of its
@@ -259,7 +255,6 @@ fn random_spans(n: usize, mut seed: u64) -> String {
 fn snapshot(plan: &Plan) -> Value {
     json!({
         "summary": plan.summary(),
-        "notes": plan.notes(),
         "explain": plan.explain(),
         "rows": rows(plan),
     })
@@ -343,8 +338,12 @@ fn spans_without_times_are_left_out_and_their_children_move_up() {
     ));
     assert_eq!(parents(&plan), ["run: -", "orphan: run"]);
     assert_eq!(
-        notes(&plan),
-        "left out 1 span with no started_at: skipped; left out 1 span that ends before it starts: late; moved 1 span up past a parent that was left out: orphan"
+        plan.warnings(),
+        [
+            "left out 1 span with no started_at: skipped",
+            "left out 1 span that ends before it starts: late",
+            "moved 1 span up past a parent that was left out: orphan"
+        ]
     );
 }
 
@@ -353,8 +352,8 @@ fn a_parent_id_on_no_row_makes_a_root() {
     let plan = auto(&spans("1 - run 0 9; 2 7 stray 0 2; 3 1 job 1 3"));
     assert_eq!(rows(&plan), ["run", "job", "stray"]);
     assert_eq!(
-        notes(&plan),
-        "drew 1 span as a root, as no id matches its parent_id: stray"
+        plan.warnings(),
+        ["drew 1 span as a root, as no id matches its parent_id: stray"]
     );
 }
 
@@ -380,8 +379,8 @@ fn loops_of_parents_are_broken_at_their_first_row() {
     let plan = auto(&spans("1 3 a 0 9; 2 1 b 1 8; 3 2 c 2 7; 4 4 self 0 1"));
     assert_eq!(parents(&plan), ["a: -", "b: a", "c: b", "self: -"]);
     assert_eq!(
-        notes(&plan),
-        "drew 2 spans as roots to break loops in parent_id: a, self"
+        plan.warnings(),
+        ["drew 2 spans as roots to break loops in parent_id: a, self"]
     );
 }
 
@@ -392,8 +391,8 @@ fn children_outside_their_parent_are_drawn_where_they_are() {
     ));
     assert_eq!(rows(&plan), ["run", "early late", "next"]);
     assert_eq!(
-        notes(&plan),
-        "2 spans start before or end after their parent: early, late"
+        plan.warnings(),
+        ["2 spans start before or end after their parent: early, late"]
     );
     assert_laid_out(&plan);
 }
@@ -407,12 +406,9 @@ fn a_duplicate_id_parents_the_children_that_start_after_it() {
         parents(&plan),
         ["first: -", "a: first", "again: -", "b: again"]
     );
-    assert!(
-        notes(&plan).ends_with(
-            "1 id is on more than one row: 1; each child goes under the last of them to start by its start"
-        ),
-        "{}",
-        notes(&plan)
+    assert_eq!(
+        plan.warnings().last().unwrap(),
+        "1 id is on more than one row: 1; each child goes under the last of them to start by its start"
     );
 }
 
@@ -452,8 +448,14 @@ fn folded_stacks_add_spans_for_paths_with_no_row() {
     );
     assert_eq!(plan.summary(), "start=start, end=end, path=stack, 4 rows");
     assert_eq!(
-        notes(&plan),
-        "added 2 spans for paths with no row: main, main;parse; 1 stack is on more than one row: main;eval; each child goes under the last of them to start by its start"
+        plan.info(),
+        ["added 2 spans for paths with no row: main, main;parse"]
+    );
+    assert_eq!(
+        plan.warnings(),
+        [
+            "1 stack is on more than one row: main;eval; each child goes under the last of them to start by its start"
+        ]
     );
 }
 
@@ -485,7 +487,11 @@ fn overlapping_runs_get_taller_and_keep_every_level() {
     let explain = plan.explain();
     assert_eq!(explain["levels"], 4);
     assert_eq!(explain["chart_rows"], 32);
-    assert!(!notes(&plan).contains("to fit"), "{}", notes(&plan));
+    let warnings = plan.warnings();
+    assert!(
+        !warnings.iter().any(|w| w.contains("to fit")),
+        "{warnings:?}"
+    );
     assert_laid_out(&plan);
 }
 
@@ -506,8 +512,8 @@ fn too_many_levels_are_cut_to_fit() {
     let plan = auto(&spans(&chain.join(";")));
     assert_eq!(rows(&plan).len(), 64);
     assert_eq!(
-        notes(&plan),
-        "drew 64 of 70 levels to fit 64 rows, leaving out 6 deeper spans"
+        plan.warnings(),
+        ["drew 64 of 70 levels to fit 64 rows, leaving out 6 deeper spans"]
     );
 }
 
@@ -517,8 +523,8 @@ fn too_many_overlapping_roots_are_cut_to_fit() {
     let plan = auto(&spans(&roots.join(";")));
     assert_eq!(rows(&plan).len(), 64);
     assert_eq!(
-        notes(&plan),
-        "left out 6 roots that overlap others, to fit 64 rows: r65, r66, r67, r68, r69, …"
+        plan.warnings(),
+        ["left out 6 roots that overlap others, to fit 64 rows: r65, r66, r67, r68, r69, …"]
     );
 }
 

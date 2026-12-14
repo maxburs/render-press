@@ -6,7 +6,7 @@ use super::bars::{self, Bar, Bars, Group};
 use super::theme;
 use crate::plan::{End, Meaning, TimelinePlan};
 
-pub(super) fn draw(plan: &TimelinePlan, style: &Style) -> String {
+pub(super) fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> String {
     let meaning = |key: Option<usize>| key.map_or(Meaning::Palette(0), |k| plan.keys[k].meaning);
     let mut groups = Vec::new();
     let mut bars = Vec::new();
@@ -65,6 +65,7 @@ pub(super) fn draw(plan: &TimelinePlan, style: &Style) -> String {
             legend,
             separate: !matches!(plan.end, End::Changes),
             shades: Vec::new(),
+            warnings,
         },
         style,
     )

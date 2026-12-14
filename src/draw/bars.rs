@@ -10,6 +10,7 @@ use super::canvas::{self, Anchor, Canvas};
 use super::font;
 use super::scale::{self, Linear};
 use super::theme;
+use super::warnings::Warnings;
 
 /// Text size in CSS pixels.
 const FONT: f64 = 12.0;
@@ -56,6 +57,8 @@ pub(super) struct Bars<'a> {
     pub(super) separate: bool,
     /// Shaded behind the bars, to show which rows go together.
     pub(super) shades: Vec<Shade>,
+    /// Drawn under the axis title.
+    pub(super) warnings: &'a [String],
 }
 
 /// A shaded box behind `rows` rows from `row`, from `start` to `end`.
@@ -97,11 +100,13 @@ pub(super) fn draw(chart: &Bars, style: &Style) -> String {
         0.0
     };
     let x_axis_h = TICK + 2.0 * ROW + 2.0;
+    let warnings = Warnings::new(chart.warnings, width);
     let top = PAD / 2.0 + legend_h + PAD;
     let chrome = top + gaps + x_axis_h;
     let mut row_h = ((width * 0.4 - chrome) / rows as f64).clamp(ROOMY_ROW, MAX_ROW);
     if let Some(max) = style.max_height {
-        row_h = row_h.min((f64::from(max) - chrome) / rows as f64);
+        let room = f64::from(max) - chrome - warnings.height();
+        row_h = row_h.min(room / rows as f64);
     }
     let min_row = if chart.groups.iter().any(|g| g.label.is_some()) {
         MIN_ROW
@@ -110,7 +115,7 @@ pub(super) fn draw(chart: &Bars, style: &Style) -> String {
     };
     let row_h = row_h.max(min_row).floor();
     let bottom = top + gaps + row_h * rows as f64;
-    let height = (bottom + x_axis_h).ceil();
+    let height = (bottom + x_axis_h + warnings.height()).ceil();
     let mut row_top = Vec::with_capacity(rows);
     for (g, group) in chart.groups.iter().enumerate() {
         for _ in 0..group.rows {
@@ -267,6 +272,7 @@ pub(super) fn draw(chart: &Bars, style: &Style) -> String {
         }
         let center = ((left + right) / 2.0, bottom + TICK + ROW);
         c.text(&chart.axis_title, center, Anchor::Top, FONT, colors.text);
+        warnings.draw(c, bottom + x_axis_h, &colors);
     })
 }
 

@@ -8,6 +8,7 @@ use super::canvas::{self, Anchor, Canvas};
 use super::font;
 use super::scale::{self, Linear};
 use super::theme::{self, Colors};
+use super::warnings::Warnings;
 use crate::plan::{Kind, Line, LinePlan, X};
 
 /// Text size in CSS pixels.
@@ -40,7 +41,7 @@ struct Panel {
     ticks: Vec<(f64, String)>,
 }
 
-pub(super) fn draw(plan: &LinePlan, style: &Style) -> String {
+pub(super) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> String {
     let colors = theme::colors(style.theme);
     let width = f64::from(style.width.max(240));
     let mut series: Vec<&str> = Vec::new();
@@ -89,13 +90,16 @@ pub(super) fn draw(plan: &LinePlan, style: &Style) -> String {
         .map(|t| if t.is_some() { TITLE } else { PAD })
         .sum();
     let x_axis_h = TICK + 2.0 * ROW + 2.0;
+    let warnings = Warnings::new(warnings, width);
     let chrome = PAD / 2.0 + legend_h + titles_h + GAP * (n - 1.0) + x_axis_h;
     let mut height = (width * 0.4 * (1.0 + 0.5 * (n - 1.0))).max(chrome + 60.0 * n);
     if let Some(max) = style.max_height {
-        height = height.min(f64::from(max)).max(chrome + 40.0 * n);
+        height = height
+            .min(f64::from(max) - warnings.height())
+            .max(chrome + 40.0 * n);
     }
     let plot_h = ((height - chrome) / n).floor();
-    let height = (chrome + plot_h * n).ceil();
+    let height = (chrome + plot_h * n + warnings.height()).ceil();
 
     // Panels top to bottom, with their y scales.
     let mut top = PAD / 2.0 + legend_h;
@@ -266,6 +270,7 @@ pub(super) fn draw(plan: &LinePlan, style: &Style) -> String {
         }
         let center = ((left + right) / 2.0, bottom + TICK + ROW);
         c.text(&x_title(plan), center, Anchor::Top, FONT, colors.text);
+        warnings.draw(c, bottom + x_axis_h, &colors);
     })
 }
 

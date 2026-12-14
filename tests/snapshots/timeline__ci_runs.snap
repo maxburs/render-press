@@ -4,7 +4,6 @@ expression: "snapshot(&fixture(\"synthetic/ci-runs.json\"))"
 ---
 {
   "summary": "start=started_at, end=finished_at, by=pipeline, color=result, 1363 rows",
-  "notes": "ignored: run_id, branch, duration_s, trigger",
   "explain": {
     "chart": "timeline",
     "rows": 1363,
@@ -70,6 +69,10 @@ expression: "snapshot(&fixture(\"synthetic/ci-runs.json\"))"
     "open": 1,
     "rows_without_start": 0,
     "rows_ending_before_start": 0,
-    "left_out": ""
+    "left_out": "",
+    "warnings": [],
+    "info": [
+      "ignored: run_id, branch, duration_s, trigger"
+    ]
   }
 }

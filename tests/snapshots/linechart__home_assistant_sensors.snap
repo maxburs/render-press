@@ -4,7 +4,6 @@ expression: "snapshot(&fixture(\"derived/ha-sensors.json\"))"
 ---
 {
   "summary": "x=last_changed, y=state, by=entity_id, 1331 rows",
-  "notes": "ignored: state_class, unit_of_measurement, device_class, friendly_name, last_updated",
   "explain": {
     "chart": "linechart",
     "rows": 1331,
@@ -53,6 +52,10 @@ expression: "snapshot(&fixture(\"derived/ha-sensors.json\"))"
         "dots": 0
       }
     ],
-    "left_out": ""
+    "left_out": "",
+    "warnings": [],
+    "info": [
+      "ignored: state_class, unit_of_measurement, device_class, friendly_name, last_updated"
+    ]
   }
 }

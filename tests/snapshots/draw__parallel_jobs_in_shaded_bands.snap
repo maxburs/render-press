@@ -2,8 +2,8 @@
 source: tests/draw.rs
 expression: "draw::svg(&plan, &Style::saved())"
 ---
-<svg width="800" height="301" stroke-linejoin="round" viewBox="0 0 1600 602" xmlns="http://www.w3.org/2000/svg">
-<rect x="0" y="0" width="1600" height="602" opacity="1" fill="#FFFFFF" stroke="none"/>
+<svg width="800" height="326" stroke-linejoin="round" viewBox="0 0 1600 652" xmlns="http://www.w3.org/2000/svg">
+<rect x="0" y="0" width="1600" height="652" opacity="1" fill="#FFFFFF" stroke="none"/>
 <text x="16" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
 result
 </text>
@@ -176,5 +176,11 @@ deploy
 </text>
 <text x="800" y="562" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
 started_at → finished_at (UTC)
+</text>
+<text x="16" y="621" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="22" opacity="1" fill="#D4A91B">
+⚠
+</text>
+<text x="45" y="621" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="22" opacity="1" fill="#888888">
+left out 3 spans with no started_at: Docs, build, publish
 </text>
 </svg>

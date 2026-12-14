@@ -10,6 +10,7 @@ mod linechart;
 mod scale;
 mod theme;
 mod timeline;
+mod warnings;
 
 use std::str::FromStr;
 
@@ -59,10 +60,11 @@ impl Style {
 
 pub fn svg(plan: &Plan, style: &Style) -> String {
     font::register();
+    let warnings = plan.warnings();
     match plan {
-        Plan::Linechart(plan) => linechart::draw(plan, style),
-        Plan::Timeline(plan) => timeline::draw(plan, style),
-        Plan::Flamechart(plan) => flamechart::draw(plan, style),
+        Plan::Linechart(plan) => linechart::draw(plan, &warnings, style),
+        Plan::Timeline(plan) => timeline::draw(plan, &warnings, style),
+        Plan::Flamechart(plan) => flamechart::draw(plan, &warnings, style),
     }
 }
 

@@ -116,7 +116,10 @@ struct Common {
     /// Keep text columns as text, instead of reading numbers and dates in them
     #[arg(long)]
     no_detect_types: bool,
-    /// Print the summary, notes and whole plan as JSON, for the Nushell module
+    /// Also print info on stderr, such as the columns ignored; warnings are always printed
+    #[arg(long)]
+    verbose: bool,
+    /// Print the summary, warnings, info and whole plan as JSON, for the Nushell module
     #[arg(long, hide = true, conflicts_with_all = ["explain", "out"])]
     plan: bool,
 }
@@ -221,7 +224,8 @@ fn chart(request: Request, common: Common) -> Result<(), String> {
         // The plan is a string, so Nushell passes it to `render draw` as it is
         let made = serde_json::json!({
             "summary": plan.summary(),
-            "notes": plan.notes(),
+            "warnings": plan.warnings(),
+            "info": plan.info(),
             "plan": serde_json::to_string(&plan).expect("plans serialize"),
         });
         return write_stdout(made.to_string().as_bytes());
@@ -229,8 +233,13 @@ fn chart(request: Request, common: Common) -> Result<(), String> {
     if common.explain {
         return write_stdout(format!("{:#}\n", plan.explain()).as_bytes());
     }
-    if let Some(notes) = plan.notes() {
-        eprintln!("render {}: {notes}", plan.chart());
+    if common.verbose {
+        for info in plan.info() {
+            eprintln!("render {}: {info}", plan.chart());
+        }
+    }
+    for warning in plan.warnings() {
+        eprintln!("render {}: warning: {warning}", plan.chart());
     }
     match &common.out {
         Some(out) => save(&plan, out, common.theme),

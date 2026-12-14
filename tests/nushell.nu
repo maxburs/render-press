@@ -94,10 +94,27 @@ def tests [] {
       assert equal [$plan.path $plan.split_on $plan.end] [path lists 'start + took']
       assert equal [$plan.spans $plan.chart_rows] [3 2]
     }
-    "a flame chart converts to SVG": {||
+    "a flame chart converts to SVG with its warnings under it": {||
       let chart = open $RUN_STEPS | render flamechart --theme light
       assert equal $chart.chart flamechart
-      assert ($chart | to svg | str contains 'release #482')
+      let svg = $chart | to svg
+      assert ($svg | str contains 'release #482')
+      assert ($svg | str contains 'left out 3 spans with no started_at: Docs, build, publish')
+    }
+    "warnings go to stderr, with --out too, and info only with --verbose": {||
+      let dir = mktemp -d
+      let out = $dir | path join steps.svg
+      let make = {|flags| $"use '($REPO)/render/mod.nu' *; open '($RUN_STEPS)' | render flamechart ($flags) | ignore" }
+      let warning = 'render flamechart: warning: left out 3 spans with no started_at: Docs, build, publish'
+      for flags in ['' $"--out '($out)'"] {
+        let quiet = ^$nu.current-exe -n -c (do $make $flags) | complete
+        assert equal $quiet.exit_code 0
+        assert equal ($quiet.stderr | lines) [$warning]
+        let verbose = ^$nu.current-exe -n -c (do $make $"($flags) --verbose") | complete
+        assert equal ($verbose.stderr | lines) ['render flamechart: ignored: type' $warning]
+      }
+      assert (open --raw $out | str contains 'left out 3 spans')
+      rm -r $dir
     }
     "a misspelled column is an error with help": {||
       let error = try { open $DAILY_USERS | render linechart --x datee; null } catch {|e| $e }

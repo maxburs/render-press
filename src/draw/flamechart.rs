@@ -7,7 +7,7 @@ use super::bars::{self, Bar, Bars, Group, Shade};
 use super::theme;
 use crate::plan::{End, FlamePlan, Meaning};
 
-pub(super) fn draw(plan: &FlamePlan, style: &Style) -> String {
+pub(super) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> String {
     let meaning = |key: Option<usize>| key.map_or(Meaning::Unknown, |k| plan.keys[k].meaning);
     let tops: Vec<Group> = plan
         .bands
@@ -90,6 +90,7 @@ pub(super) fn draw(plan: &FlamePlan, style: &Style) -> String {
             legend,
             separate: true,
             shades,
+            warnings,
         },
         style,
     )

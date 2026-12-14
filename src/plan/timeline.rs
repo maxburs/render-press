@@ -631,13 +631,37 @@ impl TimelinePlan {
         parts.join(", ")
     }
 
-    pub(super) fn notes(&self) -> Option<String> {
-        let mut notes = Vec::new();
+    pub(super) fn info(&self) -> Vec<String> {
+        let mut info = Vec::new();
         let ignored = self.ignored();
         if !ignored.is_empty() {
             let names: Vec<&str> = ignored.iter().map(|(c, _)| *c).collect();
-            notes.push(format!("ignored: {}", names.join(", ")));
+            info.push(format!("ignored: {}", names.join(", ")));
         }
+        let numbers = self
+            .keys
+            .iter()
+            .filter(|k| kinds::parse_number(&k.value).is_some())
+            .count();
+        if self.others() > 0 && numbers * 2 > self.keys.len() {
+            let color = self.color.as_deref().unwrap_or_default();
+            info.push(format!(
+                "most {color} values are numbers: try render linechart"
+            ));
+        }
+        info
+    }
+
+    /// Color values past the palette, which share one color.
+    fn others(&self) -> usize {
+        self.keys
+            .iter()
+            .filter(|k| k.meaning == Meaning::Other)
+            .count()
+    }
+
+    pub(super) fn warnings(&self) -> Vec<String> {
+        let mut notes = Vec::new();
         if !self.left_out.is_empty() {
             let mut names: Vec<&str> = self.left_out.iter().take(5).map(String::as_str).collect();
             if self.left_out.len() > 5 {
@@ -658,26 +682,13 @@ impl TimelinePlan {
                 "{lane} has up to {at_once} spans at once, drawn on {rows} rows, so some overlap"
             ));
         }
-        let others = self
-            .keys
-            .iter()
-            .filter(|k| k.meaning == Meaning::Other)
-            .count();
+        let others = self.others();
         if others > 0 {
             let color = self.color.as_deref().unwrap_or_default();
-            let mut note = format!(
+            notes.push(format!(
                 "{color} has {} values; the {others} after the {PALETTE} longest share one color",
                 self.keys.len()
-            );
-            let numbers = self
-                .keys
-                .iter()
-                .filter(|k| kinds::parse_number(&k.value).is_some())
-                .count();
-            if numbers * 2 > self.keys.len() {
-                note.push_str(", and most are numbers: try render linechart");
-            }
-            notes.push(note);
+            ));
         }
         let s = |n: usize| if n == 1 { "" } else { "s" };
         if self.rows_without_start > 0 {
@@ -693,6 +704,6 @@ impl TimelinePlan {
             };
             notes.push(format!("left out {n} row{s} that {ends} before {they}"));
         }
-        (!notes.is_empty()).then(|| notes.join("; "))
+        notes
     }
 }

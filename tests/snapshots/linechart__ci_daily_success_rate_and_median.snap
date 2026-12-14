@@ -4,7 +4,6 @@ expression: "snapshot(&fixture(\"derived/ci-daily-median.json\"))"
 ---
 {
   "summary": "x=day, y=success_rate,median_s, by=pipeline, 225 rows",
-  "notes": null,
   "explain": {
     "chart": "linechart",
     "rows": 225,
@@ -81,6 +80,8 @@ expression: "snapshot(&fixture(\"derived/ci-daily-median.json\"))"
         "dots": 0
       }
     ],
-    "left_out": ""
+    "left_out": "",
+    "warnings": [],
+    "info": []
   }
 }

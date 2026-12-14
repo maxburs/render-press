@@ -347,6 +347,54 @@ fn folded_stacks_colored_by_name() {
 }
 
 #[test]
+fn warnings_are_drawn_under_every_kind_of_chart() {
+    let mut lanes = String::from("host,at,state\n");
+    for host in 0..30 {
+        lanes += &format!("h{host},2026-01-01,on\nh{host},2026-01-02,off\n");
+    }
+    let charts = [
+        (fixture("synthetic/ci-runs.json"), "left out 23 lines:"),
+        (
+            timeline_bytes(lanes.as_bytes()),
+            "left out 6 lanes: h24, h25, h26, h27, h28, …",
+        ),
+        (
+            flamechart_bytes(&read("synthetic/run-steps.json"), None),
+            "left out 3 spans with no started_at: Docs, build, publish",
+        ),
+    ];
+    for (plan, warning) in &charts {
+        for style in [Style::saved(), dark(26 * 16)] {
+            let svg = draw::svg(plan, &style);
+            assert!(svg.contains(&format!("\n{warning}")), "{warning}");
+            assert_eq!(svg.matches("\n⚠\n").count(), 1);
+        }
+    }
+}
+
+#[test]
+fn long_warnings_wrap_onto_two_lines_and_end_in_an_ellipsis() {
+    let plan = fixture("synthetic/ci-runs.json");
+    let svg = draw::svg(
+        &plan,
+        &Style {
+            width: 420,
+            ..Style::saved()
+        },
+    );
+    let text: Vec<&str> = svg
+        .split("</text>")
+        .filter_map(|t| t.rsplit_once('>').map(|(_, text)| text.trim()))
+        .filter(|t| !t.is_empty())
+        .collect();
+    let at = text.iter().position(|t| *t == "⚠").unwrap();
+    assert!(text[at + 1].starts_with("left out 23 lines: build"));
+    assert!(!text[at + 1].ends_with('…'));
+    assert!(text[at + 2].ends_with('…'), "{}", text[at + 2]);
+    assert_eq!(text.len(), at + 3);
+}
+
+#[test]
 fn deep_flame_charts_get_thin_unlabeled_rows_to_fit_the_terminal() {
     let mut csv = String::from("id,parent_id,name,start,end\n");
     for i in 1..=64 {
