@@ -1,0 +1,86 @@
+---
+source: tests/linechart.rs
+expression: "snapshot(&fixture(\"synthetic/daily-users.csv\"))"
+---
+{
+  "summary": "x=date, y=release,active_users, by=platform, 355 rows",
+  "notes": null,
+  "explain": {
+    "chart": "linechart",
+    "rows": 355,
+    "x": "date",
+    "y": "release, active_users",
+    "by": "platform",
+    "x_kind": "datetime",
+    "time_zone": "none, shown as written",
+    "time_labels": "%b %d",
+    "units": "",
+    "types": "date: datetime, platform: string, release: number, active_users: number",
+    "converted": "date, release, active_users",
+    "ignored": "",
+    "panels": "active_users | release",
+    "spacing": "every 1 day",
+    "gaps": 5,
+    "drawn_as": "lines",
+    "rows_without_x": 0,
+    "lines": [
+      {
+        "series": "desktop",
+        "y": "release",
+        "points": 89,
+        "segments": 2,
+        "dots": 0
+      },
+      {
+        "series": "desktop",
+        "y": "active_users",
+        "points": 89,
+        "segments": 2,
+        "dots": 0
+      },
+      {
+        "series": "mobile",
+        "y": "release",
+        "points": 89,
+        "segments": 2,
+        "dots": 0
+      },
+      {
+        "series": "mobile",
+        "y": "active_users",
+        "points": 89,
+        "segments": 2,
+        "dots": 0
+      },
+      {
+        "series": "tablet",
+        "y": "release",
+        "points": 88,
+        "segments": 3,
+        "dots": 0
+      },
+      {
+        "series": "tablet",
+        "y": "active_users",
+        "points": 88,
+        "segments": 3,
+        "dots": 0
+      },
+      {
+        "series": "web",
+        "y": "release",
+        "points": 89,
+        "segments": 2,
+        "dots": 0
+      },
+      {
+        "series": "web",
+        "y": "active_users",
+        "points": 89,
+        "segments": 2,
+        "dots": 0
+      }
+    ],
+    "left_out": ""
+  }
+}

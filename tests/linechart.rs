@@ -1,0 +1,338 @@
+//! Line chart plans: what `render linechart` picks for each fixture, and the
+//! rules behind it on tiny tables.
+
+use render_press::input;
+use render_press::plan::{self, Error, Options, Plan, Request};
+use serde_json::{Value, json};
+
+fn fixture(path: &str) -> Plan {
+    let bytes = std::fs::read(format!(
+        "{}/tests/fixtures/{path}",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap();
+    let table = input::read(&bytes).unwrap();
+    plan::plan(&table, &linechart(None, &[], &[]), Options::default()).unwrap()
+}
+
+fn linechart(x: Option<&str>, y: &[&str], by: &[&str]) -> Request {
+    Request::Linechart {
+        x: x.map(str::to_owned),
+        y: y.iter().map(|s| s.to_string()).collect(),
+        by: by.iter().map(|s| s.to_string()).collect(),
+    }
+}
+
+fn plan_csv(csv: &str, request: Request) -> Result<Plan, Error> {
+    let table = input::read(csv.as_bytes()).unwrap();
+    plan::plan(&table, &request, Options::default())
+}
+
+/// The plan of a CSV table with every column picked automatically.
+fn auto(csv: &str) -> Plan {
+    plan_csv(csv, linechart(None, &[], &[])).unwrap()
+}
+
+fn explain(plan: &Plan) -> Value {
+    plan.explain()
+}
+
+/// The plan as the Nushell module sees it, points and all.
+fn full(plan: &Plan) -> Value {
+    serde_json::to_value(plan).unwrap()
+}
+
+fn snapshot(plan: &Plan) -> Value {
+    json!({
+        "summary": plan.summary(),
+        "notes": plan.notes(),
+        "explain": plan.explain(),
+    })
+}
+
+#[test]
+fn daily_users() {
+    insta::assert_json_snapshot!(snapshot(&fixture("synthetic/daily-users.csv")));
+}
+
+#[test]
+fn daily_users_wide() {
+    insta::assert_json_snapshot!(snapshot(&fixture("synthetic/daily-users-wide.json")));
+}
+
+#[test]
+fn ci_daily_success_rate() {
+    insta::assert_json_snapshot!(snapshot(&fixture("derived/ci-daily.json")));
+}
+
+#[test]
+fn ci_daily_success_rate_and_median() {
+    insta::assert_json_snapshot!(snapshot(&fixture("derived/ci-daily-median.json")));
+}
+
+#[test]
+fn ci_runs() {
+    insta::assert_json_snapshot!(snapshot(&fixture("synthetic/ci-runs.json")));
+}
+
+#[test]
+fn fremont_bridge() {
+    insta::assert_json_snapshot!(snapshot(&fixture("seattle/fremont-bridge.csv")));
+}
+
+#[test]
+fn home_assistant_sensors() {
+    insta::assert_json_snapshot!(snapshot(&fixture("derived/ha-sensors.json")));
+}
+
+#[test]
+fn plans_round_trip_through_json() {
+    let plan = fixture("synthetic/daily-users.csv");
+    let json = serde_json::to_string(&plan).unwrap();
+    assert_eq!(serde_json::from_str::<Plan>(&json).unwrap(), plan);
+}
+
+#[test]
+fn times_without_an_offset_are_shown_as_written() {
+    let naive = auto("time,v\n2026-01-02 10:00:00,1\n2026-01-02 11:00:00.5,2\n");
+    assert_eq!(explain(&naive)["time_zone"], "none, shown as written");
+    assert_eq!(
+        full(&naive)["lines"][0]["segments"][0][0][0],
+        1_767_348_000_000.0
+    );
+
+    let offset = auto("time,v\n2026-01-02T10:00:00+02:00,1\n2026-01-02T11:00:00Z,2\n");
+    assert_eq!(explain(&offset)["time_zone"], "UTC");
+    assert_eq!(
+        full(&offset)["lines"][0]["segments"][0][0][0],
+        1_767_340_800_000.0
+    );
+}
+
+#[test]
+fn time_labels_follow_the_span() {
+    let format = |csv: &str| explain(&auto(csv))["time_labels"].clone();
+    assert_eq!(
+        format("t,v\n2026-01-02T10:00,1\n2026-01-03T10:00,2\n"),
+        "%H:%M"
+    );
+    assert_eq!(format("t,v\n2026-01-02,1\n2026-02-02,2\n"), "%b %d");
+    assert_eq!(format("t,v\n2024-01-02,1\n2026-02-02,2\n"), "%Y-%m");
+}
+
+#[test]
+fn a_word_among_numbers_keeps_a_column_text() {
+    let err = plan_csv(
+        "date,state\n2026-01-01,1\n2026-01-02,unavailable\n2026-01-03,1\n",
+        linechart(None, &[], &[]),
+    )
+    .unwrap_err();
+    assert_eq!(
+        err.message,
+        "nothing to plot: no number, duration or file-size column; use --y"
+    );
+    assert_eq!(
+        err.help.as_deref(),
+        Some("columns: date (datetime), state (string)")
+    );
+}
+
+#[test]
+fn only_empty_cells_are_gaps() {
+    let plan = auto("date,v\n2026-01-01,1\n2026-01-02,\n2026-01-03,3\n2026-01-04,4\n");
+    assert_eq!(explain(&plan)["types"], "date: datetime, v: number");
+    assert_eq!(explain(&plan)["lines"][0]["segments"], 2);
+}
+
+#[test]
+fn true_and_false_are_bools_drawn_as_steps() {
+    let plan = auto("date,up\n2026-01-01,true\n2026-01-02,FALSE\n2026-01-03,true\n");
+    assert_eq!(explain(&plan)["types"], "date: datetime, up: bool");
+    assert_eq!(explain(&plan)["drawn_as"], "steps");
+}
+
+#[test]
+fn type_detection_can_be_turned_off() {
+    let table = input::read(b"date,v\n2026-01-01,1\n2026-01-02,2\n").unwrap();
+    let err = plan::plan(
+        &table,
+        &linechart(None, &[], &[]),
+        Options {
+            detect_types: false,
+        },
+    )
+    .unwrap_err();
+    assert_eq!(
+        err.help.as_deref(),
+        Some("columns: date (string), v (string)")
+    );
+}
+
+#[test]
+fn integers_are_numbers_not_epoch_times() {
+    let plan = auto("ts,v\n1767225600,5\n1767225660,7\n1767225720,6\n");
+    assert_eq!(plan.summary(), "x=ts, y=v, 3 rows");
+    assert_eq!(explain(&plan)["x_kind"], "number");
+}
+
+#[test]
+fn columns_named_like_ids_are_not_plotted() {
+    let plan = auto("user_id,date,count\n7,2026-01-01,5\n8,2026-01-02,6\n");
+    assert_eq!(plan.summary(), "x=date, y=count, 2 rows");
+    assert_eq!(explain(&plan)["ignored"], "user_id (named like an ID)");
+}
+
+#[test]
+fn without_a_datetime_x_is_a_sorted_measure_or_the_row() {
+    assert_eq!(
+        auto("size,ms\n1,5\n2,9\n4,20\n").summary(),
+        "x=size, y=ms, 3 rows"
+    );
+    assert_eq!(auto("ms\n5\n9\n20\n").summary(), "x=row, y=ms, 3 rows");
+}
+
+#[test]
+fn by_skips_columns_that_dont_split_the_lines_further() {
+    let plan = auto(
+        "date,host,region,unit,v\n\
+         2026-01-01,a,east,%,1\n2026-01-01,b,west,%,2\n\
+         2026-01-02,a,east,%,3\n2026-01-02,b,west,%,4\n",
+    );
+    assert_eq!(plan.summary(), "x=date, y=v, by=host, 4 rows");
+    assert_eq!(
+        explain(&plan)["ignored"],
+        "region (doesn't split the lines further), unit (one value)"
+    );
+}
+
+#[test]
+fn at_most_ten_lines_keeping_the_largest() {
+    let mut csv = String::from("date,host,v\n");
+    for host in 0..12 {
+        for day in 1..=3 {
+            csv += &format!("2026-01-0{day},h{host:02},{}\n", 100 + host);
+        }
+    }
+    let plan = auto(&csv);
+    assert_eq!(explain(&plan)["lines"].as_array().unwrap().len(), 10);
+    assert_eq!(explain(&plan)["left_out"], "h01, h00");
+    assert_eq!(plan.notes().unwrap(), "left out 2 lines: h01, h00");
+}
+
+#[test]
+fn lines_without_totals_keep_the_first_seen() {
+    let mut csv = String::from("date,host,v\n");
+    for host in 0..12 {
+        csv += &format!("2026-01-01,h{host:02},-{host}.5\n2026-01-02,h{host:02},1\n");
+    }
+    assert_eq!(explain(&auto(&csv))["left_out"], "h10, h11");
+}
+
+#[test]
+fn several_measures_leave_room_for_fewer_series() {
+    let mut csv = String::from("date,host,a,b\n");
+    for host in 0..6 {
+        csv += &format!("2026-01-01,h{host},1,2\n2026-01-02,h{host},1,2\n");
+    }
+    let plan = auto(&csv);
+    assert_eq!(explain(&plan)["lines"].as_array().unwrap().len(), 10);
+    assert_eq!(plan.notes().unwrap(), "left out 1 series (2 lines): h5");
+}
+
+#[test]
+fn missing_days_break_regular_lines() {
+    let plan =
+        auto("date,v\n2026-01-01,1\n2026-01-02,2\n2026-01-03,3\n2026-01-05,5\n2026-01-06,6\n");
+    assert_eq!(explain(&plan)["spacing"], "every 1 day");
+    assert_eq!(explain(&plan)["gaps"], 1);
+    assert_eq!(explain(&plan)["drawn_as"], "lines");
+    assert_eq!(explain(&plan)["lines"][0]["segments"], 2);
+}
+
+#[test]
+fn irregular_times_are_drawn_as_unbroken_steps() {
+    let plan = auto(
+        "date,v\n2026-01-01T00:00,1\n2026-01-01T00:07,2\n2026-01-01T03:00,3\n2026-01-02T00:00,4\n",
+    );
+    assert_eq!(explain(&plan)["spacing"], "irregular");
+    assert_eq!(explain(&plan)["drawn_as"], "steps");
+    assert_eq!(explain(&plan)["lines"][0]["segments"], 1);
+}
+
+#[test]
+fn points_are_sorted_by_x() {
+    let plan = auto("date,v\n2026-01-03,3\n2026-01-01,1\n2026-01-02,2\n");
+    let xs: Vec<f64> = full(&plan)["lines"][0]["segments"][0]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p[0].as_f64().unwrap())
+        .collect();
+    assert!(xs.is_sorted());
+    assert_eq!(xs.len(), 3);
+}
+
+#[test]
+fn points_sharing_an_x_are_dots_not_a_zigzag() {
+    let plan =
+        auto("date,v\n2026-01-01,1\n2026-01-02,2\n2026-01-02,5\n2026-01-03,3\n2026-01-04,4\n");
+    let line = &explain(&plan)["lines"][0];
+    assert_eq!(line["dots"], 2);
+    assert_eq!(line["segments"], 2);
+    assert_eq!(line["points"], 5);
+}
+
+#[test]
+fn measures_more_than_ten_times_apart_get_their_own_panels() {
+    let panels = |csv: &str| explain(&auto(csv))["panels"].clone();
+    assert_eq!(
+        panels("date,a,b\n2026-01-01,1,10\n2026-01-02,2,20\n"),
+        "a, b"
+    );
+    assert_eq!(
+        panels("date,a,b\n2026-01-01,1,10\n2026-01-02,2,21\n"),
+        "b | a"
+    );
+}
+
+#[test]
+fn durations_and_file_sizes_get_units() {
+    let json = r#"{"render-press": "table", "columns": [
+        {"name": "date", "type": "datetime"},
+        {"name": "took", "type": "duration"},
+        {"name": "size", "type": "filesize"}
+    ], "rows": [
+        {"date": "2026-01-01T00:00:00+00:00", "took": 1500000000, "size": 2000000},
+        {"date": "2026-01-02T00:00:00+00:00", "took": 90000000000, "size": 3500000}
+    ]}"#;
+    let table = input::read(json.as_bytes()).unwrap();
+    let plan = plan::plan(&table, &linechart(None, &[], &[]), Options::default()).unwrap();
+    assert_eq!(explain(&plan)["units"], "took: s, size: MB");
+    assert_eq!(explain(&plan)["panels"], "took | size");
+}
+
+#[test]
+fn misspelled_columns_list_the_columns() {
+    let err = plan_csv("date,v\n2026-01-01,1\n", linechart(Some("datee"), &[], &[])).unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "render linechart: no column named 'datee'\nhelp: columns: date (datetime), v (number)"
+    );
+}
+
+#[test]
+fn x_and_y_must_be_plottable() {
+    let csv = "date,host,v\n2026-01-01,a,1\n";
+    let x = plan_csv(csv, linechart(Some("host"), &[], &[])).unwrap_err();
+    assert_eq!(
+        x.message,
+        "--x host is a string column, not a datetime, number or duration"
+    );
+    let y = plan_csv(csv, linechart(None, &["host"], &[])).unwrap_err();
+    assert_eq!(
+        y.message,
+        "--y host is a string column, not a number, duration, file size or bool"
+    );
+    let twice = plan_csv(csv, linechart(None, &["v"], &["v"])).unwrap_err();
+    assert_eq!(twice.message, "'v' is given twice");
+}

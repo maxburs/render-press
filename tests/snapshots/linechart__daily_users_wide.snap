@@ -1,0 +1,54 @@
+---
+source: tests/linechart.rs
+expression: "snapshot(&fixture(\"synthetic/daily-users-wide.json\"))"
+---
+{
+  "summary": "x=date, y=web,mobile,desktop,tablet, 89 rows",
+  "notes": null,
+  "explain": {
+    "chart": "linechart",
+    "rows": 89,
+    "x": "date",
+    "y": "web, mobile, desktop, tablet",
+    "by": "",
+    "x_kind": "datetime",
+    "time_zone": "none, shown as written",
+    "time_labels": "%b %d",
+    "units": "",
+    "types": "date: datetime, web: number, mobile: number, desktop: number, tablet: number",
+    "converted": "date",
+    "ignored": "",
+    "panels": "web, mobile, desktop, tablet",
+    "spacing": "every 1 day",
+    "gaps": 1,
+    "drawn_as": "lines",
+    "rows_without_x": 0,
+    "lines": [
+      {
+        "y": "web",
+        "points": 89,
+        "segments": 2,
+        "dots": 0
+      },
+      {
+        "y": "mobile",
+        "points": 89,
+        "segments": 2,
+        "dots": 0
+      },
+      {
+        "y": "desktop",
+        "points": 89,
+        "segments": 2,
+        "dots": 0
+      },
+      {
+        "y": "tablet",
+        "points": 88,
+        "segments": 3,
+        "dots": 0
+      }
+    ],
+    "left_out": ""
+  }
+}

@@ -1,0 +1,58 @@
+---
+source: tests/linechart.rs
+expression: "snapshot(&fixture(\"derived/ci-daily.json\"))"
+---
+{
+  "summary": "x=day, y=success_rate, by=pipeline, 225 rows",
+  "notes": null,
+  "explain": {
+    "chart": "linechart",
+    "rows": 225,
+    "x": "day",
+    "y": "success_rate",
+    "by": "pipeline",
+    "x_kind": "datetime",
+    "time_zone": "none, shown as written",
+    "time_labels": "%b %d",
+    "units": "",
+    "types": "day: datetime, pipeline: string, success_rate: number",
+    "converted": "day",
+    "ignored": "",
+    "panels": "success_rate",
+    "spacing": "every 1 day",
+    "gaps": 15,
+    "drawn_as": "lines",
+    "rows_without_x": 0,
+    "lines": [
+      {
+        "series": "nightly",
+        "y": "success_rate",
+        "points": 60,
+        "segments": 1,
+        "dots": 0
+      },
+      {
+        "series": "build",
+        "y": "success_rate",
+        "points": 56,
+        "segments": 5,
+        "dots": 0
+      },
+      {
+        "series": "test",
+        "y": "success_rate",
+        "points": 56,
+        "segments": 5,
+        "dots": 0
+      },
+      {
+        "series": "deploy",
+        "y": "success_rate",
+        "points": 53,
+        "segments": 6,
+        "dots": 0
+      }
+    ],
+    "left_out": ""
+  }
+}

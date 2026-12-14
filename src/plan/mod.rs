@@ -7,7 +7,10 @@
 //! round-trips through JSON, so the Nushell module can keep it in a chart
 //! value and pass it back to be drawn.
 
+mod kinds;
 mod linechart;
+mod names;
+mod units;
 
 use std::fmt;
 

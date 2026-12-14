@@ -1,36 +1,831 @@
 //! Line charts: which columns are x, y and by, which lines are kept, which
 //! measures share an axis, and where lines break or step.
 
-use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+
+use super::kinds::{self, Kind, Typed};
+use super::names;
+use super::units::Unit;
 use super::{Error, Options};
 use crate::input::Table;
+
+/// The most lines drawn: series times measures.
+const MAX_LINES: usize = 10;
+/// Plain numbers share an axis when their largest values are within this
+/// factor of each other.
+const SHARE_RATIO: f64 = 10.0;
+const DAY_MS: f64 = 86_400_000.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LinePlan {
     pub(crate) rows: usize,
+    /// Rows left out because their x is empty.
+    pub(crate) rows_without_x: usize,
+    pub(crate) x: X,
+    pub(crate) y: Vec<Measure>,
+    pub(crate) by: Vec<String>,
+    pub(crate) columns: Vec<ColumnUse>,
+    /// Stacked panels sharing the x axis, top first, each holding the
+    /// indexes into `y` of the measures that share its y axis.
+    pub(crate) panels: Vec<Vec<usize>>,
+    /// A line per measure for each series kept, in the order first seen.
+    pub(crate) lines: Vec<Line>,
+    /// Series left out by the line limit.
+    pub(crate) left_out: Vec<String>,
+    pub(crate) spacing: Spacing,
+    /// Draw step-after lines rather than straight ones.
+    pub(crate) steps: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub(crate) enum X {
+    /// No x column: the row number, from 0.
+    Row,
+    Number {
+        column: String,
+    },
+    Duration {
+        column: String,
+        unit: Unit,
+    },
+    /// Milliseconds since 1970 in UTC or, when naive, as written.
+    Datetime {
+        column: String,
+        naive: bool,
+        /// The chrono format of every tick label.
+        format: String,
+    },
+}
+
+impl X {
+    pub(crate) fn column(&self) -> Option<&str> {
+        match self {
+            X::Row => None,
+            X::Number { column } | X::Duration { column, .. } | X::Datetime { column, .. } => {
+                Some(column)
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Measure {
+    pub(crate) column: String,
+    pub(crate) kind: Kind,
+    /// The unit of a duration's or file size's values.
+    pub(crate) unit: Option<Unit>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct ColumnUse {
+    pub(crate) column: String,
+    pub(crate) kind: Kind,
+    /// Read from text by type detection.
+    pub(crate) converted: bool,
+    #[serde(rename = "use")]
+    pub(crate) role: Role,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Role {
+    X,
+    Y,
+    By,
+    Ignored(String),
+}
+
+/// Whether datetime x values are evenly spaced.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "spacing", rename_all = "lowercase")]
+pub(crate) enum Spacing {
+    /// x isn't a datetime.
+    Unchecked,
+    /// Fewer than 4 distinct times, taken as regular.
+    Few,
+    /// Every time is on a grid of `step` milliseconds. `gaps` counts the
+    /// grid times each series misses; its lines break there.
+    Regular { step: f64, gaps: usize },
+    /// Drawn as steps.
+    Irregular,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Line {
+    pub(crate) series: Option<String>,
+    /// Index into `y`.
+    pub(crate) measure: usize,
+    /// Runs of `[x, y]` points to join, sorted by x. A run of one point is
+    /// drawn as a dot.
+    pub(crate) segments: Vec<Vec<[f64; 2]>>,
+    /// Points that share their x with another point of the line, drawn as
+    /// dots rather than joined.
+    pub(crate) dots: Vec<[f64; 2]>,
+}
+
+impl Line {
+    fn points(&self) -> usize {
+        self.segments.iter().map(Vec::len).sum::<usize>() + self.dots.len()
+    }
 }
 
 pub(super) fn plan(
-    _table: &Table,
-    _x: Option<&str>,
-    _y: &[String],
-    _by: &[String],
-    _options: Options,
+    table: &Table,
+    x: Option<&str>,
+    y: &[String],
+    by: &[String],
+    options: Options,
 ) -> Result<LinePlan, Error> {
-    todo!("line chart rules")
+    let cols: Vec<Typed> = table
+        .columns
+        .iter()
+        .map(|c| kinds::detect(c, options.detect_types))
+        .collect();
+    let roles = choose(table, &cols, x, y, by)?;
+    let x_col = roles.x.map(|i| &cols[i]);
+    let x_kind = x_col.map(|c| c.kind);
+
+    let x_unit = x_col
+        .filter(|c| c.kind == Kind::Duration)
+        .map(|c| Unit::for_duration(largest(c.values.iter().flatten().copied())));
+    let xs: Vec<Option<f64>> = match x_col {
+        None => (0..table.rows).map(|i| Some(i as f64)).collect(),
+        Some(c) => {
+            let size = match c.kind {
+                Kind::Datetime => 1000.0,
+                _ => x_unit.map_or(1.0, Unit::size),
+            };
+            c.values.iter().map(|v| v.map(|v| v / size)).collect()
+        }
+    };
+
+    // Series, in the order first seen among rows that have an x.
+    let mut series_names: Vec<String> = Vec::new();
+    let mut series_of: Vec<Option<usize>> = vec![None; table.rows];
+    let mut index: HashMap<String, usize> = HashMap::new();
+    for row in (0..table.rows).filter(|&r| xs[r].is_some()) {
+        let name = roles
+            .by
+            .iter()
+            .map(|&i| label(&table.columns[i].cells[row]))
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let next = series_names.len();
+        let s = *index.entry(name).or_insert_with_key(|name| {
+            series_names.push(name.clone());
+            next
+        });
+        series_of[row] = Some(s);
+    }
+
+    // At most MAX_LINES lines: the largest series by total when the first
+    // measure adds up, otherwise the first seen.
+    let room = (MAX_LINES / roles.y.len()).max(1);
+    let mut kept = vec![true; series_names.len()];
+    let mut left_out = Vec::new();
+    if series_names.len() > room {
+        let first = &cols[roles.y[0]];
+        let present = || {
+            first
+                .values
+                .iter()
+                .zip(&series_of)
+                .filter_map(|(v, s)| Some((*v, (*s)?)))
+        };
+        let adds = matches!(first.kind, Kind::Duration | Kind::Filesize)
+            || (first.kind == Kind::Number
+                && first.integers
+                && present().all(|(v, _)| v.is_none_or(|v| v >= 0.0)));
+        let mut order: Vec<usize> = (0..series_names.len()).collect();
+        if adds {
+            let mut totals = vec![0.0; series_names.len()];
+            for (v, s) in present() {
+                totals[s] += v.unwrap_or(0.0);
+            }
+            order.sort_by(|&a, &b| totals[b].total_cmp(&totals[a]));
+        }
+        for &s in &order[room..] {
+            kept[s] = false;
+            left_out.push(series_names[s].clone());
+        }
+    }
+    let drawn: Vec<usize> = (0..table.rows)
+        .filter(|&r| series_of[r].is_some_and(|s| kept[s]))
+        .collect();
+
+    let mut measures: Vec<Measure> = roles
+        .y
+        .iter()
+        .map(|&i| Measure {
+            column: cols[i].name.clone(),
+            kind: cols[i].kind,
+            unit: None,
+        })
+        .collect();
+    let panels = axis_groups(&roles.y, &cols, &drawn, &mut measures);
+
+    let spacing = match x_col {
+        Some(c) if c.kind == Kind::Datetime => {
+            let times = |rows: &mut dyn Iterator<Item = &usize>| {
+                let mut t: Vec<i64> = rows.map(|&r| c.values[r].unwrap() as i64).collect();
+                t.sort_unstable();
+                t.dedup();
+                t
+            };
+            let all = times(&mut drawn.iter());
+            match grid_step(&all) {
+                None if all.len() < 4 => Spacing::Few,
+                None => Spacing::Irregular,
+                Some(step) => {
+                    let grid = ((all[all.len() - 1] - all[0]) / step + 1) as usize;
+                    let gaps = (0..series_names.len())
+                        .filter(|&s| kept[s])
+                        .map(|s| {
+                            let mut rows = drawn.iter().filter(|&&r| series_of[r] == Some(s));
+                            grid - times(&mut rows).len()
+                        })
+                        .sum();
+                    Spacing::Regular {
+                        step: step as f64 / 1000.0,
+                        gaps,
+                    }
+                }
+            }
+        }
+        _ => Spacing::Unchecked,
+    };
+    let break_after = match spacing {
+        Spacing::Regular { step, .. } => Some(step * 1.5),
+        _ => None,
+    };
+
+    let mut rows_of: Vec<Vec<usize>> = vec![Vec::new(); series_names.len()];
+    for &r in &drawn {
+        rows_of[series_of[r].unwrap()].push(r);
+    }
+    let mut lines = Vec::new();
+    for (s, rows) in rows_of.iter_mut().enumerate().filter(|(s, _)| kept[*s]) {
+        rows.sort_by(|&a, &b| xs[a].unwrap().total_cmp(&xs[b].unwrap()));
+        for (m, &i) in roles.y.iter().enumerate() {
+            let size = measures[m].unit.map_or(1.0, Unit::size);
+            let points: Vec<(f64, Option<f64>)> = rows
+                .iter()
+                .map(|&r| (xs[r].unwrap(), cols[i].values[r].map(|v| v / size)))
+                .collect();
+            let (segments, dots) = split_line(&points, break_after);
+            lines.push(Line {
+                series: (!roles.by.is_empty()).then(|| series_names[s].clone()),
+                measure: m,
+                segments,
+                dots,
+            });
+        }
+    }
+
+    let x_out = match (x_col, x_kind) {
+        (Some(c), Some(Kind::Datetime)) => {
+            let drawn_x = || drawn.iter().map(|&r| xs[r].unwrap());
+            let span = drawn_x().fold(f64::NEG_INFINITY, f64::max)
+                - drawn_x().fold(f64::INFINITY, f64::min);
+            X::Datetime {
+                column: c.name.clone(),
+                naive: c.naive,
+                format: time_format(span).to_owned(),
+            }
+        }
+        (Some(c), Some(Kind::Duration)) => X::Duration {
+            column: c.name.clone(),
+            unit: x_unit.unwrap(),
+        },
+        (Some(c), _) => X::Number {
+            column: c.name.clone(),
+        },
+        (None, _) => X::Row,
+    };
+    let steps = spacing == Spacing::Irregular || measures.iter().all(|m| m.kind == Kind::Bool);
+    let columns = cols
+        .iter()
+        .enumerate()
+        .map(|(i, c)| ColumnUse {
+            column: c.name.clone(),
+            kind: c.kind,
+            converted: c.converted,
+            role: if roles.x == Some(i) {
+                Role::X
+            } else if roles.y.contains(&i) {
+                Role::Y
+            } else if roles.by.contains(&i) {
+                Role::By
+            } else {
+                Role::Ignored(why_ignored(c, roles.by_given).to_owned())
+            },
+        })
+        .collect();
+    Ok(LinePlan {
+        rows: table.rows,
+        rows_without_x: xs.iter().filter(|x| x.is_none()).count(),
+        x: x_out,
+        y: measures,
+        by: roles.by.iter().map(|&i| cols[i].name.clone()).collect(),
+        columns,
+        panels,
+        lines,
+        left_out,
+        spacing,
+        steps,
+    })
+}
+
+struct Roles {
+    x: Option<usize>,
+    y: Vec<usize>,
+    by: Vec<usize>,
+    by_given: bool,
+}
+
+fn choose(
+    table: &Table,
+    cols: &[Typed],
+    x: Option<&str>,
+    y: &[String],
+    by: &[String],
+) -> Result<Roles, Error> {
+    let fail = |message: String| Error {
+        chart: "linechart",
+        message,
+        help: Some(format!(
+            "columns: {}",
+            cols.iter()
+                .map(|c| format!("{} ({})", c.name, c.kind.name()))
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    };
+    let find = |name: &str| {
+        cols.iter()
+            .position(|c| c.name == name)
+            .ok_or_else(|| fail(format!("no column named '{name}'")))
+    };
+    let x_given = x.map(find).transpose()?;
+    let y_given = y.iter().map(|n| find(n)).collect::<Result<Vec<_>, _>>()?;
+    let by_given = by.iter().map(|n| find(n)).collect::<Result<Vec<_>, _>>()?;
+    let mut given: Vec<usize> = x_given
+        .iter()
+        .chain(&y_given)
+        .chain(&by_given)
+        .copied()
+        .collect();
+    given.sort_unstable();
+    if let Some(w) = given.windows(2).find(|w| w[0] == w[1]) {
+        return Err(fail(format!("'{}' is given twice", cols[w[0]].name)));
+    }
+    let kind = |i: usize| cols[i].kind;
+    let a_kind = |i: usize| match kind(i) {
+        Kind::Empty => "an empty column".to_owned(),
+        k => format!("a {} column", k.name()),
+    };
+    if let Some(i) = x_given
+        && !matches!(kind(i), Kind::Datetime | Kind::Number | Kind::Duration)
+    {
+        return Err(fail(format!(
+            "--x {} is {}, not a datetime, number or duration",
+            cols[i].name,
+            a_kind(i)
+        )));
+    }
+    if let Some(&i) = y_given
+        .iter()
+        .find(|&&i| !kind(i).is_measure() && kind(i) != Kind::Bool)
+    {
+        return Err(fail(format!(
+            "--y {} is {}, not a number, duration, file size or bool",
+            cols[i].name,
+            a_kind(i)
+        )));
+    }
+
+    let all = || 0..cols.len();
+    let named_id = |i: usize| names::is_id(&cols[i].name);
+    // x: the first datetime, preferring time names; then a sorted measure,
+    // if another is left for y; otherwise the row number.
+    let x = x_given.or_else(|| {
+        let free = |i: &usize| !y_given.contains(i) && !by_given.contains(i);
+        let datetimes: Vec<usize> = all()
+            .filter(|&i| kind(i) == Kind::Datetime)
+            .filter(free)
+            .collect();
+        let datetime = datetimes
+            .iter()
+            .find(|&&i| names::is_time(&cols[i].name))
+            .or(datetimes.first());
+        if let Some(&i) = datetime {
+            return Some(i);
+        }
+        let measures = all()
+            .filter(|&i| kind(i).is_measure() && !named_id(i))
+            .count();
+        let sorted = all().filter(free).find(|&i| {
+            matches!(kind(i), Kind::Number | Kind::Duration)
+                && !named_id(i)
+                && cols[i].values.iter().flatten().is_sorted()
+        });
+        sorted.filter(|_| measures > 1)
+    });
+
+    // y: every measure left that isn't named like an ID, else the bools.
+    let y = if y_given.is_empty() {
+        let free = |i: &usize| Some(*i) != x && !by_given.contains(i);
+        let measures: Vec<usize> = all()
+            .filter(free)
+            .filter(|&i| kind(i).is_measure() && !named_id(i))
+            .collect();
+        if measures.is_empty() {
+            all()
+                .filter(free)
+                .filter(|&i| kind(i) == Kind::Bool)
+                .collect()
+        } else {
+            measures
+        }
+    } else {
+        y_given
+    };
+    if y.is_empty() {
+        return Err(fail(
+            "nothing to plot: no number, duration or file-size column; use --y".to_owned(),
+        ));
+    }
+
+    // by: repeating strings, each kept only if it splits the rows further.
+    let by = if by_given.is_empty() {
+        let mut kept = Vec::new();
+        let mut groups = vec![0; table.rows];
+        let mut count = 1;
+        for i in all().filter(|&i| {
+            kind(i) == Kind::String
+                && Some(i) != x
+                && !y.contains(&i)
+                && cols[i].distinct > 1
+                && !cols[i].unique()
+        }) {
+            let (split, n) = split_groups(&groups, &table.columns[i].cells);
+            if n > count {
+                kept.push(i);
+                groups = split;
+                count = n;
+            }
+        }
+        kept
+    } else {
+        by_given.clone()
+    };
+    Ok(Roles {
+        x,
+        y,
+        by,
+        by_given: !by_given.is_empty(),
+    })
+}
+
+/// Splits each row's group by a column's values: the new groups and their
+/// number.
+fn split_groups(groups: &[usize], cells: &[Value]) -> (Vec<usize>, usize) {
+    let mut ids: HashMap<(usize, Option<&str>), usize> = HashMap::new();
+    let split = groups
+        .iter()
+        .zip(cells)
+        .map(|(&g, cell)| {
+            let value = cell.as_str().filter(|s| !s.is_empty());
+            let next = ids.len();
+            *ids.entry((g, value)).or_insert(next)
+        })
+        .collect();
+    (split, ids.len())
+}
+
+/// Groups measures that can share an axis, greedily from the largest, and
+/// sets each duration's and file size's unit from its group's largest value.
+fn axis_groups(
+    y: &[usize],
+    cols: &[Typed],
+    drawn: &[usize],
+    measures: &mut [Measure],
+) -> Vec<Vec<usize>> {
+    let tops: Vec<f64> = y
+        .iter()
+        .map(|&i| largest(drawn.iter().filter_map(|&r| cols[i].values[r])))
+        .collect();
+    let mut by_top: Vec<usize> = (0..y.len()).collect();
+    by_top.sort_by(|&a, &b| tops[b].total_cmp(&tops[a]));
+    let mut groups: Vec<(Kind, f64, Vec<usize>)> = Vec::new();
+    for m in by_top {
+        let kind = measures[m].kind;
+        let shares = |g: &&mut (Kind, f64, Vec<usize>)| {
+            g.0 == kind && (kind != Kind::Number || g.1 <= tops[m] * SHARE_RATIO)
+        };
+        match groups.iter_mut().find(shares) {
+            Some(group) => group.2.push(m),
+            None => groups.push((kind, tops[m], vec![m])),
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(kind, top, mut members)| {
+            let unit = match kind {
+                Kind::Duration => Some(Unit::for_duration(top)),
+                Kind::Filesize => Some(Unit::for_filesize(top)),
+                _ => None,
+            };
+            members.sort_unstable();
+            for &m in &members {
+                measures[m].unit = unit;
+            }
+            members
+        })
+        .collect()
+}
+
+/// The step of a regular grid that sorted, distinct times lie on, if they
+/// do: the most common step among the first 501, spanning no more than 1.25
+/// steps per time, with under a fifth of the grid missing.
+fn grid_step(times: &[i64]) -> Option<i64> {
+    if times.len() < 4 {
+        return None;
+    }
+    let mut counts: HashMap<i64, (usize, usize)> = HashMap::new();
+    for (i, w) in times[..times.len().min(501)].windows(2).enumerate() {
+        counts.entry(w[1] - w[0]).or_insert((0, i)).0 += 1;
+    }
+    // Ties go to the step seen first latest, as the prototype's sort did.
+    let (&step, _) = counts.iter().max_by_key(|(_, v)| **v)?;
+    let span = times[times.len() - 1] - times[0];
+    if span as f64 / step as f64 > times.len() as f64 * 1.25 {
+        return None;
+    }
+    if times.iter().any(|t| (t - times[0]) % step != 0) {
+        return None;
+    }
+    let grid = span / step + 1;
+    let missing = grid - times.len() as i64;
+    (missing as f64 <= grid as f64 / 5.0).then_some(step)
+}
+
+/// Splits a line's points, sorted by x, into runs to join: a line breaks at
+/// an empty y, at a gap wider than `break_after`, and around points that
+/// share an x, which become dots.
+fn split_line(
+    points: &[(f64, Option<f64>)],
+    break_after: Option<f64>,
+) -> (Vec<Vec<[f64; 2]>>, Vec<[f64; 2]>) {
+    let mut segments = Vec::new();
+    let mut dots = Vec::new();
+    let mut run: Vec<[f64; 2]> = Vec::new();
+    let mut i = 0;
+    while i < points.len() {
+        let x = points[i].0;
+        let same = points[i..].iter().take_while(|p| p.0 == x).count();
+        let gap = run
+            .last()
+            .zip(break_after)
+            .is_some_and(|(last, limit)| x - last[0] > limit);
+        if same > 1 || points[i].1.is_none() || gap {
+            segments.extend((!run.is_empty()).then(|| std::mem::take(&mut run)));
+        }
+        if same > 1 {
+            dots.extend(
+                points[i..i + same]
+                    .iter()
+                    .filter_map(|&(x, y)| Some([x, y?])),
+            );
+        } else if let Some(y) = points[i].1 {
+            run.push([x, y]);
+        }
+        i += same;
+    }
+    segments.extend((!run.is_empty()).then_some(run));
+    (segments, dots)
+}
+
+/// One label format for the whole time axis, from its span.
+fn time_format(span_ms: f64) -> &'static str {
+    if span_ms > 730.0 * DAY_MS {
+        "%Y-%m"
+    } else if span_ms > 2.0 * DAY_MS {
+        "%b %d"
+    } else {
+        "%H:%M"
+    }
+}
+
+fn label(cell: &Value) -> String {
+    match cell {
+        Value::Null => "null".to_owned(),
+        Value::String(s) if s.is_empty() => "null".to_owned(),
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
+
+/// The largest absolute value, or 0.
+fn largest(values: impl Iterator<Item = f64>) -> f64 {
+    values.map(f64::abs).fold(0.0, f64::max)
+}
+
+fn why_ignored(c: &Typed, by_given: bool) -> &'static str {
+    if names::is_id(&c.name) && c.kind != Kind::String {
+        return "named like an ID";
+    }
+    match c.kind {
+        Kind::String if c.unique() => "unique labels",
+        Kind::String if c.distinct == 1 => "one value",
+        Kind::String if by_given => "not needed",
+        Kind::String => "doesn't split the lines further",
+        Kind::Datetime => "another datetime",
+        Kind::Nested | Kind::Mixed | Kind::Empty => c.kind.name(),
+        _ => "not needed",
+    }
 }
 
 impl LinePlan {
-    pub(super) fn explain(&self) -> serde_json::Value {
-        todo!()
+    fn x_name(&self) -> &str {
+        self.x.column().unwrap_or("row")
+    }
+
+    fn y_names(&self, sep: &str) -> String {
+        let names: Vec<&str> = self.y.iter().map(|m| m.column.as_str()).collect();
+        names.join(sep)
+    }
+
+    fn ignored(&self) -> Vec<(&str, &str)> {
+        self.columns
+            .iter()
+            .filter_map(|c| match &c.role {
+                Role::Ignored(why) => Some((c.column.as_str(), why.as_str())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The plan without its points, in plain strings and numbers.
+    pub(super) fn explain(&self) -> Value {
+        let join = |items: Vec<String>| items.join(", ");
+        let mut out = Map::new();
+        out.insert("chart".into(), json!("linechart"));
+        out.insert("rows".into(), json!(self.rows));
+        out.insert("x".into(), json!(self.x_name()));
+        out.insert("y".into(), json!(self.y_names(", ")));
+        out.insert("by".into(), json!(self.by.join(", ")));
+        let x_kind = match &self.x {
+            X::Row => "row number",
+            X::Number { .. } => "number",
+            X::Duration { .. } => "duration",
+            X::Datetime { .. } => "datetime",
+        };
+        out.insert("x_kind".into(), json!(x_kind));
+        if let X::Datetime { naive, format, .. } = &self.x {
+            let zone = if *naive {
+                "none, shown as written"
+            } else {
+                "UTC"
+            };
+            out.insert("time_zone".into(), json!(zone));
+            out.insert("time_labels".into(), json!(format));
+        }
+        let units = self
+            .y
+            .iter()
+            .filter_map(|m| Some(format!("{}: {}", m.column, m.unit?.name())));
+        let x_unit = match &self.x {
+            X::Duration { column, unit } => Some(format!("{column}: {}", unit.name())),
+            _ => None,
+        };
+        out.insert(
+            "units".into(),
+            json!(join(x_unit.into_iter().chain(units).collect())),
+        );
+        let types = self
+            .columns
+            .iter()
+            .map(|c| format!("{}: {}", c.column, c.kind.name()));
+        out.insert("types".into(), json!(join(types.collect())));
+        let converted = self.columns.iter().filter(|c| c.converted);
+        out.insert(
+            "converted".into(),
+            json!(join(converted.map(|c| c.column.clone()).collect())),
+        );
+        let ignored = self.ignored().into_iter();
+        out.insert(
+            "ignored".into(),
+            json!(join(
+                ignored.map(|(c, why)| format!("{c} ({why})")).collect()
+            )),
+        );
+        let panels: Vec<String> = self
+            .panels
+            .iter()
+            .map(|p| join(p.iter().map(|&m| self.y[m].column.clone()).collect()))
+            .collect();
+        out.insert("panels".into(), json!(panels.join(" | ")));
+        let spacing = match &self.spacing {
+            Spacing::Unchecked => "not checked".to_owned(),
+            Spacing::Few => "too few times to check".to_owned(),
+            Spacing::Regular { step, .. } => format!("every {}", duration_text(*step)),
+            Spacing::Irregular => "irregular".to_owned(),
+        };
+        out.insert("spacing".into(), json!(spacing));
+        let gaps = match self.spacing {
+            Spacing::Regular { gaps, .. } => gaps,
+            _ => 0,
+        };
+        out.insert("gaps".into(), json!(gaps));
+        out.insert(
+            "drawn_as".into(),
+            json!(if self.steps { "steps" } else { "lines" }),
+        );
+        out.insert("rows_without_x".into(), json!(self.rows_without_x));
+        let lines: Vec<Value> = self
+            .lines
+            .iter()
+            .map(|line| {
+                let mut l = Map::new();
+                if let Some(series) = &line.series {
+                    l.insert("series".into(), json!(series));
+                }
+                l.insert("y".into(), json!(self.y[line.measure].column));
+                l.insert("points".into(), json!(line.points()));
+                l.insert("segments".into(), json!(line.segments.len()));
+                l.insert("dots".into(), json!(line.dots.len()));
+                Value::Object(l)
+            })
+            .collect();
+        out.insert("lines".into(), Value::Array(lines));
+        out.insert("left_out".into(), json!(self.left_out.join(", ")));
+        Value::Object(out)
     }
 
     pub(super) fn summary(&self) -> String {
-        todo!()
+        let mut parts = vec![
+            format!("x={}", self.x_name()),
+            format!("y={}", self.y_names(",")),
+        ];
+        if !self.by.is_empty() {
+            parts.push(format!("by={}", self.by.join(" · ")));
+        }
+        let s = if self.rows == 1 { "" } else { "s" };
+        parts.push(format!("{} row{s}", self.rows));
+        parts.join(", ")
     }
 
     pub(super) fn notes(&self) -> Option<String> {
-        todo!()
+        let mut notes = Vec::new();
+        let ignored = self.ignored();
+        if !ignored.is_empty() {
+            let names: Vec<&str> = ignored.iter().map(|(c, _)| *c).collect();
+            notes.push(format!("ignored: {}", names.join(", ")));
+        }
+        if !self.left_out.is_empty() {
+            let mut names: Vec<&str> = self.left_out.iter().take(5).map(String::as_str).collect();
+            if self.left_out.len() > 5 {
+                names.push("…");
+            }
+            let n = self.left_out.len();
+            let what = match (self.y.len(), n) {
+                (1, 1) => "line".to_owned(),
+                (1, _) => "lines".to_owned(),
+                (m, 1) => format!("series ({m} lines)"),
+                (m, _) => format!("series ({} lines)", n * m),
+            };
+            notes.push(format!("left out {n} {what}: {}", names.join(", ")));
+        }
+        if self.rows_without_x > 0 {
+            let s = if self.rows_without_x == 1 { "" } else { "s" };
+            notes.push(format!(
+                "left out {} row{s} with no {}",
+                self.rows_without_x,
+                self.x_name()
+            ));
+        }
+        (!notes.is_empty()).then(|| notes.join("; "))
     }
+}
+
+/// A step in milliseconds, such as `1 day` or `15 min`.
+fn duration_text(ms: f64) -> String {
+    let units = [
+        (DAY_MS, "day", "days"),
+        (3_600_000.0, "h", "h"),
+        (60_000.0, "min", "min"),
+        (1000.0, "s", "s"),
+    ];
+    for (size, one, many) in units {
+        if ms >= size && (ms / size).fract() == 0.0 {
+            let n = ms / size;
+            return format!("{n} {}", if n == 1.0 { one } else { many });
+        }
+    }
+    format!("{ms} ms")
 }

@@ -1,0 +1,48 @@
+---
+source: tests/linechart.rs
+expression: "snapshot(&fixture(\"seattle/fremont-bridge.csv\"))"
+---
+{
+  "summary": "x=date, y=fremont_bridge,fremont_bridge_nb,fremont_bridge_sb, 1464 rows",
+  "notes": null,
+  "explain": {
+    "chart": "linechart",
+    "rows": 1464,
+    "x": "date",
+    "y": "fremont_bridge, fremont_bridge_nb, fremont_bridge_sb",
+    "by": "",
+    "x_kind": "datetime",
+    "time_zone": "none, shown as written",
+    "time_labels": "%b %d",
+    "units": "",
+    "types": "date: datetime, fremont_bridge: number, fremont_bridge_nb: number, fremont_bridge_sb: number",
+    "converted": "date, fremont_bridge, fremont_bridge_nb, fremont_bridge_sb",
+    "ignored": "",
+    "panels": "fremont_bridge, fremont_bridge_nb, fremont_bridge_sb",
+    "spacing": "every 1 h",
+    "gaps": 0,
+    "drawn_as": "lines",
+    "rows_without_x": 0,
+    "lines": [
+      {
+        "y": "fremont_bridge",
+        "points": 1463,
+        "segments": 2,
+        "dots": 0
+      },
+      {
+        "y": "fremont_bridge_nb",
+        "points": 1463,
+        "segments": 2,
+        "dots": 0
+      },
+      {
+        "y": "fremont_bridge_sb",
+        "points": 1463,
+        "segments": 2,
+        "dots": 0
+      }
+    ],
+    "left_out": ""
+  }
+}
