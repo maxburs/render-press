@@ -1,7 +1,7 @@
 # Terminal graphics protocols for a Nushell `render` command: research report
 
 > [!NOTE]
-> Source report for [research.md](../research.md), produced by a research agent on 2026-12-13 and kept unedited. Claims it could not check are marked unverified.
+> Source report for [the findings](../README.md), produced by a research agent on 2026-12-13 and kept unedited. Claims it could not check are marked unverified.
 
 Research date: 2026-12-13. Versions and dates are stated inline. Everything below was checked against a primary source (spec, changelog, source code, issue) unless it is marked **[unverified]** or **[secondary]**. Terminals were not exercised interactively; the agent environment has no GUI, so "supports X" means documentation or source says so. The Nushell output tests were run locally, once with piped output and once under a pty.
 

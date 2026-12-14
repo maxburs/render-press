@@ -1,7 +1,7 @@
 # How a Nushell `render` command should integrate with Nushell 0.117
 
 > [!NOTE]
-> Source report for [research.md](../research.md), produced by a research agent on 2026-12-13 and kept unedited. Claims it could not check are marked unverified.
+> Source report for [the findings](../README.md), produced by a research agent on 2026-12-13 and kept unedited. Claims it could not check are marked unverified.
 
 ## Summary
 

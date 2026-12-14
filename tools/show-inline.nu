@@ -1,7 +1,7 @@
 # Display a PNG inline in the terminal, sized to a number of columns.
 #
-#   use spikes/show-inline.nu
-#   show-inline spikes/bakeoff/out/vl-convert/line-dark.png
+#   use tools/show-inline.nu
+#   show-inline chart.png
 #   show-inline --protocol iterm2 --cols 80 chart.png
 export def main [
   path: path                    # PNG file to display

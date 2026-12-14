@@ -1,7 +1,7 @@
 # Charting libraries for a Nushell `render` command: survey as of 2026-12-13
 
 > [!NOTE]
-> Source report for [research.md](../research.md), produced by a research agent on 2026-12-13 and kept unedited. Claims it could not check are marked unverified.
+> Source report for [the findings](../README.md), produced by a research agent on 2026-12-13 and kept unedited. Claims it could not check are marked unverified.
 
 I did not run any benchmarks or install anything. Latency figures are vendor-reported or my estimates, and each is labelled.
 

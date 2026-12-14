@@ -3,7 +3,7 @@
 
 Cold: median of 5 runs from process start to PNG written.
 Warm: Vega-Lite renders inside one process, if vl_convert is importable
-(spikes/.venv has it: ../.venv/bin/python scripts/time_renders.py).
+(a venv in this folder: .venv/bin/python scripts/time_renders.py).
 """
 
 import json

@@ -1,0 +1,25 @@
+{
+  "name": "term-harness",
+  "private": true,
+  "description": "Screenshot terminal output as VS Code's terminal draws it, headless",
+  "type": "module",
+  "scripts": {
+    "capture": "node src/capture.ts",
+    "check": "tsc"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.29.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.29.0",
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@xterm/addon-image": "0.10.0-beta.335",
+    "@xterm/xterm": "6.1.0-beta.337",
+    "playwright-core": "^1.66.0",
+    "typescript": "^7.0.2"
+  }
+}

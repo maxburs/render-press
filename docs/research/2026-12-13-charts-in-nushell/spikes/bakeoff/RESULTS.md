@@ -1,7 +1,7 @@
 # Chart library bake-off
 
 The same three datasets rendered with five libraries, to compare default chart
-quality and speed for [research.md](../../docs/research.md). Run on
+quality and speed for [the findings](../../README.md). Run on
 2026-12-13 on an Apple Silicon Mac.
 
 ## Datasets
@@ -95,8 +95,9 @@ CARGO_TARGET_X86_64_APPLE_DARWIN_LINKER=$PWD/../scripts/cc-arm64.sh cargo build 
 ./target/release/flame-render ../data/flame.txt ../out/inferno/icicle.png --inverted
 cd ..
 
-# Timings; the venv adds the in-process Vega-Lite numbers
-../.venv/bin/python scripts/time_renders.py
+# Timings. A venv with vl-convert-python adds the in-process Vega-Lite numbers.
+python3 -m venv .venv && .venv/bin/pip install vl-convert-python==1.9.0
+.venv/bin/python scripts/time_renders.py
 
 # nu_plugin_charton: download the v0.9.2 nu_plugin_charton-aarch64-apple-darwin
 # release into bin/dl/, then load it for one session only

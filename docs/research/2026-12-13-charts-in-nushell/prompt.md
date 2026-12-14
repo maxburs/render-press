@@ -1,7 +1,8 @@
 # Research brief: charts in Nushell
 
 This is the original request, with answers to follow-up questions folded in.
-The findings are in [research.md](./research.md).
+The findings are in [README.md](./README.md), and the recommendation became
+[RFC: render architecture](../../rfc/2026-12-13-render-architecture/README.md).
 
 ## Goal
 
@@ -83,5 +84,6 @@ default profile. Nushell 0.117.0.
 
 ## Deliverables
 
-- [research.md](./research.md): findings, a comparison of approaches, and a
-  recommendation. Other files as needed.
+- `docs/research.md`: findings, a comparison of approaches, and a
+  recommendation. Other files as needed. (Now [README.md](./README.md), with
+  the recommendation in the RFC linked above.)

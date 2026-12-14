@@ -1,0 +1,17 @@
+# Docs
+
+RFCs propose changes and record decisions; research records what we found and
+why. Each lives in a dated folder, listed here newest first. How to add one is
+in [AGENTS.md](../AGENTS.md#where-things-go).
+
+## RFCs
+
+| RFC | Status | Summary |
+|---|---|---|
+| [Render architecture](rfc/2026-12-13-render-architecture/README.md) | Proposed | Describe charts in Vega-Lite and draw them inline with the kitty protocol, starting as a Nushell module; line charts, then timelines and flame charts. |
+
+## Research
+
+| Research | Summary |
+|---|---|
+| [Charts in Nushell](research/2026-12-13-charts-in-nushell/README.md) | Terminal image protocols tested in iTerm2 and VS Code, Kusto's `render` and other prior art, Nushell integration, and a comparison of five charting libraries. |
