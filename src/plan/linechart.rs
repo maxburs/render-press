@@ -322,7 +322,7 @@ pub(super) fn plan(
             } else if roles.by.contains(&i) {
                 Role::By
             } else {
-                Role::Ignored(why_ignored(c, roles.by_given).to_owned())
+                Role::Ignored(why_ignored(c, &roles).to_owned())
             },
         })
         .collect();
@@ -345,6 +345,7 @@ struct Roles {
     x: Option<usize>,
     y: Vec<usize>,
     by: Vec<usize>,
+    y_given: bool,
     by_given: bool,
 }
 
@@ -438,6 +439,7 @@ fn choose(
     });
 
     // y: every measure left that isn't named like an ID, else the bools.
+    let y_was_given = !y_given.is_empty();
     let y = if y_given.is_empty() {
         let free = |i: &usize| Some(*i) != x && !by_given.contains(i);
         let measures: Vec<usize> = all()
@@ -488,6 +490,7 @@ fn choose(
         x,
         y,
         by,
+        y_given: y_was_given,
         by_given: !by_given.is_empty(),
     })
 }
@@ -640,18 +643,23 @@ fn largest(values: impl Iterator<Item = f64>) -> f64 {
     values.map(f64::abs).fold(0.0, f64::max)
 }
 
-fn why_ignored(c: &Typed, by_given: bool) -> &'static str {
+/// Why a column the flags made unnecessary is ignored. `--explain` lists these,
+/// but the note on stderr doesn't: the user chose to leave them out.
+const NOT_NEEDED: &str = "not needed";
+
+fn why_ignored(c: &Typed, roles: &Roles) -> &'static str {
     if names::is_id(&c.name) && c.kind != Kind::String {
         return "named like an ID";
     }
     match c.kind {
         Kind::String if c.unique() => "unique labels",
         Kind::String if c.distinct == 1 => "one value",
-        Kind::String if by_given => "not needed",
+        Kind::String if roles.by_given => NOT_NEEDED,
         Kind::String => "doesn't split the lines further",
         Kind::Datetime => "another datetime",
         Kind::Nested | Kind::Mixed | Kind::Empty => c.kind.name(),
-        _ => "not needed",
+        Kind::Bool if !roles.y_given => "a bool beside measures",
+        _ => NOT_NEEDED,
     }
 }
 
@@ -787,9 +795,11 @@ impl LinePlan {
 
     pub(super) fn notes(&self) -> Option<String> {
         let mut notes = Vec::new();
-        let ignored = self.ignored();
-        if !ignored.is_empty() {
-            let names: Vec<&str> = ignored.iter().map(|(c, _)| *c).collect();
+        let names: Vec<&str> = (self.ignored().into_iter())
+            .filter(|(_, why)| *why != NOT_NEEDED)
+            .map(|(c, _)| c)
+            .collect();
+        if !names.is_empty() {
             notes.push(format!("ignored: {}", names.join(", ")));
         }
         if !self.left_out.is_empty() {

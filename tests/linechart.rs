@@ -341,3 +341,21 @@ fn x_and_y_must_be_plottable() {
     let twice = plan_csv(csv, linechart(None, &["v"], &["v"])).unwrap_err();
     assert_eq!(twice.message, "'v' is given twice");
 }
+
+#[test]
+fn columns_left_out_by_flags_get_no_note() {
+    let plan = plan_csv(
+        "date,a,b,up\n2026-01-01,1,2,true\n2026-01-02,3,4,false\n",
+        linechart(None, &["a"], &[]),
+    )
+    .unwrap();
+    assert_eq!(explain(&plan)["ignored"], "b (not needed), up (not needed)");
+    assert_eq!(plan.notes(), None);
+}
+
+#[test]
+fn bools_beside_measures_get_a_note() {
+    let plan = auto("date,a,up\n2026-01-01,1,true\n2026-01-02,3,false\n");
+    assert_eq!(explain(&plan)["ignored"], "up (a bool beside measures)");
+    assert_eq!(plan.notes().unwrap(), "ignored: up");
+}
