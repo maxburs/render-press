@@ -24,9 +24,12 @@ const SWATCH: f64 = 10.0;
 /// Space between groups of rows, where a line separates them.
 const GAP: f64 = 4.0;
 /// Rows are this tall if there's room, and never shorter than the least.
+/// Rows with lane labels need room for them; bars alone, as in a deep
+/// flame chart, can be thinner, so the whole chart fits the terminal.
 const ROOMY_ROW: f64 = 16.0;
 const MAX_ROW: f64 = 28.0;
 const MIN_ROW: f64 = 8.0;
+const MIN_BARE_ROW: f64 = 5.0;
 /// How far an open bar fades out past the end of the data, and the opacity
 /// of each step of the fade.
 const FADE_WIDTH: f64 = 24.0;
@@ -100,7 +103,12 @@ pub(super) fn draw(chart: &Bars, style: &Style) -> String {
     if let Some(max) = style.max_height {
         row_h = row_h.min((f64::from(max) - chrome) / rows as f64);
     }
-    let row_h = row_h.max(MIN_ROW).floor();
+    let min_row = if chart.groups.iter().any(|g| g.label.is_some()) {
+        MIN_ROW
+    } else {
+        MIN_BARE_ROW
+    };
+    let row_h = row_h.max(min_row).floor();
     let bottom = top + gaps + row_h * rows as f64;
     let height = (bottom + x_axis_h).ceil();
     let mut row_top = Vec::with_capacity(rows);

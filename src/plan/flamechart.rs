@@ -18,9 +18,10 @@ use super::times::{DAY_MS, time_format};
 use super::{Error, Options};
 use crate::input::Table;
 
-/// The most rows drawn, so the chart stays readable in a terminal 30 rows
-/// tall. Deeper levels are left out to fit.
-const MAX_ROWS: usize = 24;
+/// The most rows drawn. A flame chart grows taller, rather than leaving
+/// levels out, up to this; past it, deeper levels are left out to fit, then
+/// roots that overlap others.
+const MAX_ROWS: usize = 64;
 /// The most names a note lists.
 const NAMED: usize = 5;
 /// The most spans `--explain` lists as having parallel children.

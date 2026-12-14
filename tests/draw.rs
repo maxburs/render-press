@@ -345,3 +345,25 @@ fn folded_stacks_colored_by_name() {
     let plan = flamechart_bytes(FOLDED, None);
     insta::assert_snapshot!(draw::svg(&plan, &dark(26 * 16)));
 }
+
+#[test]
+fn deep_flame_charts_get_thin_unlabeled_rows_to_fit_the_terminal() {
+    let mut csv = String::from("id,parent_id,name,start,end\n");
+    for i in 1..=64 {
+        let parent = if i == 1 {
+            String::new()
+        } else {
+            (i - 1).to_string()
+        };
+        csv += &format!(
+            "{i},{parent},step {i},2026-01-01T00:{:02}:00Z,2026-01-01T02:00:00Z\n",
+            i / 2
+        );
+    }
+    let plan = flamechart_bytes(csv.as_bytes(), None);
+    let inline = draw::svg(&plan, &dark(30 * 16));
+    assert!(svg_height(&inline) <= 30 * 16);
+    assert!(!inline.contains("\nstep 64\n</text>"));
+    let file = draw::svg(&plan, &Style::saved());
+    assert!(file.contains("\nstep 64\n</text>"));
+}

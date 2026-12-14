@@ -20,6 +20,31 @@ fn run_steps() -> Plan {
     plan::plan(&table, &flamechart(""), Options::default()).unwrap()
 }
 
+/// `n` copies of the pipeline run at the same time, as when runs overlap,
+/// each with ids of its own.
+fn overlapping_runs(n: u64) -> Plan {
+    let bytes = std::fs::read(format!(
+        "{}/tests/fixtures/synthetic/run-steps.json",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap();
+    let steps: Vec<Value> = serde_json::from_slice(&bytes).unwrap();
+    let mut rows = Vec::new();
+    for run in 0..n {
+        for step in &steps {
+            let mut step = step.clone();
+            step["id"] = json!(step["id"].as_u64().unwrap() + run * 100);
+            match step["parent_id"].as_u64() {
+                Some(parent) => step["parent_id"] = json!(parent + run * 100),
+                None => step["name"] = json!(format!("release #{}", 482 + run)),
+            }
+            rows.push(step);
+        }
+    }
+    let table = input::read(&serde_json::to_vec(&rows).unwrap()).unwrap();
+    plan::plan(&table, &flamechart(""), Options::default()).unwrap()
+}
+
 /// A flame chart request from flags as typed: `--name step --path stack`.
 fn flamechart(flags: &str) -> Request {
     let words: Vec<&str> = flags.split_whitespace().collect();
@@ -145,7 +170,7 @@ fn assert_laid_out(plan: &Plan) {
         .collect();
     let overlap = |a: (f64, f64), b: (f64, f64)| a.0 < b.1 && b.0 < a.1;
     let n = spans.len();
-    assert!(full["chart_rows"].as_u64().unwrap() <= 24);
+    assert!(full["chart_rows"].as_u64().unwrap() <= 64);
     // Each span's subtree: its time and rows.
     let mut extent: Vec<(f64, f64)> = spans.iter().map(|s| (s.0, s.1)).collect();
     let mut deepest: Vec<usize> = spans.iter().map(|s| s.2).collect();
@@ -455,8 +480,18 @@ fn paths_split_on_slashes_or_come_as_lists() {
 }
 
 #[test]
+fn overlapping_runs_get_taller_and_keep_every_level() {
+    let plan = overlapping_runs(4);
+    let explain = plan.explain();
+    assert_eq!(explain["levels"], 4);
+    assert_eq!(explain["chart_rows"], 32);
+    assert!(!notes(&plan).contains("to fit"), "{}", notes(&plan));
+    assert_laid_out(&plan);
+}
+
+#[test]
 fn too_many_levels_are_cut_to_fit() {
-    let chain: Vec<String> = (1..=30)
+    let chain: Vec<String> = (1..=70)
         .map(|i| {
             format!(
                 "{i} {} n{i} 0 9",
@@ -469,21 +504,21 @@ fn too_many_levels_are_cut_to_fit() {
         })
         .collect();
     let plan = auto(&spans(&chain.join(";")));
-    assert_eq!(rows(&plan).len(), 24);
+    assert_eq!(rows(&plan).len(), 64);
     assert_eq!(
         notes(&plan),
-        "drew 24 of 30 levels to fit 24 rows, leaving out 6 deeper spans"
+        "drew 64 of 70 levels to fit 64 rows, leaving out 6 deeper spans"
     );
 }
 
 #[test]
 fn too_many_overlapping_roots_are_cut_to_fit() {
-    let roots: Vec<String> = (1..=30).map(|i| format!("{i} - r{i} 0 9")).collect();
+    let roots: Vec<String> = (1..=70).map(|i| format!("{i} - r{i} 0 9")).collect();
     let plan = auto(&spans(&roots.join(";")));
-    assert_eq!(rows(&plan).len(), 24);
+    assert_eq!(rows(&plan).len(), 64);
     assert_eq!(
         notes(&plan),
-        "left out 6 roots that overlap others, to fit 24 rows: r25, r26, r27, r28, r29, …"
+        "left out 6 roots that overlap others, to fit 64 rows: r65, r66, r67, r68, r69, …"
     );
 }
 
