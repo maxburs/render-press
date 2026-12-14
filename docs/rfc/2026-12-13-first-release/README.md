@@ -4,10 +4,11 @@
 [RFC: render architecture](../2026-12-13-render-architecture/README.md),
 keeping that RFC's column rules.
 
-What to build and publish as render-press v0.1: a Rust program,
-`render-press`, that reads a table, picks its columns, draws a line chart with
+What to build as render-press v0.1: a Rust program, `render`, that reads a
+table, picks its columns, draws a line chart, timeline or flame chart with
 plotters, and shows it inline or writes a file, plus a small Nushell module
-that gives Nushell users `render`. The evidence is in
+that gives Nushell the same `render`. Publishing to package registries comes
+after v0.1; the design keeps it easy. The evidence is in
 [Research: building and publishing v0.1](../../research/2026-12-13-building-and-publishing/README.md),
 the [line chart prototype](../../research/2026-12-13-linechart-prototype/README.md)
 and [Research: charts in Nushell](../../research/2026-12-13-charts-in-nushell/README.md).
@@ -16,53 +17,56 @@ Accepting this RFC means:
 
 1. One Rust program does the work, and the Nushell module only adapts it.
 2. plotters draws each chart as an SVG, and resvg turns it into a PNG.
-3. The program is `render-press`; in Nushell, the command is `render`.
-4. v0.1 is published to GitHub Releases, crates.io, a Homebrew tap, this
-   repo's Nix flake and npm.
-5. v0.1 covers line charts only, as listed in [Scope](#scope).
+3. The command is `render`, in bash and Nushell alike. The project is
+   render-press.
+4. v0.1 draws line charts, then timelines, then flame charts, as listed in
+   [Scope](#scope).
+5. v0.1 is installed from this repo. Publishing to registries comes after it;
+   [Publishing, after v0.1](#publishing-after-v01) sketches a plan to decide
+   then.
 
 ## Why change the plan
 
 The earlier RFC built `render` as a Nushell module that runs vl-convert. That
 suited a prototype, with no build step and column rules that were quick to
-tune, but not a release:
+tune, but not a tool for everyday use:
 
-- **It can't be published.** A Nushell module that needs a 70 MB program on
-  the PATH fits no registry, and bash users would need Nushell too.
+- **Bash needs Nushell, and the module can't be published.** A Nushell module
+  that needs a 70 MB program on the PATH fits no registry.
 - **It's slow on big tables.** 100,000 rows took 3.7 s at the prompt and 6 s
   from bash, more than half of it in Nushell's per-row work.
-- **Publishing settles the language.** Rust reaches every registry on the list
-  with one release tool. A Node program needs Node installed, or becomes a
-  single file of 100 MB or more.
+- **Publishing later settles the language now.** Rust reaches every registry
+  on the list with one release tool. A Node program needs Node installed, or
+  becomes a single file of 100 MB or more.
 - **We'd rather write styling code than ship a JavaScript engine.** Vega-Lite
   in Node is the least drawing work, but needs Node. Vega-Lite in Rust means
   embedding V8: a 73 MB program, fragile Nix builds, and a 2.0 release stuck
   as a release candidate. plotters drew the bakeoff's line chart in 31 ms, as
   a 1.1 MB program, but we style its charts ourselves. That's the trade: v0.1
-  settles the commands, column rules, Nushell setup and publishing, and keeps
-  plotters behind one module so it can be replaced.
+  settles the commands, column rules and Nushell setup for all three charts,
+  and keeps plotters behind one module so it can be replaced.
 
 ## Recommendation
 
 ### 1. One program; Nushell adapts it
 
-`render-press` does everything. It reads CSV or JSON from a file or stdin,
-picks the columns, draws the chart, and shows it inline or writes a file. The
-column rules exist once, so bash and Nushell can't disagree, and the program
-works without Nushell.
+`render` does everything. It reads CSV or JSON from a file or stdin, picks the
+columns, draws the chart, and shows it inline or writes a file. The column
+rules exist once, so bash and Nushell can't disagree, and the program works
+without Nushell.
 
-The Nushell module, `render`, doesn't pick columns or draw:
+The Nushell module, also `render`, doesn't pick columns or draw:
 
 - **It sends the table as JSON with each column's type,** since plain JSON
   turns durations and file sizes into bare numbers. Polars dataframes are
   converted to tables first, with type detection off, since they're already
   typed.
-- **It plans the chart at once and returns a chart value.** `render` runs
-  `render-press` to make the plan, so a wrong column fails straight away, as
-  in the prototype, and the value holds the plan rather than the raw table.
-  The display hook, `render show`, `to png` and `to svg` each pass the plan
-  back to `render-press` to draw: dark and sized to the terminal at the
-  prompt, light when saved.
+- **It plans the chart at once and returns a chart value.** The module runs
+  the program, as `^render`, to make the plan, so a wrong column fails
+  straight away, as in the prototype, and the value holds the plan rather
+  than the raw table. The display hook, `render show`, `to png` and `to svg`
+  each pass the plan back to the program to draw: dark and sized to the
+  terminal at the prompt, light when saved.
 - **It talks to the program through commands kept out of `--help`:** one
   returns the whole plan, rows included, as JSON, and one draws a plan,
   either to the terminal or as PNG or SVG bytes on stdout for `save`.
@@ -84,9 +88,11 @@ The Nushell module, `render`, doesn't pick columns or draw:
 - **The styling is ours.** That means a palette that reads on dark and light
   backgrounds, a quiet grid, time labels in one format chosen from the span
   (the prototype's fix for Vega-Lite's mixed labels), thousands separators, a
-  legend, and stacked panels for measures that can't share an axis. A basic
-  chart took about 45 lines in the bakeoff; with the prototype's rules, expect
-  a few hundred.
+  legend, and stacked panels for measures that can't share an axis. Timelines
+  and flame charts add bars with labels that fit inside them, and fixed
+  colors for common states such as failed. A basic line chart took about 45
+  lines in the bakeoff; with the prototype's rules, expect a few hundred per
+  chart kind.
 - **The renderer can be swapped.** The plan holds no plotters types, colors or
   pixel sizes, so moving to charts-rs or our own SVG, or adding ASCII, changes
   only `draw`.
@@ -94,11 +100,11 @@ The Nushell module, `render`, doesn't pick columns or draw:
 ### 3. Modules
 
 ```
-Cargo.toml        the render-press package, one program
+Cargo.toml        the render-press package; [[bin]] names the program render
 src/
   main.rs         flags, a file or stdin, exit codes, --out files, the summary line
   input/          bytes → Table                   CSV, JSON, the module's typed JSON
-  plan/           Table + chart + options → Plan  type detection, column choice, normalized rows
+  plan/           Table + chart + options → Plan  type detection, column choice per chart kind, normalized rows
   draw/           Plan + style → SVG or PNG       plotters, resvg, the font
   terminal/       PNG → shown inline, or why not  image format, size; nothing when output is captured
 render/mod.nu     the Nushell module, embedded in the program
@@ -106,16 +112,19 @@ tests/            command-line tests; fixtures stay in tests/fixtures/
 ```
 
 Each module exposes one or two functions, and Rust's privacy rules hide the
-rest. The types that cross between modules:
+rest. Each chart kind has its own rules in `plan` and its own drawing in
+`draw`, sharing type detection, axes, colors and text. The types that cross
+between modules:
 
 - **Table:** column names, cells, and any types the input declared, as
   Nushell's do.
-- **Plan:** the column roles, the type conversions, the normalized rows, and
-  the choices that depend on the data itself: which lines are kept or left
-  out, axes and panels, gaps, and steps. `--explain` prints it as JSON
-  without the rows, as the prototype did, and the Nushell module parses that
-  into a value. The module's chart values hold all of it, and pass it back to
-  be drawn.
+- **Plan:** the chart kind, the column roles, the type conversions, the
+  normalized rows, and the choices that depend on the data itself: for line
+  charts, which lines are kept or left out, axes and panels, gaps, and steps;
+  for timelines, lanes and where each state ends; for flame charts, each
+  span's row. `--explain` prints it as JSON without the rows, as the
+  prototype did, and the Nushell module parses that into a value. The
+  module's chart values hold all of it, and pass it back to be drawn.
 - **Style:** theme and size, passed to `draw` separately so the plan stays the
   same for every output.
 
@@ -128,79 +137,82 @@ images, `terminal` shows them, and `main.rs` writes files. `input` and
 ### 4. Commands
 
 ```sh
-render-press linechart daily-users.csv
-render-press linechart --y active_users --by platform --out users.png < daily-users.csv
+render linechart daily-users.csv
+render linechart --y active_users --by platform --out users.png < daily-users.csv
 # prints: wrote users.png (linechart: x=date, y=active_users, by=platform, 355 rows)
 ```
 
 ```nu
 use render *
 open daily-users.csv | render linechart --y [active_users]
+open ha-history.json | flatten | where entity_id =~ router | render timeline
 ```
 
-- **The program installs only as `render-press`.** Homebrew core and nixpkgs
-  both install Render.com's CLI as `render`. In Nushell, `render` is the
-  module's command, which runs `^render-press`. Bash users can add
-  `alias render=render-press`; agents call `render-press`, since their shells
-  don't load aliases.
+- **The command is `render` everywhere.** Bash, agents and Nushell use the
+  same name and flags, so examples and agent instructions carry over. In
+  Nushell, `use render *` takes precedence over the program, which the module
+  runs as `^render`. Render.com's CLI also installs as `render`, from Homebrew
+  core and nixpkgs; on a machine with both, the first on the PATH wins.
+  Publishing decides whether to add a second command name, such as `r-press`.
 - **Flags follow the vision,** with `--y a,b` from bash and `--y [a b]` in
-  Nushell. From bash, the table comes from a file path or stdin; agents often
-  try a path first.
-- **`render-press init nu` prints the module.** The README's setup saves it
-  each time Nushell starts, where `use render *` finds it, as zoxide
-  regenerates its setup, so the module always matches the program. Nothing
+  Nushell. Each role a chart picks has a flag that overrides it:
+  - line charts: `--x`, `--y` and `--by`;
+  - timelines: `--start`, `--end` or `--duration`, `--by` for the lanes, and
+    `--color`. A state change has only a start, and its state is the color;
+  - flame charts: the same time flags, `--name`, `--color`, and `--id` with
+    `--parent`, or `--path`.
+
+  The names can change while building. From bash, the table comes from a file
+  path or stdin; agents often try a path first.
+- **`render init nu` prints the module.** The README's setup has Nushell save
+  it at each start, as zoxide's setup does, to a directory where
+  `use render *` finds it, so the module always matches the program. Nothing
   edits the user's config for them.
 
 ### 5. The terminal
 
-`render-press` checks its output, not its input, as the vision says: unlike
-the prototype, which also required stdin to be a terminal, it draws with data
+`render` checks its output, not its input, as the vision says: unlike the
+prototype, which also required stdin to be a terminal, it draws with data
 piped in. It draws only when stdout is a terminal that's known to show
 images: `TERM_PROGRAM` is `iTerm.app` or `vscode`, or `TERM` is
-`xterm-kitty`. It sends a PNG drawn at 2x, as the prototype did, so text is
-sharp on Retina screens, with the kitty protocol, asking the terminal not to
-reply, and never queries the terminal.
+`xterm-kitty`. It sends a PNG drawn at 2x, as the prototype did, for sharp
+text on Retina screens, using the kitty protocol with replies turned off, and
+never queries the terminal.
 
 Anywhere else, including captured output and other terminals, it prints a
 hint to use `--out` or `--explain` to stderr and exits with 1. `--out` prints
 one summary line, and `--explain` prints the plan; neither writes escape
 codes.
 
-### 6. Publishing
+### 6. Installing v0.1
 
-| Where | How |
-|---|---|
-| GitHub Releases | `dist`'s release workflow, on a version tag: programs for macOS (arm64 and Intel) and Linux (x64 and arm64), with checksums and a shell installer |
-| Homebrew | A tap, `brew install maxburs/tap/render-press`, with the formula pushed by `dist` |
-| npm | `dist`'s npm package, which downloads the program when installed |
-| crates.io | `cargo install render-press`. The first publish is by hand, then from CI. |
-| Nix | `nix run github:maxburs/render-press`, built with `buildRustPackage` in this repo's flake |
-
-Homebrew core can come once the repo qualifies (30 days old and, for a
-self-submission, 225 stars), and nixpkgs after that.
+v0.1 isn't published. It installs from this repo: v0.1 adds a package to this
+repo's flake, built with `buildRustPackage`, for
+`nix profile install github:maxburs/render-press`, and
+`cargo install --path .` works from a checkout in the dev shell. Then
+`render init nu` sets up Nushell, as above.
 
 ### 7. Pipelines
 
-- **On every push and pull request,** on macOS and Linux, in the Nix dev
-  shell so CI uses the same Rust and Nushell as local work: formatting,
-  lints, the Rust and Nushell tests, and `dist plan` to catch release
-  configuration errors.
-- **On `v*` tags,** `dist`'s generated release workflow builds the programs,
-  creates the GitHub release, updates the tap and publishes to npm; a
-  separate job publishes the crate. Versions are bumped by hand; release-plz
-  can automate that if releases get frequent.
-- **Secrets:** a token that can push to the tap repo, and an npm token unless
-  `dist`'s npm package works with trusted publishing. crates.io uses trusted
-  publishing after the first manual publish.
+On every push and pull request, on macOS and Linux, CI runs in the Nix dev
+shell, so it uses the same Rust and Nushell as local work: formatting, lints,
+and the Rust and Nushell tests. The release pipeline comes with
+[publishing](#publishing-after-v01).
 
 ### 8. Tests
 
 Tests call each module's public functions, or run the program:
 
-- **Column choice:** the prototype's seven fixture cases as plan snapshots
-  (with insta), approved by hand. They cover type detection too.
-- **Drawing:** SVG snapshots for a few plans, and a check that every line the
-  plan keeps appears in the SVG, which catches charts that come out empty.
+- **Column choice:** plan snapshots (with insta), approved by hand, which
+  cover type detection too:
+  - line charts: the prototype's seven fixture cases;
+  - timelines: intervals from `ci-runs.json`, and state changes from the
+    Home Assistant history;
+  - flame charts: a new synthetic fixture, one pipeline run with stages, jobs
+    and tasks, where two jobs run in parallel and their tasks overlap.
+- **Drawing:** SVG snapshots for a few plans, and a check that every line,
+  bar or span the plan keeps appears in the SVG, which catches charts that
+  come out empty.
 - **Captured output:** the prototype's agent-path cases, run with output
   captured. Any escape byte, wrong exit code or wrong summary line fails.
 - **The terminal:** the image format chosen for each environment, with fake
@@ -209,38 +221,82 @@ Tests call each module's public functions, or run the program:
   (which must write a PNG), `render show`, and a user's closure hook still
   running. The prompt cases use the prototype's REPL driver, moved to
   `tools/`.
-- **Speed:** a benchmark at 355, 1,464 and 100,000 rows. Aim for about 0.1 s
-  from Enter to picture for typical tables, against the prototype's 0.5 s,
-  and under 1 s for 100,000 rows.
+- **Speed:** line charts at 355, 1,464 and 100,000 rows (`daily-users.csv`,
+  `fremont-bridge.csv` and generated CI runs, as the prototype measured), and
+  each timeline and flame chart fixture. Aim for about 0.1 s from Enter to
+  picture for typical tables, against the prototype's 0.5 s, and under 1 s for
+  100,000 rows.
 - **How it looks:** the screenshot tools in iTerm2 and VS Code, before each
-  release.
+  chart kind is called done.
 
 ## Scope
 
-In v0.1:
+In v0.1, in this order:
 
-- **`linechart` only,** with the
-  [line chart rules](../2026-12-13-render-architecture/README.md#render-linechart)
-  from the earlier RFC, plus the prototype's additions.
+1. **`linechart`,** with the
+   [line chart rules](../2026-12-13-render-architecture/README.md#render-linechart)
+   from the earlier RFC, plus the prototype's additions.
+2. **`timeline`,** with the
+   [timeline rules](../2026-12-13-render-architecture/README.md#render-timeline):
+   lanes of intervals, or of state changes such as Home Assistant history.
+3. **`flamechart`,** with the
+   [flame chart rules](../2026-12-13-render-architecture/README.md#render-flamechart):
+   one run's nested steps over time, with parallel jobs kept apart.
+
+Each is done when its fixtures pass and it looks right in iTerm2 and VS Code.
+That's MVP1 from the [vision](../../vision.md), plus flame charts. Across all
+three:
+
 - **Inputs:** Nushell tables and dataframes, and CSV or JSON (an array of
   records, or JSON Lines) from a file or stdin. Type detection is on by
   default; `--no-detect-types` turns it off.
-- **Options:** `--x`, `--y`, `--by`, `--explain`, `--out` (`.png`, `.svg` or
-  `.md`, which writes the Markdown and a PNG beside it), and `--theme`.
+- **Options:** each chart's role flags (see [Commands](#4-commands)),
+  `--explain`, `--out` (`.png`, `.svg` or `.md`, which writes the Markdown
+  and a PNG beside it), and `--theme`.
 - **Nushell:** chart values, `render show`, `save chart.png` and
   `save chart.svg`.
 - **Output:** inline in iTerm2, VS Code and kitty; dark inline, light when
   saved.
-- **Platforms:** macOS, tested. Linux programs are built but untested.
+- **Platforms:** macOS. CI runs the tests on Linux too.
 
-Not in v0.1: timelines (next, completing MVP1), flame charts, ASCII, HTML,
-live updates, terminal queries and background detection, sixel, Windows, and
-downsampling, unless 100,000 rows misses its target.
+Not in v0.1: publishing to registries (next), icicles and flame graphs that
+total time across runs, ASCII, HTML, live updates, terminal queries and
+background detection, sixel, Windows, and downsampling, unless 100,000 rows
+misses its target.
+
+## Publishing, after v0.1
+
+The plan for the release after v0.1, from the
+[research](../../research/2026-12-13-building-and-publishing/README.md#publishing).
+The package is render-press everywhere, and installs the `render` command.
+
+| Where | How |
+|---|---|
+| GitHub Releases | `dist`'s release workflow, on a version tag: programs for macOS (arm64 and Intel) and Linux (x64 and arm64), with checksums and a shell installer |
+| Homebrew | A tap, `brew install maxburs/tap/render-press`, with the formula pushed by `dist` |
+| npm | `dist`'s npm package, which downloads the program when installed |
+| crates.io | `cargo install render-press`. The first publish is by hand, then from CI. |
+| Nix | The flake from v0.1; nixpkgs later |
+
+- **The `render` name:** a tap formula that installs `render` must declare
+  that it conflicts with Homebrew core's `render`, which Homebrew calls a last
+  resort. If that matters, add a second command name such as `r-press`; no
+  crate or Homebrew formula uses it.
+- **Homebrew core** can come once the repo qualifies (30 days old and, for a
+  self-submission, 225 stars), and nixpkgs after that.
+- **The release pipeline:** on `v*` tags, `dist`'s generated workflow builds
+  the programs, creates the GitHub release, updates the tap and publishes to
+  npm; a separate job publishes the crate. CI adds `dist plan` to catch
+  release configuration errors. Versions are bumped by hand; release-plz can
+  automate that if releases get frequent.
+- **Secrets:** a token that can push to the tap repo, and an npm token unless
+  `dist`'s npm package works with trusted publishing, which is unverified.
+  crates.io uses trusted publishing after the first manual publish.
 
 ## Effect on later goals
 
-- **Timelines and flame charts:** plotters draws rectangles; `plan` assigns
-  the lanes and rows.
+- **Icicles and flame graphs:** `plan` totals each path's time across runs;
+  `draw` reuses the flame chart's bars.
 - **ASCII and Mermaid:** another `draw` from the same plan.
 - **HTML with hover and zoom:** write the plan as a Vega-Lite spec into a page
   that loads Vega, so the browser draws it and the program never runs
@@ -261,7 +317,7 @@ downsampling, unless 100,000 rows misses its target.
 
 | Option | For | Against |
 |---|---|---|
-| TypeScript and Vega-Lite in Node | The best charts for the least drawing code, at 0.21 s; native to npm; the spec carries over to HTML | Needs Node; no crates.io; a single file is 100 MB or more; resvg's native module under Homebrew is unverified |
+| TypeScript and Vega-Lite in Node | The best charts for the least drawing code, at 0.21 s; timelines and flame charts are Vega-Lite bars with a start and an end; native to npm; the spec carries over to HTML | Needs Node; no crates.io; a single file is 100 MB or more; resvg's native module under Homebrew is unverified |
 | Rust and vl-convert-rs | Vega-Lite's charts from a Rust program | 73 MB (113 MB for 2.0); 0.4 s a chart; V8 is hard to build with Nix; 2.0 is stuck as a release candidate |
 | Rust and charts-rs | A good default theme; three releases in the past two weeks | 1.2 s at 50,000 points; defaults need fixes (the y axis ran to 1.2, every point had a marker); one main maintainer |
 | The earlier RFC: a Nushell module running vl-convert | No build | Can't be published; bash needs Nushell; 3.7–6 s at 100,000 rows |
@@ -275,32 +331,36 @@ downsampling, unless 100,000 rows misses its target.
 - **Chart quality is ours to get right.** plotters' defaults had a busy grid
   and a yellow line that was hard to see. Compare with vl-convert's charts
   using the screenshot tools.
-- **Measuring text:** plotters needs a font to size labels, even for SVG.
-  Confirm in the first build step that it can use the embedded font (through
-  its `ab_glyph` feature) and that resvg draws the same one.
+- **plotters hasn't drawn a timeline or flame chart for us.** The bakeoff
+  tried it only on a line chart. Its flame graph came from inferno, which
+  totals stacks rather than drawing one run over time. Both charts are bars
+  and text, which plotters draws, so try a timeline early.
+- **Measuring text:** plotters needs a font to size labels, even for SVG, and
+  flame-chart labels must fit their spans. Confirm in the first build step
+  that it can use the embedded font (through its `ab_glyph` feature) and that
+  resvg draws the same one.
 - **Chart values:** the prototype proved them with a record holding the plan
   and the Vega-Lite spec, drawn by Nushell itself. Confirm that
-  `$chart | save c.png` works with the program behind them, and that
-  `render-press` run from the display hook sees the terminal as its stdout. If
+  `$chart | save c.png` works with the program behind them, and that the
+  program run from the display hook sees the terminal as its stdout. If
   Nushell captures it instead, the module asks for the image's escape codes
   and prints them itself.
 - **VS Code shows nothing with images off,** its default. The README explains
   the setting to turn on; detecting it would need a terminal query, which
   waits for a later version.
-- **npm through `dist`:** the package downloads the program at install time,
-  and trusted publishing is unverified.
-- **Name clashes:** `render` in Nushell clashes with `fdncred/nu_plugin_render`
-  if both are installed.
+- **Name clashes:** the `render` program clashes with Render.com's CLI, and
+  the module with `fdncred/nu_plugin_render`, if both are installed.
 
 ## On acceptance
 
-- Rename this repo to `maxburs/render-press`, which the publishing table
-  assumes. The name is free on crates.io, npm and Homebrew.
+- Rename this repo to `maxburs/render-press`, the project's name. The name is
+  free on crates.io, npm and Homebrew.
 - Mark the earlier RFC superseded by this one.
 - AGENTS.md: Rust for the program, Nushell for the module and repo scripts,
   and `src/` and `render/` in the table of where things go.
-- Vision: bash examples use `render-press` and no longer need Nushell, and the
-  note on the command name follows [Commands](#4-commands).
-- Ideas: plotters as the renderer, and publishing and a standalone program
-  move to v0.1.
+- Vision: flame charts join MVP1; bash examples no longer need Nushell; and
+  the note on the command name follows [Commands](#4-commands), with no
+  `render-press` command.
+- Ideas: plotters as the renderer; flame charts and a standalone program
+  move to MVP1; packages install `render`, not `render-press`.
 - README: status and plan.

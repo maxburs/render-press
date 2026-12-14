@@ -10,9 +10,10 @@ done, and the architecture is proposed in
 [RFC: render architecture](docs/rfc/2026-12-13-render-architecture/README.md).
 A one-day [prototype](docs/research/2026-12-13-linechart-prototype/README.md)
 of `render linechart` draws inline in iTerm2 and VS Code; `render` itself isn't
-built yet. What it should look like is in the [vision](docs/vision.md). A
-publishable first version, a Rust program drawing with plotters, is proposed
-in [RFC: render-press v0.1](docs/rfc/2026-12-13-first-release/README.md).
+built yet. What it should look like is in the [vision](docs/vision.md). A first
+version, a Rust program drawing line charts, timelines and flame charts with
+plotters, is proposed in
+[RFC: render-press v0.1](docs/rfc/2026-12-13-first-release/README.md).
 
 ## Plan
 
