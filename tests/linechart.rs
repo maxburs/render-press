@@ -113,10 +113,15 @@ fn times_without_an_offset_are_shown_as_written() {
 fn time_labels_follow_the_span() {
     let format = |csv: &str| explain(&auto(csv))["time_labels"].clone();
     assert_eq!(
+        format("t,v\n2026-01-02T10:00,1\n2026-01-02T10:01:30,2\n"),
+        "%H:%M:%S"
+    );
+    assert_eq!(
         format("t,v\n2026-01-02T10:00,1\n2026-01-03T10:00,2\n"),
         "%H:%M"
     );
     assert_eq!(format("t,v\n2026-01-02,1\n2026-02-02,2\n"), "%b %d");
+    assert_eq!(format("t,v\n2026-01-02,1\n2026-01-03,2\n"), "%b %d");
     assert_eq!(format("t,v\n2024-01-02,1\n2026-02-02,2\n"), "%Y-%m");
 }
 

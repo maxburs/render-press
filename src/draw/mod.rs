@@ -2,8 +2,11 @@
 //! SVG with resvg. Text is measured and drawn with the same embedded font,
 //! so charts look the same on every machine.
 
+mod canvas;
 mod font;
 mod linechart;
+mod scale;
+mod theme;
 
 use std::str::FromStr;
 

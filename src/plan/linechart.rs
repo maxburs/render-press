@@ -291,10 +291,11 @@ pub(super) fn plan(
             let drawn_x = || drawn.iter().map(|&r| xs[r].unwrap());
             let span = drawn_x().fold(f64::NEG_INFINITY, f64::max)
                 - drawn_x().fold(f64::INFINITY, f64::min);
+            let dates_only = drawn_x().all(|t| t.rem_euclid(DAY_MS) == 0.0);
             X::Datetime {
                 column: c.name.clone(),
                 naive: c.naive,
-                format: time_format(span).to_owned(),
+                format: time_format(span, dates_only).to_owned(),
             }
         }
         (Some(c), Some(Kind::Duration)) => X::Duration {
@@ -610,14 +611,18 @@ fn split_line(
     (segments, dots)
 }
 
-/// One label format for the whole time axis, from its span.
-fn time_format(span_ms: f64) -> &'static str {
+/// One label format for the whole time axis, from its span. Spans under 5
+/// minutes show seconds, so their ticks don't all read the same minute.
+/// Dates without a time of day never get a clock format.
+fn time_format(span_ms: f64, dates_only: bool) -> &'static str {
     if span_ms > 730.0 * DAY_MS {
         "%Y-%m"
-    } else if span_ms > 2.0 * DAY_MS {
+    } else if span_ms > 2.0 * DAY_MS || dates_only {
         "%b %d"
-    } else {
+    } else if span_ms >= 300_000.0 {
         "%H:%M"
+    } else {
+        "%H:%M:%S"
     }
 }
 

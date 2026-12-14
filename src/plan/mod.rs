@@ -18,7 +18,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::input::Table;
 
+pub(crate) use kinds::Kind;
 pub use linechart::LinePlan;
+pub(crate) use linechart::{Line, X};
 
 /// The chart to draw, with any roles the user set by hand.
 #[derive(Debug, Clone, PartialEq)]
