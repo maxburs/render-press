@@ -1,0 +1,84 @@
+# Tests the Nushell module against the render program cargo built.
+#
+#   nix develop -c cargo build
+#   nix develop -c nu tests/nushell.nu
+
+use std/assert
+use ../render/mod.nu *
+
+const REPO = path self | path dirname | path dirname
+const DAILY_USERS = $REPO | path join tests/fixtures/synthetic/daily-users.csv
+
+def main [] {
+  $env.PATH = $env.PATH | prepend ($REPO | path join target debug)
+  let results = tests | transpose name run | each {|test|
+    try { do $test.run; {test: $test.name, error: null} } catch {|e| {test: $test.name, error: $e.msg} }
+  }
+  let failed = $results | where error != null
+  for result in $results { print $"(if $result.error == null { 'ok  ' } else { 'FAIL' }) ($result.test)" }
+  if ($failed | is-not-empty) {
+    print ($failed | table -e)
+    exit 1
+  }
+}
+
+def tests [] {
+  {
+    "--explain returns the plan": {||
+      let plan = open $DAILY_USERS | render linechart --explain
+      assert (($plan | describe) starts-with record)
+    }
+    "a chart is a value that can be kept": {||
+      let chart = open $DAILY_USERS | render linechart --y [active_users]
+      assert equal ($chart | get render-press) chart
+      assert ($chart.summary | str contains 'y=active_users')
+    }
+    "save writes PNG and SVG": {||
+      let dir = mktemp -d
+      let chart = open $DAILY_USERS | render linechart
+      $chart | save ($dir | path join c.png)
+      $chart | save ($dir | path join c.svg)
+      assert equal (open --raw ($dir | path join c.png) | first 4) 0x[89 50 4E 47]
+      assert (open --raw ($dir | path join c.svg) | str contains '<svg')
+      rm -r $dir
+    }
+    "--out writes Markdown with a PNG beside it": {||
+      let dir = mktemp -d
+      let result = open $DAILY_USERS | render linechart --out ($dir | path join report.md)
+      assert equal $result null
+      assert (open --raw ($dir | path join report.md) | str contains '](report.png)')
+      assert (($dir | path join report.png) | path exists)
+      rm -r $dir
+    }
+    "durations stay durations": {||
+      let plan = [[at took]; [2026-01-01T00:00:00Z 1sec] [2026-01-02T00:00:00Z 3min] [2026-01-03T00:00:00Z 2min]]
+      | render linechart --explain
+      assert ($plan | to json | str contains 'duration')
+    }
+    "a list of numbers is a table": {||
+      let plan = [3 1 4 1 5] | render linechart --explain
+      assert (($plan | describe) starts-with record)
+    }
+    "a misspelled column is an error with help": {||
+      let error = try { open $DAILY_USERS | render linechart --x datee; null } catch {|e| $e }
+      assert ($error.msg | str contains "no column named 'datee'")
+      assert ($error.details.help | str contains 'date (datetime)')
+    }
+    "render show without a terminal says why and prints no image": {||
+      let script = $"use '($REPO)/render/mod.nu' *; open '($DAILY_USERS)' | render linechart | render show"
+      let result = with-env {TERM_PROGRAM: vscode} { ^$nu.current-exe -n -c $script | complete }
+      assert equal $result.exit_code 0
+      assert not ($result.stdout | str contains "\u{1b}")
+      assert ($result.stderr | str contains "didn't draw")
+    }
+    "the display hook keeps a closure hook running": {||
+      let script = $"
+        $env.config.hooks.display_output = {|| $in | each {|v| $'mine: \($v\)' } | str join ',' | print }
+        use '($REPO)/render/mod.nu' *
+        [1 2] | do $env.config.hooks.display_output
+      "
+      let result = ^$nu.current-exe -n -c $script | complete
+      assert equal ($result.stdout | str trim) 'mine: 1,mine: 2'
+    }
+  }
+}

@@ -59,3 +59,19 @@ iterm-capture --resize 560,600 shot.png 'use tools/show-inline.nu' 'show-inline 
 It needs macOS Screen Recording permission for the app that runs it (VS Code
 has it), and briefly opens a window on screen. macOS can't capture windows
 while the screen is locked, so it stops with an error instead.
+
+## repl.nu
+
+Types commands into an interactive Nushell in a pseudo-terminal and saves
+everything it printed, so term-harness can screenshot what a prompt session
+looks like, such as a chart drawn by the display hook. The Nushell runs
+without your config (`nu -n`), with `TERM_PROGRAM=vscode` by default.
+
+```nu
+nu tools/repl.nu /tmp/session.txt 'use render *' 'open data.csv | render linechart'
+node tools/term-harness/src/capture.ts --rows 50 /tmp/shot.png /tmp/session.txt
+```
+
+Nothing answers the terminal's queries, so the prompt waits briefly for its
+cursor-position replies; `--delay` (default 3 seconds) gives each command time
+to finish.

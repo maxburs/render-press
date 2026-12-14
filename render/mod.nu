@@ -1,0 +1,152 @@
+# render: charts of tables, drawn inline in the terminal, picking the columns
+# by itself. `render init nu` prints this module; it passes tables to the
+# `render` program, which plans and draws the charts.
+#
+#   open daily-users.csv | render linechart
+#   let chart = open daily-users.csv | render linechart --y [active_users]
+#   $chart | save users.png
+
+const MARKER = 'render-press'
+
+# Draw a line chart of a table, picking the columns by itself
+export def "render linechart" [
+  --x: string           # column for the x axis
+  --y: list<string>     # columns to plot
+  --by: list<string>    # columns that split the rows into one line per value
+  --explain             # return the chosen columns instead of a chart
+  --out: path           # write a .png, a .svg, or a .md with a .png beside it
+  --theme: string       # dark or light (default: dark inline, light in files)
+  --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
+]: any -> any {
+  let flags = [] | append (flag x $x) | append (flag y $y) | append (flag by $by)
+  $in | chart linechart $flags {explain: $explain, out: $out, theme: $theme, detect: (not $no_detect_types)}
+}
+
+# Draw a chart inline, or say why not
+export def "render show" [
+  --theme: string = dark  # dark or light
+]: record -> nothing {
+  let chart = $in | expect-chart 'render show'
+  # render prints why it can't draw, so there's nothing to add.
+  try { $chart.plan | ^render draw --to terminal --theme $theme } catch { null }
+}
+
+# Convert a chart to PNG bytes; `save chart.png` uses this
+export def "to png" [
+  --theme: string = light  # light or dark
+  --width: int = 800       # in CSS pixels; the PNG is twice this
+]: [record -> binary, binary -> binary] {
+  let chart = $in
+  # `save x.png` calls this for any value, not only charts: pass bytes through.
+  if ($chart | describe) == binary { return $chart }
+  $chart | expect-chart 'to png' | get plan | ^render draw --to png --theme $theme --width $width | into binary
+}
+
+# Convert a chart to SVG text; `save chart.svg` uses this
+export def "to svg" [
+  --theme: string = light  # light or dark
+  --width: int = 800       # in CSS pixels
+]: [record -> string, string -> string] {
+  let chart = $in
+  if ($chart | describe) == string { return $chart }
+  $chart | expect-chart 'to svg' | get plan | ^render draw --to svg --theme $theme --width $width | decode utf-8
+}
+
+# ---- Running the program
+
+def flag [name: string, value: any]: nothing -> list<string> {
+  match ($value | describe) {
+    'nothing' => []
+    $t if $t starts-with 'list' => [$"--($name)" ($value | str join ',')]
+    _ => [$"--($name)" ($value | into string)]
+  }
+}
+
+def chart [name: string, flags: list<string>, o: record]: any -> any {
+  let table = $in | as-table $name
+  let flags = $flags | append (if $o.detect and not $table.typed { [] } else { ['--no-detect-types'] })
+  let json = $table.rows | typed-json
+  if $o.explain { return (call-render $name ($flags | append '--explain') $json | from json) }
+  if $o.out != null {
+    let theme = if $o.theme == null { [] } else { ['--theme' $o.theme] }
+    print -n (call-render $name ($flags | append ['--out' $o.out] | append $theme) $json)
+    return
+  }
+  let made = call-render $name ($flags | append '--plan') $json | from json
+  if $made.notes? != null { print -e $"render ($name): ($made.notes)" }
+  {$MARKER: chart, chart: $name, summary: $made.summary, plan: ($made.plan | to json -r)}
+}
+
+# Runs render, turning a failure into a Nushell error with its help.
+def call-render [name: string, flags: list<string>, input: string]: nothing -> string {
+  let result = $input | ^render $name ...$flags | complete
+  if $result.exit_code != 0 {
+    let lines = $result.stderr | str trim | lines
+    let help = $lines | skip 1 | str replace -r '^help: ' '' | str join "\n"
+    error make --unspanned {msg: ($lines | get -o 0 | default $"render ($name) failed"), help: (if $help == '' { null } else { $help })}
+  }
+  $result.stdout
+}
+
+# A table as rows, and whether its types are already known.
+def as-table [name: string]: any -> any {
+  let input = $in
+  let type = $input | describe
+  # Dataframes are typed already, so their columns aren't converted.
+  if $type =~ 'lazyframe' { return {rows: ($input | polars collect | polars into-nu), typed: true} }
+  if $type =~ 'dataframe' { return {rows: ($input | polars into-nu), typed: true} }
+  if $type =~ '^(table|list)' and ($input | is-not-empty) and (($input | first | describe) starts-with record) {
+    return {rows: $input, typed: false}
+  }
+  if $type =~ '^list<(int|float|number|duration|filesize)>' { return {rows: ($input | wrap value), typed: false} }
+  error make --unspanned {msg: $"render ($name): expected a table or a list of numbers, got ($type)"}
+}
+
+# JSON with each column's Nushell type, since plain JSON turns durations and
+# file sizes into bare numbers, and dates into text.
+def typed-json []: list -> string {
+  let rows = $in
+  let columns = $rows | columns | each {|c|
+    let type = $rows | get -o $c | compact | describe | str replace ' (stream)' '' | str replace -r '^list<(.*)>$' '$1'
+    if $type in [int float number string bool datetime duration filesize] { {name: $c, type: $type} }
+  }
+  {$MARKER: table, columns: $columns, rows: $rows} | to json -r
+}
+
+def expect-chart [command: string]: any -> record {
+  let value = $in
+  if not (is-chart $value) {
+    error make --unspanned {msg: $"($command): the input isn't a chart from render, it's ($value | describe)"}
+  }
+  $value
+}
+
+def is-chart [value: any]: nothing -> bool {
+  ($value | describe) starts-with record and ($value | get -o $MARKER) == chart
+}
+
+# ---- Drawing at the prompt
+
+# Show anything else as before, without collecting streams. A string hook
+# can't be run from a closure, so anything but a closure becomes the default.
+def show-default [previous: any] {
+  if ($previous | describe) == closure { do $previous } else if (term size).columns >= 100 { table -e } else { table }
+}
+
+# `peek` tells a record value from a stream without consuming the stream, so
+# other output keeps streaming; collecting a record value is free.
+export-env {
+  let previous = $env.config?.hooks?.display_output?
+  let ours = ($previous | describe) == closure and (view source $previous | str contains 'render-press display hook')
+  if not $ours {
+    $env.config.hooks.display_output = {||
+      # render-press display hook
+      peek | metadata access {|m|
+        if $m.peek?.type? == record and not $m.peek.stream {
+          let value = $in
+          if (is-chart $value) { $value | render show } else { $value | show-default $previous }
+        } else { show-default $previous }
+      }
+    }
+  }
+}
