@@ -30,7 +30,7 @@ const CLASSES = {
 # and words of four letters or more also match words they start, so `door`
 # matches `doorbell` but not `indoor`. `s` is the possessive in `max_s_phone`.
 const PRIVATE_WORDS = [
-  s person people guest kid kids child baby nursery bed bedroom sleep
+  s person people guest kid kids child baby nursery bed bedroom bedside sleep
   presence occupan motion arriv away home vacation
   door window opening garage gate lock alarm siren camera security privacy
   zone location gps latitude longitude geocod distance travel tracker
@@ -44,20 +44,23 @@ const GAP = [unavailable unknown]
 
 # Anonymize a raw Home Assistant history pull into history.json.
 #
-# Keeps the on/off entities (binary sensors, switches and lights) with the most
-# unavailable gaps, and one numeric sensor of each device class. Each gets a
-# generic ID and name, such as sensor.temperature_1, and keeps only its
-# unit_of_measurement, device_class and state_class attributes. Timestamps
-# move by one constant offset, so that local midnight on the Monday the data
-# starts in becomes 2026-01-05T00:00:00Z: weekdays, local times of day and
-# every interval stay the same, and the time zone is hidden.
+# Keeps on/off entities (binary sensors, switches and lights) that changed
+# only on a schedule, since people's switching shows their routines: those
+# with the most unavailable gaps, one per pattern of gaps, then the most
+# changes. And keeps one numeric sensor of each device class, with the most
+# gaps, then states, thinned to the first state in each `--every` interval and
+# those either side of a gap. Each gets a generic ID and name, such as
+# sensor.temperature_1, and keeps only its unit_of_measurement, device_class
+# and state_class attributes. Timestamps move by one constant offset, so that
+# local midnight on the Monday the data starts in becomes
+# 2026-01-05T00:00:00Z: weekdays, local times of day and every interval stay
+# the same, and the time zone is hidden.
 def main [
   raw: path                   # the raw history, a list of each entity's list of states, as `pull` saves it
   --out: path                 # where to write the fixture (default: history.json beside this script)
-  --lanes: int = 8            # on/off entities to keep
+  --lanes: int = 7            # on/off entities to keep
   --lines: int = 4            # numeric sensors to keep
-  --max-rows: int = 600       # leave out numeric sensors with more states than this
-  --max-toggles: int = 30     # leave out on/off entities that turned on or off more often than this
+  --every: duration = 15min   # keep numeric sensors' first state in each interval this long
   --exclude: string           # also leave out entities whose ID or name matches this regex, such as people's names
 ]: nothing -> nothing {
   let out = $out | default ($HERE | path join history.json)
@@ -74,13 +77,14 @@ def main [
   let candidates = $entities | where reason? == null
   let excluded = $entities | where reason? != null | select id reason
     | append ($candidates | where kind == null | each { {id: $in.id, reason: 'state values'} })
-    | append ($candidates | where kind == lane and toggles > $max_toggles | each { {id: $in.id, reason: 'too many on/off changes'} })
-    | append ($candidates | where kind == line and rows > $max_rows | each { {id: $in.id, reason: 'too many states'} })
+    | append ($candidates | where kind == lane and not scheduled | each { {id: $in.id, reason: 'on/off changes not on a schedule'} })
 
-  let lanes = $candidates | where kind == lane and toggles <= $max_toggles
-    | sort-by id | sort-by toggles | sort-by -r gaps
+  let lanes = $candidates | where kind == lane and scheduled
+    | sort-by {|e| 0 - $e.gaps } {|e| 0 - $e.toggles } id
+    | uniq-by gap_pattern
     | first $lanes
-  let lines = $candidates | where kind == line and rows <= $max_rows | pick-lines $lines
+  let lines = $candidates | where kind == line | pick-lines $lines
+    | each {|e| let states = $e.states | thin $every; $e | merge {states: $states, rows: ($states | length)} }
   let kept = $lanes | append $lines
   let excluded = $excluded | append ($candidates | where kind != null and id not-in $kept.id and id not-in $excluded.id | each { {id: $in.id, reason: 'not selected'} })
 
@@ -95,7 +99,7 @@ def main [
   let json = $fixture | each {|states| $states | each { to json --raw } | str join ",\n" } | str join "\n],\n[\n" | $"[\n[\n($in)\n]\n]\n"
   let bytes = $json | str length --utf-8-bytes
   if $bytes > 1_000_000 {
-    error make --unspanned {msg: $"The fixture would be ($bytes | into filesize), over 1 MB.", help: "Lower --max-rows or --lanes."}
+    error make --unspanned {msg: $"The fixture would be ($bytes | into filesize), over 1 MB.", help: "Raise --every, or lower --lanes or --lines."}
   }
   $json | save --force $out
 
@@ -184,7 +188,8 @@ def best-attributes []: list<record> -> record {
 
 # An entity's states, with what `main` needs to choose and rename it: whether
 # it's an on/off lane or a numeric line, if either, its unavailable gaps and
-# its on/off changes.
+# when they started, and its on/off changes and whether they all came on a
+# schedule, within seconds of a quarter hour.
 def stats [id: string, attributes: record]: list<record> -> record {
   let states = $in
   let domain = $id | split row '.' | first
@@ -194,8 +199,12 @@ def stats [id: string, attributes: record]: list<record> -> record {
   let kind = if $domain == sensor {
     if $numeric and ($readings | is-not-empty) and $attributes.unit_of_measurement? != null { 'line' }
   } else if ($values | all { $in in $ON_OFF }) { 'lane' }
-  let starts = $values | window 2 | where {|w| $w.0 not-in $GAP and $w.1 in $GAP } | length
-  let gaps = $starts + (if $values.0 in $GAP { 1 } else { 0 })
+  let gap_starts = [{state: start}] | append $states | window 2
+    | where {|w| $w.0.state not-in $GAP and $w.1.state in $GAP }
+    | each { $in.1.last_changed | str substring 0..15 }
+  let changes = if $kind == lane {
+    $states | where state not-in $GAP | window 2 | where {|w| $w.0.state != $w.1.state } | each { $in.1.last_changed | into datetime }
+  } else { [] }
   {
     id: $id
     domain: $domain
@@ -204,10 +213,26 @@ def stats [id: string, attributes: record]: list<record> -> record {
     role: (role $domain $attributes $id)
     kind: $kind
     rows: ($states | length)
-    gaps: $gaps
-    toggles: ($readings | window 2 | where {|w| $w.0 != $w.1 } | length)
+    readings: ($readings | length)
+    first_reading: ($readings | first 1 | get 0?)
+    gaps: ($gap_starts | length)
+    # Entities of one device share their gaps, to the minute.
+    gap_pattern: (if ($gap_starts | is-empty) { $id } else { $gap_starts | str join ',' })
+    toggles: ($changes | length)
+    scheduled: ($changes | all {|t| (($t | format date '%M' | into int) mod 15 == 0) and (($t | format date '%S' | into int) < 10) })
     states: $states
   }
+}
+
+# The first state in each `every` interval, and the states either side of a gap.
+def thin [every: duration]: list<record> -> list<record> {
+  let size = $every | into int
+  let states = $in | each {|s| $s | insert bucket (($s.last_changed | into datetime | into int) // $size) }
+  [{state: start, bucket: null}]
+  | append $states
+  | window 2
+  | where {|w| $w.1.state in $GAP or $w.0.state in $GAP or $w.0.bucket != $w.1.bucket }
+  | each { $in.1 | reject bucket }
 }
 
 # A generic role for an entity's new ID, such as temperature, plug or light.
@@ -222,7 +247,7 @@ def role [domain: string, attributes: record, id: string]: nothing -> string {
 # Up to `count` numeric sensors: the one with the most unavailable gaps, then
 # states, of each device class in the order CLASSES lists, then the next best.
 def pick-lines [count: int]: list<record> -> list<record> {
-  let ranked = $in | sort-by -r gaps rows
+  let ranked = $in | sort-by {|e| 0 - $e.gaps } {|e| 0 - $e.rows } id
   let best = $CLASSES.sensor | each {|class| $ranked | where device_class == $class | first 1 } | flatten
   $best | append ($ranked | where id not-in $best.id) | first $count
 }
@@ -286,8 +311,9 @@ def describe-entity []: record -> string {
   let e = $in
   let gaps = match $e.gaps { 0 => 'no unavailable gaps', 1 => '1 unavailable gap', $n => $"($n) unavailable gaps" }
   if $e.kind == lane {
-    $"- `($e.new_id)`: timeline lane, on/off with ($e.toggles) changes and ($gaps)."
+    let pattern = if $e.readings == 0 { 'unavailable all week' } else if $e.toggles == 0 { $"always ($e.first_reading), with ($gaps)" } else { $"on/off, ($e.toggles) changes and ($gaps)" }
+    $"- `($e.new_id)`: timeline lane, ($pattern)."
   } else {
-    $"- `($e.new_id)`: line, ($e.unit), ($e.rows) states with ($gaps)."
+    $"- `($e.new_id)`: line, ($e.unit), ($e.rows) states and ($gaps)."
   }
 }

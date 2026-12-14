@@ -1,26 +1,25 @@
 # Home Assistant history
 
-`history.json` is a week of real Home Assistant history, anonymized, in the
-shape `http get` gets from `/api/history/period`: a list of each entity's list
-of states. `open history.json | flatten` makes it a table, a row per state.
-
-To make it again, set `$env.HA_URL` to Home Assistant's address and
-`$env.HA_TOKEN` to a long-lived access token from your profile's Security tab:
-
+A real week of Home Assistant history, in the shape `http get` gets from
+`/api/history/period`. To make it again, set `$env.HA_URL` and `$env.HA_TOKEN`:
 ```nu
-nu tests/fixtures/home-assistant/anonymize.nu pull /tmp/ha-raw/history.json  # raw, so outside the repo
-nu tests/fixtures/home-assistant/anonymize.nu /tmp/ha-raw/history.json       # writes history.json
-rm -r /tmp/ha-raw
+nu anonymize.nu pull /tmp/ha-raw/history.json  # raw: keep it outside the repo
+nu anonymize.nu /tmp/ha-raw/history.json; rm -r /tmp/ha-raw
 ```
 
-Both steps leave out people, presence, location and security: the person,
-device_tracker, zone, camera, lock, alarm_control_panel and media_player
-domains, motion, occupancy, door, window and similar sensors, and names that
-hint at them or at people. Add `--exclude 'name|other'` for anything else. The
-entities kept get generic IDs and names, keep only their `unit_of_measurement`,
-`device_class` and `state_class` attributes, and move in time so the week
-starts on Monday 2026-01-05 at 00:00 UTC: weekdays, local times of day and
-intervals stay the same, and the time zone is hidden.
+This leaves out people, presence, location and security, and on/off entities
+switched off schedule, which show routines. IDs, names and attributes are
+generic, numeric sensors keep a state per 15 minutes, and the week starts on
+Monday 2026-01-05 at 00:00 UTC, keeping weekdays, local times and intervals.
 
-What `render` should draw from each entity, as `anonymize.nu` prints it: _not
-pulled yet._
+- `binary_sensor.battery_1`: timeline lane, always off, with 1 unavailable gap.
+- `binary_sensor.problem_1`: timeline lane, always on, with 86 unavailable gaps.
+- `light.light_1`: timeline lane, on/off, 39 changes and 1 unavailable gap.
+- `light.light_2`: timeline lane, unavailable all week.
+- `sensor.battery_1`: line, %, 23 states and 1 unavailable gap.
+- `sensor.humidity_1`: line, %, 653 states and 1 unavailable gap.
+- `sensor.power_1`: line, W, 9 states and 4 unavailable gaps.
+- `sensor.temperature_1`: line, °F, 646 states and 1 unavailable gap.
+- `switch.switch_1`: timeline lane, always off, with 7 unavailable gaps.
+- `switch.switch_2`: timeline lane, always off, with 5 unavailable gaps.
+- `switch.switch_3`: timeline lane, always off, with 4 unavailable gaps.
