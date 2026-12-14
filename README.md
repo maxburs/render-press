@@ -6,14 +6,13 @@ terminal. It picks the columns to plot by itself; options only refine its
 choices.
 
 **Status:** [research](docs/research/2026-12-13-charts-in-nushell/README.md) is
-done, and the architecture is proposed in
-[RFC: render architecture](docs/rfc/2026-12-13-render-architecture/README.md).
-A one-day [prototype](docs/research/2026-12-13-linechart-prototype/README.md)
-of `render linechart` draws inline in iTerm2 and VS Code; `render` itself isn't
-built yet. What it should look like is in the [vision](docs/vision.md). A first
-version, a Rust program drawing line charts, timelines and flame charts with
-plotters, is proposed in
-[RFC: render-press v0.1](docs/rfc/2026-12-13-first-release/README.md).
+done, and a one-day
+[prototype](docs/research/2026-12-13-linechart-prototype/README.md) of
+`render linechart` drew inline in iTerm2 and VS Code. v0.1, a Rust program
+drawing line charts, timelines and flame charts with plotters, is being built,
+as decided in
+[RFC: render-press v0.1](docs/rfc/2026-12-13-first-release/README.md). What it
+should look like is in the [vision](docs/vision.md).
 
 ## Plan
 
@@ -24,14 +23,14 @@ plotters, is proposed in
    and `nu-render` (now `render`) from bash. Stop early if it grows. Done:
    [findings](docs/research/2026-12-13-linechart-prototype/README.md).
 4. Try the prototype at the prompt and from an agent. Add the development aids
-   it shows we need, and revise the vision or prototype again. ← next
+   it shows we need, and revise the vision or prototype again. Done.
 5. Research wilder ideas the prototype points to, such as Bevy, each with a
-   time limit.
-6. Revise the architecture RFC, and decide. Proposed:
+   time limit. Later.
+6. Revise the architecture RFC, and decide. Done:
    [RFC: render-press v0.1](docs/rfc/2026-12-13-first-release/README.md).
-7. Build MVP1 and use it daily.
-8. Use MVP1 to find the development aids still missing: CI, tests, benchmarks,
-   agent skills.
+7. Build v0.1, MVP1 plus flame charts, with CI and tests, and use it daily.
+   ← next
+8. Use v0.1 to find the development aids still missing, such as agent skills.
 9. Choose what's next from the [ideas](docs/ideas.md), such as publishing.
 
 ## Where to look

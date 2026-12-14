@@ -22,7 +22,7 @@ with their output captured. Everything after MVP1 is a rough idea in
   image data and never waits for the terminal. It writes a file and prints one
   line saying what it drew.
 
-## MVP1: line charts and timelines
+## MVP1: line charts, timelines and flame charts
 
 ```nu
 use render *
@@ -39,6 +39,9 @@ open runs.json | render linechart --explain
 # Home Assistant downtime, from raw state history
 open ha-history.json | flatten | where entity_id =~ router | render timeline
 
+# Where one pipeline run spent its time: stages, jobs and tasks
+open run-steps.json | render flamechart
+
 # Keep a chart, show it again, save it as an image
 let chart = open runs.json | render linechart
 $chart
@@ -48,7 +51,7 @@ $chart | save ./reliability.png
 open runs.json | render linechart --out ./reliability.md
 ```
 
-From bash, for agents and scripts (needs Nushell installed):
+From bash, for agents and scripts:
 
 ```sh
 # Draws inline when the output is a terminal
@@ -74,10 +77,9 @@ Notes on the choices:
   compared this with drawing and returning nothing.
 - **The command is `render` in bash too.** The project is render-press, a name
   that doesn't tie it to Nushell, since bash users and agents call it too.
-  Render.com's CLI is also called `render`, so a published version would
-  install the command as `render-press` as well. In Nushell, `use render *`
-  takes precedence over a `render` program on the PATH, which `^render` still
-  runs.
+  Render.com's CLI is also called `render`; on a machine with both, the first
+  on the PATH wins. In Nushell, `use render *` takes precedence over the
+  `render` program, which `^render` still runs.
 - **`render` in bash checks its output, not its input.** Without `--out` or
   `--explain`, it draws when stdout is a terminal, even with data piped in.
   Otherwise it prints a hint to use `--out` or `--explain`, and exits with 1.

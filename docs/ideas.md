@@ -10,7 +10,7 @@ Later ideas are rough: none is a commitment. Add ideas freely.
   where data is missing.
 - **MVP1** Timelines: one lane per device or stage, from intervals or from
   state changes such as Home Assistant history.
-- **later** Flame charts: one run's nested steps over time, with parallel jobs
+- **MVP1** Flame charts: one run's nested steps over time, with parallel jobs
   kept apart.
 - **later** Bar charts: sorted categories, top 10 plus "other".
 - **later** Icicles or flamegraphs: where time went in total, across many runs.
@@ -34,8 +34,10 @@ Later ideas are rough: none is a commitment. Add ideas freely.
 
 ## Outputs
 
-- **MVP1** Inline images with the kitty protocol, falling back to iTerm2's
-  protocol and sixel.
+- **MVP1** Inline images with the kitty protocol, which iTerm2, VS Code and
+  kitty show.
+- **later** Sixel, for Windows Terminal and other terminals without kitty's
+  protocol.
 - **MVP1** Charts are values, drawn when they reach the terminal; `render show`
   draws them inside a loop.
 - **MVP1** `save chart.png` and `save chart.svg`, through `to png` and `to svg`.
@@ -72,7 +74,7 @@ Later ideas are rough: none is a commitment. Add ideas freely.
 
 - **MVP1** Column choice produces a chart plan that doesn't depend on the
   renderer, so a second library can be added without touching it.
-- **MVP1** One renderer: Vega-Lite through vl-convert.
+- **MVP1** One renderer: plotters, drawing SVG, with resvg making PNGs.
 - **later** Choose the renderer with a flag, to compare libraries or use the
   best one for a chart type.
 - **later** A renderer kept running between charts, for speed and live
@@ -80,12 +82,13 @@ Later ideas are rough: none is a commitment. Add ideas freely.
 
 ## Distribution
 
-- **MVP1** A Nushell module in `render/`.
-- **MVP1** `render`, a command bash and agents can call; it runs on Nushell.
-- **later** Published as render-press, installing both `render` and
-  `render-press`, with install instructions for others.
+- **MVP1** `render`, a Rust program that bash, agents and Nushell call, with
+  no other dependencies.
+- **MVP1** A Nushell module, `render`, embedded in the program and set up with
+  `render init nu`.
+- **later** Published as render-press, installing `render`, with install
+  instructions for others.
 - **later** An agent skill: render, look at the image, adjust.
-- **later** A standalone `render` that works without Nushell.
 
 ## Development aids
 
@@ -94,7 +97,8 @@ Later ideas are rough: none is a commitment. Add ideas freely.
 - **MVP1** A check that captured output never contains image data or terminal
   queries.
 - **MVP1** Timing from Enter to picture, for typical and 100k-row tables.
-- **later** CI, and a fresh-install test.
+- **MVP1** CI on macOS and Linux.
+- **later** A fresh-install test.
 
 ## Research to try
 

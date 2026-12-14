@@ -1,8 +1,10 @@
 # RFC: render-press v0.1
 
-**Status:** proposed, 2026-12-13. If accepted, it supersedes
+**Status:** accepted, 2026-12-13. Supersedes
 [RFC: render architecture](../2026-12-13-render-architecture/README.md),
-keeping that RFC's column rules.
+keeping that RFC's column rules. Max accepted it after two changes: the
+command is `render` everywhere, and v0.1 draws timelines and flame charts
+before anything is published.
 
 What to build as render-press v0.1: a Rust program, `render`, that reads a
 table, picks its columns, draws a line chart, timeline or flame chart with

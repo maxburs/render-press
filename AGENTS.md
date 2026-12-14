@@ -16,8 +16,9 @@ Max asks you to.
 | `docs/research/YYYY-MM-DD-slug/` | One investigation: `README.md` with the findings, and optionally `prompt.md` (the questions asked), `reports/` (detailed sources) and `spikes/` (prototypes and experiments). |
 | `docs/rfc/YYYY-MM-DD-slug/` | One proposal: `README.md` beginning with a `**Status:**` line. |
 | `tools/` | Development tools that are kept working, such as the rendering checks. |
-| `render/` | The Nushell module, once it exists. |
-| `tests/` | Tests and fixtures, once there's code. |
+| `Cargo.toml`, `src/` | The `render` program, in Rust. |
+| `render/` | The Nushell module, embedded in the program. |
+| `tests/` | Tests of the program and the module, and their fixtures. |
 
 - **Name folders** with the date they were created and a kebab-case slug, with
   no spaces: `2026-12-13-charts-in-nushell`.
@@ -35,18 +36,18 @@ Max asks you to.
   of its table in [docs/README.md](docs/README.md), newest first, and update the
   status in [README.md](README.md) when an RFC is decided or the project's
   status changes.
-- **Code that's kept goes in `tools/`, `render/` or `tests/`**, not inside a
-  research folder.
+- **Code that's kept goes in `src/`, `render/`, `tools/` or `tests/`**, not
+  inside a research folder.
 - **Keep examples and data generic.** This is a personal project: use public,
   synthetic or anonymized data, and don't refer to anyone's employer.
 
 ## Languages
 
-- **Nushell** for the product, and Nushell or TypeScript for repo scripts.
+- **Rust** for the program, `render`.
+- **Nushell** for the module, and Nushell or TypeScript for repo scripts.
 - **TypeScript** for anything in the JavaScript ecosystem, such as the xterm.js
   harness or HTML output. Node 24 runs `.ts` files directly without
   type-checking, so run `pnpm check` after editing. Use pnpm.
-- **Rust** for compiled pieces, when a measurement shows they're needed.
 - **No Python** in new code. Some research spikes use it; leave them as they
   are.
 - **Nix** pins the tools that language package managers can't, in
