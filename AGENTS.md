@@ -11,6 +11,8 @@ Max asks you to.
 
 | Path | Contents |
 |---|---|
+| `docs/vision.md` | Example commands for MVP1. Living: update it as we learn. |
+| `docs/ideas.md` | Every feature we might build, one line each, tagged MVP1 or later. Living. |
 | `docs/research/YYYY-MM-DD-slug/` | One investigation: `README.md` with the findings, and optionally `prompt.md` (the questions asked), `reports/` (detailed sources) and `spikes/` (prototypes and experiments). |
 | `docs/rfc/YYYY-MM-DD-slug/` | One proposal: `README.md` beginning with a `**Status:**` line. |
 | `tools/` | Development tools that are kept working, such as the rendering checks. |

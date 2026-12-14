@@ -7,7 +7,25 @@ columns to plot by itself; options only refine its choices.
 **Status:** [research](docs/research/2026-12-13-charts-in-nushell/README.md) is
 done, and the architecture is proposed in
 [RFC: render architecture](docs/rfc/2026-12-13-render-architecture/README.md).
-There's no code for `render` yet.
+There's no code for `render` yet. What it should look like is in the
+[vision](docs/vision.md).
+
+## Plan
+
+1. Agree on the [vision](docs/vision.md) and seed the [ideas](docs/ideas.md).
+2. **Collect a few real, anonymized tables as fixtures:** Home Assistant
+   history, pipeline runs, user metrics. ← next
+3. Prototype `render linechart` end to end in about a day: inline, `--out`, and
+   `nu-render` from bash. Stop early if it grows.
+4. Try the prototype at the prompt and from an agent. Add the development aids
+   it shows we need, and revise the vision or prototype again.
+5. Research wilder ideas the prototype points to, such as Bevy, each with a
+   time limit.
+6. Revise the architecture RFC, and decide.
+7. Build MVP1 and use it daily.
+8. Use MVP1 to find the development aids still missing: CI, tests, benchmarks,
+   agent skills.
+9. Choose what's next from the [ideas](docs/ideas.md), such as publishing.
 
 ## Where to look
 

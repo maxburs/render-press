@@ -1,0 +1,100 @@
+# Ideas
+
+Features we might build, one line each, tagged **MVP1** if they're in the
+[vision](./vision.md) and **later** otherwise, with research to try at the end.
+Later ideas are rough: none is a commitment. Add ideas freely.
+
+## Chart types
+
+- **MVP1** Line charts, with several series, steps for on/off data, and gaps
+  where data is missing.
+- **MVP1** Timelines: one lane per device or stage, from intervals or from
+  state changes such as Home Assistant history.
+- **later** Flame charts: one run's nested steps over time, with parallel jobs
+  kept apart.
+- **later** Bar charts: sorted categories, top 10 plus "other".
+- **later** Icicles or flamegraphs: where time went in total, across many runs.
+- **later** Scatter plots, histograms and heatmaps.
+- **later** Bare `render`, which picks the chart type as well as the columns.
+- **later** Several charts in one image. Needs a layout system; Vega-Lite can
+  place charts side by side or in a grid, but only for its own renderer.
+
+## Inputs
+
+- **MVP1** Nushell tables, including ISO date strings, durations and file
+  sizes.
+- **MVP1** Polars dataframes, converted automatically.
+- **MVP1** CSV or JSON on stdin, for `nu-render` from bash.
+- **later** Downsampling, so 100k+ row line charts stay under a second.
+- **later** Reading Parquet or SQLite directly, reducing data before it reaches
+  Nushell.
+
+## Outputs
+
+- **MVP1** Inline images with the kitty protocol, falling back to iTerm2's
+  protocol and sixel.
+- **MVP1** `save chart.png` and `save chart.svg`, through `to png` and `to svg`.
+- **MVP1** `--out report.md`: a Markdown file with the image beside it.
+- **MVP1** A one-line summary instead of an image when there's no terminal.
+- **MVP1** Charts that match the terminal's background; saved files in a light
+  theme by default.
+- **later** `save chart.jpg` and `save chart.pdf`, through `to jpg` and
+  `to pdf`.
+- **later** `save chart.md` with a text renderer: a `to md` that writes charts
+  as Mermaid or ASCII, and passes anything else to Nushell's own `to md`.
+  Mermaid `xychart-beta` charts render inline in GitHub pull requests.
+- **later** `--out chart.html`: an interactive page with hover and zoom.
+- **later** A text-only fallback for terminals without images.
+
+## Interaction
+
+- **MVP1** `--explain`: the chosen columns and what was left out, without
+  drawing.
+- **MVP1** Errors that list the table's columns and types, so the next try
+  works.
+- **later** `--open`: show the chart in a browser.
+- **later** Full-screen mode with mouse hover and zoom in the terminal.
+
+## Live updates and dashboards
+
+- **later** Redraw in place with kitty image ids, for live charts in a loop.
+- **later** A dashboard written as a Nushell script.
+
+## Rendering
+
+- **MVP1** Column choice produces a chart plan that doesn't depend on the
+  renderer, so a second library can be added without touching it.
+- **MVP1** One renderer: Vega-Lite through vl-convert.
+- **later** Choose the renderer with a flag, to compare libraries or use the
+  best one for a chart type.
+- **later** A renderer kept running between charts, for speed and live
+  updates.
+
+## Distribution
+
+- **MVP1** A Nushell module in `render/`.
+- **MVP1** `nu-render`, a command bash and agents can call; it runs on Nushell.
+- **later** Published, with install instructions for others.
+- **later** An agent skill: render, look at the image, adjust.
+- **later** A standalone `nu-render` that works without Nushell.
+
+## Development aids
+
+- **MVP1** Real, anonymized tables as fixtures, with the expected column
+  choices.
+- **MVP1** A check that captured output never contains image data or terminal
+  queries.
+- **MVP1** Timing from Enter to picture, for typical and 100k-row tables.
+- **later** CI, and a fresh-install test.
+
+## Research to try
+
+- **Bevy or wgpu:** can a GPU renderer draw readable charts fast without a
+  window, and share a scene with an interactive window?
+- **Typst:** fast, crisp PNG, SVG and PDF charts without a JavaScript engine?
+- **DuckDB:** reduce millions of rows, or turn state changes into intervals,
+  before the data reaches Nushell?
+- **A running browser view:** keep one page open and push each new chart or
+  update to it?
+- **Terminal text labels over image marks:** sharper labels where VS Code blurs
+  images?

@@ -1,6 +1,10 @@
 # RFC: render architecture
 
-**Status:** proposed, 2026-12-13. Waiting on Max.
+**Status:** proposed, 2026-12-13. To be revised after the prototype (step 6 of
+the [plan](../../../README.md#plan)). Since this was written, the
+[vision](../../vision.md) has added agents as users, and asks whether `render`
+should return chart values instead of the "return nothing" default in step 6
+below.
 
 How to build `render`, a Nushell command like Kusto's `render` that draws
 charts inline in the terminal and picks columns by itself. The evidence is in
