@@ -60,6 +60,9 @@ Max asks you to.
   `nix develop -c nu` for an interactive shell.
 - On this Mac, rustup's default Rust is the Intel build, which fails to link.
   Use the dev shell's Rust.
+- Before pushing, run what [CI](.github/workflows/ci.yml) runs:
+  `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and
+  `cargo test`, in the dev shell.
 - The VS Code harness drives the installed Google Chrome.
 - The iTerm2 capture needs macOS Screen Recording permission for the app that
   runs it. VS Code has it.

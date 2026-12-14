@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Key the cache on the dev shell's Rust, not the runner's.
+          cmd-format: nix develop -c {0}
+      - name: Format
+        run: nix develop -c cargo fmt --check
+      - name: Lint
+        run: nix develop -c cargo clippy --all-targets -- -D warnings
+      - name: Rust tests
+        run: nix develop -c cargo test
+      # Nushell tests go here once there are some, for example:
+      # - name: Nushell tests
+      #   run: nix develop -c nu tests/run.nu
+
+  package:
+    name: Nix package (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - name: Evaluate the flake for every system
+        run: nix flake check --all-systems
+      - name: Build
+        run: nix build --print-build-logs
+      - name: Run
+        run: ./result/bin/render --help

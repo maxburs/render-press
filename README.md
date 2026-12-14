@@ -42,12 +42,20 @@ should look like is in the [vision](docs/vision.md).
 
 ## Development
 
-You need Nix with flakes enabled. The dev shell provides Nushell, Node, pnpm,
-Rust and vl-convert at pinned versions:
+You need Nix with flakes enabled. The dev shell provides Nushell, Node, pnpm
+and Rust at pinned versions, and vl-convert on Apple Silicon Macs:
 
 ```sh
 nix develop -c nu
 ```
+
+`nix build` builds `render` into `./result/bin/render`, and
+`nix profile install github:maxburs/render-press` installs it. The flake
+supports macOS on Apple Silicon and Linux on x86-64 and ARM.
+
+[CI](.github/workflows/ci.yml) runs `cargo fmt --check`,
+`cargo clippy --all-targets -- -D warnings`, `cargo test` and `nix build` on
+macOS and Linux for every push and pull request.
 
 Conventions, for people and coding agents, are in [AGENTS.md](AGENTS.md).
 
