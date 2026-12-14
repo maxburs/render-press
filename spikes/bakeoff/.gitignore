@@ -1,0 +1,10 @@
+# build outputs and downloaded/installed binaries
+target/
+bin/
+# python virtualenv (if any)
+.venv/
+venv/
+__pycache__/
+# regenerable and large (3-4 MB each)
+data/line_50k.json
+specs/vl/line_50k.vl.json

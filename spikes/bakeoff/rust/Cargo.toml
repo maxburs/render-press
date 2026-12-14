@@ -1,0 +1,6 @@
+[workspace]
+resolver = "2"
+members = ["chartsrs-render", "flame-render", "plotters-render"]
+
+[profile.release]
+strip = true

@@ -1,0 +1,278 @@
+[
+ {
+  "path": [
+   "ci",
+   "setup",
+   "checkout",
+   "git_clone"
+  ],
+  "seconds": 14
+ },
+ {
+  "path": [
+   "ci",
+   "setup",
+   "checkout",
+   "lfs_pull"
+  ],
+  "seconds": 9
+ },
+ {
+  "path": [
+   "ci",
+   "setup",
+   "toolchain",
+   "install_rust"
+  ],
+  "seconds": 48
+ },
+ {
+  "path": [
+   "ci",
+   "setup",
+   "toolchain",
+   "install_node"
+  ],
+  "seconds": 22
+ },
+ {
+  "path": [
+   "ci",
+   "setup",
+   "cache_restore"
+  ],
+  "seconds": 31
+ },
+ {
+  "path": [
+   "ci",
+   "build",
+   "compile",
+   "cargo_fetch"
+  ],
+  "seconds": 37
+ },
+ {
+  "path": [
+   "ci",
+   "build",
+   "compile",
+   "cargo_build_release"
+  ],
+  "seconds": 412
+ },
+ {
+  "path": [
+   "ci",
+   "build",
+   "compile",
+   "link"
+  ],
+  "seconds": 58
+ },
+ {
+  "path": [
+   "ci",
+   "build",
+   "frontend",
+   "npm_ci"
+  ],
+  "seconds": 74
+ },
+ {
+  "path": [
+   "ci",
+   "build",
+   "frontend",
+   "webpack"
+  ],
+  "seconds": 96
+ },
+ {
+  "path": [
+   "ci",
+   "build",
+   "docker",
+   "build_image"
+  ],
+  "seconds": 143
+ },
+ {
+  "path": [
+   "ci",
+   "build",
+   "docker",
+   "push_image"
+  ],
+  "seconds": 39
+ },
+ {
+  "path": [
+   "ci",
+   "test",
+   "unit",
+   "cargo_test"
+  ],
+  "seconds": 188
+ },
+ {
+  "path": [
+   "ci",
+   "test",
+   "unit",
+   "jest"
+  ],
+  "seconds": 61
+ },
+ {
+  "path": [
+   "ci",
+   "test",
+   "lint",
+   "clippy"
+  ],
+  "seconds": 72
+ },
+ {
+  "path": [
+   "ci",
+   "test",
+   "lint",
+   "eslint"
+  ],
+  "seconds": 18
+ },
+ {
+  "path": [
+   "ci",
+   "test",
+   "lint",
+   "fmt_check"
+  ],
+  "seconds": 6
+ },
+ {
+  "path": [
+   "ci",
+   "test",
+   "integration",
+   "start_services"
+  ],
+  "seconds": 44
+ },
+ {
+  "path": [
+   "ci",
+   "test",
+   "integration",
+   "api_tests"
+  ],
+  "seconds": 156
+ },
+ {
+  "path": [
+   "ci",
+   "test",
+   "integration",
+   "db_migrations"
+  ],
+  "seconds": 27
+ },
+ {
+  "path": [
+   "ci",
+   "test",
+   "e2e",
+   "browser_setup"
+  ],
+  "seconds": 35
+ },
+ {
+  "path": [
+   "ci",
+   "test",
+   "e2e",
+   "playwright_chromium"
+  ],
+  "seconds": 231
+ },
+ {
+  "path": [
+   "ci",
+   "test",
+   "e2e",
+   "playwright_firefox"
+  ],
+  "seconds": 264
+ },
+ {
+  "path": [
+   "ci",
+   "test",
+   "e2e",
+   "upload_artifacts"
+  ],
+  "seconds": 12
+ },
+ {
+  "path": [
+   "ci",
+   "deploy",
+   "staging",
+   "helm_upgrade"
+  ],
+  "seconds": 53
+ },
+ {
+  "path": [
+   "ci",
+   "deploy",
+   "staging",
+   "smoke_tests"
+  ],
+  "seconds": 41
+ },
+ {
+  "path": [
+   "ci",
+   "deploy",
+   "production",
+   "approval_wait"
+  ],
+  "seconds": 120
+ },
+ {
+  "path": [
+   "ci",
+   "deploy",
+   "production",
+   "helm_upgrade"
+  ],
+  "seconds": 61
+ },
+ {
+  "path": [
+   "ci",
+   "deploy",
+   "production",
+   "canary_analysis"
+  ],
+  "seconds": 300
+ },
+ {
+  "path": [
+   "ci",
+   "deploy",
+   "notify"
+  ],
+  "seconds": 3
+ },
+ {
+  "path": [
+   "ci",
+   "teardown",
+   "cache_save"
+  ],
+  "seconds": 26
+ }
+]

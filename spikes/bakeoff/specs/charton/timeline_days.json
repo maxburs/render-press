@@ -1,0 +1,1622 @@
+[
+ {
+  "device": "living_room_lamp",
+  "state": "off",
+  "start_day": 0.0,
+  "end_day": 0.72778
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "on",
+  "start_day": 0.72778,
+  "end_day": 0.93958
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "off",
+  "start_day": 0.93958,
+  "end_day": 1.28333
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "on",
+  "start_day": 1.28333,
+  "end_day": 1.32014
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "off",
+  "start_day": 1.32014,
+  "end_day": 1.54514
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "unavailable",
+  "start_day": 1.54514,
+  "end_day": 1.54792
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "off",
+  "start_day": 1.54792,
+  "end_day": 1.7375
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "on",
+  "start_day": 1.7375,
+  "end_day": 1.95278
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "off",
+  "start_day": 1.95278,
+  "end_day": 2.27847
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "on",
+  "start_day": 2.27847,
+  "end_day": 2.32431
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "off",
+  "start_day": 2.32431,
+  "end_day": 2.70903
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "on",
+  "start_day": 2.70903,
+  "end_day": 2.9375
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "off",
+  "start_day": 2.9375,
+  "end_day": 3.70903
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "on",
+  "start_day": 3.70903,
+  "end_day": 3.94514
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "off",
+  "start_day": 3.94514,
+  "end_day": 4.58472
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "unavailable",
+  "start_day": 4.58472,
+  "end_day": 4.60208
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "off",
+  "start_day": 4.60208,
+  "end_day": 4.72917
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "on",
+  "start_day": 4.72917,
+  "end_day": 4.95069
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "off",
+  "start_day": 4.95069,
+  "end_day": 5.27222
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "on",
+  "start_day": 5.27222,
+  "end_day": 5.32292
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "off",
+  "start_day": 5.32292,
+  "end_day": 5.73958
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "on",
+  "start_day": 5.73958,
+  "end_day": 5.93958
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "off",
+  "start_day": 5.93958,
+  "end_day": 6.73056
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "on",
+  "start_day": 6.73056,
+  "end_day": 6.94792
+ },
+ {
+  "device": "living_room_lamp",
+  "state": "off",
+  "start_day": 6.94792,
+  "end_day": 7.0
+ },
+ {
+  "device": "front_door_lock",
+  "state": "on",
+  "start_day": 0.0,
+  "end_day": 0.52917
+ },
+ {
+  "device": "front_door_lock",
+  "state": "off",
+  "start_day": 0.52917,
+  "end_day": 0.53264
+ },
+ {
+  "device": "front_door_lock",
+  "state": "on",
+  "start_day": 0.53264,
+  "end_day": 1.36319
+ },
+ {
+  "device": "front_door_lock",
+  "state": "off",
+  "start_day": 1.36319,
+  "end_day": 1.36389
+ },
+ {
+  "device": "front_door_lock",
+  "state": "on",
+  "start_day": 1.36389,
+  "end_day": 1.50139
+ },
+ {
+  "device": "front_door_lock",
+  "state": "off",
+  "start_day": 1.50139,
+  "end_day": 1.50347
+ },
+ {
+  "device": "front_door_lock",
+  "state": "on",
+  "start_day": 1.50347,
+  "end_day": 2.34653
+ },
+ {
+  "device": "front_door_lock",
+  "state": "off",
+  "start_day": 2.34653,
+  "end_day": 2.34931
+ },
+ {
+  "device": "front_door_lock",
+  "state": "on",
+  "start_day": 2.34931,
+  "end_day": 2.40347
+ },
+ {
+  "device": "front_door_lock",
+  "state": "unavailable",
+  "start_day": 2.40347,
+  "end_day": 2.41181
+ },
+ {
+  "device": "front_door_lock",
+  "state": "on",
+  "start_day": 2.41181,
+  "end_day": 2.77847
+ },
+ {
+  "device": "front_door_lock",
+  "state": "off",
+  "start_day": 2.77847,
+  "end_day": 2.77986
+ },
+ {
+  "device": "front_door_lock",
+  "state": "on",
+  "start_day": 2.77986,
+  "end_day": 3.35625
+ },
+ {
+  "device": "front_door_lock",
+  "state": "off",
+  "start_day": 3.35625,
+  "end_day": 3.36042
+ },
+ {
+  "device": "front_door_lock",
+  "state": "on",
+  "start_day": 3.36042,
+  "end_day": 3.52222
+ },
+ {
+  "device": "front_door_lock",
+  "state": "off",
+  "start_day": 3.52222,
+  "end_day": 3.52292
+ },
+ {
+  "device": "front_door_lock",
+  "state": "on",
+  "start_day": 3.52292,
+  "end_day": 3.75625
+ },
+ {
+  "device": "front_door_lock",
+  "state": "off",
+  "start_day": 3.75625,
+  "end_day": 3.76042
+ },
+ {
+  "device": "front_door_lock",
+  "state": "on",
+  "start_day": 3.76042,
+  "end_day": 4.35
+ },
+ {
+  "device": "front_door_lock",
+  "state": "off",
+  "start_day": 4.35,
+  "end_day": 4.35139
+ },
+ {
+  "device": "front_door_lock",
+  "state": "on",
+  "start_day": 4.35139,
+  "end_day": 4.52569
+ },
+ {
+  "device": "front_door_lock",
+  "state": "off",
+  "start_day": 4.52569,
+  "end_day": 4.52847
+ },
+ {
+  "device": "front_door_lock",
+  "state": "on",
+  "start_day": 4.52847,
+  "end_day": 4.58542
+ },
+ {
+  "device": "front_door_lock",
+  "state": "unavailable",
+  "start_day": 4.58542,
+  "end_day": 4.60278
+ },
+ {
+  "device": "front_door_lock",
+  "state": "on",
+  "start_day": 4.60278,
+  "end_day": 4.77431
+ },
+ {
+  "device": "front_door_lock",
+  "state": "off",
+  "start_day": 4.77431,
+  "end_day": 4.77569
+ },
+ {
+  "device": "front_door_lock",
+  "state": "on",
+  "start_day": 4.77569,
+  "end_day": 5.34861
+ },
+ {
+  "device": "front_door_lock",
+  "state": "off",
+  "start_day": 5.34861,
+  "end_day": 5.34931
+ },
+ {
+  "device": "front_door_lock",
+  "state": "on",
+  "start_day": 5.34931,
+  "end_day": 5.76319
+ },
+ {
+  "device": "front_door_lock",
+  "state": "off",
+  "start_day": 5.76319,
+  "end_day": 5.76597
+ },
+ {
+  "device": "front_door_lock",
+  "state": "on",
+  "start_day": 5.76597,
+  "end_day": 6.34514
+ },
+ {
+  "device": "front_door_lock",
+  "state": "off",
+  "start_day": 6.34514,
+  "end_day": 6.34931
+ },
+ {
+  "device": "front_door_lock",
+  "state": "on",
+  "start_day": 6.34931,
+  "end_day": 6.75625
+ },
+ {
+  "device": "front_door_lock",
+  "state": "off",
+  "start_day": 6.75625,
+  "end_day": 6.75833
+ },
+ {
+  "device": "front_door_lock",
+  "state": "on",
+  "start_day": 6.75833,
+  "end_day": 7.0
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 0.0,
+  "end_day": 0.41597
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 0.41597,
+  "end_day": 0.41736
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 0.41736,
+  "end_day": 0.52569
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 0.52569,
+  "end_day": 0.53056
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 0.53056,
+  "end_day": 0.59306
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 0.59306,
+  "end_day": 0.60347
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 0.60347,
+  "end_day": 0.62847
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 0.62847,
+  "end_day": 0.63819
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 0.63819,
+  "end_day": 0.88958
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 0.88958,
+  "end_day": 0.89583
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 0.89583,
+  "end_day": 1.41389
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 1.41389,
+  "end_day": 1.41806
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 1.41806,
+  "end_day": 1.52708
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 1.52708,
+  "end_day": 1.52986
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 1.52986,
+  "end_day": 1.60972
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 1.60972,
+  "end_day": 1.61181
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 1.61181,
+  "end_day": 1.75139
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 1.75139,
+  "end_day": 1.75694
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 1.75694,
+  "end_day": 1.93194
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 1.93194,
+  "end_day": 1.93542
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 1.93542,
+  "end_day": 2.35347
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 2.35347,
+  "end_day": 2.3625
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 2.3625,
+  "end_day": 2.48194
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 2.48194,
+  "end_day": 2.48472
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 2.48472,
+  "end_day": 2.77778
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 2.77778,
+  "end_day": 2.78403
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 2.78403,
+  "end_day": 2.89375
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 2.89375,
+  "end_day": 2.89514
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 2.89514,
+  "end_day": 3.46597
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 3.46597,
+  "end_day": 3.47569
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 3.47569,
+  "end_day": 3.65278
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 3.65278,
+  "end_day": 3.65694
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 3.65694,
+  "end_day": 3.81389
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 3.81389,
+  "end_day": 3.82431
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 3.82431,
+  "end_day": 3.9125
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 3.9125,
+  "end_day": 3.91597
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 3.91597,
+  "end_day": 4.30833
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 4.30833,
+  "end_day": 4.31736
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 4.31736,
+  "end_day": 4.47917
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 4.47917,
+  "end_day": 4.48958
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 4.48958,
+  "end_day": 4.58472
+ },
+ {
+  "device": "hallway_motion",
+  "state": "unavailable",
+  "start_day": 4.58472,
+  "end_day": 4.60208
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 4.60208,
+  "end_day": 4.77014
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 4.77014,
+  "end_day": 4.77569
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 4.77569,
+  "end_day": 4.84306
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 4.84306,
+  "end_day": 4.84653
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 4.84653,
+  "end_day": 4.90625
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 4.90625,
+  "end_day": 4.91319
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 4.91319,
+  "end_day": 5.35972
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 5.35972,
+  "end_day": 5.36667
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 5.36667,
+  "end_day": 5.38681
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 5.38681,
+  "end_day": 5.38958
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 5.38958,
+  "end_day": 5.47292
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 5.47292,
+  "end_day": 5.47569
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 5.47569,
+  "end_day": 5.65347
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 5.65347,
+  "end_day": 5.65625
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 5.65625,
+  "end_day": 5.76806
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 5.76806,
+  "end_day": 5.76944
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 5.76944,
+  "end_day": 5.84167
+ },
+ {
+  "device": "hallway_motion",
+  "state": "unavailable",
+  "start_day": 5.84167,
+  "end_day": 5.84375
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 5.84375,
+  "end_day": 5.85903
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 5.85903,
+  "end_day": 5.86875
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 5.86875,
+  "end_day": 5.89375
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 5.89375,
+  "end_day": 5.89514
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 5.89514,
+  "end_day": 6.35694
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 6.35694,
+  "end_day": 6.36181
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 6.36181,
+  "end_day": 6.43472
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 6.43472,
+  "end_day": 6.44028
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 6.44028,
+  "end_day": 6.68056
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 6.68056,
+  "end_day": 6.68472
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 6.68472,
+  "end_day": 6.76875
+ },
+ {
+  "device": "hallway_motion",
+  "state": "on",
+  "start_day": 6.76875,
+  "end_day": 6.77639
+ },
+ {
+  "device": "hallway_motion",
+  "state": "off",
+  "start_day": 6.77639,
+  "end_day": 7.0
+ },
+ {
+  "device": "garage_sensor",
+  "state": "off",
+  "start_day": 0.0,
+  "end_day": 0.29514
+ },
+ {
+  "device": "garage_sensor",
+  "state": "on",
+  "start_day": 0.29514,
+  "end_day": 0.30278
+ },
+ {
+  "device": "garage_sensor",
+  "state": "off",
+  "start_day": 0.30278,
+  "end_day": 0.72014
+ },
+ {
+  "device": "garage_sensor",
+  "state": "on",
+  "start_day": 0.72014,
+  "end_day": 0.73125
+ },
+ {
+  "device": "garage_sensor",
+  "state": "off",
+  "start_day": 0.73125,
+  "end_day": 1.30903
+ },
+ {
+  "device": "garage_sensor",
+  "state": "on",
+  "start_day": 1.30903,
+  "end_day": 1.31667
+ },
+ {
+  "device": "garage_sensor",
+  "state": "off",
+  "start_day": 1.31667,
+  "end_day": 1.73125
+ },
+ {
+  "device": "garage_sensor",
+  "state": "on",
+  "start_day": 1.73125,
+  "end_day": 1.73542
+ },
+ {
+  "device": "garage_sensor",
+  "state": "off",
+  "start_day": 1.73542,
+  "end_day": 2.30833
+ },
+ {
+  "device": "garage_sensor",
+  "state": "on",
+  "start_day": 2.30833,
+  "end_day": 2.31597
+ },
+ {
+  "device": "garage_sensor",
+  "state": "off",
+  "start_day": 2.31597,
+  "end_day": 2.71736
+ },
+ {
+  "device": "garage_sensor",
+  "state": "on",
+  "start_day": 2.71736,
+  "end_day": 2.72569
+ },
+ {
+  "device": "garage_sensor",
+  "state": "off",
+  "start_day": 2.72569,
+  "end_day": 3.31736
+ },
+ {
+  "device": "garage_sensor",
+  "state": "on",
+  "start_day": 3.31736,
+  "end_day": 3.32778
+ },
+ {
+  "device": "garage_sensor",
+  "state": "off",
+  "start_day": 3.32778,
+  "end_day": 3.71042
+ },
+ {
+  "device": "garage_sensor",
+  "state": "on",
+  "start_day": 3.71042,
+  "end_day": 3.72014
+ },
+ {
+  "device": "garage_sensor",
+  "state": "off",
+  "start_day": 3.72014,
+  "end_day": 3.94931
+ },
+ {
+  "device": "garage_sensor",
+  "state": "unavailable",
+  "start_day": 3.94931,
+  "end_day": 4.38542
+ },
+ {
+  "device": "garage_sensor",
+  "state": "off",
+  "start_day": 4.38542,
+  "end_day": 4.72986
+ },
+ {
+  "device": "garage_sensor",
+  "state": "on",
+  "start_day": 4.72986,
+  "end_day": 4.73542
+ },
+ {
+  "device": "garage_sensor",
+  "state": "off",
+  "start_day": 4.73542,
+  "end_day": 5.30833
+ },
+ {
+  "device": "garage_sensor",
+  "state": "on",
+  "start_day": 5.30833,
+  "end_day": 5.31667
+ },
+ {
+  "device": "garage_sensor",
+  "state": "off",
+  "start_day": 5.31667,
+  "end_day": 5.70833
+ },
+ {
+  "device": "garage_sensor",
+  "state": "on",
+  "start_day": 5.70833,
+  "end_day": 5.71181
+ },
+ {
+  "device": "garage_sensor",
+  "state": "off",
+  "start_day": 5.71181,
+  "end_day": 6.3125
+ },
+ {
+  "device": "garage_sensor",
+  "state": "on",
+  "start_day": 6.3125,
+  "end_day": 6.32292
+ },
+ {
+  "device": "garage_sensor",
+  "state": "off",
+  "start_day": 6.32292,
+  "end_day": 6.72153
+ },
+ {
+  "device": "garage_sensor",
+  "state": "on",
+  "start_day": 6.72153,
+  "end_day": 6.73264
+ },
+ {
+  "device": "garage_sensor",
+  "state": "off",
+  "start_day": 6.73264,
+  "end_day": 7.0
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 0.0,
+  "end_day": 0.01389
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 0.01389,
+  "end_day": 0.06111
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 0.06111,
+  "end_day": 0.19653
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 0.19653,
+  "end_day": 0.23472
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 0.23472,
+  "end_day": 0.31319
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 0.31319,
+  "end_day": 0.34792
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 0.34792,
+  "end_day": 0.46597
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 0.46597,
+  "end_day": 0.50417
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 0.50417,
+  "end_day": 0.58056
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 0.58056,
+  "end_day": 0.61042
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 0.61042,
+  "end_day": 0.725
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 0.725,
+  "end_day": 0.75833
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 0.75833,
+  "end_day": 0.87847
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 0.87847,
+  "end_day": 0.92222
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 0.92222,
+  "end_day": 1.01528
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 1.01528,
+  "end_day": 1.04167
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 1.04167,
+  "end_day": 1.11875
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 1.11875,
+  "end_day": 1.15903
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 1.15903,
+  "end_day": 1.27153
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 1.27153,
+  "end_day": 1.30903
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 1.30903,
+  "end_day": 1.44236
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 1.44236,
+  "end_day": 1.48889
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 1.48889,
+  "end_day": 1.59306
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 1.59306,
+  "end_day": 1.63958
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 1.63958,
+  "end_day": 1.70417
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 1.70417,
+  "end_day": 1.74167
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 1.74167,
+  "end_day": 1.8625
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 1.8625,
+  "end_day": 1.88403
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 1.88403,
+  "end_day": 1.94861
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 1.94861,
+  "end_day": 1.98194
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 1.98194,
+  "end_day": 2.11458
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 2.11458,
+  "end_day": 2.15278
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 2.15278,
+  "end_day": 2.22083
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 2.22083,
+  "end_day": 2.24375
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 2.24375,
+  "end_day": 2.35833
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 2.35833,
+  "end_day": 2.39028
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 2.39028,
+  "end_day": 2.48333
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 2.48333,
+  "end_day": 2.51319
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 2.51319,
+  "end_day": 2.60208
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 2.60208,
+  "end_day": 2.64931
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 2.64931,
+  "end_day": 2.77222
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 2.77222,
+  "end_day": 2.81528
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 2.81528,
+  "end_day": 2.90694
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 2.90694,
+  "end_day": 2.94931
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 2.94931,
+  "end_day": 3.0375
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 3.0375,
+  "end_day": 3.07986
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 3.07986,
+  "end_day": 3.15903
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 3.15903,
+  "end_day": 3.19861
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 3.19861,
+  "end_day": 3.33333
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 3.33333,
+  "end_day": 3.3625
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 3.3625,
+  "end_day": 3.43125
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 3.43125,
+  "end_day": 3.47222
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 3.47222,
+  "end_day": 3.59583
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 3.59583,
+  "end_day": 3.63958
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 3.63958,
+  "end_day": 3.72014
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 3.72014,
+  "end_day": 3.75208
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 3.75208,
+  "end_day": 3.85972
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 3.85972,
+  "end_day": 3.89167
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 3.89167,
+  "end_day": 3.98264
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 3.98264,
+  "end_day": 4.02014
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 4.02014,
+  "end_day": 4.10625
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 4.10625,
+  "end_day": 4.12708
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 4.12708,
+  "end_day": 4.25694
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 4.25694,
+  "end_day": 4.29722
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 4.29722,
+  "end_day": 4.41181
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 4.41181,
+  "end_day": 4.45486
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 4.45486,
+  "end_day": 4.56597
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 4.56597,
+  "end_day": 4.58611
+ },
+ {
+  "device": "thermostat",
+  "state": "unavailable",
+  "start_day": 4.58611,
+  "end_day": 4.60347
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 4.60347,
+  "end_day": 4.72361
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 4.72361,
+  "end_day": 4.75139
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 4.75139,
+  "end_day": 4.83611
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 4.83611,
+  "end_day": 4.86944
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 4.86944,
+  "end_day": 4.94375
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 4.94375,
+  "end_day": 4.96181
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 4.96181,
+  "end_day": 5.05903
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 5.05903,
+  "end_day": 5.07778
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 5.07778,
+  "end_day": 5.19931
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 5.19931,
+  "end_day": 5.21806
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 5.21806,
+  "end_day": 5.29861
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 5.29861,
+  "end_day": 5.34514
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 5.34514,
+  "end_day": 5.42083
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 5.42083,
+  "end_day": 5.45208
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 5.45208,
+  "end_day": 5.56042
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 5.56042,
+  "end_day": 5.59306
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 5.59306,
+  "end_day": 5.69375
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 5.69375,
+  "end_day": 5.73333
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 5.73333,
+  "end_day": 5.80139
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 5.80139,
+  "end_day": 5.83194
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 5.83194,
+  "end_day": 5.91736
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 5.91736,
+  "end_day": 5.96528
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 5.96528,
+  "end_day": 6.07083
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 6.07083,
+  "end_day": 6.11389
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 6.11389,
+  "end_day": 6.1875
+ },
+ {
+  "device": "thermostat",
+  "state": "unavailable",
+  "start_day": 6.1875,
+  "end_day": 6.19306
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 6.19306,
+  "end_day": 6.19583
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 6.19583,
+  "end_day": 6.22847
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 6.22847,
+  "end_day": 6.33542
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 6.33542,
+  "end_day": 6.35625
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 6.35625,
+  "end_day": 6.47639
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 6.47639,
+  "end_day": 6.49444
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 6.49444,
+  "end_day": 6.61736
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 6.61736,
+  "end_day": 6.66042
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 6.66042,
+  "end_day": 6.75208
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 6.75208,
+  "end_day": 6.79444
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 6.79444,
+  "end_day": 6.87708
+ },
+ {
+  "device": "thermostat",
+  "state": "on",
+  "start_day": 6.87708,
+  "end_day": 6.90139
+ },
+ {
+  "device": "thermostat",
+  "state": "off",
+  "start_day": 6.90139,
+  "end_day": 7.0
+ }
+]

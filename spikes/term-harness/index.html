@@ -1,0 +1,52 @@
+<!doctype html>
+<!--
+  VS Code's terminal engine (xterm.js + image add-on) in a page, so inline-image
+  output can be checked from a screenshot without a real terminal.
+
+  Query parameters: cols, rows, fontSize, images=off (like VS Code's default),
+  renderer=dom (WebGL by default, as in VS Code).
+  capture.py drives it headless. By hand, serve this folder and call
+  feed("out/chart.bin") or feedBase64(...), then screenshot #term.
+  `replies` holds anything the terminal sent back.
+-->
+<meta charset="utf-8">
+<link rel="stylesheet" href="vendor/xterm/css/xterm.css">
+<style>
+  body { margin: 0; background: #1f1f1f; }
+  #term { display: inline-block; padding: 4px; }
+</style>
+<div id="term"></div>
+<script src="vendor/xterm/lib/xterm.js"></script>
+<script src="vendor/addon-webgl/lib/addon-webgl.js"></script>
+<script src="vendor/addon-image/lib/addon-image.js"></script>
+<script>
+  const q = new URLSearchParams(location.search);
+  const term = new Terminal({
+    cols: Number(q.get("cols") ?? 100),
+    rows: Number(q.get("rows") ?? 30),
+    fontFamily: "Menlo, monospace",
+    fontSize: Number(q.get("fontSize") ?? 12),
+    theme: { background: "#1f1f1f" },
+    // A pty turns "\n" into "\r\n"; captured output skips the pty.
+    convertEol: true,
+    allowProposedApi: true,
+    // VS Code answers the cell- and window-size queries even with images off.
+    windowOptions: { getCellSizePixels: true, getWinSizePixels: true },
+  });
+  term.open(document.getElementById("term"));
+  if (q.get("renderer") !== "dom") term.loadAddon(new WebglAddon.WebglAddon());
+  if (q.get("images") !== "off") term.loadAddon(new ImageAddon.ImageAddon());
+
+  window.replies = [];
+  term.onData((d) => window.replies.push(d));
+
+  const write = async (bytes) => {
+    await new Promise((resolve) => term.write(bytes, resolve));
+    // Give the renderer a frame to draw the image layer.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return { replies: window.replies, cursorX: term.buffer.active.cursorX, cursorY: term.buffer.active.cursorY };
+  };
+  window.feed = async (url) => write(new Uint8Array(await (await fetch(url)).arrayBuffer()));
+  window.feedBase64 = (b64) => write(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+  window.ready = true;
+</script>

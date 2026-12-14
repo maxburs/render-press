@@ -1,0 +1,8 @@
+[package]
+name = "chartsrs-render"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+charts-rs = { version = "2.6.1", features = ["png"] }
+serde_json = "1.0.157"
