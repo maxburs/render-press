@@ -5,14 +5,70 @@ A command like Kusto's `render`, for Nushell and bash: pipe a table into
 terminal. It picks the columns to plot by itself; options only refine its
 choices.
 
-**Status:** [research](docs/research/2026-12-13-charts-in-nushell/README.md) is
-done, and a one-day
-[prototype](docs/research/2026-12-13-linechart-prototype/README.md) of
-`render linechart` drew inline in iTerm2 and VS Code. v0.1, a Rust program
-drawing line charts, timelines and flame charts with plotters, is being built,
-as decided in
-[RFC: render-press v0.1](docs/rfc/2026-12-13-first-release/README.md). What it
-should look like is in the [vision](docs/vision.md).
+**Status:** v0.1 is being built, as decided in
+[RFC: render-press v0.1](docs/rfc/2026-12-13-first-release/README.md): a Rust
+program that draws line charts, timelines and flame charts with plotters. Line
+charts work from Nushell and bash; the other two are next. Before that,
+[research](docs/research/2026-12-13-charts-in-nushell/README.md) and a one-day
+[prototype](docs/research/2026-12-13-linechart-prototype/README.md) showed that
+charts can be drawn inline in iTerm2 and VS Code. What it should look like is
+in the [vision](docs/vision.md).
+
+## Install
+
+v0.1 isn't published yet. Install it from this repo with Nix:
+
+```sh
+nix profile install github:maxburs/render-press
+```
+
+Or, from a checkout, `nix develop -c cargo install --path .`.
+
+For Nushell, save the module each time Nushell starts, after `render` is on
+`PATH`, so it always matches the program. The module is tested with Nushell
+0.117. In `env.nu` (`config env`):
+
+```nu
+mkdir ($nu.default-config-dir | path join scripts render)
+render init nu | save -f ($nu.default-config-dir | path join scripts render mod.nu)
+```
+
+And in `config.nu` (`config nu`), then start a new Nushell:
+
+```nu
+use render *
+```
+
+## Use
+
+`render` draws inline in iTerm2, kitty and VS Code's terminal. The examples use
+`daily-users.csv` from
+[tests/fixtures/synthetic/](tests/fixtures/synthetic/README.md).
+
+In Nushell, a chart is a value: it's drawn when it reaches the prompt, and it
+can be kept and saved.
+
+```nu
+open daily-users.csv | render linechart
+open daily-users.csv | render linechart --y [active_users] --by [platform]
+open daily-users.csv | render linechart --explain  # the columns it picked, and why
+let chart = open daily-users.csv | render linechart
+$chart | save users.png                            # or users.svg
+$chart | render show                               # draw it from a script
+```
+
+From bash, or a coding agent, it reads CSV, JSON or JSON lines from a file or
+stdin. Flags take a comma-separated list, such as `--y a,b`:
+
+```sh
+render linechart daily-users.csv
+render linechart --y active_users --out users.png < daily-users.csv
+# wrote users.png (linechart: x=date, y=active_users, by=platform, 355 rows)
+```
+
+In other terminals, or when its stdout isn't a terminal, `render` says why it
+didn't draw on stderr and exits with 1. Use `--out` to write a `.png`, a `.svg`,
+or a `.md` that links to a `.png` written beside it, or use `--explain`.
 
 ## Plan
 
@@ -29,7 +85,7 @@ should look like is in the [vision](docs/vision.md).
 6. Revise the architecture RFC, and decide. Done:
    [RFC: render-press v0.1](docs/rfc/2026-12-13-first-release/README.md).
 7. Build v0.1, MVP1 plus flame charts, with CI and tests, and use it daily.
-   ← next
+   ← now; line charts are done.
 8. Use v0.1 to find the development aids still missing, such as agent skills.
 9. Choose what's next from the [ideas](docs/ideas.md), such as publishing.
 
@@ -49,13 +105,13 @@ and Rust at pinned versions, and vl-convert on Apple Silicon Macs:
 nix develop -c nu
 ```
 
-`nix build` builds `render` into `./result/bin/render`, and
-`nix profile install github:maxburs/render-press` installs it. The flake
-supports macOS on Apple Silicon and Linux on x86-64 and ARM.
+`nix build` builds `render` into `./result/bin/render`. The flake supports
+macOS on Apple Silicon and Linux on x86-64 and ARM.
 
 [CI](.github/workflows/ci.yml) runs `cargo fmt --check`,
-`cargo clippy --all-targets -- -D warnings`, `cargo test` and `nix build` on
-macOS and Linux for every push and pull request.
+`cargo clippy --all-targets -- -D warnings`, `cargo test`, the Nushell tests
+(`cargo build`, then `nu tests/nushell.nu`) and `nix build` on macOS and Linux for
+every push and pull request.
 
 Conventions, for people and coding agents, are in [AGENTS.md](AGENTS.md).
 
