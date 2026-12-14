@@ -22,10 +22,11 @@ Later ideas are rough: none is a commitment. Add ideas freely.
 ## Inputs
 
 - **MVP1** Nushell tables with datetime, number, duration, file size and
-  string columns. Strings are labels: convert dates with `into datetime` first.
+  string columns.
+- **MVP1** Type detection: a text column becomes dates or numbers when every
+  non-empty value reads as one; `--no-detect-types` turns it off.
 - **MVP1** Polars dataframes, converted automatically.
-- **MVP1** CSV or JSON on stdin, for `nu-render` from bash, with ISO dates read
-  as dates.
+- **MVP1** CSV or JSON on stdin, for `nu-render` from bash.
 - **later** Downsampling to the output's resolution for 100k+ row charts, such
   as keeping each pixel column's highest and lowest values so spikes survive.
 - **later** Reading Parquet or SQLite directly, reducing data before it reaches
@@ -56,8 +57,9 @@ Later ideas are rough: none is a commitment. Add ideas freely.
   drawing.
 - **MVP1** Errors that list the table's columns and types, so the next try
   works.
-- **later** Errors that suggest a conversion, such as `into datetime date`,
-  when a text column looks like dates or numbers.
+- **later** Errors that suggest a cleanup, such as
+  `update state { try { into float } }`, when a text column is mostly dates or
+  numbers.
 - **later** `--open`: show the chart in a browser.
 - **later** Full-screen mode with mouse hover and zoom in the terminal.
 

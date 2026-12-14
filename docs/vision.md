@@ -12,10 +12,11 @@ with their output captured. Everything after MVP1 is a rough idea in
   options only correct its choices.
 - **Feels like Nushell.** Follow Nushell's conventions over matching Kusto
   exactly, and borrow good ideas from other tools.
-- **Strings are text.** `render` uses the types Nushell gives it and doesn't
-  clean data: a string is a label, never a date or a number. Convert columns
-  first: `into datetime date`, or `update state { try { into float } }` for
-  numbers mixed with words like `unavailable`.
+- **Detects types, doesn't clean data.** JSON and CSV have no date type, so a
+  text column becomes dates or numbers when every non-empty value in it reads
+  as one. Anything messier stays text, such as numbers mixed with words like
+  `unavailable`: clean it first, for example with
+  `update state { try { into float } }`.
 - **Charts compose.** A chart drawn at the prompt can also be kept or saved.
 - **Safe without a terminal.** When output is captured, `render` never prints
   image data and never waits for the terminal. It writes a file and prints one
@@ -26,29 +27,25 @@ with their output captured. Everything after MVP1 is a rough idea in
 ```nu
 use render *
 
-# Dates in JSON and CSV are text: convert them first
-let runs = open runs.json | into datetime start-time
-
 # Draw inline at the prompt
-$runs | render linechart
+open runs.json | render linechart
 
 # Correct the column choice
-$runs | render linechart --x start-time --y [duration] --by service
+open runs.json | render linechart --x start-time --y [duration] --by service
 
-# See which columns were picked, without drawing
-$runs | render linechart --explain
+# See which columns were picked and converted, without drawing
+open runs.json | render linechart --explain
 
 # Home Assistant downtime, from raw state history
-open ha-history.json | flatten | into datetime last_changed
-| where entity_id =~ router | render timeline
+open ha-history.json | flatten | where entity_id =~ router | render timeline
 
 # Keep a chart, show it again, save it as an image
-let chart = $runs | render linechart
+let chart = open runs.json | render linechart
 $chart
 $chart | save ./reliability.png
 
 # For a Markdown report: writes reliability.md, and reliability.png beside it
-$runs | render linechart --out ./reliability.md
+open runs.json | render linechart --out ./reliability.md
 ```
 
 From bash, for agents and scripts (needs Nushell installed):
@@ -79,9 +76,15 @@ Notes on the choices:
   `--explain`, it draws when stdout is a terminal, even with data piped in.
   Otherwise it prints a hint to use `--out` or `--explain`, and exits with 1.
   `--out` writes the file and prints one line saying what it drew.
-- **`nu-render` reads ISO 8601 dates as dates.** It parses the CSV or JSON
-  itself, and from bash there's no step before it to convert them, so it reads
-  date columns the way `from csv` reads numbers.
+- **Types are detected by default, in `render` and `nu-render` alike.** A
+  column converts only when every non-empty value does, read as Nushell's
+  `detect type` reads one value, and `--explain` lists the columns converted.
+  `--no-detect-types` turns this off; it's a "no" switch because a Nushell
+  switch can't default to on, and it isn't `--no-infer`, which could be read as
+  turning off column choice. Polars dataframes are already typed, so they're
+  left alone. The default can't depend on the file type: `open` records the
+  file in the pipeline's metadata, but `let` drops it, so the same data would
+  draw differently after `let`.
 - **`--x`, `--y` and `--by`** are the names Vega-Lite, Polars and ggplot use
   for the axes, and `--by` matches Nushell's `group-by` and Splunk's
   `timechart … by`. Flags get help and completions, and `--y [a b]` is a real
@@ -92,13 +95,3 @@ Notes on the choices:
   Nushell's own `to md`, which writes the chart as a table, and couldn't write
   the image the Markdown links to anyway. A text renderer could make
   `save chart.md` work later (see [ideas](./ideas.md#outputs)).
-
-## Open question
-
-**Should `render` read ISO 8601 strings as dates too?** Keeping strings as
-text means nearly every CSV or JSON pipeline in Nushell needs `into datetime`,
-and the same file works with `nu-render` but not with `open | render`. ISO
-dates, such as `2026-01-05` and `2026-01-05T08:00:00Z`, can't be mistaken for
-anything else, unlike numbers mixed with placeholder words, and the
-[RFC's heuristics](./rfc/2026-12-13-render-architecture/README.md#proposed-heuristics)
-treat them as dates.

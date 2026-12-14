@@ -5,8 +5,8 @@ the [plan](../../../README.md#plan)). Since this was written, the
 [vision](../../vision.md) has added agents as users. After the
 [prototype](../../research/2026-12-13-linechart-prototype/README.md), it has
 `render` return chart values instead of the "return nothing" default in step 6
-below, and treat strings as text, unlike the "ISO strings are datetimes"
-heuristic.
+below, and extends the "ISO strings are datetimes" heuristic to numbers, with
+`--no-detect-types` to turn it off.
 
 How to build `render`, a Nushell command like Kusto's `render` that draws
 charts inline in the terminal and picks columns by itself. The evidence is in
