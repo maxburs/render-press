@@ -7,8 +7,9 @@ columns to plot by itself; options only refine its choices.
 **Status:** [research](docs/research/2026-12-13-charts-in-nushell/README.md) is
 done, and the architecture is proposed in
 [RFC: render architecture](docs/rfc/2026-12-13-render-architecture/README.md).
-There's no code for `render` yet. What it should look like is in the
-[vision](docs/vision.md).
+A one-day [prototype](docs/research/2026-12-13-linechart-prototype/README.md)
+of `render linechart` draws inline in iTerm2 and VS Code; `render` itself isn't
+built yet. What it should look like is in the [vision](docs/vision.md).
 
 ## Plan
 
@@ -16,9 +17,10 @@ There's no code for `render` yet. What it should look like is in the
 2. Collect a few real, anonymized tables as fixtures: Home Assistant
    history, pipeline runs, user metrics. Done: [tests/fixtures/](tests/fixtures/).
 3. **Prototype `render linechart` end to end in about a day:** inline, `--out`,
-   and `nu-render` from bash. Stop early if it grows. ← next
+   and `nu-render` from bash. Stop early if it grows. Done:
+   [findings](docs/research/2026-12-13-linechart-prototype/README.md).
 4. Try the prototype at the prompt and from an agent. Add the development aids
-   it shows we need, and revise the vision or prototype again.
+   it shows we need, and revise the vision or prototype again. ← next
 5. Research wilder ideas the prototype points to, such as Bevy, each with a
    time limit.
 6. Revise the architecture RFC, and decide.

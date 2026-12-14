@@ -1,0 +1,47 @@
+#!/usr/bin/env -S nu --stdin
+# Draw charts from CSV or JSON on stdin, for bash and coding agents
+# (prototype, Nushell 0.117). Shares its code with the render module.
+#
+#   nu-render linechart --out users.png < daily-users.csv
+#   nu-render linechart --explain < daily-users.csv
+
+use render *
+
+# Draw charts from CSV or JSON on stdin. Output that isn't a terminal gets
+# no image: use --out to write a file, or --explain to see the column choice.
+def main [] { help main }
+
+# Draw a line chart of CSV or JSON on stdin, picking the columns by itself.
+#
+# Examples:
+#   nu-render linechart --out users.png < users.csv
+#   nu-render linechart --out report.md --y active_users --by platform < users.csv
+#   nu-render linechart --explain < users.json
+def "main linechart" [
+  --x: string    # column for the x axis
+  --y: string    # columns to plot, separated by commas
+  --by: string   # column with one line per value
+  --explain      # print the chosen columns as JSON instead of drawing
+  --out: path    # write a .png, or a .md with a .png beside it
+] {
+  if (is-terminal --stdin) { fail "pipe CSV or JSON in, for example: nu-render linechart --out chart.png < data.csv" }
+  let text = $in | into string | str trim
+  if ($text | is-empty) { fail "no data on stdin: pipe CSV or JSON in, for example: nu-render linechart --out chart.png < data.csv" }
+  let rows = try {
+    if ($text | str starts-with '[') { $text | from json } else if ($text | str starts-with '{') { $text | from json --objects } else { $text | from csv }
+  } catch {|e| fail $"couldn't read stdin as JSON or CSV: ($e.msg)" }
+  let y = if $y == null { null } else { $y | split row ',' | str trim }
+  let result = try {
+    $rows | render linechart --x $x --y $y --by $by --explain=$explain --out $out
+  } catch {|e| fail ([$e.msg $e.details?.help?] | compact | str join "; ") }
+  if $explain { print ($result | to json); return }
+  if $out == null {
+    $result | render show
+    if not ((is-terminal --stdout) and (is-terminal --stdin)) { exit 1 }
+  }
+}
+
+def fail [msg: string] {
+  print -e $"nu-render: ($msg | str replace -r '^render linechart: ' '')"
+  exit 1
+}
