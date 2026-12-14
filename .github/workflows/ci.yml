@@ -32,9 +32,8 @@ jobs:
         run: nix develop -c cargo clippy --all-targets -- -D warnings
       - name: Rust tests
         run: nix develop -c cargo test
-      # Nushell tests go here once there are some, for example:
-      # - name: Nushell tests
-      #   run: nix develop -c nu tests/run.nu
+      - name: Nushell tests
+        run: nix develop -c bash -c "cargo build && nu tests/nushell.nu"
 
   package:
     name: Nix package (${{ matrix.os }})
