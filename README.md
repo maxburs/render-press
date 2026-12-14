@@ -75,6 +75,11 @@ In other terminals, or when its stdout isn't a terminal, `render` says why it
 didn't draw on stderr and exits with 1. Use `--out` to write a `.png`, a `.svg`,
 or a `.md` that links to a `.png` written beside it, or use `--explain`.
 
+When `render` leaves data out of a chart, such as rows with no start time, or
+finds data that doesn't add up, such as loops in parent ids, it warns on stderr
+and in a line under the chart, so saved images keep the warning. `--verbose`
+also lists the columns it ignored.
+
 ## Plan
 
 1. Agree on the [vision](docs/vision.md) and seed the [ideas](docs/ideas.md).
