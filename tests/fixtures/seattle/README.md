@@ -2,8 +2,11 @@
 
 Real data from the City of Seattle's open data portal,
 [data.seattle.gov](https://data.seattle.gov), saved exactly as its SODA API
-serves it as CSV. Both datasets are Public Domain according to their metadata;
-credit "City of Seattle". The portal can revise its data, so tests must read
+serves it as CSV. Both datasets are Public Domain according to their metadata,
+and use is subject to the portal's
+[terms of use](https://data.seattle.gov/stories/s/Terms-of-Use/6ukr-wvup/).
+Credit "City of Seattle". The repo's MIT license doesn't cover these files.
+The portal can revise its data, so tests must read
 these files, never live fetches. To refresh them, run
 `nu tests/fixtures/seattle/fetch.nu`, which repeats the same queries, and check
 the diff.

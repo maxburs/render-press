@@ -44,3 +44,9 @@ nix develop -c nu
 ```
 
 Conventions, for people and coding agents, are in [AGENTS.md](AGENTS.md).
+
+## License
+
+MIT, except the Seattle open data in
+[tests/fixtures/seattle/](tests/fixtures/seattle/README.md), which is public
+domain from the City of Seattle.
