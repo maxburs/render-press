@@ -1,7 +1,8 @@
 # Writes the synthetic fixtures in this folder, the same bytes every time.
 #
 #   nu tests/fixtures/synthetic/make.nu
-#       rewrites ci-runs.json, daily-users.csv and daily-users-wide.json here
+#       rewrites ci-runs.json, daily-users.csv, daily-users-wide.json and
+#       run-steps.json here
 #   nu tests/fixtures/synthetic/make.nu --rows 200000 --out /tmp/ci-runs-200k.json
 #       writes a longer ci-runs, for timing; don't commit it
 #
@@ -24,6 +25,7 @@ def main [
         let users = daily-users
         $users | to csv | save --force ($HERE | path join daily-users.csv)
         $users | widen | to json-lines | save --force ($HERE | path join daily-users-wide.json)
+        run-steps | to json-lines | save --force ($HERE | path join run-steps.json)
         return
     }
     if $rows == null or $out == null or $rows < 1 {
@@ -274,4 +276,67 @@ def widen []: table -> table {
             $row | insert $platform (if ($found | is-empty) { null } else { $found.0.active_users })
         }
     }
+}
+
+# run-steps: the steps of one pipeline run, for flame charts. Stages run one
+# after another; the jobs in a stage run in parallel, so their tasks overlap;
+# and the tasks in a job run one after another. A smoke test fails, which
+# fails its job, stage and run, and the docs job is skipped, so it has no
+# times.
+
+const RUN_START = "2026-11-16T09:00:00+00:00"
+const RUN_STAGES = [
+    {name: Build, jobs: [
+        {name: Linux, queued: 5, tasks: [[checkout 12] [restore 48] [build 190] ["unit tests" 125] ["publish artifacts" 22]]}
+        {name: macOS, queued: 40, tasks: [[checkout 15] [restore 80] [build 242] ["unit tests" 160] ["publish artifacts" 25]]}
+        {name: Windows, queued: 70, tasks: [[checkout 30] [restore 120] [build 330] ["unit tests" 180] ["publish artifacts" 31]]}
+    ]}
+    {name: Test, jobs: [
+        {name: Integration, queued: 8, tasks: [["start services" 45] ["integration tests" 360] ["stop services" 10]]}
+        {name: Lint, queued: 12, tasks: [[lint 70] [typecheck 105]]}
+    ]}
+    {name: Deploy, jobs: [
+        {name: Staging, queued: 6, tasks: [["download artifacts" 20] [deploy 150] ["smoke tests" 75 failed]]}
+        {name: Docs, skipped: true, tasks: [[build 0] [publish 0]]}
+    ]}
+]
+
+def run-steps []: nothing -> table {
+    mut rows = []
+    mut stage_start = (seconds $RUN_START) + 15
+    let run_id = 1
+    for stage in $RUN_STAGES {
+        let stage_id = ($rows | length) + 2
+        mut stage_rows = []
+        for job in $stage.jobs {
+            let job_id = $stage_id + ($stage_rows | length) + 1
+            mut at = $stage_start + ($job.queued? | default 0)
+            mut task_rows = []
+            for task in $job.tasks {
+                let id = $job_id + ($task_rows | length) + 1
+                let times = if $job.skipped? == true { {start: null, end: null} } else { {start: $at, end: ($at + $task.1)} }
+                $task_rows = $task_rows | append {id: $id, parent_id: $job_id, type: task, name: $task.0, started_at: $times.start, finished_at: $times.end, result: (if $job.skipped? == true { 'skipped' } else { $task.2? | default 'succeeded' })}
+                if $job.skipped? != true { $at = $at + $task.1 }
+            }
+            let job_row = if $job.skipped? == true {
+                {id: $job_id, parent_id: $stage_id, type: job, name: $job.name, started_at: null, finished_at: null, result: skipped}
+            } else {
+                {id: $job_id, parent_id: $stage_id, type: job, name: $job.name, started_at: ($stage_start + $job.queued), finished_at: $at, result: (worst ($task_rows | get result))}
+            }
+            $stage_rows = $stage_rows | append $job_row | append $task_rows
+        }
+        let jobs = $stage_rows | where type == job and started_at != null
+        let stage_end = $jobs | get finished_at | math max
+        $rows = $rows | append {id: $stage_id, parent_id: $run_id, type: stage, name: $stage.name, started_at: $stage_start, finished_at: $stage_end, result: (worst ($stage_rows | where type == job | get result))} | append $stage_rows
+        $stage_start = $stage_end + 10
+    }
+    let stages = $rows | where type == stage
+    let run = {id: $run_id, parent_id: null, type: run, name: "release #482", started_at: (seconds $RUN_START), finished_at: (($stages | get finished_at | math max) + 5), result: (worst ($stages | get result))}
+    [$run] | append $rows | update started_at {|r| if $r.started_at == null { null } else { iso $r.started_at } } | update finished_at {|r| if $r.finished_at == null { null } else { iso $r.finished_at } }
+}
+
+# A parent's result: failed if any child failed, else succeeded; skipped
+# children don't count
+def worst [results: list<string>]: nothing -> string {
+    if 'failed' in $results { 'failed' } else { 'succeeded' }
 }
