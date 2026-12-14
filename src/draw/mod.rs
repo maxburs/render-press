@@ -2,11 +2,13 @@
 //! SVG with resvg. Text is measured and drawn with the same embedded font,
 //! so charts look the same on every machine.
 
+mod bars;
 mod canvas;
 mod font;
 mod linechart;
 mod scale;
 mod theme;
+mod timeline;
 
 use std::str::FromStr;
 
@@ -58,6 +60,7 @@ pub fn svg(plan: &Plan, style: &Style) -> String {
     font::register();
     match plan {
         Plan::Linechart(plan) => linechart::draw(plan, style),
+        Plan::Timeline(plan) => timeline::draw(plan, style),
     }
 }
 

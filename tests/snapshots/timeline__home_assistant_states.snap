@@ -1,0 +1,88 @@
+---
+source: tests/timeline.rs
+expression: "snapshot(&fixture(\"derived/ha-states.json\"))"
+---
+{
+  "summary": "start=last_changed, by=entity_id, color=state, 270 rows",
+  "notes": "ignored: attributes, last_updated",
+  "explain": {
+    "chart": "timeline",
+    "rows": 270,
+    "drawn_as": "state changes",
+    "start": "last_changed",
+    "end": "the lane's next change",
+    "by": "entity_id",
+    "color": "state",
+    "time_zone": "UTC",
+    "time_labels": "%b %d",
+    "types": "entity_id: string, state: string, attributes: nested, last_changed: datetime, last_updated: datetime",
+    "converted": "last_changed, last_updated",
+    "ignored": "attributes (nested), last_updated (another datetime)",
+    "lanes": [
+      {
+        "lane": "binary_sensor.battery_1",
+        "rows": 1,
+        "spans": 3,
+        "open": 1
+      },
+      {
+        "lane": "binary_sensor.problem_1",
+        "rows": 1,
+        "spans": 172,
+        "open": 1
+      },
+      {
+        "lane": "light.light_1",
+        "rows": 1,
+        "spans": 42,
+        "open": 1
+      },
+      {
+        "lane": "light.light_2",
+        "rows": 1,
+        "spans": 1,
+        "open": 1
+      },
+      {
+        "lane": "switch.switch_1",
+        "rows": 1,
+        "spans": 15,
+        "open": 1
+      },
+      {
+        "lane": "switch.switch_2",
+        "rows": 1,
+        "spans": 11,
+        "open": 1
+      },
+      {
+        "lane": "switch.switch_3",
+        "rows": 1,
+        "spans": 9,
+        "open": 1
+      }
+    ],
+    "colors": [
+      {
+        "value": "off",
+        "meaning": "off",
+        "spans": 42
+      },
+      {
+        "value": "unavailable",
+        "meaning": "bad",
+        "spans": 105
+      },
+      {
+        "value": "on",
+        "meaning": "good",
+        "spans": 106
+      }
+    ],
+    "colors_not_listed": 0,
+    "open": 7,
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0,
+    "left_out": ""
+  }
+}

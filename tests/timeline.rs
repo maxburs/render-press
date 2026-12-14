@@ -1,0 +1,408 @@
+//! Timeline plans: what `render timeline` picks for each fixture, and the
+//! rules behind it on tiny tables.
+
+use render_press::input;
+use render_press::plan::{self, Error, Options, Plan, Request};
+use serde_json::{Value, json};
+
+fn read(path: &str) -> input::Table {
+    let bytes = std::fs::read(format!(
+        "{}/tests/fixtures/{path}",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap();
+    input::read(&bytes).unwrap()
+}
+
+fn fixture(path: &str) -> Plan {
+    plan::plan(&read(path), &timeline(""), Options::default()).unwrap()
+}
+
+/// A timeline request from flags as typed: `--by host --color state`.
+fn timeline(flags: &str) -> Request {
+    let words: Vec<&str> = flags.split_whitespace().collect();
+    let flag = |name: &str| {
+        words
+            .iter()
+            .position(|w| *w == format!("--{name}"))
+            .map(|i| words[i + 1].to_owned())
+    };
+    Request::Timeline {
+        start: flag("start"),
+        end: flag("end"),
+        duration: flag("duration"),
+        by: flag("by")
+            .map(|by| by.split(',').map(str::to_owned).collect())
+            .unwrap_or_default(),
+        color: flag("color"),
+    }
+}
+
+fn plan_text(text: &str, flags: &str) -> Result<Plan, Error> {
+    let table = input::read(text.as_bytes()).unwrap();
+    plan::plan(&table, &timeline(flags), Options::default())
+}
+
+/// The plan of a CSV or JSON table with every column picked automatically.
+fn auto(text: &str) -> Plan {
+    plan_text(text, "").unwrap()
+}
+
+fn explain(plan: &Plan) -> Value {
+    plan.explain()
+}
+
+/// The plan as the Nushell module sees it, spans and all.
+fn full(plan: &Plan) -> Value {
+    serde_json::to_value(plan).unwrap()
+}
+
+/// Each lane's rows of spans as `start-end` in hours after midnight, with
+/// `+` after open ones: `["a: 0-2 3-5+", "b: 1-4"]`.
+fn spans(plan: &Plan) -> Vec<String> {
+    let full = full(plan);
+    let first = full["domain"][0].as_f64().unwrap();
+    let hours = |v: &Value| (v.as_f64().unwrap() - first) / 3_600_000.0;
+    let lanes = full["lanes"].as_array().unwrap().iter();
+    lanes
+        .flat_map(|lane| {
+            let name = lane["name"].as_str().unwrap_or("").to_owned();
+            lane["rows"].as_array().unwrap().iter().map(move |row| {
+                let spans = row.as_array().unwrap().iter().map(|s| {
+                    let open = if s["open"] == true { "+" } else { "" };
+                    format!("{}-{}{open}", hours(&s["start"]), hours(&s["end"]))
+                });
+                format!("{name}: {}", spans.collect::<Vec<_>>().join(" "))
+            })
+        })
+        .collect()
+}
+
+fn snapshot(plan: &Plan) -> Value {
+    json!({
+        "summary": plan.summary(),
+        "notes": plan.notes(),
+        "explain": plan.explain(),
+    })
+}
+
+#[test]
+fn ci_runs() {
+    insta::assert_json_snapshot!(snapshot(&fixture("synthetic/ci-runs.json")));
+}
+
+#[test]
+fn home_assistant_states() {
+    insta::assert_json_snapshot!(snapshot(&fixture("derived/ha-states.json")));
+}
+
+#[test]
+fn pipeline_run_steps() {
+    insta::assert_json_snapshot!(snapshot(&fixture("synthetic/run-steps.json")));
+}
+
+#[test]
+fn plans_round_trip_through_json() {
+    for path in ["synthetic/ci-runs.json", "derived/ha-states.json"] {
+        let plan = fixture(path);
+        let json = serde_json::to_string(&plan).unwrap();
+        assert_eq!(serde_json::from_str::<Plan>(&json).unwrap(), plan);
+    }
+}
+
+#[test]
+fn the_last_run_hasnt_finished_and_stays_open() {
+    let plan = fixture("synthetic/ci-runs.json");
+    let full = full(&plan);
+    let open: Vec<&Value> = full["lanes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|l| l["rows"].as_array().unwrap())
+        .flat_map(|r| r.as_array().unwrap())
+        .filter(|s| s["open"] == true)
+        .collect();
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0]["end"], full["domain"][1]);
+}
+
+#[test]
+fn home_assistant_rows_are_state_changes_on_last_changed() {
+    let plan = auto(
+        r#"[
+        {"entity_id": "light.a", "state": "on", "attributes": {"friendly_name": "A"},
+         "last_changed": "2026-01-05T00:00:00+00:00", "last_updated": "2026-01-05T00:00:00+00:00"},
+        {"entity_id": "light.a", "state": "off", "attributes": {"friendly_name": "A"},
+         "last_changed": "2026-01-05T02:00:00+00:00", "last_updated": "2026-01-05T03:00:00+00:00"},
+        {"entity_id": "light.b", "state": "unavailable", "attributes": {},
+         "last_changed": "2026-01-05T01:00:00+00:00", "last_updated": "2026-01-05T01:00:00+00:00"}
+    ]"#,
+    );
+    assert_eq!(
+        plan.summary(),
+        "start=last_changed, by=entity_id, color=state, 3 rows"
+    );
+    assert_eq!(explain(&plan)["drawn_as"], "state changes");
+    assert_eq!(
+        explain(&plan)["ignored"],
+        "attributes (nested), last_updated (another datetime)"
+    );
+    assert_eq!(spans(&plan), ["light.a: 0-2 2-2+", "light.b: 1-2+"]);
+}
+
+#[test]
+fn states_last_until_the_next_change_and_repeats_merge() {
+    let plan = auto(
+        "time,state\n2026-01-01T03:00,off\n2026-01-01T00:00,on\n\
+         2026-01-01T01:00,on\n2026-01-01T05:00,on\n",
+    );
+    assert_eq!(plan.summary(), "start=time, color=state, 4 rows");
+    assert_eq!(spans(&plan), [": 0-3 3-5 5-5+"]);
+}
+
+#[test]
+fn an_end_column_makes_intervals() {
+    let plan = auto(
+        "host,began,finish,result\n\
+         a,2026-01-01T00:00,2026-01-01T01:00,ok\na,2026-01-01T02:00,2026-01-01T03:00,failed\n",
+    );
+    assert_eq!(
+        plan.summary(),
+        "start=began, end=finish, by=host, color=result, 2 rows"
+    );
+    assert_eq!(spans(&plan), ["a: 0-1 2-3"]);
+}
+
+#[test]
+fn a_number_named_with_a_unit_is_a_duration() {
+    let plan = auto("job,started,took_min\nx,2026-01-01T00:00,90\nx,2026-01-01T02:00,30\n");
+    assert_eq!(
+        plan.summary(),
+        "start=started, duration=took_min, by=job, 2 rows"
+    );
+    assert_eq!(spans(&plan), ["x: 0-1.5 2-2.5"]);
+    let unitless = plan_text(
+        "job,started,took\nx,2026-01-01T00:00,90\n",
+        "--duration took",
+    )
+    .unwrap_err();
+    assert_eq!(
+        unitless.message,
+        "--duration took is a number with no unit in its name; name it like took_s, or make it a duration"
+    );
+}
+
+#[test]
+fn nushell_durations_are_durations() {
+    let plan = auto(
+        r#"{"render-press": "table", "columns": [
+        {"name": "step", "type": "string"},
+        {"name": "at", "type": "datetime"},
+        {"name": "took", "type": "duration"}
+    ], "rows": [
+        {"step": "a", "at": "2026-01-01T00:00:00+00:00", "took": 3600000000000},
+        {"step": "b", "at": "2026-01-01T00:30:00+00:00", "took": 1800000000000}
+    ]}"#,
+    );
+    assert_eq!(plan.summary(), "start=at, duration=took, 2 rows");
+    assert_eq!(spans(&plan), [": 0-1", ": 0.5-1"]);
+}
+
+#[test]
+fn intervals_without_an_end_run_open_to_the_end_of_the_data() {
+    let plan = auto(
+        "start,end,task\n2026-01-01T00:00,2026-01-01T04:00,a\n2026-01-01T01:00,,b\n\
+         2026-01-01T02:00,2026-01-01T01:00,c\n,2026-01-01T05:00,d\n",
+    );
+    assert_eq!(spans(&plan), [": 0-4", ": 1-4+"]);
+    assert_eq!(
+        plan.notes().unwrap(),
+        "ignored: task; left out 1 row with no start; left out 1 row that ends before it starts"
+    );
+}
+
+#[test]
+fn overlapping_spans_get_rows_of_their_own_in_their_lane() {
+    let plan = auto(
+        "pipeline,start,end,result\n\
+         p,2026-01-01T00:00,2026-01-01T02:00,ok\np,2026-01-01T01:00,2026-01-01T03:00,ok\n\
+         p,2026-01-01T02:00,2026-01-01T04:00,ok\np,2026-01-01T03:00,2026-01-01T04:00,ok\n\
+         q,2026-01-01T00:00,2026-01-01T01:00,ok\nq,2026-01-01T01:00,2026-01-01T02:00,ok\n",
+    );
+    assert_eq!(spans(&plan), ["p: 0-2 2-4", "p: 1-3 3-4", "q: 0-1 1-2"]);
+}
+
+#[test]
+fn lanes_past_six_rows_overlap_and_say_so() {
+    let mut csv = String::from("lane,start,end,result\n");
+    for i in 0..8 {
+        csv += &format!("a,2026-01-01T00:0{i},2026-01-01T01:00,ok\n");
+    }
+    let plan = auto(&csv);
+    assert_eq!(explain(&plan)["lanes"][0]["rows"], 6);
+    assert_eq!(
+        plan.notes().unwrap(),
+        "a has up to 8 spans at once, drawn on 6 rows, so some overlap"
+    );
+}
+
+#[test]
+fn lanes_sort_by_name_with_numbers_in_order() {
+    let plan = auto(
+        "entity,at,state\nsw_10,2026-01-01,on\nsw_2,2026-01-01,on\nlight,2026-01-01,on\n\
+         sw_10,2026-01-02,off\nsw_2,2026-01-02,off\nlight,2026-01-02,off\n",
+    );
+    let lanes: Vec<Value> = explain(&plan)["lanes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["lane"].clone())
+        .collect();
+    assert_eq!(lanes, ["light", "sw_2", "sw_10"]);
+}
+
+#[test]
+fn at_most_24_rows_of_lanes() {
+    let mut csv = String::from("host,at,state\n");
+    for host in 0..30 {
+        csv += &format!("h{host},2026-01-01,on\nh{host},2026-01-02,off\n");
+    }
+    let plan = auto(&csv);
+    assert_eq!(explain(&plan)["lanes"].as_array().unwrap().len(), 24);
+    assert_eq!(
+        plan.notes().unwrap(),
+        "left out 6 lanes: h24, h25, h26, h27, h28, …"
+    );
+}
+
+#[test]
+fn common_states_have_fixed_colors() {
+    let plan = auto(
+        "at,status\n2026-01-01T00:00,Passed\n2026-01-01T01:00,offline\n2026-01-01T02:00,off\n\
+         2026-01-01T03:00,unknown\n2026-01-01T04:00,building\n2026-01-01T05:00,home\n",
+    );
+    let meanings: Vec<String> = explain(&plan)["colors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            format!(
+                "{} {}",
+                c["value"].as_str().unwrap(),
+                c["meaning"].as_str().unwrap()
+            )
+        })
+        .collect();
+    assert_eq!(
+        meanings,
+        [
+            "Passed good",
+            "building palette",
+            "off off",
+            "offline bad",
+            "unknown unknown",
+            "home good"
+        ]
+    );
+}
+
+#[test]
+fn values_past_the_palette_share_a_color() {
+    let mut csv = String::from("at,state\n");
+    for i in 0..12 {
+        csv += &format!("2026-01-01T{i:02}:00,{}.5\n", 20 + i);
+    }
+    let plan = auto(&csv);
+    assert_eq!(
+        plan.notes().unwrap(),
+        "state has 12 values; the 5 after the 7 longest share one color, and most are numbers: try render linechart"
+    );
+}
+
+#[test]
+fn ids_are_lanes_when_they_repeat_but_unique_labels_are_not() {
+    let plan = auto(
+        "job_id,run,start,end\n7,r1,2026-01-01T00:00,2026-01-01T01:00\n\
+         7,r2,2026-01-01T01:00,2026-01-01T02:00\n8,r3,2026-01-01T00:00,2026-01-01T02:00\n",
+    );
+    assert_eq!(plan.summary(), "start=start, end=end, 3 rows");
+    assert_eq!(
+        explain(&plan)["ignored"],
+        "job_id (named like an ID), run (unique labels)"
+    );
+    let plan =
+        auto("entity_id,last_changed,state\na,2026-01-01,on\nb,2026-01-01,off\na,2026-01-02,off\n");
+    assert_eq!(
+        plan.summary(),
+        "start=last_changed, by=entity_id, color=state, 3 rows"
+    );
+}
+
+#[test]
+fn the_lane_and_color_are_the_first_labels_that_fit() {
+    let csv = "pipeline,branch,started_at,finished_at,result,trigger\n\
+         build,main,2026-01-01T00:00,2026-01-01T01:00,ok,push\n\
+         build,dev,2026-01-01T01:00,2026-01-01T02:00,failed,push\n\
+         test,main,2026-01-01T00:00,2026-01-01T02:00,ok,manual\n";
+    assert_eq!(
+        auto(csv).summary(),
+        "start=started_at, end=finished_at, by=pipeline, color=result, 3 rows"
+    );
+    let without_result = csv
+        .replace(",result", "")
+        .replace(",ok", "")
+        .replace(",failed", "");
+    assert_eq!(
+        auto(&without_result).summary(),
+        "start=started_at, end=finished_at, by=pipeline, color=branch, 3 rows"
+    );
+}
+
+#[test]
+fn flags_win() {
+    let csv = "host,region,at,later,state\n\
+         a,east,2026-01-01,2026-01-03,on\nb,east,2026-01-02,2026-01-04,off\n\
+         a,west,2026-01-03,2026-01-05,off\n";
+    assert_eq!(
+        plan_text(csv, "--start later --by region,host --color host")
+            .unwrap_err()
+            .message,
+        "'host' is given twice"
+    );
+    assert_eq!(
+        plan_text(csv, "--start later --by region,host")
+            .unwrap()
+            .summary(),
+        "start=later, by=region · host, color=state, 3 rows"
+    );
+    assert_eq!(
+        plan_text(csv, "--end later --color region")
+            .unwrap()
+            .summary(),
+        "start=at, end=later, by=host, color=region, 3 rows"
+    );
+}
+
+#[test]
+fn misspelled_columns_list_the_columns() {
+    let err = plan_text("at,state\n2026-01-01,on\n", "--by host").unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "render timeline: no column named 'host'\nhelp: columns: at (datetime), state (string)"
+    );
+}
+
+#[test]
+fn without_a_datetime_theres_nothing_to_draw() {
+    let err = plan_text("host,took_s\na,5\nb,6\n", "").unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "render timeline: nothing to draw: no datetime column for the start; use --start\n\
+         help: columns: host (string), took_s (number)"
+    );
+    let not_a_time = plan_text("host,at\na,2026-01-01\n", "--start host").unwrap_err();
+    assert_eq!(
+        not_a_time.message,
+        "--start host is a string column, not a datetime"
+    );
+}

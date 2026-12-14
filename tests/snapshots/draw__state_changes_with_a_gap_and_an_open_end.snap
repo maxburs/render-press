@@ -1,0 +1,101 @@
+---
+source: tests/draw.rs
+expression: svg
+---
+<svg width="800" height="137" stroke-linejoin="round" viewBox="0 0 1600 274" xmlns="http://www.w3.org/2000/svg">
+<text x="16" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
+state
+</text>
+<rect x="96" y="16" width="20" height="20" opacity="1" fill="#6E6E6E" stroke="none"/>
+<text x="126" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
+off
+</text>
+<rect x="186" y="16" width="20" height="20" opacity="1" fill="#59A14F" stroke="none"/>
+<text x="216" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
+on
+</text>
+<rect x="273" y="16" width="20" height="20" opacity="1" fill="#E15759" stroke="none"/>
+<text x="303" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
+unavailable
+</text>
+<line opacity="1" stroke="#3A3A3A" stroke-width="2" x1="508" y1="68" x2="508" y2="188"/>
+<line opacity="1" stroke="#3A3A3A" stroke-width="2" x1="679" y1="68" x2="679" y2="188"/>
+<line opacity="1" stroke="#3A3A3A" stroke-width="2" x1="851" y1="68" x2="851" y2="188"/>
+<line opacity="1" stroke="#3A3A3A" stroke-width="2" x1="1022" y1="68" x2="1022" y2="188"/>
+<line opacity="1" stroke="#3A3A3A" stroke-width="2" x1="1193" y1="68" x2="1193" y2="188"/>
+<line opacity="1" stroke="#3A3A3A" stroke-width="2" x1="1365" y1="68" x2="1365" y2="188"/>
+<line opacity="1" stroke="#3A3A3A" stroke-width="2" x1="1536" y1="68" x2="1536" y2="188"/>
+<text x="16" y="96" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
+light.kitchen_with_a_…me_that_will_not_fit
+</text>
+<line opacity="1" stroke="#3A3A3A" stroke-width="2" x1="16" y1="128" x2="1584" y2="128"/>
+<text x="16" y="160" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
+switch.porch
+</text>
+<rect x="679" y="74" width="57" height="42" opacity="1" fill="#59A14F" stroke="none"/>
+<rect x="736" y="74" width="800" height="42" opacity="1" fill="#6E6E6E" stroke="none"/>
+<rect x="1536" y="74" width="8" height="42" opacity="0.7" fill="#6E6E6E" stroke="none"/>
+<rect x="1544" y="74" width="8" height="42" opacity="0.55" fill="#6E6E6E" stroke="none"/>
+<rect x="1552" y="74" width="8" height="42" opacity="0.4" fill="#6E6E6E" stroke="none"/>
+<rect x="1560" y="74" width="8" height="42" opacity="0.28" fill="#6E6E6E" stroke="none"/>
+<rect x="1568" y="74" width="8" height="42" opacity="0.17" fill="#6E6E6E" stroke="none"/>
+<rect x="1576" y="74" width="8" height="42" opacity="0.08" fill="#6E6E6E" stroke="none"/>
+<rect x="508" y="138" width="343" height="42" opacity="1" fill="#6E6E6E" stroke="none"/>
+<rect x="851" y="138" width="171" height="42" opacity="1" fill="#59A14F" stroke="none"/>
+<rect x="1041" y="138" width="495" height="42" opacity="1" fill="#59A14F" stroke="none"/>
+<rect x="1536" y="138" width="2" height="42" opacity="1" fill="#6E6E6E" stroke="none"/>
+<rect x="1538" y="138" width="8" height="42" opacity="0.7" fill="#6E6E6E" stroke="none"/>
+<rect x="1546" y="138" width="7" height="42" opacity="0.55" fill="#6E6E6E" stroke="none"/>
+<rect x="1553" y="138" width="8" height="42" opacity="0.4" fill="#6E6E6E" stroke="none"/>
+<rect x="1561" y="138" width="8" height="42" opacity="0.28" fill="#6E6E6E" stroke="none"/>
+<rect x="1569" y="138" width="7" height="42" opacity="0.17" fill="#6E6E6E" stroke="none"/>
+<rect x="1576" y="138" width="8" height="42" opacity="0.08" fill="#6E6E6E" stroke="none"/>
+<rect x="1022" y="138" width="19" height="42" opacity="1" fill="#E15759" stroke="none"/>
+<text x="687" y="95" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="22" opacity="1" fill="#FFFFFF">
+on
+</text>
+<text x="744" y="95" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="22" opacity="1" fill="#FFFFFF">
+off
+</text>
+<text x="516" y="159" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="22" opacity="1" fill="#FFFFFF">
+off
+</text>
+<text x="859" y="159" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="22" opacity="1" fill="#FFFFFF">
+on
+</text>
+<text x="1049" y="159" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="22" opacity="1" fill="#FFFFFF">
+on
+</text>
+<line opacity="1" stroke="#808080" stroke-width="2" x1="508" y1="188" x2="1584" y2="188"/>
+<line opacity="1" stroke="#808080" stroke-width="2" x1="508" y1="188" x2="508" y2="196"/>
+<text x="508" y="198" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
+00:00
+</text>
+<line opacity="1" stroke="#808080" stroke-width="2" x1="679" y1="188" x2="679" y2="196"/>
+<text x="679" y="198" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
+03:00
+</text>
+<line opacity="1" stroke="#808080" stroke-width="2" x1="851" y1="188" x2="851" y2="196"/>
+<text x="851" y="198" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
+06:00
+</text>
+<line opacity="1" stroke="#808080" stroke-width="2" x1="1022" y1="188" x2="1022" y2="196"/>
+<text x="1022" y="198" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
+09:00
+</text>
+<line opacity="1" stroke="#808080" stroke-width="2" x1="1193" y1="188" x2="1193" y2="196"/>
+<text x="1193" y="198" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
+12:00
+</text>
+<line opacity="1" stroke="#808080" stroke-width="2" x1="1365" y1="188" x2="1365" y2="196"/>
+<text x="1365" y="198" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
+15:00
+</text>
+<line opacity="1" stroke="#808080" stroke-width="2" x1="1536" y1="188" x2="1536" y2="196"/>
+<text x="1536" y="198" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
+18:00
+</text>
+<text x="1046" y="234" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
+last_changed (UTC)
+</text>
+</svg>

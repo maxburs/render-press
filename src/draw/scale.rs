@@ -3,6 +3,8 @@
 
 use chrono::{DateTime, Datelike, NaiveDate};
 
+use super::font;
+
 /// Maps values from a domain onto pixels.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Linear {
@@ -19,6 +21,30 @@ impl Linear {
         } else {
             r0 + (v - d0) / (d1 - d0) * (r1 - r0)
         }
+    }
+}
+
+/// As many ticks along `x` as fit without their labels at `size` touching,
+/// starting from enough for labels about `sample` wide. `make` gives about
+/// `count` ticks.
+pub(super) fn fit_ticks(
+    x: &Linear,
+    sample: f64,
+    size: f64,
+    make: impl Fn(usize) -> Vec<(f64, String)>,
+) -> Vec<(f64, String)> {
+    let length = (x.range.1 - x.range.0).abs();
+    let mut count = ((length / (sample + 40.0)) as usize).max(2);
+    loop {
+        let ticks = make(count);
+        let fits = ticks.windows(2).all(|w| {
+            let room = x.map(w[1].0) - x.map(w[0].0);
+            room >= (font::width(&w[0].1, size) + font::width(&w[1].1, size)) / 2.0 + 12.0
+        });
+        if fits || count <= 2 {
+            return ticks;
+        }
+        count -= 1;
     }
 }
 

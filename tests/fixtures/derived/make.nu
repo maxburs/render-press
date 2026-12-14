@@ -11,6 +11,7 @@ def main [] {
     $daily | select day pipeline success_rate | to json-lines | save --force ($HERE | path join ci-daily.json)
     $daily | to json-lines | save --force ($HERE | path join ci-daily-median.json)
     ha-sensors | to json-lines | save --force ($HERE | path join ha-sensors.json)
+    ha-states | to json-lines | save --force ($HERE | path join ha-states.json)
 }
 
 # Each pipeline's daily success rate and median duration
@@ -34,6 +35,13 @@ def ha-sensors []: nothing -> table {
     | flatten
     | where entity_id starts-with 'sensor.'
     | update state { try { into float } }
+}
+
+# Home Assistant's on/off entities, the timeline lanes, as rows of state changes
+def ha-states []: nothing -> table {
+    open ($FIXTURES | path join home-assistant history.json)
+    | flatten
+    | where not ($it.entity_id starts-with 'sensor.')
 }
 
 # One record per line, so diffs stay readable

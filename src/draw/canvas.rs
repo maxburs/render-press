@@ -69,8 +69,19 @@ fn stroke(color: RGBColor, width: f64) -> ShapeStyle {
 
 impl Canvas<'_> {
     pub(super) fn rect(&mut self, from: (f64, f64), to: (f64, f64), color: RGBColor) {
+        self.faded_rect(from, to, color, 1.0);
+    }
+
+    /// A rectangle you can see through: `opacity` 0 is clear and 1 solid.
+    pub(super) fn faded_rect(
+        &mut self,
+        from: (f64, f64),
+        to: (f64, f64),
+        color: RGBColor,
+        opacity: f64,
+    ) {
         let style = ShapeStyle {
-            color: color.to_rgba(),
+            color: color.mix(opacity),
             filled: true,
             stroke_width: 0,
         };

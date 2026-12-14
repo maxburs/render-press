@@ -1,5 +1,5 @@
-//! Drawn line charts: a few SVGs in full, and for every fixture a check that
-//! each line the plan keeps is actually drawn.
+//! Drawn charts: a few SVGs in full, and for every fixture a check that each
+//! line or span the plan keeps is actually drawn.
 
 use render_press::draw::{self, Style, Theme};
 use render_press::input;
@@ -7,18 +7,37 @@ use render_press::plan::{self, Options, Plan, Request};
 use serde_json::Value;
 
 fn plan_bytes(bytes: &[u8]) -> Plan {
-    let table = input::read(bytes).unwrap();
     let request = Request::Linechart {
         x: None,
         y: Vec::new(),
         by: Vec::new(),
     };
-    plan::plan(&table, &request, Options::default()).unwrap()
+    plan_request(bytes, &request)
+}
+
+fn timeline_bytes(bytes: &[u8]) -> Plan {
+    let request = Request::Timeline {
+        start: None,
+        end: None,
+        duration: None,
+        by: Vec::new(),
+        color: None,
+    };
+    plan_request(bytes, &request)
+}
+
+fn plan_request(bytes: &[u8], request: &Request) -> Plan {
+    let table = input::read(bytes).unwrap();
+    plan::plan(&table, request, Options::default()).unwrap()
+}
+
+fn read(path: &str) -> Vec<u8> {
+    let path = format!("{}/tests/fixtures/{path}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read(path).unwrap()
 }
 
 fn fixture(path: &str) -> Plan {
-    let path = format!("{}/tests/fixtures/{path}", env!("CARGO_MANIFEST_DIR"));
-    plan_bytes(&std::fs::read(path).unwrap())
+    plan_bytes(&read(path))
 }
 
 fn dark(max_height: u32) -> Style {
@@ -156,4 +175,107 @@ fn plans_draw_the_same_after_a_round_trip() {
         draw::svg(&plan, &Style::saved()),
         draw::svg(&back, &Style::saved())
     );
+}
+
+/// Checks that each span the plan keeps is drawn as a solid bar, that open
+/// ones fade out, and that every lane and legend entry is named.
+fn assert_every_span_drawn(plan: &Plan, style: &Style) {
+    let svg = draw::svg(plan, style);
+    let full = serde_json::to_value(plan).unwrap();
+    let mut spans = 0;
+    let mut open = 0;
+    for lane in full["lanes"].as_array().unwrap() {
+        if let Some(name) = lane["name"].as_str() {
+            assert!(
+                svg.contains(&format!("\n{name}\n</text>")),
+                "no label for {name}"
+            );
+        }
+        for span in lane["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|r| r.as_array().unwrap())
+        {
+            spans += 1;
+            open += usize::from(span["open"] == true);
+        }
+    }
+    assert!(spans > 0);
+    let keys = full["keys"].as_array().unwrap();
+    let others = keys.iter().filter(|k| k["meaning"] == "other").count();
+    let swatches = keys.len() - others + usize::from(others > 0);
+    for key in keys.iter().filter(|k| k["meaning"] != "other") {
+        let value = key["value"].as_str().unwrap();
+        assert!(
+            svg.contains(&format!("\n{value}\n</text>")),
+            "no legend entry for {value}"
+        );
+    }
+    let background = usize::from(style.theme == Theme::Light);
+    let rects = |opacity: &str| {
+        let opacity = format!(r#"opacity="{opacity}" fill"#);
+        svg.split("<rect")
+            .skip(1)
+            .filter(|r| r.split("/>").next().unwrap().contains(&opacity))
+            .count()
+    };
+    assert_eq!(rects("1"), spans + swatches + background);
+    assert_eq!(rects("0.7"), open);
+    if let Some(max) = style.max_height {
+        assert!(svg_height(&svg) <= max, "taller than {max}");
+    }
+}
+
+#[test]
+fn every_fixture_draws_every_span() {
+    let mut many = String::from("host,at,state\n");
+    for host in 0..30 {
+        many += &format!("h{host},2026-01-01,on\nh{host},2026-01-02,off\n");
+    }
+    let mut plans: Vec<Plan> = [
+        "synthetic/ci-runs.json",
+        "synthetic/run-steps.json",
+        "derived/ha-states.json",
+        "derived/ha-sensors.json",
+    ]
+    .iter()
+    .map(|path| timeline_bytes(&read(path)))
+    .collect();
+    plans.push(timeline_bytes(many.as_bytes()));
+    for plan in &plans {
+        assert_every_span_drawn(plan, &Style::saved());
+        assert_every_span_drawn(plan, &dark(26 * 16));
+    }
+}
+
+#[test]
+fn state_changes_with_a_gap_and_an_open_end() {
+    let plan = timeline_bytes(
+        b"entity_id,state,last_changed
+switch.porch,off,2026-01-05T00:00:00Z
+switch.porch,on,2026-01-05T06:00:00Z
+switch.porch,unavailable,2026-01-05T09:00:00Z
+switch.porch,on,2026-01-05T09:20:00Z
+switch.porch,off,2026-01-05T18:00:00Z
+light.kitchen_with_a_very_long_name_that_will_not_fit,on,2026-01-05T03:00:00Z
+light.kitchen_with_a_very_long_name_that_will_not_fit,off,2026-01-05T04:00:00Z
+",
+    );
+    let svg = draw::svg(&plan, &dark(240));
+    assert!(svg_height(&svg) <= 240);
+    insta::assert_snapshot!(svg);
+}
+
+#[test]
+fn overlapping_runs_and_one_still_running() {
+    let plan = timeline_bytes(
+        br#"[
+{"pipeline": "build", "started_at": "2026-03-02T10:00:00Z", "finished_at": "2026-03-02T10:20:00Z", "result": "succeeded"},
+{"pipeline": "build", "started_at": "2026-03-02T10:10:00Z", "finished_at": "2026-03-02T10:25:00Z", "result": "failed"},
+{"pipeline": "build", "started_at": "2026-03-02T10:25:00Z", "finished_at": "2026-03-02T10:40:00Z", "result": "succeeded"},
+{"pipeline": "deploy", "started_at": "2026-03-02T10:30:00Z", "finished_at": null, "result": null}
+]"#,
+    );
+    insta::assert_snapshot!(draw::svg(&plan, &Style::saved()));
 }

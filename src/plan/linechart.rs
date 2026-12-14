@@ -6,8 +6,9 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::kinds::{self, Kind, Typed};
+use super::kinds::{self, Kind, Typed, label};
 use super::names;
+use super::times::{DAY_MS, time_format};
 use super::units::Unit;
 use super::{Error, Options};
 use crate::input::Table;
@@ -17,7 +18,6 @@ const MAX_LINES: usize = 10;
 /// Plain numbers share an axis when their largest values are within this
 /// factor of each other.
 const SHARE_RATIO: f64 = 10.0;
-const DAY_MS: f64 = 86_400_000.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LinePlan {
@@ -359,13 +359,7 @@ fn choose(
     let fail = |message: String| Error {
         chart: "linechart",
         message,
-        help: Some(format!(
-            "columns: {}",
-            cols.iter()
-                .map(|c| format!("{} ({})", c.name, c.kind.name()))
-                .collect::<Vec<_>>()
-                .join(", ")
-        )),
+        help: Some(kinds::columns_help(cols)),
     };
     let find = |name: &str| {
         cols.iter()
@@ -612,30 +606,6 @@ fn split_line(
     }
     segments.extend((!run.is_empty()).then_some(run));
     (segments, dots)
-}
-
-/// One label format for the whole time axis, from its span. Spans under 5
-/// minutes show seconds, so their ticks don't all read the same minute.
-/// Dates without a time of day never get a clock format.
-fn time_format(span_ms: f64, dates_only: bool) -> &'static str {
-    if span_ms > 730.0 * DAY_MS {
-        "%Y-%m"
-    } else if span_ms > 2.0 * DAY_MS || dates_only {
-        "%b %d"
-    } else if span_ms >= 300_000.0 {
-        "%H:%M"
-    } else {
-        "%H:%M:%S"
-    }
-}
-
-fn label(cell: &Value) -> String {
-    match cell {
-        Value::Null => "null".to_owned(),
-        Value::String(s) if s.is_empty() => "null".to_owned(),
-        Value::String(s) => s.clone(),
-        other => other.to_string(),
-    }
 }
 
 /// The largest absolute value, or 0.

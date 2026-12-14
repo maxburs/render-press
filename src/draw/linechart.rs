@@ -406,7 +406,6 @@ fn x_domain(plan: &LinePlan) -> (f64, f64) {
 /// As many x ticks as fit without their labels touching.
 fn fit_ticks(plan: &LinePlan, x: Linear) -> Vec<(f64, String)> {
     let (low, high) = x.domain;
-    let length = (x.range.1 - x.range.0).abs();
     let whole = plan
         .lines
         .iter()
@@ -431,18 +430,7 @@ fn fit_ticks(plan: &LinePlan, x: Linear) -> Vec<(f64, String)> {
         X::Datetime { format, .. } => font::width(&scale::time_label(low as i64, format), FONT),
         _ => font::width(&scale::format_number(high, 1.0), FONT),
     };
-    let mut count = ((length / (sample + 40.0)) as usize).max(2);
-    loop {
-        let ticks = make(count);
-        let fits = ticks.windows(2).all(|w| {
-            let room = x.map(w[1].0) - x.map(w[0].0);
-            room >= (font::width(&w[0].1, FONT) + font::width(&w[1].1, FONT)) / 2.0 + 12.0
-        });
-        if fits || count <= 2 {
-            return ticks;
-        }
-        count -= 1;
-    }
+    scale::fit_ticks(&x, sample, FONT, make)
 }
 
 /// Points for a step-after line: each value holds until the next point.

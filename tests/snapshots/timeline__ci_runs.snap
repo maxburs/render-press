@@ -1,0 +1,75 @@
+---
+source: tests/timeline.rs
+expression: "snapshot(&fixture(\"synthetic/ci-runs.json\"))"
+---
+{
+  "summary": "start=started_at, end=finished_at, by=pipeline, color=result, 1363 rows",
+  "notes": "ignored: run_id, branch, duration_s, trigger",
+  "explain": {
+    "chart": "timeline",
+    "rows": 1363,
+    "drawn_as": "intervals",
+    "start": "started_at",
+    "end": "finished_at",
+    "by": "pipeline",
+    "color": "result",
+    "time_zone": "UTC",
+    "time_labels": "%b %d",
+    "types": "run_id: number, pipeline: string, branch: string, started_at: datetime, finished_at: datetime, duration_s: number, result: string, trigger: string",
+    "converted": "started_at, finished_at",
+    "ignored": "run_id (named like an ID), branch (not needed), duration_s (not needed), trigger (not needed)",
+    "lanes": [
+      {
+        "lane": "build",
+        "rows": 3,
+        "spans": 503,
+        "open": 0
+      },
+      {
+        "lane": "deploy",
+        "rows": 2,
+        "spans": 291,
+        "open": 1
+      },
+      {
+        "lane": "nightly",
+        "rows": 1,
+        "spans": 66,
+        "open": 0
+      },
+      {
+        "lane": "test",
+        "rows": 4,
+        "spans": 503,
+        "open": 0
+      }
+    ],
+    "colors": [
+      {
+        "value": "succeeded",
+        "meaning": "good",
+        "spans": 1254
+      },
+      {
+        "value": "failed",
+        "meaning": "bad",
+        "spans": 91
+      },
+      {
+        "value": "canceled",
+        "meaning": "off",
+        "spans": 17
+      },
+      {
+        "value": "null",
+        "meaning": "unknown",
+        "spans": 1
+      }
+    ],
+    "colors_not_listed": 0,
+    "open": 1,
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0,
+    "left_out": ""
+  }
+}

@@ -10,6 +10,8 @@
 mod kinds;
 mod linechart;
 mod names;
+mod timeline;
+mod times;
 mod units;
 
 use std::fmt;
@@ -21,6 +23,8 @@ use crate::input::Table;
 pub(crate) use kinds::Kind;
 pub use linechart::LinePlan;
 pub(crate) use linechart::{Line, X};
+pub use timeline::TimelinePlan;
+pub(crate) use timeline::{End, Meaning};
 
 /// The chart to draw, with any roles the user set by hand.
 #[derive(Debug, Clone, PartialEq)]
@@ -30,12 +34,20 @@ pub enum Request {
         y: Vec<String>,
         by: Vec<String>,
     },
+    Timeline {
+        start: Option<String>,
+        end: Option<String>,
+        duration: Option<String>,
+        by: Vec<String>,
+        color: Option<String>,
+    },
 }
 
 impl Request {
     pub fn chart(&self) -> &'static str {
         match self {
             Request::Linechart { .. } => "linechart",
+            Request::Timeline { .. } => "timeline",
         }
     }
 }
@@ -57,12 +69,14 @@ impl Default for Options {
 #[serde(tag = "chart", rename_all = "lowercase")]
 pub enum Plan {
     Linechart(LinePlan),
+    Timeline(TimelinePlan),
 }
 
 impl Plan {
     pub fn chart(&self) -> &'static str {
         match self {
             Plan::Linechart(_) => "linechart",
+            Plan::Timeline(_) => "timeline",
         }
     }
 
@@ -70,6 +84,7 @@ impl Plan {
     pub fn explain(&self) -> serde_json::Value {
         match self {
             Plan::Linechart(plan) => plan.explain(),
+            Plan::Timeline(plan) => plan.explain(),
         }
     }
 
@@ -77,6 +92,7 @@ impl Plan {
     pub fn summary(&self) -> String {
         match self {
             Plan::Linechart(plan) => plan.summary(),
+            Plan::Timeline(plan) => plan.summary(),
         }
     }
 
@@ -84,6 +100,7 @@ impl Plan {
     pub fn notes(&self) -> Option<String> {
         match self {
             Plan::Linechart(plan) => plan.notes(),
+            Plan::Timeline(plan) => plan.notes(),
         }
     }
 }
@@ -113,6 +130,22 @@ pub fn plan(table: &Table, request: &Request, options: Options) -> Result<Plan, 
     match request {
         Request::Linechart { x, y, by } => {
             linechart::plan(table, x.as_deref(), y, by, options).map(Plan::Linechart)
+        }
+        Request::Timeline {
+            start,
+            end,
+            duration,
+            by,
+            color,
+        } => {
+            let flags = timeline::Flags {
+                start: start.as_deref(),
+                end: end.as_deref(),
+                duration: duration.as_deref(),
+                by,
+                color: color.as_deref(),
+            };
+            timeline::plan(table, &flags, options).map(Plan::Timeline)
         }
     }
 }

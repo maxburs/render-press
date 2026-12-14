@@ -1,0 +1,65 @@
+---
+source: tests/timeline.rs
+expression: "snapshot(&fixture(\"synthetic/run-steps.json\"))"
+---
+{
+  "summary": "start=started_at, end=finished_at, by=type, color=result, 36 rows",
+  "notes": "ignored: id, parent_id, name; left out 3 rows with no started_at",
+  "explain": {
+    "chart": "timeline",
+    "rows": 36,
+    "drawn_as": "intervals",
+    "start": "started_at",
+    "end": "finished_at",
+    "by": "type",
+    "color": "result",
+    "time_zone": "UTC",
+    "time_labels": "%H:%M",
+    "types": "id: number, parent_id: number, type: string, name: string, started_at: datetime, finished_at: datetime, result: string",
+    "converted": "started_at, finished_at",
+    "ignored": "id (named like an ID), parent_id (named like an ID), name (not needed)",
+    "lanes": [
+      {
+        "lane": "job",
+        "rows": 3,
+        "spans": 6,
+        "open": 0
+      },
+      {
+        "lane": "run",
+        "rows": 1,
+        "spans": 1,
+        "open": 0
+      },
+      {
+        "lane": "stage",
+        "rows": 1,
+        "spans": 3,
+        "open": 0
+      },
+      {
+        "lane": "task",
+        "rows": 3,
+        "spans": 23,
+        "open": 0
+      }
+    ],
+    "colors": [
+      {
+        "value": "succeeded",
+        "meaning": "good",
+        "spans": 29
+      },
+      {
+        "value": "failed",
+        "meaning": "bad",
+        "spans": 4
+      }
+    ],
+    "colors_not_listed": 0,
+    "open": 0,
+    "rows_without_start": 3,
+    "rows_ending_before_start": 0,
+    "left_out": ""
+  }
+}

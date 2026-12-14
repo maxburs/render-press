@@ -4,6 +4,7 @@
 use plotters::style::RGBColor;
 
 use super::Theme;
+use crate::plan::Meaning;
 
 pub(super) struct Colors {
     /// `None` leaves the background transparent.
@@ -46,4 +47,32 @@ const PALETTE: [RGBColor; 10] = [
 
 pub(super) fn line_color(index: usize) -> RGBColor {
     PALETTE[index % PALETTE.len()]
+}
+
+/// The color of a state's bars. Values without a fixed meaning get the
+/// palette's colors in turn, leaving out the red, green and gray that
+/// states use.
+pub(super) fn state_color(meaning: Meaning, theme: Theme) -> RGBColor {
+    let dark = theme == Theme::Dark;
+    match meaning {
+        Meaning::Good => PALETTE[4],
+        Meaning::Bad => PALETTE[2],
+        Meaning::Off if dark => RGBColor(0x6e, 0x6e, 0x6e),
+        Meaning::Off => RGBColor(0xb4, 0xb4, 0xb4),
+        Meaning::Unknown if dark => RGBColor(0x48, 0x48, 0x48),
+        Meaning::Unknown => RGBColor(0xdc, 0xdc, 0xdc),
+        Meaning::Palette(i) => PALETTE[[0, 1, 3, 5, 6, 7, 8][i % 7]],
+        Meaning::Other => RGBColor(0x8b, 0x9b, 0xb0),
+    }
+}
+
+/// Text that reads on a fill of `color`.
+pub(super) fn text_on(color: RGBColor) -> RGBColor {
+    let RGBColor(r, g, b) = color;
+    let luma = 0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b);
+    if luma > 140.0 {
+        RGBColor(0x1e, 0x1e, 0x1e)
+    } else {
+        RGBColor(0xff, 0xff, 0xff)
+    }
 }
