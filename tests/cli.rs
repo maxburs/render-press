@@ -139,9 +139,17 @@ fn explain_prints_the_choices_as_json() {
 #[test]
 fn a_plan_draws_the_same_through_render_draw() {
     let file = fixture("derived/ha-sensors.json");
-    let plan = render(&["linechart", "--plan", &file], None);
-    assert!(plan.status.success());
-    let svg = render(&["draw", "--to", "svg"], Some(&plan.stdout));
+    let made = render(&["linechart", "--plan", &file], None);
+    assert!(made.status.success());
+    let made: serde_json::Value = serde_json::from_slice(&made.stdout).unwrap();
+    assert!(
+        made["summary"]
+            .as_str()
+            .unwrap()
+            .starts_with("x=last_changed")
+    );
+    let plan = made["plan"].as_str().unwrap();
+    let svg = render(&["draw", "--to", "svg"], Some(plan.as_bytes()));
     assert!(svg.status.success());
 
     let dir = tempfile::tempdir().unwrap();

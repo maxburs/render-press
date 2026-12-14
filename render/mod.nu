@@ -74,7 +74,7 @@ def chart [name: string, flags: list<string>, o: record]: any -> any {
   }
   let made = call-render $name ($flags | append '--plan') $json | from json
   if $made.notes? != null { print -e $"render ($name): ($made.notes)" }
-  {$MARKER: chart, chart: $name, summary: $made.summary, plan: ($made.plan | to json -r)}
+  {$MARKER: chart, chart: $name, summary: $made.summary, plan: $made.plan}
 }
 
 # Runs render, turning a failure into a Nushell error with its help.

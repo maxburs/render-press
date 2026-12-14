@@ -42,6 +42,13 @@ enum Command {
         #[arg(long)]
         width: Option<u32>,
     },
+    /// Print the module that adds `render` commands to a shell
+    Init { shell: Shell },
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Shell {
+    Nu,
 }
 
 #[derive(Args)]
@@ -60,7 +67,7 @@ struct Common {
     /// Keep text columns as text, instead of reading numbers and dates in them
     #[arg(long)]
     no_detect_types: bool,
-    /// Print the whole plan, data included, as JSON, for the Nushell module
+    /// Print the summary, notes and whole plan as JSON, for the Nushell module
     #[arg(long, hide = true, conflicts_with_all = ["explain", "out"])]
     plan: bool,
 }
@@ -85,6 +92,9 @@ fn main() -> ExitCode {
 fn run(cli: Cli) -> Result<(), String> {
     match cli.command {
         Command::Linechart { x, y, by, common } => chart(Request::Linechart { x, y, by }, common),
+        Command::Init { shell: Shell::Nu } => {
+            write_stdout(include_str!("../render/mod.nu").as_bytes())
+        }
         Command::Draw { to, theme, width } => {
             let plan: Plan = serde_json::from_slice(&read_stdin()?)
                 .map_err(|e| format!("render draw: not a plan: {e}"))?;
@@ -119,7 +129,13 @@ fn chart(request: Request, common: Common) -> Result<(), String> {
     };
     let plan = plan::plan(&table, &request, options).map_err(|e| e.to_string())?;
     if common.plan {
-        return write_stdout(&serde_json::to_vec(&plan).expect("plans serialize"));
+        // The plan is a string, so Nushell passes it to `render draw` as it is
+        let made = serde_json::json!({
+            "summary": plan.summary(),
+            "notes": plan.notes(),
+            "plan": serde_json::to_string(&plan).expect("plans serialize"),
+        });
+        return write_stdout(made.to_string().as_bytes());
     }
     if common.explain {
         return write_stdout(format!("{:#}\n", plan.explain()).as_bytes());
