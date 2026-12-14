@@ -3,6 +3,7 @@
 # `render` program, which plans and draws the charts.
 #
 #   open daily-users.csv | render linechart
+#   open history.json | flatten | render timeline
 #   let chart = open daily-users.csv | render linechart --y [active_users]
 #   $chart | save users.png
 
@@ -20,6 +21,23 @@ export def "render linechart" [
 ]: any -> any {
   let flags = [] | append (flag x $x) | append (flag y $y) | append (flag by $by)
   $in | chart linechart $flags {explain: $explain, out: $out, theme: $theme, detect: (not $no_detect_types)}
+}
+
+# Draw spans of time in lanes, picking the columns by itself: intervals with a
+# start and an end or a duration, or state changes that last until the next
+export def "render timeline" [
+  --start: string       # column for when each span starts
+  --end: string         # column for when each span ends
+  --duration: string    # column for how long each span lasts, instead of --end
+  --by: list<string>    # columns that split the spans into one lane per value
+  --color: string       # column that colors the spans, such as a state or result
+  --explain             # return the chosen columns instead of a chart
+  --out: path           # write a .png, a .svg, or a .md with a .png beside it
+  --theme: string       # dark or light (default: dark inline, light in files)
+  --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
+]: any -> any {
+  let flags = [] | append (flag start $start) | append (flag end $end) | append (flag duration $duration) | append (flag by $by) | append (flag color $color)
+  $in | chart timeline $flags {explain: $explain, out: $out, theme: $theme, detect: (not $no_detect_types)}
 }
 
 # Draw a chart inline, or say why not

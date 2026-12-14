@@ -31,6 +31,26 @@ enum Command {
         #[command(flatten)]
         common: Common,
     },
+    /// Draw spans of time in lanes: intervals, or state changes that last until the next
+    Timeline {
+        /// Column for when each span starts
+        #[arg(long)]
+        start: Option<String>,
+        /// Column for when each span ends
+        #[arg(long, conflicts_with = "duration")]
+        end: Option<String>,
+        /// Column for how long each span lasts, instead of --end
+        #[arg(long)]
+        duration: Option<String>,
+        /// Columns that split the spans into one lane per value, separated by commas
+        #[arg(long, value_delimiter = ',')]
+        by: Vec<String>,
+        /// Column that colors the spans, such as a state or result
+        #[arg(long)]
+        color: Option<String>,
+        #[command(flatten)]
+        common: Common,
+    },
     /// Draw a plan from `--plan` on stdin: inline, or as PNG or SVG bytes
     #[command(hide = true)]
     Draw {
@@ -92,6 +112,23 @@ fn main() -> ExitCode {
 fn run(cli: Cli) -> Result<(), String> {
     match cli.command {
         Command::Linechart { x, y, by, common } => chart(Request::Linechart { x, y, by }, common),
+        Command::Timeline {
+            start,
+            end,
+            duration,
+            by,
+            color,
+            common,
+        } => chart(
+            Request::Timeline {
+                start,
+                end,
+                duration,
+                by,
+                color,
+            },
+            common,
+        ),
         Command::Init { shell: Shell::Nu } => {
             write_stdout(include_str!("../render/mod.nu").as_bytes())
         }

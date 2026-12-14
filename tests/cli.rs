@@ -177,3 +177,105 @@ fn a_misspelled_column_lists_the_columns() {
          help: columns: date (datetime), platform (string), release (number), active_users (number)\n"
     );
 }
+
+#[test]
+fn a_timeline_without_a_terminal_says_what_it_would_draw() {
+    let out = render(&["timeline", &fixture("derived/ha-states.json")], None);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert_eq!(
+        text(&out.stderr),
+        "render timeline: ignored: attributes, last_updated\n\
+         render: didn't draw a timeline (start=last_changed, by=entity_id, color=state, 270 rows): \
+         output isn't a terminal. Use --out chart.png or --out chart.md to write a file, or --explain.\n"
+    );
+}
+
+#[test]
+fn a_timeline_out_png_says_what_it_drew() {
+    let dir = tempfile::tempdir().unwrap();
+    let png = dir.path().join("runs.png");
+    let out = render(
+        &[
+            "timeline",
+            "--by",
+            "pipeline,branch",
+            "--color",
+            "trigger",
+            "--out",
+            png.to_str().unwrap(),
+            &fixture("synthetic/ci-runs.json"),
+        ],
+        None,
+    );
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert_eq!(
+        text(&out.stdout),
+        format!(
+            "wrote {} (timeline: start=started_at, end=finished_at, by=pipeline · branch, color=trigger, 1363 rows)\n",
+            png.display()
+        )
+    );
+    assert_eq!(
+        text(&out.stderr),
+        "render timeline: ignored: run_id, duration_s, result\n"
+    );
+    assert!(is_png(&png));
+}
+
+#[test]
+fn a_timeline_plan_draws_the_same_through_render_draw() {
+    let file = fixture("synthetic/ci-runs.json");
+    let made = render(
+        &["timeline", "--duration", "duration_s", "--plan", &file],
+        None,
+    );
+    assert!(made.status.success(), "{}", text(&made.stderr));
+    let made: serde_json::Value = serde_json::from_slice(&made.stdout).unwrap();
+    assert_eq!(
+        made["summary"],
+        "start=started_at, duration=duration_s, by=pipeline, color=result, 1363 rows"
+    );
+    assert_eq!(
+        made["notes"],
+        "ignored: run_id, branch, finished_at, trigger"
+    );
+    let plan = made["plan"].as_str().unwrap();
+    let svg = render(&["draw", "--to", "svg"], Some(plan.as_bytes()));
+    assert!(svg.status.success());
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chart.svg");
+    render(
+        &[
+            "timeline",
+            "--duration",
+            "duration_s",
+            "--out",
+            path.to_str().unwrap(),
+            &file,
+        ],
+        None,
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), svg.stdout);
+}
+
+#[test]
+fn a_timeline_takes_an_end_or_a_duration_not_both() {
+    let out = render(
+        &[
+            "timeline",
+            "--end",
+            "finished_at",
+            "--duration",
+            "duration_s",
+            &fixture("synthetic/ci-runs.json"),
+        ],
+        None,
+    );
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
+    assert!(
+        text(&out.stderr).contains("'--end <END>' cannot be used with '--duration <DURATION>'")
+    );
+}

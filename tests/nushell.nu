@@ -8,6 +8,7 @@ use ../render/mod.nu *
 
 const REPO = path self | path dirname | path dirname
 const DAILY_USERS = $REPO | path join tests/fixtures/synthetic/daily-users.csv
+const HA_HISTORY = $REPO | path join tests/fixtures/home-assistant/history.json
 
 def main [] {
   $env.PATH = $env.PATH | prepend ($REPO | path join target debug)
@@ -58,6 +59,27 @@ def tests [] {
     "a list of numbers is a table": {||
       let plan = [3 1 4 1 5] | render linechart --explain
       assert (($plan | describe) starts-with record)
+    }
+    "a timeline reads Home Assistant history as state changes": {||
+      let plan = open $HA_HISTORY | flatten | where entity_id =~ '^(binary_sensor|light|switch)\.' | render timeline --explain
+      assert equal $plan.start last_changed
+      assert equal $plan.by entity_id
+      assert equal $plan.color state
+      assert equal ($plan.lanes | length) 7
+    }
+    "a timeline takes a duration column": {||
+      let plan = [[stage at took]; [build 2026-01-01T00:00:00Z 5min] [test 2026-01-01T00:05:00Z 12min] [build 2026-01-01T01:00:00Z 4min]]
+      | render timeline --duration took --explain
+      assert equal $plan.end 'at + took'
+      assert equal ($plan.lanes | get lane) [build test]
+    }
+    "a timeline chart saves as PNG": {||
+      let dir = mktemp -d
+      let chart = open $HA_HISTORY | flatten | where entity_id =~ '^(binary_sensor|light|switch)\.' | render timeline --by [entity_id]
+      assert equal $chart.chart timeline
+      $chart | save ($dir | path join t.png)
+      assert equal (open --raw ($dir | path join t.png) | first 4) 0x[89 50 4E 47]
+      rm -r $dir
     }
     "a misspelled column is an error with help": {||
       let error = try { open $DAILY_USERS | render linechart --x datee; null } catch {|e| $e }

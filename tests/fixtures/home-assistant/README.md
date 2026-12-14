@@ -13,7 +13,7 @@ generic, numeric sensors keep a state per 15 minutes, and the week starts on
 Monday 2026-01-05 at 00:00 UTC, keeping weekdays, local times and intervals.
 
 - `binary_sensor.battery_1`: timeline lane, always off, with 1 unavailable gap.
-- `binary_sensor.problem_1`: timeline lane, always on, with 86 unavailable gaps.
+- `binary_sensor.problem_1`: timeline lane, on or unavailable, with 90 unavailable gaps that add up to most of the week.
 - `light.light_1`: timeline lane, on/off, 39 changes and 1 unavailable gap.
 - `light.light_2`: timeline lane, unavailable all week.
 - `sensor.battery_1`: line, %, 23 states and 1 unavailable gap.
