@@ -13,10 +13,10 @@ There's no code for `render` yet. What it should look like is in the
 ## Plan
 
 1. Agree on the [vision](docs/vision.md) and seed the [ideas](docs/ideas.md).
-2. **Collect a few real, anonymized tables as fixtures:** Home Assistant
-   history, pipeline runs, user metrics. ← next
-3. Prototype `render linechart` end to end in about a day: inline, `--out`, and
-   `nu-render` from bash. Stop early if it grows.
+2. Collect a few real, anonymized tables as fixtures: Home Assistant
+   history, pipeline runs, user metrics. Done: [tests/fixtures/](tests/fixtures/).
+3. **Prototype `render linechart` end to end in about a day:** inline, `--out`,
+   and `nu-render` from bash. Stop early if it grows. ← next
 4. Try the prototype at the prompt and from an agent. Add the development aids
    it shows we need, and revise the vision or prototype again.
 5. Research wilder ideas the prototype points to, such as Bevy, each with a
