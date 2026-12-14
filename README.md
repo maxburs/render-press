@@ -8,7 +8,7 @@ choices.
 **Status:** v0.1 is being built, as decided in
 [RFC: render-press v0.1](docs/rfc/2026-12-13-first-release/README.md): a Rust
 program that draws line charts, timelines and flame charts with plotters. Line
-charts work from Nushell and bash; the other two are next. Before that,
+charts and timelines work from Nushell and bash; flame charts are next. Before that,
 [research](docs/research/2026-12-13-charts-in-nushell/README.md) and a one-day
 [prototype](docs/research/2026-12-13-linechart-prototype/README.md) showed that
 charts can be drawn inline in iTerm2 and VS Code. What it should look like is
@@ -42,8 +42,9 @@ use render *
 ## Use
 
 `render` draws inline in iTerm2, kitty and VS Code's terminal. The examples use
-`daily-users.csv` from
-[tests/fixtures/synthetic/](tests/fixtures/synthetic/README.md).
+fixtures from this repo: `daily-users.csv` and `ci-runs.json` from
+[tests/fixtures/synthetic/](tests/fixtures/synthetic/README.md), and
+`history.json` from [tests/fixtures/home-assistant/](tests/fixtures/home-assistant/README.md).
 
 In Nushell, a chart is a value: it's drawn when it reaches the prompt, and it
 can be kept and saved.
@@ -52,6 +53,7 @@ can be kept and saved.
 open daily-users.csv | render linechart
 open daily-users.csv | render linechart --y [active_users] --by [platform]
 open daily-users.csv | render linechart --explain  # the columns it picked, and why
+open history.json | flatten | where entity_id =~ '^switch' | render timeline
 let chart = open daily-users.csv | render linechart
 $chart | save users.png                            # or users.svg
 $chart | render show                               # draw it from a script
@@ -64,6 +66,7 @@ stdin. Flags take a comma-separated list, such as `--y a,b`:
 render linechart daily-users.csv
 render linechart --y active_users --out users.png < daily-users.csv
 # wrote users.png (linechart: x=date, y=active_users, by=platform, 355 rows)
+render timeline ci-runs.json
 ```
 
 In other terminals, or when its stdout isn't a terminal, `render` says why it
@@ -85,7 +88,7 @@ or a `.md` that links to a `.png` written beside it, or use `--explain`.
 6. Revise the architecture RFC, and decide. Done:
    [RFC: render-press v0.1](docs/rfc/2026-12-13-first-release/README.md).
 7. Build v0.1, MVP1 plus flame charts, with CI and tests, and use it daily.
-   ← now; line charts are done.
+   ← now; line charts and timelines are done.
 8. Use v0.1 to find the development aids still missing, such as agent skills.
 9. Choose what's next from the [ideas](docs/ideas.md), such as publishing.
 
