@@ -11,11 +11,13 @@ example commands for MVP1, and the [ideas](./ideas.md) we might build.
 
 | RFC | Status | Summary |
 |---|---|---|
+| [render-press v0.1](rfc/2026-12-13-first-release/README.md) | Proposed | Build v0.1 as one Rust program that picks columns and draws line charts with plotters, with a small Nushell module for `render`; publish to GitHub Releases, crates.io, a Homebrew tap, Nix and npm. |
 | [Render architecture](rfc/2026-12-13-render-architecture/README.md) | Proposed | Describe charts in Vega-Lite and draw them inline with the kitty protocol, starting as a Nushell module; line charts, then timelines and flame charts. |
 
 ## Research
 
 | Research | Summary |
 |---|---|
+| [Building and publishing v0.1](research/2026-12-13-building-and-publishing/README.md) | Vega-Lite in Node timed against vl-convert, publishing to each registry from Rust or Node, how other tools ship Nushell setup, plotters' maintenance, and reviews of the module layout. |
 | [Line chart prototype](research/2026-12-13-linechart-prototype/README.md) | A throwaway `render linechart` tried on the fixtures: column choice, chart values with a display hook, the agent path from bash, rendering and speed. |
 | [Charts in Nushell](research/2026-12-13-charts-in-nushell/README.md) | Terminal image protocols tested in iTerm2 and VS Code, Kusto's `render` and other prior art, Nushell integration, and a comparison of five charting libraries. |

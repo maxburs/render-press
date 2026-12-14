@@ -6,7 +6,9 @@ the [plan](../../../README.md#plan)). Since this was written, the
 [prototype](../../research/2026-12-13-linechart-prototype/README.md), it has
 `render` return chart values instead of the "return nothing" default in step 6
 below, and extends the "ISO strings are datetimes" heuristic to numbers, with
-`--no-detect-types` to turn it off.
+`--no-detect-types` to turn it off. A newer proposal,
+[RFC: render-press v0.1](../2026-12-13-first-release/README.md), would replace
+this architecture and keep its column rules.
 
 How to build `render`, a Nushell command like Kusto's `render` that draws
 charts inline in the terminal and picks columns by itself. The evidence is in

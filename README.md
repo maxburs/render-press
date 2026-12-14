@@ -10,7 +10,9 @@ done, and the architecture is proposed in
 [RFC: render architecture](docs/rfc/2026-12-13-render-architecture/README.md).
 A one-day [prototype](docs/research/2026-12-13-linechart-prototype/README.md)
 of `render linechart` draws inline in iTerm2 and VS Code; `render` itself isn't
-built yet. What it should look like is in the [vision](docs/vision.md).
+built yet. What it should look like is in the [vision](docs/vision.md). A
+publishable first version, a Rust program drawing with plotters, is proposed
+in [RFC: render-press v0.1](docs/rfc/2026-12-13-first-release/README.md).
 
 ## Plan
 
@@ -24,7 +26,8 @@ built yet. What it should look like is in the [vision](docs/vision.md).
    it shows we need, and revise the vision or prototype again. ← next
 5. Research wilder ideas the prototype points to, such as Bevy, each with a
    time limit.
-6. Revise the architecture RFC, and decide.
+6. Revise the architecture RFC, and decide. Proposed:
+   [RFC: render-press v0.1](docs/rfc/2026-12-13-first-release/README.md).
 7. Build MVP1 and use it daily.
 8. Use MVP1 to find the development aids still missing: CI, tests, benchmarks,
    agent skills.
