@@ -1,0 +1,64 @@
+---
+source: tests/flamechart.rs
+expression: snapshot(&run_steps())
+---
+{
+  "summary": "start=started_at, end=finished_at, name=name, id=id, parent=parent_id, color=result, 36 rows",
+  "notes": "ignored: type; left out 3 spans with no started_at: Docs, build, publish",
+  "explain": {
+    "chart": "flamechart",
+    "rows": 36,
+    "start": "started_at",
+    "end": "finished_at",
+    "name": "name",
+    "id": "id",
+    "parent": "parent_id",
+    "color": "result",
+    "time_zone": "UTC",
+    "time_labels": "%H:%M",
+    "types": "id: number, parent_id: number, type: string, name: string, started_at: datetime, finished_at: datetime, result: string",
+    "converted": "started_at, finished_at",
+    "ignored": "type (not needed)",
+    "spans": 33,
+    "added": 0,
+    "roots": 1,
+    "levels": 4,
+    "chart_rows": 8,
+    "parallel": [
+      {
+        "span": "Build",
+        "bands": 3
+      },
+      {
+        "span": "Test",
+        "bands": 2
+      }
+    ],
+    "parallel_not_listed": 0,
+    "colors": [
+      {
+        "value": "succeeded",
+        "meaning": "good",
+        "spans": 29
+      },
+      {
+        "value": "failed",
+        "meaning": "bad",
+        "spans": 4
+      }
+    ],
+    "colors_not_listed": 0,
+    "open": 0,
+    "left_out": 3
+  },
+  "rows": [
+    "release #482",
+    "Build Test Deploy",
+    "Linux Integration Staging",
+    "checkout restore build unit tests publish artifacts start services integration tests stop services download artifacts deploy smoke tests",
+    "macOS Lint",
+    "checkout restore build unit tests publish artifacts lint typecheck",
+    "Windows",
+    "checkout restore build unit tests publish artifacts"
+  ]
+}

@@ -4,6 +4,7 @@
 
 mod bars;
 mod canvas;
+mod flamechart;
 mod font;
 mod linechart;
 mod scale;
@@ -61,6 +62,7 @@ pub fn svg(plan: &Plan, style: &Style) -> String {
     match plan {
         Plan::Linechart(plan) => linechart::draw(plan, style),
         Plan::Timeline(plan) => timeline::draw(plan, style),
+        Plan::Flamechart(plan) => flamechart::draw(plan, style),
     }
 }
 

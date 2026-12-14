@@ -10,6 +10,9 @@ use serde_json::{Map, Value, json};
 
 use super::kinds::{self, Kind, Typed, label};
 use super::names;
+use super::spans::{
+    self, End, Ends, Key, LISTED_COLORS, Meaning, PALETTE, natural_cmp, why_ignored,
+};
 use super::times::{DAY_MS, time_format};
 use super::{Error, Options};
 use crate::input::Table;
@@ -19,11 +22,6 @@ use crate::input::Table;
 const MAX_ROWS: usize = 24;
 /// The most rows one lane gets for spans that overlap.
 const MAX_SUBLANES: usize = 6;
-/// Values without a fixed meaning that get colors of their own, longest
-/// first; the rest share one color.
-const PALETTE: usize = 7;
-/// The most colors `--explain` lists.
-const LISTED_COLORS: usize = 20;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TimelinePlan {
@@ -53,19 +51,6 @@ pub struct TimelinePlan {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "lowercase")]
-pub(crate) enum End {
-    Column {
-        column: String,
-    },
-    Duration {
-        column: String,
-    },
-    /// Each state lasts until the lane's next change.
-    Changes,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Lane {
     /// `None` when there's no lane column.
     pub(crate) name: Option<String>,
@@ -87,38 +72,6 @@ pub(crate) struct Span {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Key {
-    pub(crate) value: String,
-    pub(crate) meaning: Meaning,
-}
-
-/// What a value's color says. Common states have fixed meanings; other
-/// values get the palette in turn, and values past it share one color.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum Meaning {
-    Good,
-    Off,
-    Bad,
-    Unknown,
-    Palette(usize),
-    Other,
-}
-
-impl Meaning {
-    fn name(self) -> &'static str {
-        match self {
-            Meaning::Good => "good",
-            Meaning::Off => "off",
-            Meaning::Bad => "bad",
-            Meaning::Unknown => "unknown",
-            Meaning::Palette(_) => "palette",
-            Meaning::Other => "other",
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ColumnUse {
     pub(crate) column: String,
     pub(crate) kind: Kind,
@@ -137,22 +90,6 @@ pub(crate) enum Role {
     By,
     Color,
     Ignored(String),
-}
-
-/// The fixed meaning of a common state, if it has one.
-fn meaning_of(value: &str) -> Option<Meaning> {
-    let value = value.trim().to_ascii_lowercase().replace([' ', '-'], "_");
-    Some(match value.as_str() {
-        "on" | "ok" | "okay" | "success" | "succeeded" | "successful" | "pass" | "passed"
-        | "passing" | "home" | "open" | "up" | "online" | "healthy" => Meaning::Good,
-        "off" | "closed" | "not_home" | "away" | "idle" | "standby" | "inactive" | "disabled"
-        | "skipped" | "canceled" | "cancelled" | "stopped" => Meaning::Off,
-        "unavailable" | "error" | "errored" | "failed" | "failure" | "fail" | "failing"
-        | "down" | "offline" | "unhealthy" | "critical" | "timeout" | "timed_out" | "crashed"
-        | "broken" => Meaning::Bad,
-        "unknown" | "null" | "none" | "pending" => Meaning::Unknown,
-        _ => return None,
-    })
 }
 
 /// A row before it's laid out: its color value is an index into the
@@ -183,11 +120,7 @@ pub(super) fn plan(table: &Table, flags: &Flags, options: Options) -> Result<Tim
             rows_without_start += 1;
             continue;
         };
-        let end = match roles.end {
-            Ends::Column(i) => ms(i, r),
-            Ends::Duration(i, unit) => cols[i].values[r].map(|d| start + d * unit / 1e6),
-            Ends::Changes => None,
-        };
+        let end = roles.end.at(&cols, r, start);
         if end.is_some_and(|end| end < start) {
             rows_ending_before_start += 1;
             continue;
@@ -279,10 +212,7 @@ pub(super) fn plan(table: &Table, flags: &Flags, options: Options) -> Result<Tim
     let spans = || kept.iter().flat_map(|l| &l.rows).flatten();
     let dates_only =
         spans().all(|s| s.start.rem_euclid(DAY_MS) == 0.0 && s.end.rem_euclid(DAY_MS) == 0.0);
-    let end_col = match roles.end {
-        Ends::Column(i) | Ends::Duration(i, _) => Some(i),
-        Ends::Changes => None,
-    };
+    let end_col = roles.end.column();
     let columns = cols
         .iter()
         .enumerate()
@@ -306,19 +236,11 @@ pub(super) fn plan(table: &Table, flags: &Flags, options: Options) -> Result<Tim
             },
         })
         .collect();
-    let naive = cols[roles.start].naive && !matches!(roles.end, Ends::Column(i) if !cols[i].naive);
+    let naive = roles.end.naive(&cols, roles.start);
     Ok(TimelinePlan {
         rows: table.rows,
         start: cols[roles.start].name.clone(),
-        end: match roles.end {
-            Ends::Column(i) => End::Column {
-                column: cols[i].name.clone(),
-            },
-            Ends::Duration(i, _) => End::Duration {
-                column: cols[i].name.clone(),
-            },
-            Ends::Changes => End::Changes,
-        },
+        end: roles.end.end(&cols),
         by: roles.by.iter().map(|&i| cols[i].name.clone()).collect(),
         color: roles.color.map(|i| cols[i].name.clone()),
         columns,
@@ -417,67 +339,11 @@ fn assign_keys(lanes: &mut [Lane], values: &[String]) -> Vec<Key> {
             *totals.entry(v).or_default() += span.end - span.start;
         }
     }
-    let mut order: Vec<usize> = totals.keys().copied().collect();
-    order.sort_by(|&a, &b| {
-        totals[&b]
-            .total_cmp(&totals[&a])
-            .then_with(|| natural_cmp(&values[a], &values[b]))
-    });
-    let mut palette = 0;
-    let keys = order
-        .iter()
-        .map(|&v| {
-            let meaning = meaning_of(&values[v]).unwrap_or_else(|| {
-                palette += 1;
-                if palette <= PALETTE {
-                    Meaning::Palette(palette - 1)
-                } else {
-                    Meaning::Other
-                }
-            });
-            Key {
-                value: values[v].clone(),
-                meaning,
-            }
-        })
-        .collect();
-    let index: HashMap<usize, usize> = order.iter().enumerate().map(|(k, &v)| (v, k)).collect();
+    let (keys, index) = spans::order_keys(&totals, values);
     for span in lanes.iter_mut().flat_map(|l| &mut l.rows).flatten() {
         span.key = span.key.map(|v| index[&v]);
     }
     keys
-}
-
-/// Compares names with their runs of digits as numbers, so `switch_2`
-/// comes before `switch_10`.
-fn natural_cmp(a: &str, b: &str) -> Ordering {
-    let (mut a, mut b) = (a, b);
-    loop {
-        let digits = |s: &str| s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
-        match (a.chars().next(), b.chars().next()) {
-            (None, None) => return Ordering::Equal,
-            (None, _) => return Ordering::Less,
-            (_, None) => return Ordering::Greater,
-            (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
-                let (na, nb) = (digits(a), digits(b));
-                let (da, db) = (
-                    a[..na].trim_start_matches('0'),
-                    b[..nb].trim_start_matches('0'),
-                );
-                let order = da.len().cmp(&db.len()).then_with(|| da.cmp(db));
-                if order != Ordering::Equal {
-                    return order;
-                }
-                (a, b) = (&a[na..], &b[nb..]);
-            }
-            (Some(x), Some(y)) => {
-                if x != y {
-                    return x.cmp(&y);
-                }
-                (a, b) = (&a[x.len_utf8()..], &b[y.len_utf8()..]);
-            }
-        }
-    }
 }
 
 /// The columns the user gave for each role.
@@ -488,13 +354,6 @@ pub(super) struct Flags<'a> {
     pub(super) duration: Option<&'a str>,
     pub(super) by: &'a [String],
     pub(super) color: Option<&'a str>,
-}
-
-enum Ends {
-    Column(usize),
-    /// A duration column, and the nanoseconds in its unit.
-    Duration(usize, f64),
-    Changes,
 }
 
 struct Roles {
@@ -537,44 +396,8 @@ fn choose(table: &Table, cols: &[Typed], flags: &Flags) -> Result<Roles, Error> 
         return Err(fail(format!("'{}' is given twice", cols[w[0]].name)));
     }
 
+    let times = spans::check_times(cols, start_given, end_given, duration_given, &fail)?;
     let kind = |i: usize| cols[i].kind;
-    let a_kind = |i: usize| match kind(i) {
-        Kind::Empty => "an empty column".to_owned(),
-        k => format!("a {} column", k.name()),
-    };
-    for (flag, i) in [("start", start_given), ("end", end_given)] {
-        if let Some(i) = i
-            && kind(i) != Kind::Datetime
-        {
-            return Err(fail(format!(
-                "--{flag} {} is {}, not a datetime",
-                cols[i].name,
-                a_kind(i)
-            )));
-        }
-    }
-    let duration_given = match duration_given {
-        None => None,
-        Some(i) => Some(match kind(i) {
-            Kind::Duration => (i, 1.0),
-            Kind::Number => {
-                let unit = names::duration_unit(&cols[i].name).ok_or_else(|| {
-                    fail(format!(
-                        "--duration {0} is a number with no unit in its name; name it like {0}_s, or make it a duration",
-                        cols[i].name
-                    ))
-                })?;
-                (i, unit)
-            }
-            _ => {
-                return Err(fail(format!(
-                    "--duration {} is {}, not a duration or number",
-                    cols[i].name,
-                    a_kind(i)
-                )));
-            }
-        }),
-    };
     for (flag, i) in by_given
         .iter()
         .map(|&i| ("by", i))
@@ -589,64 +412,9 @@ fn choose(table: &Table, cols: &[Typed], flags: &Flags) -> Result<Roles, Error> 
     }
 
     let all = || 0..cols.len();
-    let free = |i: &usize| !given.contains(i);
-    let datetimes: Vec<usize> = all()
-        .filter(|&i| kind(i) == Kind::Datetime)
-        .filter(free)
-        .collect();
-    // An interval needs an end named like one, or a duration. Otherwise the
-    // rows are state changes, as with Home Assistant's last_changed and
-    // last_updated, where neither is an end.
-    let end = if let Some(i) = end_given {
-        Ends::Column(i)
-    } else if let Some((i, unit)) = duration_given {
-        Ends::Duration(i, unit)
-    } else {
-        let room_for_start = start_given.is_some() || datetimes.len() > 1;
-        let named_end = datetimes
-            .iter()
-            .copied()
-            .find(|&i| names::is_end(&cols[i].name))
-            .filter(|_| room_for_start);
-        let duration = || {
-            all()
-                .filter(free)
-                .filter(|&i| !names::is_id(&cols[i].name))
-                .find_map(|i| match kind(i) {
-                    Kind::Duration => Some((i, 1.0)),
-                    Kind::Number => names::duration_unit(&cols[i].name).map(|unit| (i, unit)),
-                    _ => None,
-                })
-        };
-        match (named_end, duration()) {
-            (Some(i), _) => Ends::Column(i),
-            (None, Some((i, unit))) => Ends::Duration(i, unit),
-            (None, None) => Ends::Changes,
-        }
-    };
+    let (start, end) = spans::choose_times(cols, &times, |i| !given.contains(&i));
     let changes = matches!(end, Ends::Changes);
-    let end_col = match end {
-        Ends::Column(i) | Ends::Duration(i, _) => Some(i),
-        Ends::Changes => None,
-    };
-
-    let start = start_given.or_else(|| {
-        let candidates: Vec<usize> = datetimes
-            .iter()
-            .copied()
-            .filter(|&i| Some(i) != end_col)
-            .collect();
-        let named =
-            |like: fn(&str) -> bool| candidates.iter().copied().find(|&i| like(&cols[i].name));
-        let preferred = if changes {
-            named(names::is_change).or_else(|| named(names::is_start))
-        } else {
-            named(names::is_start)
-        };
-        preferred
-            .or_else(|| named(names::is_time))
-            .or(candidates.first().copied())
-    });
+    let end_col = end.column();
     let Some(start) = start else {
         return Err(fail(
             "nothing to draw: no datetime column for the start; use --start".to_owned(),
@@ -736,19 +504,6 @@ fn groups(table: &Table, by: &[usize], extra: Option<usize>) -> usize {
         })
         .collect();
     keys.len()
-}
-
-fn why_ignored(c: &Typed) -> &'static str {
-    if names::is_id(&c.name) && c.kind != Kind::String {
-        return "named like an ID";
-    }
-    match c.kind {
-        Kind::String if c.unique() => "unique labels",
-        Kind::String if c.distinct == 1 => "one value",
-        Kind::Datetime => "another datetime",
-        Kind::Nested | Kind::Mixed | Kind::Empty => c.kind.name(),
-        _ => "not needed",
-    }
 }
 
 impl TimelinePlan {
@@ -939,20 +694,5 @@ impl TimelinePlan {
             notes.push(format!("left out {n} row{s} that {ends} before {they}"));
         }
         (!notes.is_empty()).then(|| notes.join("; "))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn names_sort_with_numbers_in_order() {
-        let mut names = vec!["switch_10", "switch_2", "light", "switch_1", "switch_02x"];
-        names.sort_by(|a, b| natural_cmp(a, b));
-        assert_eq!(
-            names,
-            ["light", "switch_1", "switch_2", "switch_02x", "switch_10"]
-        );
     }
 }

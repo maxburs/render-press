@@ -64,6 +64,7 @@ pub(super) fn draw(plan: &TimelinePlan, style: &Style) -> String {
             legend_title: plan.color.as_deref(),
             legend,
             separate: !matches!(plan.end, End::Changes),
+            shades: Vec::new(),
         },
         style,
     )

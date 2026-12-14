@@ -26,7 +26,7 @@ pub(crate) fn is_time(name: &str) -> bool {
 
 /// The lowercase words of a name, split at `_`, `-`, `.`, spaces and
 /// camelCase humps: `finishedAt` and `finished_at` are both `finished`, `at`.
-fn words(name: &str) -> Vec<String> {
+pub(crate) fn words(name: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut word = String::new();
     let mut previous_lower = false;
@@ -107,6 +107,83 @@ pub(crate) fn is_state(name: &str) -> bool {
     )
 }
 
+/// Named like what a span is called: `name`, `title`, `label`, `step`,
+/// `task`, `span`, `operation` or `function`, alone or in a longer name
+/// such as `operationName`, but not a category such as `task_type`.
+pub(crate) fn is_name(name: &str) -> bool {
+    !is_category(name)
+        && has_word(
+            name,
+            &[
+                "name",
+                "title",
+                "label",
+                "step",
+                "task",
+                "span",
+                "operation",
+                "op",
+                "activity",
+                "action",
+                "function",
+                "func",
+                "frame",
+                "method",
+                "command",
+                "cmd",
+                "event",
+                "target",
+                "job",
+                "stage",
+            ],
+        )
+}
+
+/// Named like a category: `type`, `kind`, `category`, `class`, `level`,
+/// `group` or `tier`.
+pub(crate) fn is_category(name: &str) -> bool {
+    has_word(
+        name,
+        &[
+            "type", "types", "kind", "kinds", "category", "class", "level", "group", "tier",
+        ],
+    )
+}
+
+/// Named like the id of a span's parent: `parent_id`, `parentId`, `parent`
+/// or `parent_span_id`.
+pub(crate) fn is_parent(name: &str) -> bool {
+    has_word(name, &["parent"])
+}
+
+/// Whether `id` names the column a parent column points into: `span_id` or
+/// `spanId` for `parent_span_id`, and `id` for `parent_id` or `parent`.
+pub(crate) fn is_parent_of(parent: &str, id: &str) -> bool {
+    let mut want: Vec<String> = words(parent)
+        .into_iter()
+        .filter(|w| w != "parent")
+        .collect();
+    if want.is_empty() {
+        want.push("id".to_owned());
+    }
+    words(id) == want
+}
+
+/// Named like the path to a span: `path`, `stack`, `callstack` or
+/// `frames`, alone or after `span`, `call`, `step` or `task`, but not a
+/// file's path such as `log_path`.
+pub(crate) fn is_path(name: &str) -> bool {
+    let words = words(name);
+    match words.as_slice() {
+        [last] => ["path", "stack", "callstack", "frames"].contains(&last.as_str()),
+        [first, last] => {
+            ["span", "call", "stack", "step", "task", "node", "trace"].contains(&first.as_str())
+                && ["path", "stack", "frames"].contains(&last.as_str())
+        }
+        _ => false,
+    }
+}
+
 /// Nanoseconds in the unit a number column's name ends with, if it's named
 /// like a duration: `duration_s`, `took_ms`, `elapsedSeconds` or `minutes`.
 /// Units of one letter need a word before them, so `s` alone isn't one.
@@ -156,6 +233,42 @@ mod tests {
         }
         for name in ["statement", "stats", "restated"] {
             assert!(!is_state(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn span_names_parents_and_paths() {
+        for name in [
+            "name",
+            "title",
+            "step",
+            "operationName",
+            "span_name",
+            "task",
+        ] {
+            assert!(is_name(name), "{name}");
+        }
+        for name in ["type", "task_type", "spanKind", "result", "names_count"] {
+            assert!(!is_name(name), "{name}");
+        }
+        for (parent, id) in [
+            ("parent_id", "id"),
+            ("parentId", "id"),
+            ("parent", "id"),
+            ("ParentID", "ID"),
+            ("parent_span_id", "spanId"),
+            ("parentName", "name"),
+        ] {
+            assert!(is_parent(parent), "{parent}");
+            assert!(is_parent_of(parent, id), "{parent} → {id}");
+        }
+        assert!(!is_parent("apparent"));
+        assert!(!is_parent_of("parent_span_id", "id"));
+        for name in ["path", "stack", "call_stack", "spanPath", "frames"] {
+            assert!(is_path(name), "{name}");
+        }
+        for name in ["log_path", "file_path", "paths", "url"] {
+            assert!(!is_path(name), "{name}");
         }
     }
 

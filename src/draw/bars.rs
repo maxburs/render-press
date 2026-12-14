@@ -1,6 +1,7 @@
 //! Draws bars on rows against a time axis: a legend of colors on top, rows
 //! in labeled groups, and the time axis at the bottom. Timelines draw their
-//! lanes with it; each bar shows its label inside when the label fits.
+//! lanes with it, and flame charts their spans; each bar shows its label
+//! inside when the label fits.
 
 use plotters::style::RGBColor;
 
@@ -32,6 +33,8 @@ const FADE_WIDTH: f64 = 24.0;
 const FADE: [f64; 6] = [0.7, 0.55, 0.4, 0.28, 0.17, 0.08];
 /// The widest a group's label may be, as a share of the width.
 const LABEL_SHARE: f64 = 0.3;
+/// The opacity of the text color that shades a band of rows.
+const SHADE: f64 = 0.07;
 
 pub(super) struct Bars<'a> {
     /// Groups of rows, top to bottom, each labeled on its first row.
@@ -48,6 +51,16 @@ pub(super) struct Bars<'a> {
     /// Leave a pixel between bars that touch, so back-to-back runs read as
     /// separate runs. States that follow each other don't need it.
     pub(super) separate: bool,
+    /// Shaded behind the bars, to show which rows go together.
+    pub(super) shades: Vec<Shade>,
+}
+
+/// A shaded box behind `rows` rows from `row`, from `start` to `end`.
+pub(super) struct Shade {
+    pub(super) row: usize,
+    pub(super) rows: usize,
+    pub(super) start: f64,
+    pub(super) end: f64,
 }
 
 pub(super) struct Group {
@@ -179,6 +192,18 @@ pub(super) fn draw(chart: &Bars, style: &Style) -> String {
             );
         }
 
+        for shade in &chart.shades {
+            let (Some(y0), Some(y1)) = (
+                row_top.get(shade.row),
+                row_top.get(shade.row + shade.rows - 1),
+            ) else {
+                continue;
+            };
+            let (x0, x1) = (x.map(shade.start), x.map(shade.end));
+            let from = (x0 - 2.0, y0 + 1.0);
+            let to = (x1 + 1.0, y1 + row_h - 1.0);
+            c.faded_rect(from, to, colors.text, SHADE);
+        }
         for (v, _) in &ticks {
             let at = x.map(*v);
             c.line((at, top), (at, bottom), colors.grid, 1.0);

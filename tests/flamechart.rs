@@ -1,0 +1,580 @@
+//! Flame chart plans: what `render flamechart` picks for the pipeline
+//! fixture, how spans are laid out in rows and bands, and what it does with
+//! data that doesn't nest cleanly.
+
+use render_press::input;
+use render_press::plan::{self, Error, Options, Plan, Request};
+use serde_json::{Value, json};
+
+fn read(path: &str) -> input::Table {
+    let bytes = std::fs::read(format!(
+        "{}/tests/fixtures/{path}",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap();
+    input::read(&bytes).unwrap()
+}
+
+fn run_steps() -> Plan {
+    let table = read("synthetic/run-steps.json");
+    plan::plan(&table, &flamechart(""), Options::default()).unwrap()
+}
+
+/// A flame chart request from flags as typed: `--name step --path stack`.
+fn flamechart(flags: &str) -> Request {
+    let words: Vec<&str> = flags.split_whitespace().collect();
+    let flag = |name: &str| {
+        words
+            .iter()
+            .position(|w| *w == format!("--{name}"))
+            .map(|i| words[i + 1].to_owned())
+    };
+    Request::Flamechart {
+        start: flag("start"),
+        end: flag("end"),
+        duration: flag("duration"),
+        name: flag("name"),
+        color: flag("color"),
+        id: flag("id"),
+        parent: flag("parent"),
+        path: flag("path"),
+    }
+}
+
+fn plan_text(text: &str, flags: &str) -> Result<Plan, Error> {
+    let table = input::read(text.as_bytes()).unwrap();
+    plan::plan(&table, &flamechart(flags), Options::default())
+}
+
+/// A time `hours` after midnight on 2026-01-01, or empty for `-`.
+fn at(hours: &str) -> String {
+    if hours == "-" {
+        return String::new();
+    }
+    let minutes = (hours.parse::<f64>().unwrap() * 60.0).round() as u32;
+    format!("2026-01-01T{:02}:{:02}", minutes / 60, minutes % 60)
+}
+
+/// A table of spans from `id parent name start end` rows separated by `;`,
+/// with times in hours and `-` for empty: `1 - run 0 9; 2 1 build 0 4`.
+fn spans(rows: &str) -> String {
+    let mut csv = String::from("id,parent_id,name,started_at,finished_at\n");
+    for row in rows.split(';') {
+        let f: Vec<&str> = row.split_whitespace().collect();
+        let parent = if f[1] == "-" { "" } else { f[1] };
+        csv += &format!("{},{parent},{},{},{}\n", f[0], f[2], at(f[3]), at(f[4]));
+    }
+    csv
+}
+
+/// A table of spans from `path start end` rows separated by `,`.
+fn paths(rows: &str) -> String {
+    let mut csv = String::from("stack,start,end\n");
+    for row in rows.split(',') {
+        let f: Vec<&str> = row.split_whitespace().collect();
+        csv += &format!("{},{},{}\n", f[0], at(f[1]), at(f[2]));
+    }
+    csv
+}
+
+fn auto(text: &str) -> Plan {
+    plan_text(text, "").unwrap()
+}
+
+fn full(plan: &Plan) -> Value {
+    serde_json::to_value(plan).unwrap()
+}
+
+/// The spans on each row, by start: `["run", "build test"]`.
+fn rows(plan: &Plan) -> Vec<String> {
+    let full = full(plan);
+    let spans = full["spans"].as_array().unwrap();
+    let count = full["chart_rows"].as_u64().unwrap() as usize;
+    (0..count)
+        .map(|row| {
+            let mut on: Vec<&Value> = spans.iter().filter(|s| s["row"] == row).collect();
+            on.sort_by(|a, b| {
+                a["start"]
+                    .as_f64()
+                    .unwrap()
+                    .total_cmp(&b["start"].as_f64().unwrap())
+            });
+            let names: Vec<&str> = on.iter().map(|s| s["name"].as_str().unwrap()).collect();
+            names.join(" ")
+        })
+        .collect()
+}
+
+/// Each span's parent's name, `-` for a root: `["run: -", "build: run"]`.
+fn parents(plan: &Plan) -> Vec<String> {
+    let full = full(plan);
+    let spans = full["spans"].as_array().unwrap();
+    spans
+        .iter()
+        .map(|s| {
+            let parent = s["parent"]
+                .as_u64()
+                .map_or("-", |p| spans[p as usize]["name"].as_str().unwrap());
+            format!("{}: {parent}", s["name"].as_str().unwrap())
+        })
+        .collect()
+}
+
+fn notes(plan: &Plan) -> String {
+    plan.notes().unwrap_or_default()
+}
+
+/// The rules the layout keeps, whatever the data: no two spans on a row
+/// overlap; each span is below its parent; a span is only pushed down a
+/// band by a sibling it overlaps; and each span's subtree has rows of its
+/// own over its time.
+fn assert_laid_out(plan: &Plan) {
+    let full = full(plan);
+    let spans: Vec<(f64, f64, usize, Option<usize>)> = full["spans"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s["start"].as_f64().unwrap(),
+                s["end"].as_f64().unwrap(),
+                s["row"].as_u64().unwrap() as usize,
+                s["parent"].as_u64().map(|p| p as usize),
+            )
+        })
+        .collect();
+    let overlap = |a: (f64, f64), b: (f64, f64)| a.0 < b.1 && b.0 < a.1;
+    let n = spans.len();
+    assert!(full["chart_rows"].as_u64().unwrap() <= 24);
+    // Each span's subtree: its time and rows.
+    let mut extent: Vec<(f64, f64)> = spans.iter().map(|s| (s.0, s.1)).collect();
+    let mut deepest: Vec<usize> = spans.iter().map(|s| s.2).collect();
+    for i in (0..n).rev() {
+        if let Some(p) = spans[i].3 {
+            assert!(p < i, "parents come first");
+            extent[p] = (extent[p].0.min(extent[i].0), extent[p].1.max(extent[i].1));
+            deepest[p] = deepest[p].max(deepest[i]);
+        }
+    }
+    let inside = |i: usize, mut j: usize| loop {
+        if i == j {
+            return true;
+        }
+        match spans[j].3 {
+            Some(p) => j = p,
+            None => return false,
+        }
+    };
+    for i in 0..n {
+        let (start, end, row, parent) = spans[i];
+        for (j, other) in spans.iter().enumerate().skip(i + 1) {
+            if other.2 == row {
+                assert!(
+                    !overlap((start, end), (other.0, other.1)),
+                    "{i} and {j} overlap on row {row}"
+                );
+            }
+        }
+        if let Some(p) = parent {
+            assert!(row > spans[p].2, "{i} is below its parent");
+            if row > spans[p].2 + 1 {
+                let pushed = (0..n).any(|s| {
+                    s != i
+                        && spans[s].3 == Some(p)
+                        && spans[s].2 < row
+                        && overlap(extent[s], extent[i])
+                });
+                assert!(pushed, "{i} is pushed down only by a sibling it overlaps");
+            }
+        }
+        for (j, other) in spans.iter().enumerate() {
+            let on_rows = (row..=deepest[i]).contains(&other.2);
+            if on_rows && !inside(i, j) && !inside(j, i) {
+                assert!(
+                    !overlap(extent[i], (other.0, other.1)),
+                    "{j} is inside {i}'s band"
+                );
+            }
+        }
+    }
+}
+
+/// A random tree of `n` spans, each under an earlier one, mostly inside
+/// its parent's time.
+fn random_spans(n: usize, mut seed: u64) -> String {
+    let mut next = |below: u64| {
+        seed = seed
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (seed >> 33) % below
+    };
+    let mut rows = vec![(String::from("1 - s0 0 20"), 0, 1200)];
+    for i in 1..n {
+        let parent = next(i as u64) as usize;
+        let (_, from, to) = rows[parent];
+        let start = from + next(u64::from((to - from).max(1) + 30)) as u32;
+        let end = (start + 1 + next(200) as u32).min(1439);
+        let start = start.min(end - 1);
+        rows.push((
+            format!(
+                "{} {} s{i} {} {}",
+                i + 1,
+                parent + 1,
+                f64::from(start) / 60.0,
+                f64::from(end) / 60.0
+            ),
+            start,
+            end,
+        ));
+    }
+    let rows: Vec<String> = rows.into_iter().map(|r| r.0).collect();
+    spans(&rows.join(";"))
+}
+
+fn snapshot(plan: &Plan) -> Value {
+    json!({
+        "summary": plan.summary(),
+        "notes": plan.notes(),
+        "explain": plan.explain(),
+        "rows": rows(plan),
+    })
+}
+
+#[test]
+fn pipeline_run_steps() {
+    insta::assert_json_snapshot!(snapshot(&run_steps()));
+}
+
+#[test]
+fn plans_round_trip_through_json() {
+    let plan = run_steps();
+    let json = serde_json::to_string(&plan).unwrap();
+    assert_eq!(serde_json::from_str::<Plan>(&json).unwrap(), plan);
+}
+
+#[test]
+fn parallel_jobs_get_bands_and_sequential_stages_share_a_row() {
+    let plan = run_steps();
+    assert_eq!(
+        rows(&plan)[..5],
+        [
+            "release #482",
+            "Build Test Deploy",
+            "Linux Integration Staging",
+            "checkout restore build unit tests publish artifacts start services integration tests stop services download artifacts deploy smoke tests",
+            "macOS Lint",
+        ]
+    );
+    assert_laid_out(&plan);
+    let full = full(&plan);
+    let bands: Vec<(String, u64, u64)> = full["bands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| {
+            let parent = &full["spans"][b["parent"].as_u64().unwrap() as usize]["name"];
+            (
+                parent.as_str().unwrap().to_owned(),
+                b["row"].as_u64().unwrap(),
+                b["rows"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    let band = |name: &str, row, rows| (name.to_owned(), row, rows);
+    assert_eq!(
+        bands,
+        [
+            band("Build", 2, 2),
+            band("Build", 4, 2),
+            band("Build", 6, 2),
+            band("Test", 2, 2),
+            band("Test", 4, 2)
+        ]
+    );
+}
+
+#[test]
+fn random_trees_keep_the_layout_rules() {
+    for seed in 0..40 {
+        let plan = auto(&random_spans(60, seed));
+        assert_laid_out(&plan);
+    }
+}
+
+#[test]
+fn a_band_is_as_tall_as_its_tallest_span_and_the_next_fits_below() {
+    // b's subtree is 3 rows deep, so c, which overlaps it, starts 3 rows down.
+    let plan = auto(&spans(
+        "1 - a 0 10; 2 1 b 0 5; 3 2 b1 0 4; 4 3 b2 0 3; 5 1 c 1 6; 6 1 d 6 9",
+    ));
+    assert_eq!(rows(&plan), ["a", "b d", "b1", "b2", "c"]);
+    assert_laid_out(&plan);
+}
+
+#[test]
+fn spans_without_times_are_left_out_and_their_children_move_up() {
+    let plan = auto(&spans(
+        "1 - run 0 9; 2 1 skipped - -; 3 2 orphan 1 2; 4 1 late 5 3",
+    ));
+    assert_eq!(parents(&plan), ["run: -", "orphan: run"]);
+    assert_eq!(
+        notes(&plan),
+        "left out 1 span with no started_at: skipped; left out 1 span that ends before it starts: late; moved 1 span up past a parent that was left out: orphan"
+    );
+}
+
+#[test]
+fn a_parent_id_on_no_row_makes_a_root() {
+    let plan = auto(&spans("1 - run 0 9; 2 7 stray 0 2; 3 1 job 1 3"));
+    assert_eq!(rows(&plan), ["run", "job", "stray"]);
+    assert_eq!(
+        notes(&plan),
+        "drew 1 span as a root, as no id matches its parent_id: stray"
+    );
+}
+
+#[test]
+fn roots_share_a_row_unless_they_overlap() {
+    let plan = auto(&spans(
+        "1 - first 0 2; 2 - second 3 5; 3 1 a 0 1; 4 2 b 3 4",
+    ));
+    assert_eq!(rows(&plan), ["first second", "a b"]);
+    let plan = auto(&spans(
+        "1 - first 0 4; 2 - second 3 5; 3 1 a 0 1; 4 2 b 3 4",
+    ));
+    assert_eq!(rows(&plan), ["first", "a", "second", "b"]);
+    let full = full(&plan);
+    assert_eq!(
+        full["bands"],
+        json!([{"row": 0, "rows": 2}, {"row": 2, "rows": 2}])
+    );
+}
+
+#[test]
+fn loops_of_parents_are_broken_at_their_first_row() {
+    let plan = auto(&spans("1 3 a 0 9; 2 1 b 1 8; 3 2 c 2 7; 4 4 self 0 1"));
+    assert_eq!(parents(&plan), ["a: -", "b: a", "c: b", "self: -"]);
+    assert_eq!(
+        notes(&plan),
+        "drew 2 spans as roots to break loops in parent_id: a, self"
+    );
+}
+
+#[test]
+fn children_outside_their_parent_are_drawn_where_they_are() {
+    let plan = auto(&spans(
+        "1 - run 1 5; 2 1 early 0 2; 3 1 late 4 7; 4 - next 6 8",
+    ));
+    assert_eq!(rows(&plan), ["run", "early late", "next"]);
+    assert_eq!(
+        notes(&plan),
+        "2 spans start before or end after their parent: early, late"
+    );
+    assert_laid_out(&plan);
+}
+
+#[test]
+fn a_duplicate_id_parents_the_children_that_start_after_it() {
+    let plan = auto(&spans(
+        "1 - first 0 4; 1 - again 5 9; 2 1 a 1 2; 3 1 b 6 7; 4 1 c - -",
+    ));
+    assert_eq!(
+        parents(&plan),
+        ["first: -", "a: first", "again: -", "b: again"]
+    );
+    assert!(
+        notes(&plan).ends_with(
+            "1 id is on more than one row: 1; each child goes under the last of them to start by its start"
+        ),
+        "{}",
+        notes(&plan)
+    );
+}
+
+#[test]
+fn spans_open_at_the_end_of_the_data_fade_out() {
+    let plan = auto(&spans(
+        "1 - run 0 -; 2 1 done 0 2; 3 1 going 2 -; 4 - other 0 5",
+    ));
+    let full = full(&plan);
+    let open: Vec<&str> = full["spans"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|s| s["open"] == true)
+        .map(|s| s["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(open, ["run", "going"]);
+    assert_eq!(full["spans"][0]["end"], full["domain"][1]);
+}
+
+#[test]
+fn folded_stacks_add_spans_for_paths_with_no_row() {
+    let plan = auto(&paths(
+        "main;parse;lex 0 1,main;parse;tree 1 3,main;eval 3 7,main;eval 7 9",
+    ));
+    assert_eq!(rows(&plan), ["main", "parse eval eval", "lex tree"]);
+    assert_eq!(
+        parents(&plan)[..3],
+        ["main: -", "parse: main", "lex: parse"]
+    );
+    let full = full(&plan);
+    let main = &full["spans"][0];
+    assert_eq!(main["added"], true);
+    assert_eq!(
+        main["end"].as_f64().unwrap() - main["start"].as_f64().unwrap(),
+        9.0 * 3_600_000.0
+    );
+    assert_eq!(plan.summary(), "start=start, end=end, path=stack, 4 rows");
+    assert_eq!(
+        notes(&plan),
+        "added 2 spans for paths with no row: main, main;parse; 1 stack is on more than one row: main;eval; each child goes under the last of them to start by its start"
+    );
+}
+
+#[test]
+fn paths_split_on_slashes_or_come_as_lists() {
+    let slashes = auto(&format!(
+        "span_path,start,end\n/a,{},{}\n/a/b,{},{}\n",
+        at("0"),
+        at("4"),
+        at("1"),
+        at("2")
+    ));
+    assert_eq!(rows(&slashes), ["a", "b"]);
+    assert_eq!(slashes.explain()["split_on"], "/");
+    let lists = auto(&format!(
+        r#"[{{"path": ["a"], "start": "{}", "end": "{}"}}, {{"path": ["a", "b"], "start": "{}", "end": "{}"}}]"#,
+        at("0"),
+        at("4"),
+        at("1"),
+        at("2")
+    ));
+    assert_eq!(rows(&lists), ["a", "b"]);
+    assert_eq!(lists.explain()["split_on"], "lists");
+}
+
+#[test]
+fn too_many_levels_are_cut_to_fit() {
+    let chain: Vec<String> = (1..=30)
+        .map(|i| {
+            format!(
+                "{i} {} n{i} 0 9",
+                if i == 1 {
+                    "-".to_owned()
+                } else {
+                    (i - 1).to_string()
+                }
+            )
+        })
+        .collect();
+    let plan = auto(&spans(&chain.join(";")));
+    assert_eq!(rows(&plan).len(), 24);
+    assert_eq!(
+        notes(&plan),
+        "drew 24 of 30 levels to fit 24 rows, leaving out 6 deeper spans"
+    );
+}
+
+#[test]
+fn too_many_overlapping_roots_are_cut_to_fit() {
+    let roots: Vec<String> = (1..=30).map(|i| format!("{i} - r{i} 0 9")).collect();
+    let plan = auto(&spans(&roots.join(";")));
+    assert_eq!(rows(&plan).len(), 24);
+    assert_eq!(
+        notes(&plan),
+        "left out 6 roots that overlap others, to fit 24 rows: r25, r26, r27, r28, r29, …"
+    );
+}
+
+#[test]
+fn opentelemetry_spans_nest_by_span_id() {
+    let plan = auto(&format!(
+        "trace_id,span_id,parent_span_id,service_name,operation_name,start_time,end_time,status_code
+t1,a,,web,GET /,{},{},OK
+t1,b,a,web,query,{},{},ERROR
+t1,c,a,db,select,{},{},OK
+",
+        at("0"),
+        at("3"),
+        at("1"),
+        at("2"),
+        at("1"),
+        at("1.5")
+    ));
+    assert_eq!(
+        plan.summary(),
+        "start=start_time, end=end_time, name=operation_name, id=span_id, parent=parent_span_id, color=status_code, 3 rows"
+    );
+    assert_eq!(rows(&plan), ["GET /", "query", "select"]);
+}
+
+#[test]
+fn without_a_state_column_spans_are_colored_by_name() {
+    let plan = auto(&spans(
+        "1 - run 0 9; 2 1 build 0 2; 3 1 test 2 4; 4 1 build 4 6",
+    ));
+    assert_eq!(plan.explain()["color"], "the span's name");
+    let full = full(&plan);
+    let key = |i: usize| full["spans"][i]["key"].clone();
+    assert_eq!(key(1), key(3));
+    assert_ne!(key(1), key(2));
+}
+
+#[test]
+fn the_name_is_a_name_column_never_a_category() {
+    let table = "id,parent_id,kind,step,start,end\n1,,run,all,2026-01-01T00:00,2026-01-01T01:00\n2,1,task,one,2026-01-01T00:00,2026-01-01T00:30\n";
+    assert_eq!(auto(table).explain()["name"], "step");
+    let ids_only = "id,parent_id,type,start,end\n1,,run,2026-01-01T00:00,2026-01-01T01:00\n2,1,task,2026-01-01T00:00,2026-01-01T00:30\n";
+    let plan = auto(ids_only);
+    assert_eq!(plan.explain()["name"], "the id");
+    assert_eq!(rows(&plan), ["1", "2"]);
+}
+
+#[test]
+fn flags_win() {
+    let table = "key,up,label,other,from,to,took_s,state\na,,x,p,2026-01-01T00:00,2026-01-01T02:00,60,ok\nb,a,y,q,2026-01-01T00:00,2026-01-01T01:00,60,ok\n";
+    let plan = plan_text(
+        table,
+        "--id key --parent up --name other --duration took_s --color label",
+    )
+    .unwrap();
+    assert_eq!(
+        plan.summary(),
+        "start=from, duration=took_s, name=other, id=key, parent=up, color=label, 2 rows"
+    );
+}
+
+#[test]
+fn misspelled_and_conflicting_columns_are_errors_with_help() {
+    let err = plan_text(&spans("1 - a 0 1"), "--parent parnt_id").unwrap_err();
+    assert_eq!(err.message, "no column named 'parnt_id'");
+    assert_eq!(
+        err.help.unwrap(),
+        "columns: id (number), parent_id (empty), name (string), started_at (datetime), finished_at (datetime)"
+    );
+    let err = plan_text(&spans("1 - a 0 1"), "--path name --id id").unwrap_err();
+    assert_eq!(err.message, "give --path, or --id and --parent, not both");
+    let err = plan_text(&spans("1 - a 0 1"), "--path id").unwrap_err();
+    assert_eq!(
+        err.message,
+        "--path id is a number column, not a list or text"
+    );
+}
+
+#[test]
+fn without_nesting_or_an_end_theres_nothing_to_draw() {
+    let flat = "name,start,end\na,2026-01-01T00:00,2026-01-01T01:00\n";
+    let err = plan_text(flat, "").unwrap_err();
+    assert!(
+        err.message.starts_with("nothing to nest the spans by"),
+        "{}",
+        err.message
+    );
+    let no_end = "id,parent_id,name,at\n1,,a,2026-01-01T00:00\n";
+    let err = plan_text(no_end, "").unwrap_err();
+    assert_eq!(
+        err.message,
+        "nothing to draw: no end or duration column; use --end or --duration"
+    );
+}

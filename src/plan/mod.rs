@@ -7,9 +7,11 @@
 //! round-trips through JSON, so the Nushell module can keep it in a chart
 //! value and pass it back to be drawn.
 
+mod flamechart;
 mod kinds;
 mod linechart;
 mod names;
+mod spans;
 mod timeline;
 mod times;
 mod units;
@@ -20,11 +22,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::input::Table;
 
+pub use flamechart::FlamePlan;
 pub(crate) use kinds::Kind;
 pub use linechart::LinePlan;
 pub(crate) use linechart::{Line, X};
+pub(crate) use spans::{End, Meaning};
 pub use timeline::TimelinePlan;
-pub(crate) use timeline::{End, Meaning};
 
 /// The chart to draw, with any roles the user set by hand.
 #[derive(Debug, Clone, PartialEq)]
@@ -41,6 +44,16 @@ pub enum Request {
         by: Vec<String>,
         color: Option<String>,
     },
+    Flamechart {
+        start: Option<String>,
+        end: Option<String>,
+        duration: Option<String>,
+        name: Option<String>,
+        color: Option<String>,
+        id: Option<String>,
+        parent: Option<String>,
+        path: Option<String>,
+    },
 }
 
 impl Request {
@@ -48,6 +61,7 @@ impl Request {
         match self {
             Request::Linechart { .. } => "linechart",
             Request::Timeline { .. } => "timeline",
+            Request::Flamechart { .. } => "flamechart",
         }
     }
 }
@@ -70,6 +84,7 @@ impl Default for Options {
 pub enum Plan {
     Linechart(LinePlan),
     Timeline(TimelinePlan),
+    Flamechart(FlamePlan),
 }
 
 impl Plan {
@@ -77,6 +92,7 @@ impl Plan {
         match self {
             Plan::Linechart(_) => "linechart",
             Plan::Timeline(_) => "timeline",
+            Plan::Flamechart(_) => "flamechart",
         }
     }
 
@@ -85,6 +101,7 @@ impl Plan {
         match self {
             Plan::Linechart(plan) => plan.explain(),
             Plan::Timeline(plan) => plan.explain(),
+            Plan::Flamechart(plan) => plan.explain(),
         }
     }
 
@@ -93,6 +110,7 @@ impl Plan {
         match self {
             Plan::Linechart(plan) => plan.summary(),
             Plan::Timeline(plan) => plan.summary(),
+            Plan::Flamechart(plan) => plan.summary(),
         }
     }
 
@@ -101,6 +119,7 @@ impl Plan {
         match self {
             Plan::Linechart(plan) => plan.notes(),
             Plan::Timeline(plan) => plan.notes(),
+            Plan::Flamechart(plan) => plan.notes(),
         }
     }
 }
@@ -146,6 +165,28 @@ pub fn plan(table: &Table, request: &Request, options: Options) -> Result<Plan, 
                 color: color.as_deref(),
             };
             timeline::plan(table, &flags, options).map(Plan::Timeline)
+        }
+        Request::Flamechart {
+            start,
+            end,
+            duration,
+            name,
+            color,
+            id,
+            parent,
+            path,
+        } => {
+            let flags = flamechart::Flags {
+                start: start.as_deref(),
+                end: end.as_deref(),
+                duration: duration.as_deref(),
+                name: name.as_deref(),
+                color: color.as_deref(),
+                id: id.as_deref(),
+                parent: parent.as_deref(),
+                path: path.as_deref(),
+            };
+            flamechart::plan(table, &flags, options).map(Plan::Flamechart)
         }
     }
 }

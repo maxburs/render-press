@@ -26,6 +26,32 @@ fn timeline_bytes(bytes: &[u8]) -> Plan {
     plan_request(bytes, &request)
 }
 
+fn flamechart_bytes(bytes: &[u8], color: Option<&str>) -> Plan {
+    let request = Request::Flamechart {
+        start: None,
+        end: None,
+        duration: None,
+        name: None,
+        color: color.map(str::to_owned),
+        id: None,
+        parent: None,
+        path: None,
+    };
+    plan_request(bytes, &request)
+}
+
+/// Folded stacks with times, colored by name, with spans added for the
+/// paths that have no row and one call still running.
+const FOLDED: &[u8] = b"stack,start,end
+main;load;read,2026-01-01T00:00:00Z,2026-01-01T00:00:02Z
+main;load;parse_config_file,2026-01-01T00:00:02Z,2026-01-01T00:00:07Z
+main;run;step,2026-01-01T00:00:07Z,2026-01-01T00:00:15Z
+main;run;step,2026-01-01T00:00:15Z,2026-01-01T00:00:21Z
+main;run;flush,2026-01-01T00:00:21Z,2026-01-01T00:00:24Z
+main;watch,2026-01-01T00:00:03Z,
+main;watch;poll,2026-01-01T00:00:04Z,
+";
+
 fn plan_request(bytes: &[u8], request: &Request) -> Plan {
     let table = input::read(bytes).unwrap();
     plan::plan(&table, request, Options::default()).unwrap()
@@ -178,34 +204,56 @@ fn plans_draw_the_same_after_a_round_trip() {
 }
 
 /// Checks that each span the plan keeps is drawn as a solid bar, that open
-/// ones fade out, and that every lane and legend entry is named.
+/// ones fade out, and that every lane and legend entry is named. Flame
+/// charts label bars only where the name fits, so only the root's is sure.
 fn assert_every_span_drawn(plan: &Plan, style: &Style) {
     let svg = draw::svg(plan, style);
     let full = serde_json::to_value(plan).unwrap();
     let mut spans = 0;
     let mut open = 0;
-    for lane in full["lanes"].as_array().unwrap() {
-        if let Some(name) = lane["name"].as_str() {
-            assert!(
-                svg.contains(&format!("\n{name}\n</text>")),
-                "no label for {name}"
-            );
-        }
-        for span in lane["rows"]
+    let mut count = |span: &Value| {
+        spans += 1;
+        open += usize::from(span["open"] == true);
+    };
+    let mut names = Vec::new();
+    if full["chart"] == "flamechart" {
+        full["spans"]
             .as_array()
             .unwrap()
             .iter()
-            .flat_map(|r| r.as_array().unwrap())
-        {
-            spans += 1;
-            open += usize::from(span["open"] == true);
+            .for_each(&mut count);
+        names.push(&full["spans"][0]["name"]);
+    } else {
+        for lane in full["lanes"].as_array().unwrap() {
+            names.push(&lane["name"]);
+            for span in lane["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|r| r.as_array().unwrap())
+            {
+                count(span);
+            }
         }
+    }
+    for name in names.iter().filter_map(|n| n.as_str()) {
+        assert!(
+            svg.contains(&format!("\n{name}\n</text>")),
+            "no label for {name}"
+        );
     }
     assert!(spans > 0);
     let keys = full["keys"].as_array().unwrap();
     let others = keys.iter().filter(|k| k["meaning"] == "other").count();
-    let swatches = keys.len() - others + usize::from(others > 0);
-    for key in keys.iter().filter(|k| k["meaning"] != "other") {
+    let swatches = if full["chart"] == "flamechart" && full["color"].is_null() {
+        0
+    } else {
+        keys.len() - others + usize::from(others > 0)
+    };
+    for key in keys.iter().filter(|_| swatches > 0) {
+        if key["meaning"] == "other" {
+            continue;
+        }
         let value = key["value"].as_str().unwrap();
         assert!(
             svg.contains(&format!("\n{value}\n</text>")),
@@ -243,6 +291,12 @@ fn every_fixture_draws_every_span() {
     .map(|path| timeline_bytes(&read(path)))
     .collect();
     plans.push(timeline_bytes(many.as_bytes()));
+    plans.push(flamechart_bytes(&read("synthetic/run-steps.json"), None));
+    plans.push(flamechart_bytes(
+        &read("synthetic/run-steps.json"),
+        Some("type"),
+    ));
+    plans.push(flamechart_bytes(FOLDED, None));
     for plan in &plans {
         assert_every_span_drawn(plan, &Style::saved());
         assert_every_span_drawn(plan, &dark(26 * 16));
@@ -278,4 +332,16 @@ fn overlapping_runs_and_one_still_running() {
 ]"#,
     );
     insta::assert_snapshot!(draw::svg(&plan, &Style::saved()));
+}
+
+#[test]
+fn parallel_jobs_in_shaded_bands() {
+    let plan = flamechart_bytes(&read("synthetic/run-steps.json"), None);
+    insta::assert_snapshot!(draw::svg(&plan, &Style::saved()));
+}
+
+#[test]
+fn folded_stacks_colored_by_name() {
+    let plan = flamechart_bytes(FOLDED, None);
+    insta::assert_snapshot!(draw::svg(&plan, &dark(26 * 16)));
 }

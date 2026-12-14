@@ -1,0 +1,96 @@
+//! Draws a flame chart plan: each span as a bar labeled with its name, on
+//! the row below its parent, with the bands of rows under a span whose
+//! children overlap shaded under it, so each band reads as its own.
+
+use super::Style;
+use super::bars::{self, Bar, Bars, Group, Shade};
+use super::theme;
+use crate::plan::{End, FlamePlan, Meaning};
+
+pub(super) fn draw(plan: &FlamePlan, style: &Style) -> String {
+    let meaning = |key: Option<usize>| key.map_or(Meaning::Unknown, |k| plan.keys[k].meaning);
+    let tops: Vec<Group> = plan
+        .bands
+        .iter()
+        .filter(|b| b.parent.is_none())
+        .map(|b| Group {
+            label: None,
+            rows: b.rows,
+        })
+        .collect();
+    let groups = if tops.is_empty() {
+        vec![Group {
+            label: None,
+            rows: plan.chart_rows,
+        }]
+    } else {
+        tops
+    };
+    let bars = plan
+        .spans
+        .iter()
+        .map(|span| Bar {
+            row: span.row,
+            start: span.start,
+            end: span.end,
+            color: theme::state_color(meaning(span.key), style.theme),
+            label: Some(span.name.as_str()),
+            open: span.open,
+        })
+        .collect();
+    let shades = plan
+        .bands
+        .iter()
+        .filter_map(|band| {
+            let parent = &plan.spans[band.parent?];
+            Some(Shade {
+                row: band.row,
+                rows: band.rows,
+                start: parent.start,
+                end: parent.end,
+            })
+        })
+        .collect();
+
+    // Names get colors of their own with no legend; states get a legend.
+    let legend = if plan.color.is_some() {
+        let mut legend: Vec<(String, _)> = plan
+            .keys
+            .iter()
+            .filter(|k| k.meaning != Meaning::Other)
+            .map(|k| (k.value.clone(), theme::state_color(k.meaning, style.theme)))
+            .collect();
+        let others = plan
+            .keys
+            .iter()
+            .filter(|k| k.meaning == Meaning::Other)
+            .count();
+        if others > 0 {
+            let color = theme::state_color(Meaning::Other, style.theme);
+            legend.push((format!("{others} others"), color));
+        }
+        legend
+    } else {
+        Vec::new()
+    };
+    let axis = match &plan.end {
+        End::Column { column } => format!("{} → {column}", plan.start),
+        End::Duration { column } => format!("{} + {column}", plan.start),
+        End::Changes => plan.start.clone(),
+    };
+    let zone = if plan.naive { "" } else { " (UTC)" };
+    bars::draw(
+        &Bars {
+            groups,
+            bars,
+            domain: (plan.domain[0], plan.domain[1]),
+            format: &plan.format,
+            axis_title: format!("{axis}{zone}"),
+            legend_title: plan.color.as_deref(),
+            legend,
+            separate: true,
+            shades,
+        },
+        style,
+    )
+}
