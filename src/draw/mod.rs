@@ -1,0 +1,83 @@
+//! Draws a [`Plan`] as an SVG with plotters, or as a PNG by rendering that
+//! SVG with resvg. Text is measured and drawn with the same embedded font,
+//! so charts look the same on every machine.
+
+mod font;
+mod linechart;
+
+use std::str::FromStr;
+
+use crate::plan::Plan;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Theme {
+    /// A transparent background, for dark terminals.
+    Dark,
+    /// A white background, for files.
+    Light,
+}
+
+impl FromStr for Theme {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "dark" => Ok(Theme::Dark),
+            "light" => Ok(Theme::Light),
+            _ => Err(format!("unknown theme '{s}': use dark or light")),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Style {
+    pub theme: Theme,
+    /// Width in CSS pixels. A PNG has twice as many pixels, for sharp text
+    /// on high-density screens.
+    pub width: u32,
+    /// The tallest the chart may be, in CSS pixels, so it fits the
+    /// terminal. Charts pick their own height up to this.
+    pub max_height: Option<u32>,
+}
+
+impl Style {
+    /// The style for files: light, 800 pixels wide.
+    pub fn saved() -> Style {
+        Style {
+            theme: Theme::Light,
+            width: 800,
+            max_height: None,
+        }
+    }
+}
+
+pub fn svg(plan: &Plan, style: &Style) -> String {
+    font::register();
+    match plan {
+        Plan::Linechart(plan) => linechart::draw(plan, style),
+    }
+}
+
+/// The chart as PNG bytes, drawn at twice the style's size.
+pub fn png(plan: &Plan, style: &Style) -> Vec<u8> {
+    let svg = svg(plan, style);
+    let resolvers = resvg::usvg::Resolvers {
+        font: &font::Embedded,
+        ..Default::default()
+    };
+    let tree = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default(), &resolvers)
+        .expect("plotters writes valid SVG");
+    let size = tree
+        .size()
+        .to_int_size()
+        .scale_by(2.0)
+        .expect("the chart has a size");
+    let mut pixmap =
+        resvg::tiny_skia::Pixmap::new(size.width(), size.height()).expect("the chart has a size");
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::from_scale(2.0, 2.0),
+        &mut pixmap.as_mut(),
+    );
+    pixmap.encode_png().expect("a pixmap encodes as PNG")
+}
