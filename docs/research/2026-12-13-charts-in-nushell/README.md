@@ -333,9 +333,9 @@ a real `render`.
 - Home Assistant history, from the REST API or the recorder database, arrives
   as state changes (`entity_id`, `state`, `last_changed`), not intervals.
   `render timeline` should derive the intervals itself.
-- Azure DevOps pipeline timelines arrive as nested records (`id`, `parentId`,
-  `name`, `type`, `startTime`, `finishTime`, `result`): stages, jobs and tasks.
-  That's the input `render flamechart` needs.
+- CI pipeline timelines typically arrive as nested records (an id, a parent
+  id, a name, a type, start and finish times, and a result): stages, jobs and
+  tasks. That's the input `render flamechart` needs.
 
 ## Charting libraries
 

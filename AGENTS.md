@@ -37,6 +37,8 @@ Max asks you to.
   status changes.
 - **Code that's kept goes in `tools/`, `render/` or `tests/`**, not inside a
   research folder.
+- **Keep examples and data generic.** This is a personal project: use public,
+  synthetic or anonymized data, and don't refer to anyone's employer.
 
 ## Languages
 

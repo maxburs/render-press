@@ -13,11 +13,10 @@ another window with the results might be good enough.
 
 ## Use cases
 
-- At home: Home Assistant device downtime.
-- At work: ad-hoc investigations of pipeline reliability, user metrics, and so
-  on.
-- Later, if it proves useful at work: other output formats (Markdown, HTML),
-  whole dashboards rather than single charts, and charts for reports.
+- Home Assistant device downtime.
+- Ad-hoc investigations, such as CI pipeline reliability and user metrics.
+- Later, if it proves useful: other output formats (Markdown, HTML), whole
+  dashboards rather than single charts, and charts for reports.
 
 ## Priorities
 
@@ -41,8 +40,8 @@ First version:
   Assistant downtime) first, then a flame chart of one run's nested steps over
   time (a pipeline run). Not an icicle of totals across runs, for now.
 - Built on an existing library.
-- Data: thousands of rows per chart, maybe 100k+ at work. Under a second per
-  chart is fine; instant would be great.
+- Data: thousands of rows per chart, maybe 100k+ for bigger investigations.
+  Under a second per chart is fine; instant would be great.
 - Chart colors: probably follow the OS's light or dark setting.
 
 Not in the first version, but used to judge how extensible each approach is:

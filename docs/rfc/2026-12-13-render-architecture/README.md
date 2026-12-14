@@ -97,7 +97,7 @@ Accepting this RFC means building the first version as described in
 
 - **Plausible but wrong charts.** Test the column rules on real Home Assistant
   and pipeline data first; `--explain` shows what was picked.
-- **Speed at work scale.** For 100k+ rows, expect about a second per chart even
+- **Speed with big tables.** For 100k+ rows, expect about a second per chart even
   with downsampling. A long-running engine, or the Rust route, may be needed if
   that's too slow.
 - **vl-convert's size and churn:** 70 MB, and its 2.0 release, with breaking
