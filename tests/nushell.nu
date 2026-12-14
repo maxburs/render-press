@@ -9,6 +9,7 @@ use ../render/mod.nu *
 const REPO = path self | path dirname | path dirname
 const DAILY_USERS = $REPO | path join tests/fixtures/synthetic/daily-users.csv
 const HA_HISTORY = $REPO | path join tests/fixtures/home-assistant/history.json
+const RUN_STEPS = $REPO | path join tests/fixtures/synthetic/run-steps.json
 
 def main [] {
   $env.PATH = $env.PATH | prepend ($REPO | path join target debug)
@@ -80,6 +81,23 @@ def tests [] {
       $chart | save ($dir | path join t.png)
       assert equal (open --raw ($dir | path join t.png) | first 4) 0x[89 50 4E 47]
       rm -r $dir
+    }
+    "a flame chart nests pipeline steps by their parent ids": {||
+      let plan = open $RUN_STEPS | render flamechart --explain
+      assert equal [$plan.name $plan.id $plan.parent $plan.color] [name id parent_id result]
+      assert equal ($plan.parallel | get span) [Build Test]
+      assert equal $plan.left_out 3
+    }
+    "a flame chart nests spans by a list path": {||
+      let plan = [[path start took]; [[main] 2026-01-01T00:00:00Z 9sec] [[main load] 2026-01-01T00:00:00Z 2sec] [[main run] 2026-01-01T00:00:02Z 7sec]]
+      | render flamechart --explain
+      assert equal [$plan.path $plan.split_on $plan.end] [path lists 'start + took']
+      assert equal [$plan.spans $plan.chart_rows] [3 2]
+    }
+    "a flame chart converts to SVG": {||
+      let chart = open $RUN_STEPS | render flamechart --theme light
+      assert equal $chart.chart flamechart
+      assert ($chart | to svg | str contains 'release #482')
     }
     "a misspelled column is an error with help": {||
       let error = try { open $DAILY_USERS | render linechart --x datee; null } catch {|e| $e }

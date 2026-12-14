@@ -279,3 +279,92 @@ fn a_timeline_takes_an_end_or_a_duration_not_both() {
         text(&out.stderr).contains("'--end <END>' cannot be used with '--duration <DURATION>'")
     );
 }
+
+#[test]
+fn a_flamechart_out_png_says_what_it_drew() {
+    let dir = tempfile::tempdir().unwrap();
+    let png = dir.path().join("steps.png");
+    let out = render(
+        &[
+            "flamechart",
+            "--out",
+            png.to_str().unwrap(),
+            &fixture("synthetic/run-steps.json"),
+        ],
+        None,
+    );
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert_eq!(
+        text(&out.stdout),
+        format!(
+            "wrote {} (flamechart: start=started_at, end=finished_at, name=name, id=id, parent=parent_id, color=result, 36 rows)\n",
+            png.display()
+        )
+    );
+    assert_eq!(
+        text(&out.stderr),
+        "render flamechart: ignored: type; left out 3 spans with no started_at: Docs, build, publish\n"
+    );
+    assert!(is_png(&png));
+}
+
+#[test]
+fn a_flamechart_plan_draws_the_same_through_render_draw() {
+    let csv = b"stack,start,end
+main;load,2026-01-01T00:00:00Z,2026-01-01T00:00:02Z
+main;run;step,2026-01-01T00:00:02Z,2026-01-01T00:00:05Z
+";
+    let made = render(&["flamechart", "--plan"], Some(csv));
+    assert!(made.status.success(), "{}", text(&made.stderr));
+    let made: serde_json::Value = serde_json::from_slice(&made.stdout).unwrap();
+    assert_eq!(made["summary"], "start=start, end=end, path=stack, 2 rows");
+    assert_eq!(
+        made["notes"],
+        "added 2 spans for paths with no row: main, main;run"
+    );
+    let plan = made["plan"].as_str().unwrap();
+    let svg = render(&["draw", "--to", "svg"], Some(plan.as_bytes()));
+    assert!(svg.status.success());
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("chart.svg");
+    render(&["flamechart", "--out", path.to_str().unwrap()], Some(csv));
+    assert_eq!(std::fs::read(&path).unwrap(), svg.stdout);
+}
+
+#[test]
+fn a_flamechart_nests_by_a_path_or_by_ids_not_both() {
+    let out = render(
+        &[
+            "flamechart",
+            "--path",
+            "name",
+            "--parent",
+            "parent_id",
+            &fixture("synthetic/run-steps.json"),
+        ],
+        None,
+    );
+    assert_eq!(out.status.code(), Some(2));
+    assert!(out.stdout.is_empty());
+    assert!(
+        text(&out.stderr).contains("'--path <PATH>' cannot be used with '--parent <PARENT>'"),
+        "{}",
+        text(&out.stderr)
+    );
+}
+
+#[test]
+fn a_flat_table_says_how_to_nest_it() {
+    let out = render(
+        &["flamechart", "--explain"],
+        Some(b"name,start,end\na,2026-01-01T00:00:00Z,2026-01-01T00:01:00Z\n"),
+    );
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert_eq!(
+        text(&out.stderr),
+        "render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline\n\
+         help: columns: name (string), start (datetime), end (datetime)\n"
+    );
+}

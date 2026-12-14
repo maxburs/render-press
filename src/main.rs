@@ -51,6 +51,35 @@ enum Command {
         #[command(flatten)]
         common: Common,
     },
+    /// Draw nested spans of time, each on the row below its parent, such as a pipeline's steps
+    Flamechart {
+        /// Column for when each span starts
+        #[arg(long)]
+        start: Option<String>,
+        /// Column for when each span ends
+        #[arg(long, conflicts_with = "duration")]
+        end: Option<String>,
+        /// Column for how long each span lasts, instead of --end
+        #[arg(long)]
+        duration: Option<String>,
+        /// Column that names the spans
+        #[arg(long)]
+        name: Option<String>,
+        /// Column that colors the spans [default: a state such as result, else the name]
+        #[arg(long)]
+        color: Option<String>,
+        /// Column that identifies each span, for --parent
+        #[arg(long, conflicts_with = "path")]
+        id: Option<String>,
+        /// Column with the id of each span's parent
+        #[arg(long, conflicts_with = "path")]
+        parent: Option<String>,
+        /// Column with each span's path from the root: a list, or text split on / or ;
+        #[arg(long)]
+        path: Option<String>,
+        #[command(flatten)]
+        common: Common,
+    },
     /// Draw a plan from `--plan` on stdin: inline, or as PNG or SVG bytes
     #[command(hide = true)]
     Draw {
@@ -126,6 +155,29 @@ fn run(cli: Cli) -> Result<(), String> {
                 duration,
                 by,
                 color,
+            },
+            common,
+        ),
+        Command::Flamechart {
+            start,
+            end,
+            duration,
+            name,
+            color,
+            id,
+            parent,
+            path,
+            common,
+        } => chart(
+            Request::Flamechart {
+                start,
+                end,
+                duration,
+                name,
+                color,
+                id,
+                parent,
+                path,
             },
             common,
         ),

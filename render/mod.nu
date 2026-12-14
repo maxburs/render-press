@@ -4,6 +4,7 @@
 #
 #   open daily-users.csv | render linechart
 #   open history.json | flatten | render timeline
+#   open run-steps.json | render flamechart
 #   let chart = open daily-users.csv | render linechart --y [active_users]
 #   $chart | save users.png
 
@@ -38,6 +39,27 @@ export def "render timeline" [
 ]: any -> any {
   let flags = [] | append (flag start $start) | append (flag end $end) | append (flag duration $duration) | append (flag by $by) | append (flag color $color)
   $in | chart timeline $flags {explain: $explain, out: $out, theme: $theme, detect: (not $no_detect_types)}
+}
+
+# Draw nested spans of time as a flame chart, picking the columns by itself:
+# spans with a start and an end or a duration, nested by an id and a parent id,
+# or by a path such as a/b/c
+export def "render flamechart" [
+  --start: string       # column for when each span starts
+  --end: string         # column for when each span ends
+  --duration: string    # column for how long each span lasts, instead of --end
+  --name: string        # column that names the spans
+  --color: string       # column that colors the spans (default: a state such as result, else the name)
+  --id: string          # column that identifies each span, for --parent
+  --parent: string      # column with the id of each span's parent
+  --path: string        # column with each span's path: a list, or text split on / or ;
+  --explain             # return the chosen columns instead of a chart
+  --out: path           # write a .png, a .svg, or a .md with a .png beside it
+  --theme: string       # dark or light (default: dark inline, light in files)
+  --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
+]: any -> any {
+  let flags = [] | append (flag start $start) | append (flag end $end) | append (flag duration $duration) | append (flag name $name) | append (flag color $color) | append (flag id $id) | append (flag parent $parent) | append (flag path $path)
+  $in | chart flamechart $flags {explain: $explain, out: $out, theme: $theme, detect: (not $no_detect_types)}
 }
 
 # Draw a chart inline, or say why not
