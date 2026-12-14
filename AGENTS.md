@@ -1,7 +1,7 @@
 # Working in this repo
 
-nu-render is a Nushell `render` command that draws charts inline in the
-terminal and picks columns by itself, like Kusto's `render`. Read
+render-press is a `render` command for Nushell and bash that draws charts
+inline in the terminal and picks columns by itself, like Kusto's `render`. Read
 [README.md](README.md) for the current status, then [docs/](docs/README.md) for
 the RFCs (the plan and the decisions made) and the research behind them. The
 newest accepted RFC is the current plan; don't build from a proposed RFC unless

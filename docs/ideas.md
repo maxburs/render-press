@@ -26,7 +26,7 @@ Later ideas are rough: none is a commitment. Add ideas freely.
 - **MVP1** Type detection: a text column becomes dates or numbers when every
   non-empty value reads as one; `--no-detect-types` turns it off.
 - **MVP1** Polars dataframes, converted automatically.
-- **MVP1** CSV or JSON on stdin, for `nu-render` from bash.
+- **MVP1** CSV or JSON on stdin, for `render` from bash.
 - **later** Downsampling to the output's resolution for 100k+ row charts, such
   as keeping each pixel column's highest and lowest values so spikes survive.
 - **later** Reading Parquet or SQLite directly, reducing data before it reaches
@@ -81,10 +81,11 @@ Later ideas are rough: none is a commitment. Add ideas freely.
 ## Distribution
 
 - **MVP1** A Nushell module in `render/`.
-- **MVP1** `nu-render`, a command bash and agents can call; it runs on Nushell.
-- **later** Published, with install instructions for others.
+- **MVP1** `render`, a command bash and agents can call; it runs on Nushell.
+- **later** Published as render-press, installing both `render` and
+  `render-press`, with install instructions for others.
 - **later** An agent skill: render, look at the image, adjust.
-- **later** A standalone `nu-render` that works without Nushell.
+- **later** A standalone `render` that works without Nushell.
 
 ## Development aids
 

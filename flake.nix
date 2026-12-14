@@ -1,5 +1,5 @@
 {
-  description = "nu-render: charts drawn inline in the terminal from Nushell";
+  description = "render-press: charts drawn inline in the terminal from Nushell and bash";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 

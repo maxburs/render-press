@@ -52,10 +52,10 @@ From bash, for agents and scripts (needs Nushell installed):
 
 ```sh
 # Draws inline when the output is a terminal
-nu-render linechart < daily-users.csv
+render linechart < daily-users.csv
 
 # With the output captured, as agents run it
-nu-render linechart --out ./users.png < daily-users.csv
+render linechart --out ./users.png < daily-users.csv
 # prints: wrote ./users.png (linechart: x=date, y=active_users, by=platform, 355 rows)
 ```
 
@@ -72,11 +72,17 @@ Notes on the choices:
   `render show`. The
   [prototype](./research/2026-12-13-linechart-prototype/README.md#chart-values-or-return-nothing)
   compared this with drawing and returning nothing.
-- **`nu-render` checks its output, not its input.** Without `--out` or
+- **The command is `render` in bash too.** The project is render-press, a name
+  that doesn't tie it to Nushell, since bash users and agents call it too.
+  Render.com's CLI is also called `render`, so a published version would
+  install the command as `render-press` as well. In Nushell, `use render *`
+  takes precedence over a `render` program on the PATH, which `^render` still
+  runs.
+- **`render` in bash checks its output, not its input.** Without `--out` or
   `--explain`, it draws when stdout is a terminal, even with data piped in.
   Otherwise it prints a hint to use `--out` or `--explain`, and exits with 1.
   `--out` writes the file and prints one line saying what it drew.
-- **Types are detected by default, in `render` and `nu-render` alike.** A
+- **Types are detected by default, in Nushell and bash alike.** A
   column converts only when every non-empty value does, read as Nushell's
   `detect type` reads one value, and `--explain` lists the columns converted.
   `--no-detect-types` turns this off; it's a "no" switch because a Nushell
