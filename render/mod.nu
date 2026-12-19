@@ -12,10 +12,12 @@
 const MARKER = 'render-press'
 
 # Draw a line chart of a table, picking the columns by itself
+#
+# `^render linechart --help` says how it picks the columns.
 export def "render linechart" [
   --x: string           # column for the x axis
-  --y: list<string>     # columns to plot
-  --by: list<string>    # columns that split the rows into one line per value
+  --y: oneof<string, list<string>>   # column or columns to plot
+  --by: oneof<string, list<string>>  # column or columns that split the rows into one line per value
   --explain             # return the chosen columns instead of a chart
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
   --theme: string       # dark or light (default: dark inline, light in files)
@@ -28,11 +30,13 @@ export def "render linechart" [
 
 # Draw spans of time in lanes, picking the columns by itself: intervals with a
 # start and an end or a duration, or state changes that last until the next
+#
+# `^render timeline --help` says how it picks the columns.
 export def "render timeline" [
   --start: string       # column for when each span starts
   --end: string         # column for when each span ends
   --duration: string    # column for how long each span lasts, instead of --end
-  --by: list<string>    # columns that split the spans into one lane per value
+  --by: oneof<string, list<string>>  # column or columns that split the spans into one lane per value
   --color: string       # column that colors the spans, such as a state or result
   --explain             # return the chosen columns instead of a chart
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
@@ -47,6 +51,8 @@ export def "render timeline" [
 # Draw nested spans of time as a flame chart, picking the columns by itself:
 # spans with a start and an end or a duration, nested by an id and a parent id,
 # or by a path such as a/b/c
+#
+# `^render flamechart --help` says how it picks the columns.
 export def "render flamechart" [
   --start: string       # column for when each span starts
   --end: string         # column for when each span ends
@@ -107,6 +113,9 @@ def flag [name: string, value: any]: nothing -> list<string> {
 }
 
 def chart [name: string, flags: list<string>, o: record]: any -> any {
+  if $o.explain and $o.out != null {
+    error make --unspanned {msg: $"render ($name): --explain can't be used with --out"}
+  }
   let table = $in | as-table $name
   let flags = $flags | append (if $o.detect and not $table.typed { [] } else { ['--no-detect-types'] })
   let json = $table.rows | typed-json
@@ -143,7 +152,8 @@ def as-table [name: string]: any -> any {
   # Dataframes are typed already, so their columns aren't converted.
   if $type =~ 'lazyframe' { return {rows: ($input | polars collect | polars into-nu), typed: true} }
   if $type =~ 'dataframe' { return {rows: ($input | polars into-nu), typed: true} }
-  if $type =~ '^(table|list)' and ($input | is-not-empty) and (($input | first | describe) starts-with record) {
+  if $type =~ '^(table|list)' and ($input | is-empty) { return {rows: [], typed: false} }
+  if $type =~ '^(table|list)' and (($input | first | describe) starts-with record) {
     return {rows: $input, typed: false}
   }
   if $type =~ '^list<(int|float|number|duration|filesize)>' { return {rows: ($input | wrap value), typed: false} }

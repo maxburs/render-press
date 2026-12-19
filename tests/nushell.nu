@@ -121,6 +121,22 @@ def tests [] {
       assert ($error.msg | str contains "no column named 'datee'")
       assert ($error.details.help | str contains 'date (datetime)')
     }
+    "an empty table says it has no rows": {||
+      for input in [[] ([[a]; [1]] | where a > 5)] {
+        let error = try { $input | render timeline; null } catch {|e| $e }
+        assert equal $error.msg 'render timeline: nothing to draw: the table has no rows'
+      }
+    }
+    "--y and --by take one column or a list": {||
+      let one = open $DAILY_USERS | render linechart --y active_users --explain
+      let list = open $DAILY_USERS | render linechart --y [active_users] --explain
+      assert equal $one.y active_users
+      assert equal $one $list
+    }
+    "--explain with --out is an error": {||
+      let error = try { open $DAILY_USERS | render linechart --explain --out x.png; null } catch {|e| $e }
+      assert equal $error.msg "render linechart: --explain can't be used with --out"
+    }
     "render show without a terminal says why and prints no image": {||
       let script = $"use '($REPO)/render/mod.nu' *; open '($DAILY_USERS)' | render linechart | render show"
       let result = with-env {TERM_PROGRAM: vscode} { ^$nu.current-exe -n -c $script | complete }
