@@ -9,15 +9,98 @@ use render_press::{input, terminal};
 
 /// Draw a chart of a table inline in the terminal, picking the columns by itself
 #[derive(Parser)]
-#[command(name = "render", version)]
+#[command(name = "render", version, after_long_help = RENDER_HELP)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
 }
 
+const RENDER_HELP: &str = "\
+render reads a table: CSV with a header row, a JSON array of records, or JSON
+Lines, from a file or stdin. Text that reads as numbers, bools or ISO 8601
+dates is read as them. It picks the columns itself, so shape the table first,
+by selecting, renaming or filtering columns, and use flags only when it picks
+wrong. `render <COMMAND> --help` says how each chart picks.
+
+It draws inline in iTerm2, kitty and VS Code's terminal. Elsewhere, or when
+stdout isn't a terminal, as in a script or a coding agent, it says why on
+stderr and exits with 1: use --out to write a file, or --explain to see the
+columns it picked. When it leaves data out, it warns on stderr and under the
+chart.
+
+Examples:
+  render linechart daily-users.csv
+  render timeline --out runs.png < ci-runs.json
+  render flamechart --explain run-steps.json";
+
+const LINECHART_HELP: &str = "\
+How it picks columns, unless flags name them:
+  --x   the first datetime, preferring names like time, date or *_at; else a
+        number or duration already sorted in the input, if another measure is
+        left for y; else the row number
+  --y   every number, duration and file size left, except columns named like
+        IDs (id, uuid, *_id); bools, drawn as steps, only if there's nothing
+        else
+  --by  text columns whose values repeat, each kept if it splits the rows
+        further: one line for each value
+
+It draws at most 10 lines, counting each measure in each series. Measures
+whose units or ranges differ get their own panels, which share the x axis.
+Irregular times, as from sensors that report on change, are drawn as steps.
+
+Examples:
+  render linechart daily-users.csv
+  render linechart --y active_users --by platform daily-users.csv
+  render linechart --out users.png daily-users.csv";
+
+const TIMELINE_HELP: &str = "\
+Rows are intervals when they have an end: --end or --duration, a datetime
+named like an end (end, finished_at, completed_at), or a duration column, such
+as a number named took_ms. Otherwise they're state changes, as in Home
+Assistant history: each state lasts until its lane's next change, and the last
+one runs to the end of the data.
+
+How it picks columns, unless flags name them:
+  --start  a datetime named like a start (started_at, created_at), or for
+           state changes, like a change (last_changed); else the first
+           datetime
+  --by     a text column whose values repeat and that isn't named like a
+           state, such as entity_id or stage: one lane for each value
+  --color  a column named like a state (state, status, result, conclusion),
+           else another text column that tells a lane's rows apart
+
+Common states have fixed colors: on, ok and success are green; off, idle and
+skipped are gray; unavailable, error and failed are red. It draws at most 24
+rows of lanes, counting the extra rows that overlapping spans take.
+
+Examples:
+  render timeline ci-runs.json
+  render timeline --by branch --out runs.png ci-runs.json";
+
+const FLAMECHART_HELP: &str = "\
+Each span is drawn on the row below its parent. Siblings that overlap in time,
+such as parallel jobs, each get a band of rows. It draws at most 64 rows, and
+leaves out the deepest levels past that.
+
+How it picks columns, unless flags name them:
+  --parent  a column named like a parent (parent_id, parentId, parent,
+  --id      parent_span_id), and the id it points into (id, span_id)
+  --path    without those, a column named like a path (path, stack, frames):
+            a list, or text split on ; or /
+  --start   a datetime named like a start, else the first datetime
+  --end     a datetime named like an end, else a duration column
+  --name    a text column named like a name (name, task, step, operation),
+            else the text column with the most values
+  --color   a column named like a state (result, status), else the name
+
+Examples:
+  render flamechart run-steps.json
+  render flamechart --explain run-steps.json";
+
 #[derive(Subcommand)]
 enum Command {
     /// Draw lines over time, or over any sorted measure
+    #[command(after_long_help = LINECHART_HELP)]
     Linechart {
         /// Column for the x axis
         #[arg(long)]
@@ -32,6 +115,7 @@ enum Command {
         common: Common,
     },
     /// Draw spans of time in lanes: intervals, or state changes that last until the next
+    #[command(after_long_help = TIMELINE_HELP)]
     Timeline {
         /// Column for when each span starts
         #[arg(long)]
@@ -52,6 +136,7 @@ enum Command {
         common: Common,
     },
     /// Draw nested spans of time, each on the row below its parent, such as a pipeline's steps
+    #[command(after_long_help = FLAMECHART_HELP)]
     Flamechart {
         /// Column for when each span starts
         #[arg(long)]
