@@ -171,6 +171,14 @@ open ha-history.json | flatten | where entity_id =~ router | render timeline
   `use render *` finds it, so the module always matches the program. Nothing
   edits the user's config for them.
 
+  **Changed on 2026-12-18:** `render init nu` now prints the module wrapped in
+  a script that loads it (`module render { … }` and `use render *`). The setup
+  saves it from `config.nu` to Nushell's autoload folder,
+  `$nu.data-dir/vendor/autoload`, which interactive Nushell sources after
+  `config.nu`, as Starship's setup does. Saving from `env.nu` failed where
+  `config.nu` puts `render` on `PATH`. Autoload sources the file, so wrapping
+  the module keeps its helpers private instead of defining them globally.
+
 ### 5. The terminal
 
 `render` checks its output, not its input, as the vision says: unlike the

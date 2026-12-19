@@ -25,8 +25,6 @@ with their output captured. Everything after MVP1 is a rough idea in
 ## MVP1: line charts, timelines and flame charts
 
 ```nu
-use render *
-
 # Draw inline at the prompt
 open runs.json | render linechart
 
@@ -65,20 +63,21 @@ render linechart --out ./users.png < daily-users.csv
 Notes on the choices:
 
 - **`render` returns a chart, and a display hook draws it at the terminal.** A
-  command can't see what follows it in a pipeline, so `use render *` installs
-  a `display_output` hook, which Nushell runs on whatever reaches the end of a
-  pipeline at the prompt, and on a script's last value. It draws charts, or
-  prints one line when the output is captured. A chart piped to `save` or kept
-  with `let` stays a value. `--explain` returns the chosen columns instead, and
-  `--out` writes files and returns nothing. The costs: it needs `use render *`
-  rather than `use render`, and charts in a loop or a list need an explicit
-  `render show`. The
+  command can't see what follows it in a pipeline, so the module installs a
+  `display_output` hook when it loads, which Nushell runs on whatever reaches
+  the end of a pipeline at the prompt, and on a script's last value. It draws
+  charts, or prints one line when the output is captured. A chart piped to
+  `save` or kept with `let` stays a value. `--explain` returns the chosen
+  columns instead, and `--out` writes files and returns nothing. The costs:
+  the module must be loaded with `use render *` rather than `use render`, as
+  the script `render init nu` prints does, and charts in a loop or a list need
+  an explicit `render show`. The
   [prototype](./research/2026-12-13-linechart-prototype/README.md#chart-values-or-return-nothing)
   compared this with drawing and returning nothing.
 - **The command is `render` in bash too.** The project is render-press, a name
   that doesn't tie it to Nushell, since bash users and agents call it too.
   Render.com's CLI is also called `render`; on a machine with both, the first
-  on the PATH wins. In Nushell, `use render *` takes precedence over the
+  on the PATH wins. In Nushell, the module's commands take precedence over the
   `render` program, which `^render` still runs.
 - **`render` in bash checks its output, not its input.** Without `--out` or
   `--explain`, it draws when stdout is a terminal, even with data piped in.

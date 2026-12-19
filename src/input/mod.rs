@@ -39,8 +39,9 @@ impl std::error::Error for Error {}
 pub const TYPED_MARKER: &str = "render-press";
 
 /// Reads a table, telling the format from the first character: `[` is a
-/// JSON array of records, `{` is JSON Lines or the module's typed JSON, and
-/// anything else is CSV with a header row.
+/// JSON array of records, `{` is JSON Lines or the module's typed JSON, a
+/// box-drawing character is a table Nushell drew as text, and anything else
+/// is CSV with a header row.
 pub fn read(bytes: &[u8]) -> Result<Table, Error> {
     let text =
         std::str::from_utf8(bytes).map_err(|_| Error("the input isn't UTF-8 text".into()))?;
@@ -53,6 +54,13 @@ pub fn read(bytes: &[u8]) -> Result<Table, Error> {
             from_records(values)
         }
         Some('{') => from_objects(text),
+        // Nushell pipes a table to a program as it would print it.
+        Some('\u{2500}'..='\u{257f}') => Err(Error(
+            "the input looks like a table drawn as text, not CSV or JSON\n\
+             help: in Nushell, load the render module so tables are passed as \
+             data (see `render init --help`)"
+                .into(),
+        )),
         Some(_) => from_csv(text),
     }
 }
@@ -225,5 +233,14 @@ mod tests {
                 .to_string()
                 .contains("item 0 is a number")
         );
+    }
+
+    #[test]
+    fn a_table_nushell_drew_as_text_points_to_the_module() {
+        let error = read("╭───┬───╮\n│ # │ a │\n".as_bytes())
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("drawn as text"));
+        assert!(error.contains("render init --help"));
     }
 }

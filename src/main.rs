@@ -97,6 +97,26 @@ Examples:
   render flamechart run-steps.json
   render flamechart --explain run-steps.json";
 
+const INIT_HELP: &str = "\
+For Nushell, save the script where Nushell loads it at each start, so it always
+matches the program. Add this to config.nu (open it with `config nu`), after
+anything that puts render on PATH, then start a new Nushell:
+
+  mkdir ($nu.data-dir | path join vendor autoload)
+  render init nu | save -f ($nu.data-dir | path join vendor autoload render.nu)
+
+Nushell loads that folder after config.nu, so it works from the first start.
+Without the script, render in Nushell runs this program instead, and Nushell
+pipes tables to it drawn as text, which it can't read.";
+
+// The module, as a script to source, as Nushell's autoload does: sourcing the
+// module itself would make its private helpers global commands.
+const NU_INIT: &str = concat!(
+    "module render {\n",
+    include_str!("../render/mod.nu"),
+    "}\n\nuse render *\n"
+);
+
 #[derive(Subcommand)]
 enum Command {
     /// Draw lines over time, or over any sorted measure
@@ -176,7 +196,8 @@ enum Command {
         #[arg(long)]
         width: Option<u32>,
     },
-    /// Print the module that adds `render` commands to a shell
+    /// Print a script that adds the `render` commands to a shell
+    #[command(after_long_help = INIT_HELP)]
     Init { shell: Shell },
 }
 
@@ -269,9 +290,7 @@ fn run(cli: Cli) -> Result<(), String> {
             },
             common,
         ),
-        Command::Init { shell: Shell::Nu } => {
-            write_stdout(include_str!("../render/mod.nu").as_bytes())
-        }
+        Command::Init { shell: Shell::Nu } => write_stdout(NU_INIT.as_bytes()),
         Command::Draw { to, theme, width } => {
             let plan: Plan = serde_json::from_slice(&read_stdin()?)
                 .map_err(|e| format!("render draw: not a plan: {e}"))?;

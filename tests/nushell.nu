@@ -137,5 +137,16 @@ def tests [] {
       let result = ^$nu.current-exe -n -c $script | complete
       assert equal ($result.stdout | str trim) 'mine: 1,mine: 2'
     }
+    "render init nu is a script to source that keeps its helpers private": {||
+      let file = mktemp -t --suffix .nu
+      ^render init nu | save -f $file
+      let script = $"source '($file)'\n" + '{
+        commands: (scope commands | where name in [chart flag "render linechart"] | get name)
+        hook: ($env.config.hooks.display_output | describe)
+      } | to nuon'
+      let result = ^$nu.current-exe -n -c $script | complete
+      rm $file
+      assert equal ($result.stdout | from nuon) {commands: ['render linechart'], hook: closure}
+    }
   }
 }
