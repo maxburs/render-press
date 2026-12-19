@@ -5,19 +5,11 @@ A command like Kusto's `render`, for Nushell and bash: pipe a table into
 terminal. It picks the columns to plot by itself; options only refine its
 choices.
 
-**Status:** v0.1 is being built, as decided in
-[RFC: render-press v0.1](docs/rfc/2026-12-13-first-release/README.md): a Rust
-program that draws line charts, timelines and flame charts with plotters. All
-three work from Nushell and bash, and since
-[RFC: local time zones](docs/rfc/2026-12-18-local-time-zones/README.md)
-they show times in the local time zone, and since
-[RFC: asking the terminal for its colors](docs/rfc/2026-12-19-terminal-queries/README.md)
-inline charts take the terminal's own colors and say when VS Code's images
-are off; next is using them daily. Before that,
-[research](docs/research/2026-12-13-charts-in-nushell/README.md) and a one-day
-[prototype](docs/research/2026-12-13-linechart-prototype/README.md) showed that
-charts can be drawn inline in iTerm2 and VS Code. What it should look like is
-in the [vision](docs/vision.md).
+**Status:** v0.1 works. It's a Rust program that draws line charts,
+timelines and flame charts from Nushell and bash, inline or to a file. Next is
+using it on real tasks; what comes after that is open, and the
+[ideas](docs/ideas.md) list some options. The decisions and the research
+behind them are in [docs/](docs/README.md).
 
 ## Install
 
@@ -88,35 +80,9 @@ render timeline ci-runs.json
 render flamechart run-steps.json
 ```
 
-In other terminals, or when its stdout isn't a terminal, `render` says why it
-didn't draw on stderr and exits with 1. Use `--out` to write a `.png`, a `.svg`,
-or a `.md` that links to a `.png` written beside it, or use `--explain`.
-
-When `render` leaves data out of a chart, such as rows with no start time, or
-finds data that doesn't add up, such as loops in parent ids or a few words like
-`unavailable` keeping numbers as text, it warns on stderr and under the chart,
-so saved images keep the warning. `--verbose` also lists the columns it
-ignored.
-
-## Plan
-
-1. Agree on the [vision](docs/vision.md) and seed the [ideas](docs/ideas.md).
-2. Collect a few real, anonymized tables as fixtures: Home Assistant
-   history, pipeline runs, user metrics. Done: [tests/fixtures/](tests/fixtures/).
-3. **Prototype `render linechart` end to end in about a day:** inline, `--out`,
-   and `nu-render` (now `render`) from bash. Stop early if it grows. Done:
-   [findings](docs/research/2026-12-13-linechart-prototype/README.md).
-4. Try the prototype at the prompt and from an agent. Add the development aids
-   it shows we need, and revise the vision or prototype again. Done.
-5. Research wilder ideas the prototype points to, such as Bevy, each with a
-   time limit. Later.
-6. Revise the architecture RFC, and decide. Done:
-   [RFC: render-press v0.1](docs/rfc/2026-12-13-first-release/README.md).
-7. Build v0.1, MVP1 plus flame charts, with CI and tests, and use it daily.
-   ← now; the three charts are done, and next is using them daily.
-8. Use v0.1 to find the development aids still missing. The first, an
-   [agent skill](skills/render-press/SKILL.md), is done.
-9. Choose what's next from the [ideas](docs/ideas.md), such as publishing.
+`--out` writes a `.png`, a `.svg`, or a `.md` with a `.png` beside it.
+`render --help` and `render <chart> --help` say how it reads tables and picks
+columns, what it does when it can't draw inline, and when it warns.
 
 ## Where to look
 
@@ -127,8 +93,8 @@ ignored.
 
 ## Development
 
-You need Nix with flakes enabled. The dev shell provides Nushell, Node, pnpm
-and Rust at pinned versions, and vl-convert on Apple Silicon Macs:
+You need Nix with flakes enabled. The dev shell provides Nushell, Node, pnpm,
+Rust and typos at pinned versions:
 
 ```sh
 nix develop -c nu
@@ -138,10 +104,11 @@ nix develop -c nu
 macOS on Apple Silicon and Linux on x86-64 and ARM.
 
 `nix develop -c nu tools/check.nu` runs the checks: `cargo fmt --check`,
-`cargo clippy --all-targets -- -D warnings`, `cargo test`, the Nushell tests in
-[tests/nushell.nu](tests/nushell.nu) and the TypeScript check of the terminal
-harness. [CI](.github/workflows/ci.yml) runs it and `nix build` on macOS and
-Linux for every push and pull request that changes files outside `docs/`.
+`typos` for spelling, `cargo clippy --all-targets -- -D warnings`,
+`cargo test`, the Nushell tests in [tests/nushell.nu](tests/nushell.nu) and
+`pnpm check`, which type-checks the TypeScript with the root `tsconfig.json`.
+[CI](.github/workflows/ci.yml) runs it and `nix build` on macOS and Linux for
+every push and pull request that changes files outside `docs/`.
 
 Conventions, for people and coding agents, are in [AGENTS.md](AGENTS.md).
 

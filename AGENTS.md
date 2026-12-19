@@ -11,8 +11,8 @@ Max asks you to.
 
 | Path | Contents |
 |---|---|
-| `docs/vision.md` | Example commands for MVP1. Living: update it as we learn. |
-| `docs/ideas.md` | Every feature we might build, one line each, tagged MVP1 or later. Living. |
+| `docs/vision.md` | The example commands v0.1 worked towards. Frozen: don't update it. |
+| `docs/ideas.md` | Features we might build and the problems we know about. None is a commitment. Living. |
 | `docs/research/YYYY-MM-DD-slug/` | One investigation: `README.md` with the findings, and optionally `prompt.md` (the questions asked), `reports/` (detailed sources) and `spikes/` (prototypes and experiments). |
 | `docs/rfc/YYYY-MM-DD-slug/` | One proposal: `README.md` beginning with a `**Status:**` line. |
 | `tools/` | Development tools that are kept working, such as the rendering checks. |
@@ -20,6 +20,7 @@ Max asks you to.
 | `render/` | The Nushell module, embedded in the program. |
 | `skills/render-press/` | The agent skill that tells coding agents when to use `render`. Details belong in `render --help`; keep the skill matching it. |
 | `tests/` | Tests of the program and the module, and their fixtures. |
+| `package.json`, `tsconfig.json` | The TypeScript setup, shared by all of the repo's TypeScript. |
 
 - **Name folders** with the date they were created and a kebab-case slug, with
   no spaces: `2026-12-13-charts-in-nushell`.
@@ -30,9 +31,9 @@ Max asks you to.
 - **RFCs are where decisions happen.** Write one for an inflection point, such
   as architecture, user-facing behavior or a new dependency, not for routine
   changes. Status is one of proposed, accepted, rejected, or superseded by a
-  newer RFC. Discuss an RFC in its pull request; only Max accepts or rejects
-  one. Then write the outcome into the RFC and update its status. Accepted RFCs
-  are the record of what was decided.
+  newer RFC. For now Max discusses RFCs in chat, not in pull requests; only he
+  accepts or rejects one. Then write the outcome into the RFC and update its
+  status. Accepted RFCs are the record of what was decided.
 - **Keep the indexes current.** Add each new RFC and research folder at the top
   of its table in [docs/README.md](docs/README.md), newest first, and update the
   status in [README.md](README.md) when an RFC is decided or the project's
@@ -48,7 +49,8 @@ Max asks you to.
 - **Nushell** for the module, and Nushell or TypeScript for repo scripts.
 - **TypeScript** for anything in the JavaScript ecosystem, such as the xterm.js
   harness or HTML output. Node 24 runs `.ts` files directly without
-  type-checking, so run `pnpm check` after editing. Use pnpm.
+  type-checking, so run `pnpm check` after editing. Use pnpm, with the one
+  `package.json` and `tsconfig.json` at the repo root.
 - **No Python** in new code. Some research spikes use it; leave them as they
   are.
 - **Nix** pins the tools that language package managers can't, in
@@ -57,18 +59,30 @@ Max asks you to.
 ## Environment
 
 - Run commands in the dev shell, which has Nushell, Node, pnpm, Rust and
-  vl-convert at the versions `flake.nix` pins: `nix develop -c <command>`, or
+  typos at the versions `flake.nix` pins: `nix develop -c <command>`, or
   `nix develop -c nu` for an interactive shell.
 - On this Mac, rustup's default Rust is the Intel build, which fails to link.
   Use the dev shell's Rust.
-- Before pushing, run `nix develop -c nu tools/check.nu`, the checks in
-  [CI](.github/workflows/ci.yml)'s Test job, and `nix build` too after
-  changing `flake.nix` or adding a folder the program builds from. Don't pipe
-  it through `head` or `tail`: bash then reports their exit code, so a failure
-  looks like a pass.
 - The VS Code harness drives the installed Google Chrome.
 - The iTerm2 capture needs macOS Screen Recording permission for the app that
   runs it. VS Code has it.
+
+## Workflow
+
+- **Run the checks before pushing:** `nix develop -c nu tools/check.nu` runs
+  what [CI](.github/workflows/ci.yml)'s Test job runs. Also run `nix build`
+  after changing `flake.nix` or adding a folder the program builds from.
+  Don't pipe either through `head` or `tail`: bash then reports their exit
+  code, so a failure looks like a pass.
+- **Don't wait for CI** after pushing. Check the run only after changing the
+  workflow, `flake.nix`, or code that differs between macOS and Linux. If a
+  run fails later, fix it then.
+- **Have a GPT model review non-trivial changes** to Rust code, the Nushell
+  module or an RFC before committing them, using a code-review subagent. Skip
+  the review for docs and small fixes.
+- **Try new features on a real task,** not only on the fixtures. For example,
+  have an agent chart Max's Home Assistant data with the skill, then read its
+  session for where the skill or `--help` misled it.
 
 ## Checking how output renders
 
