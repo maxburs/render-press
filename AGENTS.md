@@ -74,6 +74,10 @@ Max asks you to.
   after changing `flake.nix` or adding a folder the program builds from.
   Don't pipe either through `head` or `tail`: bash then reports their exit
   code, so a failure looks like a pass.
+- **Push once, when a task is done.** Commit as you go, then push to main, so
+  CI runs once. Use a branch and pull request instead for a change Max may want
+  to look at first or revert, such as implementing an RFC or adding or
+  replacing a dependency.
 - **Don't wait for CI** after pushing. Check the run only after changing the
   workflow, `flake.nix`, or code that differs between macOS and Linux. If a
   run fails later, fix it then.
