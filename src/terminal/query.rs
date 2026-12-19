@@ -453,7 +453,9 @@ mod tests {
         (File::from(master), slave)
     }
 
-    /// Plays the terminal: waits for the queries, then sends `reply`.
+    /// Plays the terminal: waits for the queries, then sends `reply`. Keep the
+    /// master it returns until done with the tty: on Linux, closing the
+    /// master hangs the tty up.
     fn terminal(master: File, reply: Vec<u8>) -> thread::JoinHandle<File> {
         thread::spawn(move || {
             let (mut seen, mut chunk) = (Vec::new(), [0; 1024]);
@@ -488,7 +490,7 @@ mod tests {
         let Exchange::Answered { answers, keys } = exchange(&tty, LONG).unwrap() else {
             panic!("didn't answer");
         };
-        terminal.join().unwrap();
+        let _master = terminal.join().unwrap();
         assert!(answers.kitty && answers.finished);
         assert_eq!(answers.background, Some([0x29, 0x29, 0x29]));
         assert_eq!(keys, b"x\x16\x0f\x1b[A");
@@ -513,6 +515,10 @@ mod tests {
         let before = settings(&tty);
         // Typed without Enter, so only raw mode counts it
         (&master).write_all(b"ls").unwrap();
+        // Linux passes typed keys on asynchronously; once echoed, they're there
+        let mut echo = [0; 2];
+        (&master).read_exact(&mut echo).unwrap();
+        assert_eq!(&echo, b"ls");
         assert!(matches!(exchange(&tty, LONG).unwrap(), Exchange::Busy));
         assert_eq!(settings(&tty), before);
         let mut raw = termios::tcgetattr(&tty).unwrap();
@@ -546,7 +552,7 @@ mod tests {
             exchange(&tty, LONG).unwrap(),
             Exchange::Interrupted
         ));
-        terminal.join().unwrap();
+        let _master = terminal.join().unwrap();
         assert_eq!(settings(&tty), before);
     }
 }
