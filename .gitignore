@@ -26,3 +26,8 @@ rustc-ice-*.txt
 # nix build output
 result
 result-*
+
+# pnpm
+node_modules/
+
+.DS_Store

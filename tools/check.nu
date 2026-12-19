@@ -13,8 +13,8 @@ def main [] {
     ["Rust tests" {|| ^cargo test }]
     ["Nushell tests" {|| ^cargo build; ^$nu.current-exe tests/nushell.nu }]
     [TypeScript {||
-      ^pnpm --dir tools/term-harness install --frozen-lockfile
-      ^pnpm --dir tools/term-harness check
+      ^pnpm install --frozen-lockfile
+      ^pnpm check
     }]
   ]
   let start = date now

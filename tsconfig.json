@@ -1,8 +1,10 @@
 {
   // Visit https://aka.ms/tsconfig to read more about this file
+  // One config for every .ts file in the repo, except research spikes, which
+  // are a record and don't need to keep working.
+  "include": ["**/*.ts"],
+  "exclude": ["node_modules", "target", "docs/research"],
   "compilerOptions": {
-    // File Layout
-    "rootDir": "./src",
     // Node runs the .ts files directly, so tsc only type-checks.
     "noEmit": true,
 

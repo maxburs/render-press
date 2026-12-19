@@ -1,10 +1,9 @@
 {
-  "name": "term-harness",
+  "name": "render-press-dev",
   "private": true,
-  "description": "Screenshot terminal output as VS Code's terminal draws it, headless",
+  "description": "TypeScript for render-press's development tools, such as the terminal harness",
   "type": "module",
   "scripts": {
-    "capture": "node src/capture.ts",
     "check": "tsc"
   },
   "devEngines": {

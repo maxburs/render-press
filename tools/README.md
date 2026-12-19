@@ -6,7 +6,7 @@ the dev shell (`nix develop`).
 ## check.nu
 
 Runs the checks in CI's Test job, in order: formatting, clippy, the Rust tests,
-the Nushell tests and the harness's TypeScript check. It stops at the first
+the Nushell tests and the TypeScript check. It stops at the first
 failure and exits 1; warm runs take under 10 seconds.
 
 ```sh
@@ -34,8 +34,8 @@ terminal output, saves a screenshot, and prints JSON with the cursor position
 and any replies the terminal sent.
 
 ```nu
-pnpm --dir tools/term-harness install   # once
-pnpm --dir tools/term-harness check     # type-check, after editing the .ts
+pnpm install   # once, at the repo root
+pnpm check     # type-check, after editing the .ts
 nu -c 'use tools/show-inline.nu; show-inline chart.png' | save -f out.bin
 node tools/term-harness/src/capture.ts shot.png out.bin
 node tools/term-harness/src/capture.ts --images-off shot.png out.bin
@@ -47,7 +47,8 @@ node tools/term-harness/src/capture.ts --images-off shot.png out.bin
   `terminal.integrated.enableImages` is off.
 - Text is drawn with xterm.js's DOM renderer, because headless Chrome draws no
   WebGL text. VS Code uses WebGL, but the image layer is the same.
-- When VS Code updates xterm.js, update the pinned versions in `package.json`.
+- When VS Code updates xterm.js, update the pinned versions in the root
+  `package.json`.
   VS Code's terminal reports its xterm.js version in reply to an XTVERSION
   query (`CSI > q`).
 
