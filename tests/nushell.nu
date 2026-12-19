@@ -44,6 +44,14 @@ def tests [] {
       assert (open --raw ($dir | path join c.svg) | str contains '<svg')
       rm -r $dir
     }
+    "save still writes bytes and text that aren't charts": {||
+      let dir = mktemp -d
+      0x[01 02 03] | save ($dir | path join b.png)
+      '<svg/>' | save ($dir | path join s.svg)
+      assert equal (open --raw ($dir | path join b.png) | into binary) 0x[01 02 03]
+      assert equal (open --raw ($dir | path join s.svg) | decode utf-8) '<svg/>'
+      rm -r $dir
+    }
     "--out writes Markdown with a PNG beside it": {||
       let dir = mktemp -d
       let result = open $DAILY_USERS | render linechart --out ($dir | path join report.md)
@@ -144,9 +152,9 @@ def tests [] {
       }
     }
     "--y and --by take one column or a list": {||
-      let one = open $DAILY_USERS | render linechart --y active_users --explain
-      let list = open $DAILY_USERS | render linechart --y [active_users] --explain
-      assert equal $one.y active_users
+      let one = open $DAILY_USERS | render linechart --y active_users --by platform --explain
+      let list = open $DAILY_USERS | render linechart --y [active_users] --by [platform] --explain
+      assert equal [$one.y $one.by] [active_users platform]
       assert equal $one $list
     }
     "--explain with --out is an error": {||
@@ -182,5 +190,35 @@ def tests [] {
       rm -r $dir
       assert equal ($result.stdout | from nuon) {commands: ['render linechart'], hook: closure}
     }
+    "the README's install steps load the module from the first start": {||
+      let home = mktemp -d
+      let config = $home | path join config nushell
+      mkdir ($config | path join scripts mine)
+      readme-nushell-setup | save ($config | path join config.nu)
+      # Your own module can use render, even in a script, which doesn't autoload
+      $"use render *\nexport def x [] { open '($DAILY_USERS)' | render linechart --explain | get x }"
+      | save ($config | path join scripts mine mod.nu)
+      "use mine\nmine x | print" | save ($home | path join script.nu)
+      let dirs = {XDG_CONFIG_HOME: ($home | path join config), XDG_DATA_HOME: ($home | path join data)}
+      let shell = with-env $dirs {
+        '' | ^$nu.current-exe -e 'scope commands | where name == "render linechart" | length | print; exit' | complete
+      }
+      let script = with-env $dirs { ^$nu.current-exe ($home | path join script.nu) | complete }
+      let saved = $config | path join scripts render mod.nu | path exists
+      rm -r $home
+      assert equal [($shell.stdout | str trim) ($script.stdout | str trim) $saved] ['1' date true]
+    }
   }
+}
+
+# The Nushell setup in the README's Install section, so the test follows the
+# steps people copy.
+def readme-nushell-setup []: nothing -> string {
+  let setup = open --raw ($REPO | path join README.md) | lines
+  | skip until {|l| $l == '## Install' }
+  | skip until {|l| $l == '```nu' } | skip 1
+  | take until {|l| $l == '```' }
+  | str join "\n"
+  assert ($setup | str contains 'render init nu')
+  $setup
 }
