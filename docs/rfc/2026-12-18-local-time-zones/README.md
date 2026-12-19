@@ -15,7 +15,8 @@ Accepting this RFC means:
    checks use local time.
 3. The axis names the zone, such as "(PST)", and `--explain` says which zone
    it used.
-4. A new dependency, chrono-tz, for zone names and rules.
+4. Moving from chrono to jiff, a date library that knows time zones, for
+   parsing times, ticks and labels.
 5. `render --help` and the skill say how times are drawn, replacing today's
    note that they're drawn in UTC.
 
@@ -40,11 +41,11 @@ night, or which day a build started failing.
 
 ## Proposal
 
-**The zone.** If `TZ` is set and not empty, it must name a zone that
-chrono-tz knows, after dropping a leading `:` as in `TZ=:America/Denver`.
-Otherwise, the system's zone, from iana-time-zone, which chrono already
-depends on. If a chart uses the zone and it's unknown, such as a misspelled
-`TZ`, `render` uses UTC and warns. `TZ=UTC render …` gives today's charts.
+**The zone.** If `TZ` is set and not empty, it's a zone name, with or
+without a leading `:` as in `TZ=:America/Denver`, or a POSIX rule such as
+`EST5EDT`. Otherwise, the system's zone. If a chart uses the zone and it's
+unknown, such as a misspelled `TZ`, `render` uses UTC and warns.
+`TZ=UTC render …` gives today's charts.
 
 **Real time for positions.** Times stay instants, as they are today. A day
 with a daylight saving change is 23 or 25 hours wide, and spans keep their
@@ -54,11 +55,13 @@ brings back the bugs above.
 **Times without an offset.** These ignore the zone and are drawn as written,
 as today, with no zone on the axis. A column with some times with an offset
 and some without reads the ones without as UTC today; it should read them as
-local time, so they're drawn as written too. A local time that occurs twice
-reads as the earlier instant, and one that doesn't exist as the instant after
-the gap. The same goes for a timeline whose start has offsets and whose end
-doesn't, or the other way round. So reading the table needs the zone too, not
-just drawing it.
+local time, so they're drawn as written too. The same goes for a timeline
+whose start has offsets and whose end doesn't, or the other way round. A
+local time that occurs twice reads as the earlier instant. One that doesn't
+exist moves forward by the length of the gap, so 02:30 on the day clocks go
+forward an hour reads as 03:30. That's the rule iCalendar (RFC 5545) uses,
+and jiff's default. So reading the table needs the zone too, not just drawing
+it.
 
 **Local time for ticks and labels.**
 
@@ -87,42 +90,62 @@ just drawing it.
 
 **Naming the zone.** The axis label gives the zone's abbreviations across
 the axis, in order and without repeats, such as "(PST)", or "(PDT/PST)" from
-summer into winter. Some zones have none, and chrono-tz gives an offset, such
+summer into winter. Some zones have none, and jiff gives an offset, such
 as `-03` for America/Sao_Paulo; the label then reads "(UTC-03)". In
 `--explain`, `time_zone` is "UTC" today, and becomes the zone's name, such as
-`America/Los_Angeles`. For times without an offset it stays "none, shown as
-written".
+`America/Los_Angeles`, or the value of `TZ` when it's a POSIX rule, which has
+no name. For times without an offset it stays "none, shown as written".
 
 **Tests.** `Options` takes the zone, and defaults to UTC, so tests give the
 same results on every machine. `main` passes the local zone. New tests use a
 named zone, `America/Los_Angeles`, and data across the 2026-11-01 fall-back
 change: a daily series stays regular, an outage across the change keeps its
 real length, ticks fall on local midnights, and the label reads "(PDT/PST)".
+Tests read zones from a copy of the zone data built into jiff, which only
+test builds include. So they pass in build sandboxes without the system's
+zone files, such as the Linux Nix build in CI.
 
 ## Choosing a library
 
-chrono parses and formats times today. Three ways to add local time:
+chrono parses and formats times today, in two files: parsing in
+`src/plan/kinds.rs`, and ticks and labels in `src/draw/scale.rs`. The parser
+is our own and would stay; with jiff, it would use jiff's date and time
+types. Three ways to add local time:
 
 | | chrono's `Local` | chrono-tz | jiff |
 |---|---|---|---|
-| New dependency | None | chrono-tz | jiff |
-| Follows `TZ` | Yes | We read `TZ`, then iana-time-zone | Yes |
+| Change | None | Adds chrono-tz | Replaces chrono |
+| Follows `TZ` | Yes | We read `TZ`, then iana-time-zone | Yes, including POSIX rules |
 | Names zones, as in "PST" | No: `%Z` gives `-07:00` | Yes | Yes |
 | A named zone for tests, or a flag later | No | Yes | Yes |
+| Skipped times, start of a local day, adding days | We write them | We write them | Built in |
 | Zone data | The system's | Built in | The system's; built in on Windows |
-| Fits the code | Yes | Yes: chrono's `TimeZone` trait | A second date library, or a move to it |
+| Added to the binary | Nothing | About 1.2 MB | About 0.5 MB |
 
-Checked on macOS on 2026-12-18 with chrono 0.4.46, chrono-tz 0.10.4, jiff
-0.2.46 and iana-time-zone 0.1.65. All of them follow `TZ=Asia/Kolkata`. With
-`%Z`, chrono's `Local` prints `+05:30`, and chrono-tz and jiff print `IST`.
-chrono-tz gives `PDT` and `CET` for Los Angeles and Berlin, `-03` and `+08`
-for Sao Paulo and Singapore, and rejects `America/Los_Angels`.
+Checked on macOS on 2026-12-18 with chrono 0.4.46, chrono-tz 0.10.4,
+iana-time-zone 0.1.65 and jiff 1.1.1, in small programs. All of them follow
+`TZ=Asia/Kolkata`. With `%Z`, chrono's `Local` prints `+05:30`, and chrono-tz
+and jiff print `IST`. chrono-tz and jiff both give `PDT` and `CET` for Los
+Angeles and Berlin, `-03` and `+08` for Sao Paulo and Singapore, and reject
+`America/Los_Angels`.
 
-**Recommended: chrono-tz.** It names zones for the labels, lets tests use a
-named zone without setting `TZ` in a running test, which Rust 2024 marks
-unsafe, and keeps the code on one date library. Its built-in data behaves the
-same on every system, which helps if Windows support comes later. jiff is the
-alternative if more of the time code moves to it later.
+jiff also follows `TZ=:America/Denver` and `TZ=EST5EDT`, and returns an error
+for a misspelled `TZ`. In America/Los_Angeles, it reads 01:30 on 2026-11-01
+as the earlier instant, at `-07:00`, and 02:30 on 2026-03-08 as 03:30. Across
+the fall-back change, adding a day moves 25 hours, adding an hour moves one,
+and hourly labels go 00:00, 01:00, 01:00, 02:00. In America/Havana, the day
+of 2026-03-08 starts at 01:00. With `TZ=EST5EDT,M3.2.0,M11.1.0`, a POSIX
+rule, the zone has no name, but `%Z` still gives `EDT` in July.
+
+**Recommended: jiff.** It already has most of the rules above: reading a
+skipped time, finding the start of a local day, and adding calendar days.
+Ticks that skip a missing time only need jiff to report it, which it does.
+With chrono-tz, we'd write and test those rules ourselves. jiff replaces
+chrono rather than adding a second library, adds less to the binary, and
+reads `TZ` itself. Tests can use a named zone without setting `TZ` in a
+running test, which Rust 2024 marks unsafe. It's at version 1.1, by Andrew
+Gallant, who also wrote ripgrep. chrono-tz is the fallback if jiff falls
+short.
 
 ## Alternatives
 
@@ -145,9 +168,14 @@ alternative if more of the time code moves to it later.
   zone. Readers who want the data's zone can set `TZ`.
 - At a fall-back change, the hour that repeats appears twice on the axis, with
   repeated labels.
-- chrono-tz's zone data adds about 1.2 MB to the binary, which is about 5.6 MB
-  in a release build today, and about 4 seconds to a clean release build.
-  Its rules only update with a new release of it.
+- Moving to jiff adds about 0.5 MB to the binary, which is about 6.3 MB in a
+  release build today, measured with small programs; chrono-tz would add
+  about 1.2 MB. jiff builds from clean in about 3 seconds, in place of
+  chrono.
+- On macOS and Linux, jiff reads zone rules from the system's files, as
+  `date` does, rather than carrying its own. A machine without them, such as
+  a minimal Linux container, can't use a named zone and gets UTC, unless
+  `TZ` is a POSIX rule.
 
 ## Outcome
 
