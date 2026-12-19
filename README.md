@@ -16,10 +16,10 @@ in the [vision](docs/vision.md).
 
 ## Install
 
-v0.1 isn't published yet. Install it from this repo with Nix:
+v0.1 isn't published yet. Install it from this repo with Nix 2.30 or later:
 
 ```sh
-nix profile install github:maxburs/render-press
+nix profile add github:maxburs/render-press
 ```
 
 Or, from a checkout, `nix develop -c cargo install --path .`.

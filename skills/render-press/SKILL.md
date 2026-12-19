@@ -57,4 +57,4 @@ differ by chart, with examples.
   rest.
 - Charts are still images: no hover, zoom or live updates.
 - If `render` isn't installed, tell the user. It installs with
-  `nix profile install github:maxburs/render-press`.
+  `nix profile add github:maxburs/render-press`.
