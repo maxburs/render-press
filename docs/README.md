@@ -11,6 +11,7 @@ example commands for MVP1, and the [ideas](./ideas.md) we might build.
 
 | RFC | Status | Summary |
 |---|---|---|
+| [Local time zones](rfc/2026-12-18-local-time-zones/README.md) | Proposed | Draw times that have an offset in the local time zone, from `TZ` or the system, instead of UTC, with chrono-tz; ticks, date labels and daily grids follow local time across daylight saving changes. |
 | [render-press v0.1](rfc/2026-12-13-first-release/README.md) | Accepted | Build v0.1 as one Rust program, `render`, that picks columns and draws line charts, timelines and flame charts with plotters, with a small Nushell module; publish to registries after v0.1. |
 | [Render architecture](rfc/2026-12-13-render-architecture/README.md) | Superseded by render-press v0.1 | Describe charts in Vega-Lite and draw them inline with the kitty protocol, starting as a Nushell module; line charts, then timelines and flame charts. |
 
