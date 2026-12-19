@@ -1,7 +1,7 @@
 # render: charts of tables, drawn inline in the terminal, picking the columns
-# by itself. `render init nu` prints this module, wrapped in a script for
-# Nushell to source at start; it passes tables to the `render` program, which
-# plans and draws the charts.
+# by itself. `render init nu` prints this module, to save where `use render *`
+# finds it; it passes tables to the `render` program, which plans and draws the
+# charts.
 #
 #   open daily-users.csv | render linechart
 #   open history.json | flatten | render timeline

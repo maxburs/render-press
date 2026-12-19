@@ -104,24 +104,29 @@ Examples:
   render flamechart --explain run-steps.json";
 
 const INIT_HELP: &str = "\
-For Nushell, save the script where Nushell loads it at each start, so it always
-matches the program. Add this to config.nu (open it with `config nu`), after
-anything that puts render on PATH, then start a new Nushell:
+For Nushell, save the module each time Nushell starts, so it always matches the
+program, and load it from Nushell's autoload folder. Add this to config.nu
+(open it with `config nu`), after anything that puts render on PATH, then
+start a new Nushell:
 
+  mkdir ($nu.default-config-dir | path join scripts render)
+  render init nu | save -f ($nu.default-config-dir | path join scripts render mod.nu)
   mkdir ($nu.data-dir | path join vendor autoload)
-  render init nu | save -f ($nu.data-dir | path join vendor autoload render.nu)
+  'use render *' | save -f ($nu.data-dir | path join vendor autoload render.nu)
 
-Nushell loads that folder after config.nu, so it works from the first start.
-Without the script, render in Nushell runs this program instead, and Nushell
+Nushell loads the autoload folder after config.nu, so this works from the first
+start. The scripts folder is where `use` looks by default, so your own modules
+and scripts can `use render *` too, even when run with `nu script.nu`, which
+doesn't autoload. Write `use render *`, not `use render`, so its commands keep
+their names. A command or script that ends with a chart draws it, as at the
+prompt; in a loop or a list, use `render show`. To test a command without
+drawing, read its chart's summary field, or pass --explain to the render
+command it calls.
+
+Without the module, render in Nushell runs this program instead, and Nushell
 pipes tables to it drawn as text, which it can't read.";
 
-// The module, as a script to source, as Nushell's autoload does: sourcing the
-// module itself would make its private helpers global commands.
-const NU_INIT: &str = concat!(
-    "module render {\n",
-    include_str!("../render/mod.nu"),
-    "}\n\nuse render *\n"
-);
+const NU_INIT: &str = include_str!("../render/mod.nu");
 
 #[derive(Subcommand)]
 enum Command {
@@ -202,7 +207,7 @@ enum Command {
         #[arg(long)]
         width: Option<u32>,
     },
-    /// Print a script that adds the `render` commands to a shell
+    /// Print the module that adds the `render` commands to a shell
     #[command(after_long_help = INIT_HELP)]
     Init { shell: Shell },
 }

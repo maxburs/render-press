@@ -179,6 +179,16 @@ open ha-history.json | flatten | where entity_id =~ router | render timeline
   `config.nu` puts `render` on `PATH`. Autoload sources the file, so wrapping
   the module keeps its helpers private instead of defining them globally.
 
+  **Changed again on 2026-12-18:** `render init nu` prints the plain module
+  again. The setup saves it to `scripts/render/mod.nu` in Nushell's config
+  folder, which is on `$NU_LIB_DIRS` by default, and writes an autoload file
+  that runs `use render *`. Interactive Nushell still loads it at start, and
+  your own modules and scripts can `use render *` as well, even when run with
+  `nu script.nu`, which doesn't autoload. Nushell resolves `use` when it
+  parses a file, so a missing module is an error then, instead of `render`
+  running the program with tables drawn as text. Using a Home Assistant repo's
+  scripts showed the need.
+
 ### 5. The terminal
 
 `render` checks its output, not its input, as the vision says: unlike the

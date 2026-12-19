@@ -25,18 +25,23 @@ nix profile add github:maxburs/render-press
 Or, from a checkout, `nix develop -c cargo install --path .`.
 
 For Nushell, save the `render` module each time Nushell starts, so it always
-matches the program. The module is tested with Nushell 0.117. Add this to
-`config.nu` (open it with `config nu`), after anything that puts `render` on
-`PATH`, then start a new Nushell:
+matches the program, and load it from Nushell's autoload folder. The module is
+tested with Nushell 0.117. Add this to `config.nu` (open it with `config nu`),
+after anything that puts `render` on `PATH`, then start a new Nushell:
 
 ```nu
+mkdir ($nu.default-config-dir | path join scripts render)
+render init nu | save -f ($nu.default-config-dir | path join scripts render mod.nu)
 mkdir ($nu.data-dir | path join vendor autoload)
-render init nu | save -f ($nu.data-dir | path join vendor autoload render.nu)
+'use render *' | save -f ($nu.data-dir | path join vendor autoload render.nu)
 ```
 
-Nushell loads that folder after `config.nu`, so the module works from the first
-start. Without it, `render` in Nushell runs the program, and Nushell pipes
-tables to it drawn as text, which it can't read.
+Nushell loads the autoload folder after `config.nu`, so the module works from
+the first start. The `scripts` folder is where `use` looks by default, so your
+own modules and scripts can `use render *` too, even when run with
+`nu script.nu`, which doesn't autoload. Without the module, `render` in Nushell
+runs the program, and Nushell pipes tables to it drawn as text, which it can't
+read.
 
 For coding agents, the [render-press skill](skills/render-press/SKILL.md) says
 when to draw a chart and how; `render <chart> --help` has the details. Install

@@ -70,7 +70,7 @@ Notes on the choices:
   `save` or kept with `let` stays a value. `--explain` returns the chosen
   columns instead, and `--out` writes files and returns nothing. The costs:
   the module must be loaded with `use render *` rather than `use render`, as
-  the script `render init nu` prints does, and charts in a loop or a list need
+  the setup's autoload file does, and charts in a loop or a list need
   an explicit `render show`. The
   [prototype](./research/2026-12-13-linechart-prototype/README.md#chart-values-or-return-nothing)
   compared this with drawing and returning nothing.
