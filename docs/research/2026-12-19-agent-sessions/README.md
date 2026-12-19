@@ -118,7 +118,7 @@ goes.
 |---|---|---|---|---|
 | Subagent, synchronous | Only its prompt | The agent; Max can only watch | Into the coordinator's context, which waits | Short lookups the next step depends on |
 | Subagent, background | Only its prompt | The agent, over several turns | Into the coordinator's context when read; a notification says it finished | Implementing, researching or reviewing while the coordinator keeps working |
-| Nested chat | Only its prompt; same folder or worktree | Max directly, and the coordinator by message | Stays in the chat, until the coordinator reads its transcript | Work Max wants to steer himself, alongside the rest |
+| Nested chat | Only its prompt; same folder or worktree | Max directly, and the coordinator by message | Stays in the chat, unless it messages the coordinator or the coordinator reads its transcript | Work Max wants to steer himself, alongside the rest |
 | Fork (`/fork`) | The whole history up to the fork | Max | Stays in the fork | Trying a direction without losing the current one |
 | Independent session | Only its prompt | Max | Stays in the session | Unrelated work |
 | Compaction | A summary of the session so far | — | A checkpoint file the agent can search | Carrying on in one session |
@@ -131,8 +131,12 @@ Some details matter for choosing:
   put the difference from a subagent as "who directs the work".
 - **A nested chat doesn't report back by itself.** In a test, the coordinator
   wasn't told when a nested chat finished. The nested chat sent the
-  coordinator a message with `send_message`, which was queued as a new turn
-  and still hadn't arrived two turns later. So the coordinator has to look:
+  coordinator a message with `send_message`. It waited about 9 minutes while
+  the coordinator was busy, then arrived 8 seconds after the coordinator
+  finished its turn, as a new turn. To the coordinator it looked like a
+  message from Max; only the session's event log said which chat sent it. So
+  a nested chat can report back once the coordinator is idle, if it's asked
+  to and names itself in the message. Otherwise the coordinator has to look:
   read the chat's transcript with `get_session_context`, or ask Max.
 - **Compaction keeps the plan and todos, and loses exact wording, full
   command output and minor early decisions,** according to the Copilot CLI
@@ -208,7 +212,7 @@ and small changes to standing instructions; the rest change how work is split.
 | 3. **Keep subagent output out of the coordinator.** Background subagents write long reports to files and return conclusions; prompts are checked for placeholders before sending; subagents don't rename the chat. | Reports flooding the context, placeholder prompts, renamed sessions | Little; the placeholder check is already in Max's writing instruction | Unchanged |
 | 4. **Write what must last to files:** decisions, known problems, and a plan for work with several steps. | Facts that only lived in chat; re-reads after compaction | Keeping the files current | More: Max reviews the files |
 | 5. **Start a new coordinator for each arc of work,** such as a release, from those files and a short handoff note. | Collapsed history; names that no longer fit | Anything not written down is lost | Max decides when an arc ends |
-| 6. **A nested chat for work Max wants to steer himself,** such as one per pull request. The coordinator keeps the todo list and reads each chat's transcript and diff when it's done. | A coordinator cluttered with each pull request's detail; Max relaying feedback through the coordinator | Max's attention is split; the coordinator must check on each chat; chats share the folder unless given a worktree | Most, for that work |
+| 6. **A nested chat for work Max wants to steer himself,** such as one per pull request. The coordinator keeps the todo list and reads each chat's transcript and diff when it's done. | A coordinator cluttered with each pull request's detail; Max relaying feedback through the coordinator | Max's attention is split; each chat must be told to report back, or be checked; chats share the folder unless given a worktree | Most, for that work |
 | 7. **A coordinator that starts and directs nested chats itself.** | Work waiting on one coordinator | Heavy briefing; more for Max to review; parallel writers can conflict | Less |
 
 Option 7 is the manager pattern that Cognition found needs heavy context
@@ -234,9 +238,9 @@ VS Code describes them and how he has used them.
 
 - choose the long-context tier for the coordinator, and check it after each
   resume;
-- give each pull request a nested chat with its own worktree, which Max talks
-  to directly, and have the coordinator keep the todo list and summarize each
-  chat for Max when it's done;
+- give each pull request a nested chat in its own worktree for Max to steer,
+  which messages the coordinator, naming itself, when it's done; have the
+  coordinator keep the todo list and summarize each chat for Max;
 - run research and reviews as background subagents that write to files.
 
 Then look at:
@@ -247,11 +251,8 @@ Then look at:
   explaining again;
 - anything found in a nested chat that didn't reach Max or the coordinator.
 
-## Open questions
+## Open question
 
-- **Do messages from a nested chat ever arrive?** In the test, one was queued
-  and not delivered while the coordinator was busy. The experiment should
-  show whether they arrive once the coordinator is idle.
 - **Is the long-context tier worth its cost?** It saves compactions and
   re-reads, but once the context outgrows the default window, every request
   carries far more tokens. Nothing here measures both for the same work.
