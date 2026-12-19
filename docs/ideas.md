@@ -72,9 +72,8 @@ Later ideas are rough: none is a commitment. Add ideas freely.
   drawing.
 - **MVP1** Errors that list the table's columns and types, so the next try
   works.
-- **later** Errors that suggest a cleanup, such as
-  `update state { try { into float } }`, when a text column is mostly dates or
-  numbers.
+- **MVP1** Warnings when a text column is mostly dates or numbers, and errors
+  that suggest a cleanup, such as `update state { try { into float } }`.
 - **later** `--open`: show the chart in a browser.
 - **later** Full-screen mode with mouse hover and zoom in the terminal.
 

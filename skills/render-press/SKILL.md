@@ -41,7 +41,8 @@ differ by chart, with examples.
    don't pass flags for the columns it already picks. `--explain`, without
    `--out`, prints its choices and why, as JSON, without drawing.
 4. Look at the image if you can, then give the user its path. Pass on any
-   warnings from stderr: they say what the chart left out.
+   warnings from stderr: they say what the chart left out, and what in the
+   data could mislead.
 5. Only if it helps, such as when you give the user a command to rerun: the
    same command without `--out` draws the chart inline in iTerm2, kitty or VS
    Code's terminal. In Nushell, with the module set up, the commands take a
@@ -61,6 +62,9 @@ differ by chart, with examples.
   so `TZ=UTC` gives UTC.
 - Text such as `150ms` or `4 MB` isn't read as a duration or a size. Use plain
   numbers and put the unit in the column name, such as `took_ms`.
+- One word, such as `unavailable`, in a column of numbers or times keeps the
+  whole column as text (`render` warns when a few words do this). Drop those
+  rows or empty those values first.
 - It draws at most 10 lines, 24 rows of timeline lanes and 64 rows of flame
   chart, and warns about what it left out. Filter or aggregate to show the
   rest.

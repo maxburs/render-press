@@ -14,9 +14,9 @@ with their output captured. Everything after MVP1 is a rough idea in
   exactly, and borrow good ideas from other tools.
 - **Detects types, doesn't clean data.** JSON and CSV have no date type, so a
   text column becomes dates or numbers when every non-empty value in it reads
-  as one. Anything messier stays text, such as numbers mixed with words like
-  `unavailable`: clean it first, for example with
-  `update state { try { into float } }`.
+  as one. Anything messier stays text. When a column is mostly numbers or
+  dates with a few words like `unavailable`, `render` warns: clean it first,
+  for example with `update state { try { into float } }`.
 - **Charts compose.** A chart drawn at the prompt can also be kept or saved.
 - **Safe without a terminal.** When output is captured, `render` never prints
   image data and never waits for the terminal. It writes a file and prints one

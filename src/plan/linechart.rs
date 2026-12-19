@@ -6,9 +6,9 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::kinds::{self, Kind, Typed, label};
+use super::kinds::{self, Caveats, Kind, Typed, label};
 use super::names;
-use super::times::{DAY_MS, time_format, zone_name, zone_warning};
+use super::times::{DAY_MS, local_warning, time_format, zone_name, zone_warning};
 use super::units::Unit;
 use super::{Error, Options, Zone};
 use crate::input::Table;
@@ -41,6 +41,9 @@ pub struct LinePlan {
     pub(crate) spacing: Spacing,
     /// Draw step-after lines rather than straight ones.
     pub(crate) steps: bool,
+    /// What reading the input left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) input_warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -92,6 +95,8 @@ pub(crate) struct ColumnUse {
     pub(crate) converted: bool,
     #[serde(rename = "use")]
     pub(crate) role: Role,
+    #[serde(default, skip_serializing_if = "Caveats::is_empty")]
+    pub(crate) caveats: Caveats,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -352,6 +357,7 @@ pub(super) fn plan(
             } else {
                 Role::Ignored(why_ignored(c, &roles).to_owned())
             },
+            caveats: c.caveats.clone(),
         })
         .collect();
     Ok(LinePlan {
@@ -367,6 +373,7 @@ pub(super) fn plan(
         y_left_out,
         spacing,
         steps,
+        input_warnings: table.warnings.clone(),
     })
 }
 
@@ -835,9 +842,18 @@ impl LinePlan {
             }
             names.join(", ")
         };
-        let mut notes = Vec::new();
+        let mut notes = self.input_warnings.clone();
         if let X::Datetime { zone, .. } = &self.x {
             notes.extend(zone_warning(zone.as_ref()));
+        }
+        for c in &self.columns {
+            if let (Role::X, X::Datetime { zone, .. }) = (&c.role, &self.x) {
+                notes.extend(local_warning(&c.column, c.caveats.local, zone.as_ref()));
+            }
+            // A column of numbers or times kept as text is never x or y.
+            if let Some(almost) = &c.caveats.almost {
+                notes.push(almost.warning(&c.column));
+            }
         }
         if !self.y_left_out.is_empty() {
             let n = self.y_left_out.len();

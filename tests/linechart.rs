@@ -137,7 +137,59 @@ fn a_word_among_numbers_keeps_a_column_text() {
     );
     assert_eq!(
         err.help.as_deref(),
-        Some("columns: date (datetime), state (string)")
+        Some(
+            "columns: date (datetime), state (string)\n\
+             state is text because 1 value isn't a number (unavailable); \
+             empty it first, for example with `update state { try { into float } }` in Nushell"
+        )
+    );
+    // In JSON, records may leave a column out, and numbers may be mixed in.
+    let sparse = plan::plan(
+        &input::read(
+            br#"[{"t": "2026-01-01", "reading": 1}, {"t": "2026-01-02"},
+                {"t": "2026-01-03", "reading": "unknown"}, {"t": "2026-01-04", "reading": 2}]"#,
+        )
+        .unwrap(),
+        &linechart(None, &[], &[]),
+        Options::default(),
+    )
+    .unwrap_err();
+    assert_eq!(
+        sparse.help.as_deref(),
+        Some(
+            "columns: t (datetime), reading (mixed)\n\
+             reading is mixed because 1 value isn't a number (unknown); \
+             empty it first, for example with `update reading? { try { into float } }` in Nushell"
+        )
+    );
+}
+
+#[test]
+fn columns_kept_as_text_by_a_few_words_are_warned_about() {
+    // temp is numbers but for its words. host is all words, ver's values
+    // have digits but aren't numbers, and run_id is an ID, so they're text.
+    let plan = auto(
+        "date,v,temp,host,ver,run_id\n\
+         2026-01-01,1,20,a,1.2.0,1\n2026-01-02,2,unavailable,a,1.2.1,2\n\
+         2026-01-03,3,21,a,1.2.1,pending\n2026-01-04,4,unknown,a,latest,3\n\
+         2026-01-05,5,unavailable,a,1.3.0,4\n2026-01-06,6,22,a,1.3.0,5\n\
+         2026-01-07,7,23,a,1.3.0,6\n",
+    );
+    assert_eq!(
+        plan.warnings(),
+        ["temp is text because 3 values aren't numbers: unavailable, unknown"]
+    );
+}
+
+#[test]
+fn csv_fields_past_the_header_are_warned_about() {
+    // Windows line breaks and a blank line don't throw the line number off.
+    let plan = auto(
+        "date,v\r\n2026-01-01,1\r\n\r\n2026-01-02,2,x\r\n2026-01-03,3\r\n2026-01-04,4,x,y\r\n",
+    );
+    assert_eq!(
+        plan.warnings(),
+        ["left out fields past the 2 header columns in 2 rows, first on line 4"]
     );
 }
 
@@ -417,6 +469,10 @@ fn times_without_an_offset_among_ones_with_are_local() {
     let points = &full(&plan)["lines"][0]["segments"][0];
     let ms = points[1][0].as_f64().unwrap() - points[0][0].as_f64().unwrap();
     assert_eq!(ms / 3_600_000.0, 4.0);
+    assert_eq!(
+        plan.warnings(),
+        ["time has 1 value with no offset, read as America/Los_Angeles time"]
+    );
 }
 
 #[test]

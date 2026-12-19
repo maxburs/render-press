@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::kinds::{Kind, Typed};
+use super::kinds::{Caveats, Kind, Typed};
 use super::names;
 use super::{Error, Zone};
 
@@ -196,6 +196,7 @@ impl Ends {
             return;
         }
         let naive = if cols[start].naive { start } else { end };
+        cols[naive].caveats.local = cols[naive].values.iter().flatten().count();
         for v in cols[naive].values.iter_mut().flatten() {
             *v = zone.instant(*v as i64) as f64;
         }
@@ -353,6 +354,14 @@ pub(super) fn why_ignored(c: &Typed) -> &'static str {
         Kind::Nested | Kind::Mixed | Kind::Empty => c.kind.name(),
         _ => "not needed",
     }
+}
+
+/// Whether a column kept as text by a few words could have been a time or
+/// a duration, and so is worth a warning.
+pub(super) fn almost_warning(column: &str, caveats: &Caveats) -> Option<String> {
+    let almost = caveats.almost.as_ref()?;
+    (almost.kind == Kind::Datetime || names::duration_unit(column).is_some())
+        .then(|| almost.warning(column))
 }
 
 #[cfg(test)]

@@ -12,6 +12,9 @@ use serde_json::{Map, Value};
 pub struct Table {
     pub columns: Vec<Column>,
     pub rows: usize,
+    /// What reading the input left out, such as CSV fields past the
+    /// header's columns, for the chart's warnings.
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -137,7 +140,11 @@ fn from_records(values: Vec<Value>) -> Result<Table, Error> {
             column.cells[row] = cell;
         }
     }
-    Ok(Table { columns, rows })
+    Ok(Table {
+        columns,
+        rows,
+        warnings: Vec::new(),
+    })
 }
 
 fn from_csv(text: &str) -> Result<Table, Error> {
@@ -160,8 +167,16 @@ fn from_csv(text: &str) -> Result<Table, Error> {
         })
         .collect();
     let mut rows = 0;
+    // Rows with more fields than the header, and the line of the first.
+    let (mut long, mut first_long) = (0, 0);
     for record in reader.records() {
         let record = record.map_err(bad)?;
+        if record.len() > columns.len() {
+            long += 1;
+            if long == 1 {
+                first_long = record.position().map_or(0, |p| line_at(text, p.byte()));
+            }
+        }
         for (i, column) in columns.iter_mut().enumerate() {
             column.cells.push(
                 record
@@ -171,7 +186,39 @@ fn from_csv(text: &str) -> Result<Table, Error> {
         }
         rows += 1;
     }
-    Ok(Table { columns, rows })
+    let mut warnings = Vec::new();
+    if long > 0 {
+        let rows = if long == 1 {
+            format!("1 row on line {first_long}")
+        } else {
+            format!("{long} rows, first on line {first_long}")
+        };
+        let header = if columns.len() == 1 {
+            "1 header column".to_owned()
+        } else {
+            format!("{} header columns", columns.len())
+        };
+        warnings.push(format!("left out fields past the {header} in {rows}"));
+    }
+    Ok(Table {
+        columns,
+        rows,
+        warnings,
+    })
+}
+
+/// The line, from 1, of the record whose position is `byte`. The CSV reader
+/// counts from the end of the previous record, so this skips the line
+/// breaks and blank lines between them.
+fn line_at(text: &str, byte: u64) -> u64 {
+    let bytes = text.as_bytes();
+    let mut start = usize::try_from(byte)
+        .unwrap_or(bytes.len())
+        .min(bytes.len());
+    while matches!(bytes.get(start), Some(b'\r' | b'\n')) {
+        start += 1;
+    }
+    bytes[..start].iter().filter(|&&b| b == b'\n').count() as u64 + 1
 }
 
 fn json_type(value: &Value) -> &'static str {

@@ -448,4 +448,41 @@ fn spans_keep_their_real_length_when_clocks_go_back() {
     let plan = plan::plan(&table, &timeline(""), options).unwrap();
     assert_eq!(spans(&plan), [": 0-3"]);
     assert_eq!(plan.explain()["time_zone"], "America/Los_Angeles");
+    assert_eq!(
+        plan.warnings(),
+        ["end has 1 value with no offset, read as America/Los_Angeles time"]
+    );
+}
+
+#[test]
+fn a_time_column_kept_as_text_by_a_word_is_warned_about() {
+    let plan = auto(
+        "host,start,end,result\na,2026-01-01T00:00,2026-01-01T01:00,ok\n\
+         a,2026-01-01T02:00,never,ok\na,2026-01-01T03:00,2026-01-01T04:00,failed\n",
+    );
+    assert_eq!(
+        plan.warnings(),
+        ["end is text because 1 value isn't a datetime: never"]
+    );
+    // `into datetime` would read words such as `now` as times, so the
+    // cleanup names them.
+    let err = plan_text(
+        "host,start,end\na,2026-01-01T00:00,2026-01-01T01:00\n\
+         a,2026-01-01T02:00,now\na,2026-01-01T03:00,2026-01-01T04:00\n",
+        "",
+    )
+    .unwrap_err();
+    assert_eq!(
+        err.help.unwrap().lines().last(),
+        Some(
+            "end is text because 1 value isn't a datetime (now); empty it first, \
+             for example with `update end { if $in not-in [\"now\"] { $in } }` in Nushell"
+        )
+    );
+    // A state that's mostly numbers is still a fine color.
+    let states = auto(
+        "entity,last_changed,state\nt,2026-01-01T00:00,20\n\
+         t,2026-01-01T01:00,unavailable\nt,2026-01-01T02:00,21\n",
+    );
+    assert!(states.warnings().is_empty());
 }

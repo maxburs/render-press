@@ -8,12 +8,12 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::kinds::{self, Kind, Typed, label};
+use super::kinds::{self, Caveats, Kind, Typed, label};
 use super::names;
 use super::spans::{
-    self, End, Ends, Key, LISTED_COLORS, Meaning, PALETTE, natural_cmp, why_ignored,
+    self, End, Ends, Key, LISTED_COLORS, Meaning, PALETTE, almost_warning, natural_cmp, why_ignored,
 };
-use super::times::{time_format, zone_name, zone_warning};
+use super::times::{local_warning, time_format, zone_name, zone_warning};
 use super::{Error, Options, Zone};
 use crate::input::Table;
 
@@ -50,6 +50,9 @@ pub struct TimelinePlan {
     pub(crate) crowded: Vec<(String, usize)>,
     pub(crate) rows_without_start: usize,
     pub(crate) rows_ending_before_start: usize,
+    /// What reading the input left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) input_warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -81,6 +84,8 @@ pub(crate) struct ColumnUse {
     pub(crate) converted: bool,
     #[serde(rename = "use")]
     pub(crate) role: Role,
+    #[serde(default, skip_serializing_if = "Caveats::is_empty")]
+    pub(crate) caveats: Caveats,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -240,6 +245,7 @@ pub(super) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<Ti
             } else {
                 Role::Ignored(why_ignored(c).to_owned())
             },
+            caveats: c.caveats.clone(),
         })
         .collect();
     Ok(TimelinePlan {
@@ -258,6 +264,7 @@ pub(super) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<Ti
         crowded,
         rows_without_start,
         rows_ending_before_start,
+        input_warnings: table.warnings.clone(),
     })
 }
 
@@ -661,8 +668,18 @@ impl TimelinePlan {
     }
 
     pub(super) fn warnings(&self) -> Vec<String> {
-        let mut notes = Vec::new();
+        let mut notes = self.input_warnings.clone();
         notes.extend(zone_warning(self.zone.as_ref()));
+        for c in &self.columns {
+            if matches!(c.role, Role::Start | Role::End) {
+                notes.extend(local_warning(
+                    &c.column,
+                    c.caveats.local,
+                    self.zone.as_ref(),
+                ));
+            }
+            notes.extend(almost_warning(&c.column, &c.caveats));
+        }
         if !self.left_out.is_empty() {
             let mut names: Vec<&str> = self.left_out.iter().take(5).map(String::as_str).collect();
             if self.left_out.len() > 5 {

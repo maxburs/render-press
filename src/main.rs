@@ -18,9 +18,11 @@ struct Cli {
 const RENDER_HELP: &str = "\
 render reads a table: CSV with a header row, a JSON array of records, or JSON
 Lines, from a file or stdin. Text that reads as numbers, bools or ISO 8601
-dates is read as them. It picks the columns itself, so shape the table first,
-by selecting, renaming or filtering columns, and use flags only when it picks
-wrong. `render <COMMAND> --help` says how each chart picks.
+dates is read as them. One other value in a column, such as unavailable, keeps
+the whole column as text, though empty cells don't. It picks the columns
+itself, so shape the table first, by selecting, renaming or filtering columns,
+and use flags only when it picks wrong. `render <COMMAND> --help` says how each
+chart picks.
 
 Times with an offset, such as Z or -07:00, are drawn in the local time zone:
 the one TZ names, else the system's. The axis shows the zone, such as PDT/PST;
@@ -33,8 +35,10 @@ terminal and no taller than it. --height sets its height in terminal rows,
 though timelines and flame charts stop short once their bars are as thick as
 they get. Elsewhere, or when stdout isn't a terminal, as in a script or a
 coding agent, it says why on stderr and exits with 1: use --out to write a
-file, or --explain to see the columns it picked. When it leaves data out, it
-warns on stderr and under the chart.
+file, or --explain to see the columns it picked. It warns on stderr and under
+the chart when it leaves data out, such as CSV fields past the header, or when
+the data could mislead, such as a few words keeping a column as text or times
+with no offset read as local time.
 
 Examples:
   render linechart daily-users.csv

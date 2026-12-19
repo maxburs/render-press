@@ -28,3 +28,14 @@ pub(crate) fn zone_name(zone: Option<&Zone>) -> &str {
 pub(crate) fn zone_warning(zone: Option<&Zone>) -> Option<String> {
     zone.and_then(Zone::fallback).map(str::to_owned)
 }
+
+/// A warning for times without an offset read as local times:
+/// `end has 3 values with no offset, read as America/Los_Angeles time`.
+pub(crate) fn local_warning(column: &str, count: usize, zone: Option<&Zone>) -> Option<String> {
+    let zone = zone.filter(|_| count > 0)?;
+    let values = if count == 1 { "value" } else { "values" };
+    Some(format!(
+        "{column} has {count} {values} with no offset, read as {} time",
+        zone.name()
+    ))
+}

@@ -9,12 +9,13 @@ use std::collections::{BTreeSet, BinaryHeap, HashMap};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::kinds::{self, Kind, Typed, label};
+use super::kinds::{self, Caveats, Kind, Typed, label};
 use super::names;
 use super::spans::{
-    self, End, Ends, GivenTimes, Key, LISTED_COLORS, Meaning, PALETTE, natural_cmp, why_ignored,
+    self, End, Ends, GivenTimes, Key, LISTED_COLORS, Meaning, PALETTE, almost_warning, natural_cmp,
+    why_ignored,
 };
-use super::times::{time_format, zone_name, zone_warning};
+use super::times::{local_warning, time_format, zone_name, zone_warning};
 use super::{Error, Options, Zone};
 use crate::input::Table;
 
@@ -58,6 +59,9 @@ pub struct FlamePlan {
     /// names.
     pub(crate) keys: Vec<Key>,
     pub(crate) notes: Box<Notes>,
+    /// What reading the input left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) input_warnings: Vec<String>,
 }
 
 /// What says which span is inside which.
@@ -116,6 +120,8 @@ pub(crate) struct ColumnUse {
     pub(crate) converted: bool,
     #[serde(rename = "use")]
     pub(crate) role: Role,
+    #[serde(default, skip_serializing_if = "Caveats::is_empty")]
+    pub(crate) caveats: Caveats,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -471,6 +477,7 @@ pub(super) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<Fl
             } else {
                 Role::Ignored(why_ignored(c).to_owned())
             },
+            caveats: c.caveats.clone(),
         })
         .collect();
     Ok(FlamePlan {
@@ -489,6 +496,7 @@ pub(super) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<Fl
         bands,
         keys: keys_of.0,
         notes: Box::new(notes),
+        input_warnings: table.warnings.clone(),
     })
 }
 
@@ -1314,8 +1322,18 @@ impl FlamePlan {
     }
 
     pub(super) fn warnings(&self) -> Vec<String> {
-        let mut warnings = Vec::new();
+        let mut warnings = self.input_warnings.clone();
         warnings.extend(zone_warning(self.zone.as_ref()));
+        for c in &self.columns {
+            if matches!(c.role, Role::Start | Role::End) {
+                warnings.extend(local_warning(
+                    &c.column,
+                    c.caveats.local,
+                    self.zone.as_ref(),
+                ));
+            }
+            warnings.extend(almost_warning(&c.column, &c.caveats));
+        }
         let n = &self.notes;
         let (id, parent, path) = match &self.nest {
             Nest::Ids { id, parent } => (id.as_str(), parent.as_str(), ""),

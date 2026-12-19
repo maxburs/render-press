@@ -90,9 +90,10 @@ didn't draw on stderr and exits with 1. Use `--out` to write a `.png`, a `.svg`,
 or a `.md` that links to a `.png` written beside it, or use `--explain`.
 
 When `render` leaves data out of a chart, such as rows with no start time, or
-finds data that doesn't add up, such as loops in parent ids, it warns on stderr
-and in a line under the chart, so saved images keep the warning. `--verbose`
-also lists the columns it ignored.
+finds data that doesn't add up, such as loops in parent ids or a few words like
+`unavailable` keeping numbers as text, it warns on stderr and under the chart,
+so saved images keep the warning. `--verbose` also lists the columns it
+ignored.
 
 ## Plan
 
