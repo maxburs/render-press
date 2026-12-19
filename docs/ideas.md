@@ -18,6 +18,10 @@ Later ideas are rough: none is a commitment. Add ideas freely.
 - **later** Bare `render`, which picks the chart type as well as the columns.
 - **later** Several charts in one image. Needs a layout system; Vega-Lite can
   place charts side by side or in a grid, but only for its own renderer.
+- **later** A flag to raise the caps on lines, timeline lanes and flame chart
+  rows.
+- **later** Wide columns of the same quantity share a panel, such as one count
+  per device, even when their ranges are more than 10 times apart.
 
 ## Inputs
 
@@ -88,6 +92,10 @@ Later ideas are rough: none is a commitment. Add ideas freely.
   `render init nu`.
 - **later** Published as render-press, installing `render`, with install
   instructions for others.
+- **later** A Homebrew package that loads the module from Nushell's vendor
+  autoload folder in Homebrew's `share/nushell`, so the prompt needs no setup.
+  Your own modules and scripts would still need the module on `$NU_LIB_DIRS`.
+  Nix profiles aren't searched unless `XDG_DATA_DIRS` includes them.
 - **MVP1** An agent skill, [skills/render-press](../skills/render-press/SKILL.md):
   render, look at the image, adjust.
 

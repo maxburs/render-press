@@ -22,6 +22,9 @@ dates is read as them. It picks the columns itself, so shape the table first,
 by selecting, renaming or filtering columns, and use flags only when it picks
 wrong. `render <COMMAND> --help` says how each chart picks.
 
+Times with an offset, such as Z or -07:00, are drawn in UTC, and the axis says
+so. Times without one are drawn as written.
+
 It draws inline in iTerm2, kitty and VS Code's terminal. Elsewhere, or when
 stdout isn't a terminal, as in a script or a coding agent, it says why on
 stderr and exits with 1: use --out to write a file, or --explain to see the
@@ -44,9 +47,12 @@ How it picks columns, unless flags name them:
   --by  text columns whose values repeat, each kept if it splits the rows
         further: one line for each value
 
-It draws at most 10 lines, counting each measure in each series. Measures
-whose units or ranges differ get their own panels, which share the x axis.
-Irregular times, as from sensors that report on change, are drawn as steps.
+It draws at most 10 lines, counting each measure in each series. When it
+leaves some out, it keeps those with the largest totals if they're counts,
+durations or sizes, else the first. A wide table, with a column for each
+series, works as it is. Measures whose units or ranges differ get their own
+panels, which share the x axis. Irregular times, as from sensors that report
+on change, are drawn as steps.
 
 Examples:
   render linechart daily-users.csv
@@ -55,10 +61,10 @@ Examples:
 
 const TIMELINE_HELP: &str = "\
 Rows are intervals when they have an end: --end or --duration, a datetime
-named like an end (end, finished_at, completed_at), or a duration column, such
-as a number named took_ms. Otherwise they're state changes, as in Home
-Assistant history: each state lasts until its lane's next change, and the last
-one runs to the end of the data.
+named like an end (end, finished_at, completed_at, until), or a duration
+column, such as a number named took_ms. Otherwise they're state changes, as in
+Home Assistant history: each state lasts until its lane's next change, and the
+last one runs to the end of the data.
 
 How it picks columns, unless flags name them:
   --start  a datetime named like a start (started_at, created_at), or for

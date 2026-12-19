@@ -18,13 +18,15 @@ differ by chart, with examples.
 ## Steps
 
 1. Put the data in CSV, a JSON array of records, or JSON Lines, in a file or
-   on stdin, filtered to what the user asked about. Fix only what `render`
-   can't: flatten nested records, convert Unix times to ISO 8601, turn text
-   such as `150ms` into plain numbers, and count raw events per hour or day
-   for a line chart.
-2. Always write a file with `--out`, in a scratch folder such as `/tmp` unless
-   the user asks to keep it. You can't see the terminal, so don't draw inline.
-   To read stdin, leave out the file name; `-` doesn't mean stdin.
+   on stdin, filtered to what the user asked about. A wide table, with a
+   column for each series, works as it is; drop columns that aren't series,
+   such as a total. Fix only what `render` can't: flatten nested records,
+   convert Unix times to ISO 8601, turn text such as `150ms` into plain
+   numbers, and count raw events per hour or day for a line chart.
+2. To give the user a chart, always write a file with `--out`, in a scratch
+   folder such as `/tmp` unless the user asks to keep it. You can't see the
+   terminal, so don't draw inline. To read stdin, leave out the file name; `-`
+   doesn't mean stdin.
 
    ```sh
    render linechart --out /tmp/users.png users.csv
@@ -35,14 +37,17 @@ differ by chart, with examples.
    `--out` also writes `.svg`, or `.md` with a `.png` beside it, for reports.
 3. Check the columns in the summary it prints. In a line chart, make sure `y`
    has no unrelated numbers, such as codes or ports. If a pick is wrong, drop
-   or rename columns, or name them with the flags in `render <chart> --help`.
-   `--explain` prints its choices and why, as JSON, without drawing.
+   or rename columns, or name them with the flags in `render <chart> --help`;
+   don't pass flags for the columns it already picks. `--explain`, without
+   `--out`, prints its choices and why, as JSON, without drawing.
 4. Look at the image if you can, then give the user its path. Pass on any
    warnings from stderr: they say what the chart left out.
 5. Only if it helps, such as when you give the user a command to rerun: the
    same command without `--out` draws the chart inline in iTerm2, kitty or VS
    Code's terminal. In Nushell, with the module set up, the commands take a
    table from the pipeline instead of a file: `open users.csv | render linechart`.
+   To write Nushell commands or scripts that return charts, read
+   `render init --help`.
 
 ## Limits
 
@@ -50,6 +55,9 @@ differ by chart, with examples.
   another tool if you have one, or say that `render` can't draw it.
 - Times must be ISO 8601 text, such as `2026-01-02T10:00:00Z`, or Nushell
   datetimes. Numbers aren't read as Unix times.
+- Times with an offset, such as `Z` or `-07:00`, are drawn in UTC. Keep the
+  offsets anyway: times without one are drawn as written, so spans across a
+  daylight saving change come out wrong.
 - Text such as `150ms` or `4 MB` isn't read as a duration or a size. Use plain
   numbers and put the unit in the column name, such as `took_ms`.
 - It draws at most 10 lines, 24 rows of timeline lanes and 64 rows of flame
