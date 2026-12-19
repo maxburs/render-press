@@ -1,6 +1,6 @@
 # RFC: Local time zones
 
-**Status:** proposed, 2026-12-18.
+**Status:** accepted, 2026-12-18.
 
 `render` draws times that have an offset, such as `Z` or `-07:00`, in UTC, and
 labels the axis "(UTC)". This RFC proposes drawing them in the local time zone
@@ -101,9 +101,9 @@ same results on every machine. `main` passes the local zone. New tests use a
 named zone, `America/Los_Angeles`, and data across the 2026-11-01 fall-back
 change: a daily series stays regular, an outage across the change keeps its
 real length, ticks fall on local midnights, and the label reads "(PDT/PST)".
-Tests read zones from a copy of the zone data built into jiff, which only
-test builds include. So they pass in build sandboxes without the system's
-zone files, such as the Linux Nix build in CI.
+Test builds include a copy of jiff's zone data, which jiff uses when the
+system has none. So tests pass in build sandboxes without the system's zone
+files, such as the Linux Nix build in CI.
 
 ## Choosing a library
 
@@ -179,4 +179,6 @@ short.
 
 ## Outcome
 
-Not decided yet.
+Max accepted this on 2026-12-18, and it was built the same day, as proposed
+above. The first draft chose chrono-tz; after Max asked whether jiff would be
+better, the RFC was revised with [Choosing a library](#choosing-a-library).

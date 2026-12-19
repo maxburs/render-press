@@ -16,6 +16,7 @@ mod spans;
 mod timeline;
 mod times;
 mod units;
+mod zone;
 
 use std::fmt;
 
@@ -29,6 +30,7 @@ pub use linechart::LinePlan;
 pub(crate) use linechart::{Line, X};
 pub(crate) use spans::{End, Meaning};
 pub use timeline::TimelinePlan;
+pub use zone::Zone;
 
 /// The chart to draw, with any roles the user set by hand.
 #[derive(Debug, Clone, PartialEq)]
@@ -67,16 +69,23 @@ impl Request {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Options {
     /// Convert text columns whose every non-empty value reads as a number or
     /// a date. `--no-detect-types` turns this off.
     pub detect_types: bool,
+    /// The zone to show times with an offset in, and to read times without
+    /// one in when they share a column or a span with times that have one.
+    /// UTC by default; `render` passes the local zone.
+    pub zone: Zone,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { detect_types: true }
+        Options {
+            detect_types: true,
+            zone: Zone::utc(),
+        }
     }
 }
 
@@ -172,7 +181,7 @@ pub fn plan(table: &Table, request: &Request, options: Options) -> Result<Plan, 
     }
     match request {
         Request::Linechart { x, y, by } => {
-            linechart::plan(table, x.as_deref(), y, by, options).map(Plan::Linechart)
+            linechart::plan(table, x.as_deref(), y, by, &options).map(Plan::Linechart)
         }
         Request::Timeline {
             start,
@@ -188,7 +197,7 @@ pub fn plan(table: &Table, request: &Request, options: Options) -> Result<Plan, 
                 by,
                 color: color.as_deref(),
             };
-            timeline::plan(table, &flags, options).map(Plan::Timeline)
+            timeline::plan(table, &flags, &options).map(Plan::Timeline)
         }
         Request::Flamechart {
             start,
@@ -210,7 +219,7 @@ pub fn plan(table: &Table, request: &Request, options: Options) -> Result<Plan, 
                 parent: parent.as_deref(),
                 path: path.as_deref(),
             };
-            flamechart::plan(table, &flags, options).map(Plan::Flamechart)
+            flamechart::plan(table, &flags, &options).map(Plan::Flamechart)
         }
     }
 }

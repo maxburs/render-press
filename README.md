@@ -8,7 +8,9 @@ choices.
 **Status:** v0.1 is being built, as decided in
 [RFC: render-press v0.1](docs/rfc/2026-12-13-first-release/README.md): a Rust
 program that draws line charts, timelines and flame charts with plotters. All
-three work from Nushell and bash; next is using them daily. Before that,
+three work from Nushell and bash, and since
+[RFC: local time zones](docs/rfc/2026-12-18-local-time-zones/README.md)
+they show times in the local time zone; next is using them daily. Before that,
 [research](docs/research/2026-12-13-charts-in-nushell/README.md) and a one-day
 [prototype](docs/research/2026-12-13-linechart-prototype/README.md) showed that
 charts can be drawn inline in iTerm2 and VS Code. What it should look like is

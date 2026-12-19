@@ -1,9 +1,11 @@
 //! Axis scales: round-number ticks for numbers, and ticks on calendar
 //! boundaries for times.
 
-use chrono::{DateTime, Datelike, NaiveDate};
+use jiff::civil::{Date, Weekday};
+use jiff::tz::AmbiguousOffset;
 
 use super::font;
+use crate::plan::Zone;
 
 /// Maps values from a domain onto pixels.
 #[derive(Debug, Clone, Copy)]
@@ -113,53 +115,74 @@ const MINUTE: i64 = 60 * SECOND;
 const HOUR: i64 = 60 * MINUTE;
 const DAY: i64 = 24 * HOUR;
 
+/// A tick spacing. Ticks of an hour or less step in real time, so they
+/// repeat a label when clocks go back; longer ones fall on local calendar
+/// boundaries.
 #[derive(Debug, Clone, Copy)]
 enum Every {
-    /// Every `0` milliseconds, from `1` past 1970.
-    Fixed(i64, i64),
+    /// Milliseconds, from a local boundary.
+    Real(i64),
+    /// Local hours that divide by this.
+    Hours(i8),
+    /// Local days since 1970 that divide by this.
+    Days(i64),
+    /// Mondays.
+    Weeks,
+    /// Months since year 0 that divide by this.
     Months(i32),
-    Years(i32),
 }
 
 impl Every {
     fn approx_ms(self) -> f64 {
         match self {
-            Every::Fixed(ms, _) => ms as f64,
+            Every::Real(ms) => ms as f64,
+            Every::Hours(n) => (i64::from(n) * HOUR) as f64,
+            Every::Days(n) => (n * DAY) as f64,
+            Every::Weeks => (7 * DAY) as f64,
             Every::Months(n) => f64::from(n) * 30.44 * DAY as f64,
-            Every::Years(n) => f64::from(n) * 365.25 * DAY as f64,
         }
     }
 }
 
 /// The tick spacings that suit each label format, finest first.
 fn spacings(format: &str) -> Vec<Every> {
-    let fixed = |units: &[i64], size: i64| -> Vec<Every> {
-        units.iter().map(|&n| Every::Fixed(n * size, 0)).collect()
+    let real = |units: &[i64], size: i64| -> Vec<Every> {
+        units.iter().map(|&n| Every::Real(n * size)).collect()
     };
-    // 1970-01-01 was a Thursday; weeks start on Monday.
-    let week = Every::Fixed(7 * DAY, 4 * DAY);
     let months = [1, 2, 3, 6].map(Every::Months);
-    let years = [1, 2, 5, 10, 20, 50, 100].map(Every::Years);
+    let years = [1, 2, 5, 10, 20, 50, 100].map(|n| Every::Months(n * 12));
     match format {
         "%H:%M:%S" => [
-            fixed(&[1, 2, 5, 10, 15, 30], SECOND),
-            fixed(&[1, 2, 5], MINUTE),
+            real(&[1, 2, 5, 10, 15, 30], SECOND),
+            real(&[1, 2, 5], MINUTE),
         ]
         .concat(),
         "%H:%M" => [
-            fixed(&[1, 2, 5, 10, 15, 30], MINUTE),
-            fixed(&[1, 2, 3, 6, 12], HOUR),
-            fixed(&[1], DAY),
+            real(&[1, 2, 5, 10, 15, 30], MINUTE),
+            real(&[1], HOUR),
+            [2, 3, 6, 12].map(Every::Hours).to_vec(),
+            vec![Every::Days(1)],
         ]
         .concat(),
-        "%b %d" => [fixed(&[1, 2], DAY), vec![week], months.to_vec()].concat(),
+        "%b %d" => [
+            vec![Every::Days(1), Every::Days(2), Every::Weeks],
+            months.to_vec(),
+        ]
+        .concat(),
         _ => [months.to_vec(), years.to_vec()].concat(),
     }
 }
 
-/// Ticks at calendar boundaries between two times in milliseconds, about
-/// `count` of them if the format allows, labeled with `format`.
-pub(super) fn time_ticks(low: f64, high: f64, format: &str, count: usize) -> Vec<(f64, String)> {
+/// Ticks at calendar boundaries in `zone` between two times in
+/// milliseconds, about `count` of them if the format allows, labeled with
+/// `format`.
+pub(super) fn time_ticks(
+    low: f64,
+    high: f64,
+    format: &str,
+    count: usize,
+    zone: &Zone,
+) -> Vec<(f64, String)> {
     let off_by = |every: &Every| {
         let ticks = (high - low) / every.approx_ms();
         (ticks.max(0.5) / count.max(1) as f64).ln().abs()
@@ -168,56 +191,104 @@ pub(super) fn time_ticks(low: f64, high: f64, format: &str, count: usize) -> Vec
         .into_iter()
         .min_by(|a, b| off_by(a).total_cmp(&off_by(b)))
         .expect("every format has spacings");
-    tick_times(low as i64, high as i64, every)
+    tick_times(low as i64, high as i64, every, zone)
         .into_iter()
-        .map(|t| (t as f64, time_label(t, format)))
+        .map(|t| (t as f64, zone.label(t, format)))
         .collect()
 }
 
-fn tick_times(low: i64, high: i64, every: Every) -> Vec<i64> {
-    match every {
-        Every::Fixed(step, offset) => {
-            let first = (low - offset).div_euclid(step) * step + offset;
-            let first = if first < low { first + step } else { first };
+/// A time axis title with the zone its times are shown in, as in
+/// `started_at (PDT/PST)`, or as it is for times shown as written.
+pub(super) fn time_title(title: &str, zone: Option<&Zone>, low: f64, high: f64) -> String {
+    match zone {
+        Some(zone) => format!("{title} ({})", zone.abbreviations(low, high)),
+        None => title.to_owned(),
+    }
+}
+
+/// Days since 1970-01-01, as written.
+fn epoch_day(date: Date) -> i64 {
+    date.duration_since(jiff::civil::date(1970, 1, 1)).as_secs() / 86_400
+}
+
+fn tick_times(low: i64, high: i64, every: Every, zone: &Zone) -> Vec<i64> {
+    let (Some(first), Some(last)) = (zone.datetime(low), zone.datetime(high)) else {
+        return Vec::new();
+    };
+    // A day either side, for a change that moves the clock back past midnight.
+    let days = || {
+        let mut date = first.date().yesterday().unwrap_or(first.date());
+        let end = last.date().tomorrow().unwrap_or(last.date());
+        std::iter::from_fn(move || {
+            let today = date;
+            date = date.tomorrow().ok()?;
+            Some(today)
+        })
+        .take_while(move |d| *d <= end)
+    };
+    let within = |t: &i64| (low..=high).contains(t);
+    let mut ticks: Vec<i64> = match every {
+        Every::Real(step) => {
+            let offset = zone.wall(low * 1000) / 1000 - low;
+            let first = (low + offset + step - 1).div_euclid(step) * step - offset;
             (0..)
                 .map(|k| first + k * step)
                 .take_while(|t| *t <= high)
                 .collect()
         }
-        Every::Months(n) | Every::Years(n) => {
-            let n = if let Every::Years(_) = every {
-                n * 12
-            } else {
-                n
-            };
-            let Some(start) = DateTime::from_timestamp_millis(low) else {
-                return Vec::new();
-            };
-            let mut month = start.year() * 12 + start.month0() as i32;
+        Every::Hours(n) => days()
+            .flat_map(|date| {
+                (0i8..24)
+                    .step_by(n as usize)
+                    .map(move |h| date.at(h, 0, 0, 0))
+            })
+            .filter_map(|at| {
+                let at = zone.tz().to_ambiguous_timestamp(at);
+                let skipped = matches!(at.offset(), AmbiguousOffset::Gap { .. });
+                (!skipped).then(|| at.earlier().ok()).flatten()
+            })
+            .map(|t| t.as_millisecond())
+            .filter(within)
+            .collect(),
+        Every::Days(n) => days()
+            .filter(|date| epoch_day(*date) % n == 0)
+            .filter_map(|date| zone.day_start(date))
+            .filter(within)
+            .collect(),
+        Every::Weeks => days()
+            .filter(|date| date.weekday() == Weekday::Monday)
+            .filter_map(|date| zone.day_start(date))
+            .filter(within)
+            .collect(),
+        Every::Months(n) => {
+            let start = first.date();
+            let mut month = i32::from(start.year()) * 12 + i32::from(start.month()) - 1;
             month = month.div_euclid(n) * n;
-            let month_start = |month: i32| {
-                NaiveDate::from_ymd_opt(month.div_euclid(12), month.rem_euclid(12) as u32 + 1, 1)
-                    .map(|d| d.and_hms_opt(0, 0, 0).unwrap().and_utc().timestamp_millis())
-            };
             let mut out = Vec::new();
-            while let Some(t) = month_start(month) {
+            loop {
+                let year = i16::try_from(month.div_euclid(12)).ok();
+                let Some(date) =
+                    year.and_then(|y| Date::new(y, (month.rem_euclid(12) + 1) as i8, 1).ok())
+                else {
+                    break;
+                };
+                month += n;
+                let Some(t) = zone.day_start(date) else {
+                    continue;
+                };
                 if t > high {
                     break;
                 }
                 if t >= low {
                     out.push(t);
                 }
-                month += n;
             }
             out
         }
-    }
-}
-
-pub(super) fn time_label(ms: i64, format: &str) -> String {
-    DateTime::from_timestamp_millis(ms)
-        .map(|t| t.naive_utc().format(format).to_string())
-        .unwrap_or_default()
+    };
+    ticks.sort_unstable();
+    ticks.dedup();
+    ticks
 }
 
 #[cfg(test)]
@@ -240,22 +311,100 @@ mod tests {
         assert_eq!(y_domain(0.0, 0.0, 5), (0.0, 1.0, 0.2));
     }
 
+    fn ms(s: &str) -> f64 {
+        s.parse::<jiff::Timestamp>().unwrap().as_millisecond() as f64
+    }
+
+    fn labels(ticks: &[(f64, String)]) -> Vec<&str> {
+        ticks.iter().map(|(_, l)| l.as_str()).collect()
+    }
+
     #[test]
     fn time_ticks_fall_on_calendar_boundaries() {
-        let ms = |s: &str| {
-            NaiveDate::parse_from_str(s, "%Y-%m-%d")
-                .unwrap()
-                .and_hms_opt(0, 0, 0)
-                .unwrap()
-                .and_utc()
-                .timestamp_millis() as f64
-        };
-        let weeks = time_ticks(ms("2026-10-01"), ms("2026-12-29"), "%b %d", 14);
-        let labels: Vec<&str> = weeks.iter().map(|(_, l)| l.as_str()).collect();
-        assert_eq!(labels[..3], ["Oct 05", "Oct 12", "Oct 19"]);
+        let utc = Zone::utc();
+        let weeks = time_ticks(
+            ms("2026-10-01T00:00Z"),
+            ms("2026-12-29T00:00Z"),
+            "%b %d",
+            14,
+            &utc,
+        );
+        assert_eq!(labels(&weeks)[..3], ["Oct 05", "Oct 12", "Oct 19"]);
 
-        let years = time_ticks(ms("2019-05-01"), ms("2026-02-01"), "%Y-%m", 3);
-        let labels: Vec<&str> = years.iter().map(|(_, l)| l.as_str()).collect();
-        assert_eq!(labels, ["2020-01", "2022-01", "2024-01", "2026-01"]);
+        let years = time_ticks(
+            ms("2019-05-01T00:00Z"),
+            ms("2026-02-01T00:00Z"),
+            "%Y-%m",
+            3,
+            &utc,
+        );
+        assert_eq!(labels(&years), ["2020-01", "2022-01", "2024-01", "2026-01"]);
+    }
+
+    #[test]
+    fn time_ticks_follow_local_time_across_daylight_saving_changes() {
+        let la = Zone::named("America/Los_Angeles").unwrap();
+        let days = time_ticks(
+            ms("2026-10-31T00:00-07:00"),
+            ms("2026-11-02T00:00-08:00"),
+            "%b %d",
+            3,
+            &la,
+        );
+        let at: Vec<f64> = days.iter().map(|(t, _)| *t).collect();
+        assert_eq!(
+            at,
+            [
+                ms("2026-10-31T00:00-07:00"),
+                ms("2026-11-01T00:00-07:00"),
+                ms("2026-11-02T00:00-08:00")
+            ]
+        );
+        assert_eq!(labels(&days), ["Oct 31", "Nov 01", "Nov 02"]);
+
+        let hours = time_ticks(
+            ms("2026-11-01T00:00-07:00"),
+            ms("2026-11-01T02:00-08:00"),
+            "%H:%M",
+            4,
+            &la,
+        );
+        assert_eq!(labels(&hours), ["00:00", "01:00", "01:00", "02:00"]);
+
+        let quarters = time_ticks(
+            ms("2026-11-01T00:00-07:00"),
+            ms("2026-11-02T00:00-08:00"),
+            "%H:%M",
+            4,
+            &la,
+        );
+        assert_eq!(
+            labels(&quarters),
+            ["00:00", "06:00", "12:00", "18:00", "00:00"]
+        );
+        assert_eq!(quarters[1].0, ms("2026-11-01T06:00-08:00"));
+
+        let spring = time_ticks(
+            ms("2026-03-08T00:00-08:00"),
+            ms("2026-03-08T08:00-07:00"),
+            "%H:%M",
+            4,
+            &la,
+        );
+        assert_eq!(labels(&spring), ["00:00", "04:00", "06:00", "08:00"]);
+    }
+
+    #[test]
+    fn time_ticks_skip_a_day_that_never_happened() {
+        // Samoa skipped 2011-12-30, crossing the date line.
+        let apia = Zone::named("Pacific/Apia").unwrap();
+        let days = time_ticks(
+            ms("2011-12-29T00:00-10:00"),
+            ms("2011-12-31T00:00+14:00"),
+            "%b %d",
+            3,
+            &apia,
+        );
+        assert_eq!(labels(&days), ["Dec 29", "Dec 31"]);
     }
 }

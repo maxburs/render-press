@@ -20,9 +20,9 @@ path = "src/main.rs"
 ab_glyph = "0.2.33"
 anyhow = "1.0.105"
 base64 = "0.23.1"
-chrono = "0.4.46"
 clap = { version = "4.6.10", features = ["derive"] }
 csv = "1.4.0"
+jiff = "1.1.1"
 plotters = { version = "0.3.7", default-features = false, features = ["svg_backend", "ab_glyph", "all_series", "all_elements"] }
 resvg = { version = "0.51.0", default-features = false, features = ["text"] }
 serde = { version = "1.0.230", features = ["derive"] }
@@ -31,4 +31,5 @@ terminal_size = "0.4.4"
 
 [dev-dependencies]
 insta = { version = "1.49.0", features = ["json"] }
+jiff = { version = "1.1.1", features = ["tzdb-bundle-always"] }
 tempfile = "3.27.0"

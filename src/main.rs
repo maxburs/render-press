@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 use render_press::draw::{self, Style, Theme};
-use render_press::plan::{self, Options, Plan, Request};
+use render_press::plan::{self, Options, Plan, Request, Zone};
 use render_press::{input, terminal};
 
 /// Draw a chart of a table inline in the terminal, picking the columns by itself
@@ -22,8 +22,11 @@ dates is read as them. It picks the columns itself, so shape the table first,
 by selecting, renaming or filtering columns, and use flags only when it picks
 wrong. `render <COMMAND> --help` says how each chart picks.
 
-Times with an offset, such as Z or -07:00, are drawn in UTC, and the axis says
-so. Times without one are drawn as written.
+Times with an offset, such as Z or -07:00, are drawn in the local time zone:
+the one TZ names, else the system's. The axis shows the zone, such as PDT/PST;
+set TZ=UTC for UTC. Times without an offset are drawn as written, unless a
+column or span mixes them with times that have one: then they're read as
+local time.
 
 It draws inline in iTerm2, kitty and VS Code's terminal. Elsewhere, or when
 stdout isn't a terminal, as in a script or a coding agent, it says why on
@@ -333,6 +336,7 @@ fn chart(request: Request, common: Common) -> Result<(), String> {
     let table = input::read(&bytes).map_err(|e| format!("render {}: {e}", request.chart()))?;
     let options = Options {
         detect_types: !common.no_detect_types,
+        zone: Zone::local(),
     };
     let plan = plan::plan(&table, &request, options).map_err(|e| e.to_string())?;
     if common.plan {

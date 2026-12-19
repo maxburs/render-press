@@ -3,7 +3,7 @@
 
 use render_press::draw::{self, Style, Theme};
 use render_press::input;
-use render_press::plan::{self, Options, Plan, Request};
+use render_press::plan::{self, Options, Plan, Request, Zone};
 use serde_json::Value;
 
 fn plan_bytes(bytes: &[u8]) -> Plan {
@@ -414,4 +414,23 @@ fn deep_flame_charts_get_thin_unlabeled_rows_to_fit_the_terminal() {
     assert!(!inline.contains("\nstep 64\n</text>"));
     let file = draw::svg(&plan, &Style::saved());
     assert!(file.contains("\nstep 64\n</text>"));
+}
+
+#[test]
+fn time_axes_name_the_zone_they_show() {
+    let table = input::read(
+        b"day,v\n2026-10-31T00:00:00-07:00,1\n2026-11-01T00:00:00-07:00,2\n2026-11-02T00:00:00-08:00,3\n",
+    )
+    .unwrap();
+    let request = Request::Linechart {
+        x: None,
+        y: Vec::new(),
+        by: Vec::new(),
+    };
+    let options = Options {
+        zone: Zone::named("America/Los_Angeles").unwrap(),
+        ..Options::default()
+    };
+    let plan = plan::plan(&table, &request, options).unwrap();
+    assert!(draw::svg(&plan, &Style::saved()).contains("\nday (PDT/PST)\n</text>"));
 }

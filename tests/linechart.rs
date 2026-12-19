@@ -2,7 +2,7 @@
 //! rules behind it on tiny tables.
 
 use render_press::input;
-use render_press::plan::{self, Error, Options, Plan, Request};
+use render_press::plan::{self, Error, Options, Plan, Request, Zone};
 use serde_json::{Value, json};
 
 fn fixture(path: &str) -> Plan {
@@ -163,6 +163,7 @@ fn type_detection_can_be_turned_off() {
         &linechart(None, &[], &[]),
         Options {
             detect_types: false,
+            ..Options::default()
         },
     )
     .unwrap_err();
@@ -377,4 +378,52 @@ fn bools_beside_measures_get_a_note() {
     assert_eq!(explain(&plan)["ignored"], "up (a bool beside measures)");
     assert_eq!(plan.info(), ["ignored: up"]);
     assert!(plan.warnings().is_empty());
+}
+
+/// The plan of a CSV table in America/Los_Angeles, where clocks go back an
+/// hour on 2026-11-01.
+fn in_los_angeles(csv: &str) -> Plan {
+    let table = input::read(csv.as_bytes()).unwrap();
+    let options = Options {
+        zone: Zone::named("America/Los_Angeles").unwrap(),
+        ..Options::default()
+    };
+    plan::plan(&table, &linechart(None, &[], &[]), options).unwrap()
+}
+
+#[test]
+fn a_daily_series_stays_regular_when_clocks_go_back() {
+    let plan = in_los_angeles(
+        "day,v\n2026-10-30T00:00:00-07:00,1\n2026-10-31T00:00:00-07:00,2\n\
+         2026-11-01T00:00:00-07:00,3\n2026-11-02T00:00:00-08:00,4\n\
+         2026-11-04T00:00:00-08:00,5\n",
+    );
+    let explain = explain(&plan);
+    assert_eq!(explain["time_zone"], "America/Los_Angeles");
+    assert_eq!(explain["spacing"], "every 1 day");
+    assert_eq!(explain["gaps"], 1);
+    assert_eq!(explain["drawn_as"], "lines");
+}
+
+#[test]
+fn local_midnights_are_labeled_as_dates() {
+    let plan = in_los_angeles("day,v\n2026-11-01T00:00:00-07:00,1\n2026-11-02T00:00:00-08:00,2\n");
+    assert_eq!(explain(&plan)["time_labels"], "%b %d");
+}
+
+#[test]
+fn times_without_an_offset_among_ones_with_are_local() {
+    let plan = in_los_angeles("time,v\n2026-11-01T00:00:00-07:00,1\n2026-11-01 03:00:00,2\n");
+    let points = &full(&plan)["lines"][0]["segments"][0];
+    let ms = points[1][0].as_f64().unwrap() - points[0][0].as_f64().unwrap();
+    assert_eq!(ms / 3_600_000.0, 4.0);
+}
+
+#[test]
+fn a_series_every_36_hours_is_regular_in_local_time() {
+    let plan = in_los_angeles(
+        "t,v\n2026-10-28T00:00:00-07:00,1\n2026-10-29T12:00:00-07:00,2\n\
+         2026-10-31T00:00:00-07:00,3\n2026-11-01T12:00:00-08:00,4\n",
+    );
+    assert_eq!(explain(&plan)["drawn_as"], "lines");
 }

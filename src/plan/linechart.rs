@@ -8,9 +8,9 @@ use serde_json::{Map, Value, json};
 
 use super::kinds::{self, Kind, Typed, label};
 use super::names;
-use super::times::{DAY_MS, time_format};
+use super::times::{DAY_MS, time_format, zone_name, zone_warning};
 use super::units::Unit;
-use super::{Error, Options};
+use super::{Error, Options, Zone};
 use crate::input::Table;
 
 /// The most lines drawn: series times measures.
@@ -55,11 +55,12 @@ pub(crate) enum X {
         column: String,
         unit: Unit,
     },
-    /// Milliseconds since 1970 in UTC or, when naive, as written.
+    /// Milliseconds since 1970 in UTC or, with no zone, as written.
     Datetime {
         column: String,
-        naive: bool,
-        /// The chrono format of every tick label.
+        /// The zone times are shown in, or `None` to show them as written.
+        zone: Option<Zone>,
+        /// The strftime format of every tick label.
         format: String,
     },
 }
@@ -141,12 +142,12 @@ pub(super) fn plan(
     x: Option<&str>,
     y: &[String],
     by: &[String],
-    options: Options,
+    options: &Options,
 ) -> Result<LinePlan, Error> {
     let cols: Vec<Typed> = table
         .columns
         .iter()
-        .map(|c| kinds::detect(c, options.detect_types))
+        .map(|c| kinds::detect(c, options))
         .collect();
     let mut roles = choose(table, &cols, x, y, by)?;
     let y_left_out = keep_measures(&mut roles.y, &cols);
@@ -228,25 +229,42 @@ pub(super) fn plan(
         .collect();
     let panels = axis_groups(&roles.y, &cols, &drawn, &mut measures);
 
+    let zone = x_col
+        .filter(|c| c.kind == Kind::Datetime && !c.naive)
+        .map(|_| options.zone.clone());
+    let calendar = zone.clone().unwrap_or_default();
+    let mut local_grid = false;
     let spacing = match x_col {
         Some(c) if c.kind == Kind::Datetime => {
-            let times = |rows: &mut dyn Iterator<Item = &usize>| {
-                let mut t: Vec<i64> = rows.map(|&r| c.values[r].unwrap() as i64).collect();
+            // A daily series is regular in local time even across a
+            // daylight saving change, when a day is 23 or 25 hours long.
+            let times = |local: bool, rows: &mut dyn Iterator<Item = &usize>| {
+                let mut t: Vec<i64> = rows
+                    .map(|&r| c.values[r].unwrap() as i64)
+                    .map(|t| if local { calendar.wall(t) } else { t })
+                    .collect();
                 t.sort_unstable();
                 t.dedup();
                 t
             };
-            let all = times(&mut drawn.iter());
-            match grid_step(&all) {
+            const DAY_US: i64 = 86_400_000_000;
+            let all = times(false, &mut drawn.iter());
+            let found = grid_step(&all).map(|step| (step, false)).or_else(|| {
+                let step = grid_step(&times(true, &mut drawn.iter()))?;
+                (step >= DAY_US).then_some((step, true))
+            });
+            match found {
                 None if all.len() < 4 => Spacing::Few,
                 None => Spacing::Irregular,
-                Some(step) => {
+                Some((step, local)) => {
+                    local_grid = local;
+                    let all = times(local, &mut drawn.iter());
                     let grid = ((all[all.len() - 1] - all[0]) / step + 1) as usize;
                     let gaps = (0..series_names.len())
                         .filter(|&s| kept[s])
                         .map(|s| {
                             let mut rows = drawn.iter().filter(|&&r| series_of[r] == Some(s));
-                            grid - times(&mut rows).len()
+                            grid - times(local, &mut rows).len()
                         })
                         .sum();
                     Spacing::Regular {
@@ -258,9 +276,17 @@ pub(super) fn plan(
         }
         _ => Spacing::Unchecked,
     };
+    // Lines break at gaps in the times the grid was found in.
     let break_after = match spacing {
         Spacing::Regular { step, .. } => Some(step * 1.5),
         _ => None,
+    };
+    let grid_x = |x: f64| {
+        if local_grid {
+            calendar.wall((x * 1000.0) as i64) as f64 / 1000.0
+        } else {
+            x
+        }
     };
 
     let mut rows_of: Vec<Vec<usize>> = vec![Vec::new(); series_names.len()];
@@ -276,7 +302,7 @@ pub(super) fn plan(
                 .iter()
                 .map(|&r| (xs[r].unwrap(), cols[i].values[r].map(|v| v / size)))
                 .collect();
-            let (segments, dots) = split_line(&points, break_after);
+            let (segments, dots) = split_line(&points, break_after, grid_x);
             lines.push(Line {
                 series: (!roles.by.is_empty()).then(|| series_names[s].clone()),
                 measure: m,
@@ -291,10 +317,10 @@ pub(super) fn plan(
             let drawn_x = || drawn.iter().map(|&r| xs[r].unwrap());
             let span = drawn_x().fold(f64::NEG_INFINITY, f64::max)
                 - drawn_x().fold(f64::INFINITY, f64::min);
-            let dates_only = drawn_x().all(|t| t.rem_euclid(DAY_MS) == 0.0);
+            let dates_only = drawn_x().all(|t| calendar.starts_day(t));
             X::Datetime {
                 column: c.name.clone(),
-                naive: c.naive,
+                zone: zone.clone(),
                 format: time_format(span, dates_only).to_owned(),
             }
         }
@@ -600,11 +626,12 @@ fn grid_step(times: &[i64]) -> Option<i64> {
 }
 
 /// Splits a line's points, sorted by x, into runs to join: a line breaks at
-/// an empty y, at a gap wider than `break_after`, and around points that
-/// share an x, which become dots.
+/// an empty y, at a gap wider than `break_after` between x values mapped by
+/// `grid_x`, and around points that share an x, which become dots.
 fn split_line(
     points: &[(f64, Option<f64>)],
     break_after: Option<f64>,
+    grid_x: impl Fn(f64) -> f64,
 ) -> (Vec<Vec<[f64; 2]>>, Vec<[f64; 2]>) {
     let mut segments = Vec::new();
     let mut dots = Vec::new();
@@ -616,7 +643,7 @@ fn split_line(
         let gap = run
             .last()
             .zip(break_after)
-            .is_some_and(|(last, limit)| x - last[0] > limit);
+            .is_some_and(|(last, limit)| grid_x(x) - grid_x(last[0]) > limit);
         if same > 1 || points[i].1.is_none() || gap {
             segments.extend((!run.is_empty()).then(|| std::mem::take(&mut run)));
         }
@@ -699,13 +726,8 @@ impl LinePlan {
             X::Datetime { .. } => "datetime",
         };
         out.insert("x_kind".into(), json!(x_kind));
-        if let X::Datetime { naive, format, .. } = &self.x {
-            let zone = if *naive {
-                "none, shown as written"
-            } else {
-                "UTC"
-            };
-            out.insert("time_zone".into(), json!(zone));
+        if let X::Datetime { zone, format, .. } = &self.x {
+            out.insert("time_zone".into(), json!(zone_name(zone.as_ref())));
             out.insert("time_labels".into(), json!(format));
         }
         let units = self
@@ -814,6 +836,9 @@ impl LinePlan {
             names.join(", ")
         };
         let mut notes = Vec::new();
+        if let X::Datetime { zone, .. } = &self.x {
+            notes.extend(zone_warning(zone.as_ref()));
+        }
         if !self.y_left_out.is_empty() {
             let n = self.y_left_out.len();
             let s = if n == 1 { "" } else { "s" };

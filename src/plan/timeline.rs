@@ -13,8 +13,8 @@ use super::names;
 use super::spans::{
     self, End, Ends, Key, LISTED_COLORS, Meaning, PALETTE, natural_cmp, why_ignored,
 };
-use super::times::{DAY_MS, time_format};
-use super::{Error, Options};
+use super::times::{time_format, zone_name, zone_warning};
+use super::{Error, Options, Zone};
 use crate::input::Table;
 
 /// The most rows drawn, counting the extra rows of lanes whose spans
@@ -31,9 +31,11 @@ pub struct TimelinePlan {
     pub(crate) by: Vec<String>,
     pub(crate) color: Option<String>,
     pub(crate) columns: Vec<ColumnUse>,
-    /// Times are milliseconds since 1970 in UTC or, when naive, as written.
-    pub(crate) naive: bool,
-    /// The chrono format of every tick label.
+    /// The zone times are shown in, or `None` to show them as written.
+    /// Times are milliseconds since 1970 in UTC, or with no zone, as
+    /// written.
+    pub(crate) zone: Option<Zone>,
+    /// The strftime format of every tick label.
     pub(crate) format: String,
     /// The first start and the end of the data: the last start or end.
     pub(crate) domain: [f64; 2],
@@ -100,13 +102,18 @@ struct Raw {
     value: Option<usize>,
 }
 
-pub(super) fn plan(table: &Table, flags: &Flags, options: Options) -> Result<TimelinePlan, Error> {
-    let cols: Vec<Typed> = table
+pub(super) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<TimelinePlan, Error> {
+    let mut cols: Vec<Typed> = table
         .columns
         .iter()
-        .map(|c| kinds::detect(c, options.detect_types))
+        .map(|c| kinds::detect(c, options))
         .collect();
     let roles = choose(table, &cols, flags)?;
+    roles
+        .end
+        .match_offsets(&mut cols, roles.start, &options.zone);
+    let zone = roles.end.zone(&cols, roles.start, &options.zone);
+    let calendar = zone.clone().unwrap_or_default();
     let ms = |i: usize, r: usize| cols[i].values[r].map(|v| v / 1000.0);
 
     let mut values: Vec<String> = Vec::new();
@@ -210,8 +217,7 @@ pub(super) fn plan(table: &Table, flags: &Flags, options: Options) -> Result<Tim
     let keys = assign_keys(&mut kept, &values);
 
     let spans = || kept.iter().flat_map(|l| &l.rows).flatten();
-    let dates_only =
-        spans().all(|s| s.start.rem_euclid(DAY_MS) == 0.0 && s.end.rem_euclid(DAY_MS) == 0.0);
+    let dates_only = spans().all(|s| calendar.starts_day(s.start) && calendar.starts_day(s.end));
     let end_col = roles.end.column();
     let columns = cols
         .iter()
@@ -236,7 +242,6 @@ pub(super) fn plan(table: &Table, flags: &Flags, options: Options) -> Result<Tim
             },
         })
         .collect();
-    let naive = roles.end.naive(&cols, roles.start);
     Ok(TimelinePlan {
         rows: table.rows,
         start: cols[roles.start].name.clone(),
@@ -244,7 +249,7 @@ pub(super) fn plan(table: &Table, flags: &Flags, options: Options) -> Result<Tim
         by: roles.by.iter().map(|&i| cols[i].name.clone()).collect(),
         color: roles.color.map(|i| cols[i].name.clone()),
         columns,
-        naive,
+        zone,
         format: time_format(last - first, dates_only).to_owned(),
         domain: [first, last],
         lanes: kept,
@@ -544,12 +549,7 @@ impl TimelinePlan {
             "color".into(),
             json!(self.color.clone().unwrap_or_default()),
         );
-        let zone = if self.naive {
-            "none, shown as written"
-        } else {
-            "UTC"
-        };
-        out.insert("time_zone".into(), json!(zone));
+        out.insert("time_zone".into(), json!(zone_name(self.zone.as_ref())));
         out.insert("time_labels".into(), json!(self.format));
         let types = self
             .columns
@@ -662,6 +662,7 @@ impl TimelinePlan {
 
     pub(super) fn warnings(&self) -> Vec<String> {
         let mut notes = Vec::new();
+        notes.extend(zone_warning(self.zone.as_ref()));
         if !self.left_out.is_empty() {
             let mut names: Vec<&str> = self.left_out.iter().take(5).map(String::as_str).collect();
             if self.left_out.len() > 5 {

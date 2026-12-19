@@ -14,8 +14,8 @@ use super::names;
 use super::spans::{
     self, End, Ends, GivenTimes, Key, LISTED_COLORS, Meaning, PALETTE, natural_cmp, why_ignored,
 };
-use super::times::{DAY_MS, time_format};
-use super::{Error, Options};
+use super::times::{time_format, zone_name, zone_warning};
+use super::{Error, Options, Zone};
 use crate::input::Table;
 
 /// The most rows drawn. A flame chart grows taller, rather than leaving
@@ -39,9 +39,11 @@ pub struct FlamePlan {
     /// The column of states, or `None` to color spans by name.
     pub(crate) color: Option<String>,
     pub(crate) columns: Vec<ColumnUse>,
-    /// Times are milliseconds since 1970 in UTC or, when naive, as written.
-    pub(crate) naive: bool,
-    /// The chrono format of every tick label.
+    /// The zone times are shown in, or `None` to show them as written.
+    /// Times are milliseconds since 1970 in UTC, or with no zone, as
+    /// written.
+    pub(crate) zone: Option<Zone>,
+    /// The strftime format of every tick label.
     pub(crate) format: String,
     /// The first start and the end of the data: the last start or end.
     pub(crate) domain: [f64; 2],
@@ -248,13 +250,18 @@ struct Node {
     added: bool,
 }
 
-pub(super) fn plan(table: &Table, flags: &Flags, options: Options) -> Result<FlamePlan, Error> {
-    let cols: Vec<Typed> = table
+pub(super) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<FlamePlan, Error> {
+    let mut cols: Vec<Typed> = table
         .columns
         .iter()
-        .map(|c| kinds::detect(c, options.detect_types))
+        .map(|c| kinds::detect(c, options))
         .collect();
     let roles = choose(&cols, flags)?;
+    roles
+        .end
+        .match_offsets(&mut cols, roles.start, &options.zone);
+    let zone = roles.end.zone(&cols, roles.start, &options.zone);
+    let calendar = zone.clone().unwrap_or_default();
     let text = |i: usize, r: usize| {
         let cell = &table.columns[i].cells[r];
         (!kinds::is_empty(cell)).then(|| label(cell))
@@ -423,7 +430,7 @@ pub(super) fn plan(table: &Table, flags: &Flags, options: Options) -> Result<Fla
 
     let dates_only = spans
         .iter()
-        .all(|s| s.start.rem_euclid(DAY_MS) == 0.0 && s.end.rem_euclid(DAY_MS) == 0.0);
+        .all(|s| calendar.starts_day(s.start) && calendar.starts_day(s.end));
     let (nest, nest_roles) = match roles.nest {
         Nesting::Ids { id, parent } => (
             Nest::Ids {
@@ -474,7 +481,7 @@ pub(super) fn plan(table: &Table, flags: &Flags, options: Options) -> Result<Fla
         nest,
         color: roles.color.map(|i| cols[i].name.clone()),
         columns,
-        naive: roles.end.naive(&cols, roles.start),
+        zone,
         format: time_format(last - first, dates_only).to_owned(),
         domain: [first, last],
         spans,
@@ -1170,12 +1177,7 @@ impl FlamePlan {
         }
         let color = self.color.as_deref().unwrap_or("the span's name");
         out.insert("color".into(), json!(color));
-        let zone = if self.naive {
-            "none, shown as written"
-        } else {
-            "UTC"
-        };
-        out.insert("time_zone".into(), json!(zone));
+        out.insert("time_zone".into(), json!(zone_name(self.zone.as_ref())));
         out.insert("time_labels".into(), json!(self.format));
         let types = self
             .columns
@@ -1313,6 +1315,7 @@ impl FlamePlan {
 
     pub(super) fn warnings(&self) -> Vec<String> {
         let mut warnings = Vec::new();
+        warnings.extend(zone_warning(self.zone.as_ref()));
         let n = &self.notes;
         let (id, parent, path) = match &self.nest {
             Nest::Ids { id, parent } => (id.as_str(), parent.as_str(), ""),

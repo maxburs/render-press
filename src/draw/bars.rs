@@ -11,6 +11,7 @@ use super::font;
 use super::scale::{self, Linear};
 use super::theme;
 use super::warnings::Warnings;
+use crate::plan::Zone;
 
 /// Text size in CSS pixels.
 const FONT: f64 = 12.0;
@@ -47,8 +48,10 @@ pub(super) struct Bars<'a> {
     pub(super) bars: Vec<Bar<'a>>,
     /// The first and last time in milliseconds, where open bars end.
     pub(super) domain: (f64, f64),
-    /// The chrono format of the tick labels.
+    /// The strftime format of the tick labels.
     pub(super) format: &'a str,
+    /// The zone times are shown in, or `None` to show them as written.
+    pub(super) zone: Option<&'a Zone>,
     pub(super) axis_title: String,
     pub(super) legend_title: Option<&'a str>,
     pub(super) legend: Vec<(String, RGBColor)>,
@@ -156,7 +159,8 @@ pub(super) fn draw(chart: &Bars, style: &Style) -> String {
     } else {
         0.0
     };
-    let sample = font::width(&scale::time_label(low as i64, chart.format), FONT);
+    let calendar = chart.zone.cloned().unwrap_or_default();
+    let sample = font::width(&calendar.label(low as i64, chart.format), FONT);
     let mut right = width - PAD;
     let mut x = Linear {
         domain: (low, high),
@@ -167,7 +171,7 @@ pub(super) fn draw(chart: &Bars, style: &Style) -> String {
     for _ in 0..2 {
         x.range = (left, right - fade);
         ticks = scale::fit_ticks(&x, sample, FONT, |count| {
-            scale::time_ticks(low, high, chart.format, count)
+            scale::time_ticks(low, high, chart.format, count, &calendar)
         });
         let overflow = ticks.last().map_or(0.0, |(v, l)| {
             x.map(*v) + font::width(l, FONT) / 2.0 - (width - 2.0)
@@ -271,7 +275,8 @@ pub(super) fn draw(chart: &Bars, style: &Style) -> String {
             c.text(label, (at, bottom + TICK), Anchor::Top, FONT, colors.text);
         }
         let center = ((left + right) / 2.0, bottom + TICK + ROW);
-        c.text(&chart.axis_title, center, Anchor::Top, FONT, colors.text);
+        let title = scale::time_title(&chart.axis_title, chart.zone, x.domain.0, x.domain.1);
+        c.text(&title, center, Anchor::Top, FONT, colors.text);
         warnings.draw(c, bottom + x_axis_h, &colors);
     })
 }

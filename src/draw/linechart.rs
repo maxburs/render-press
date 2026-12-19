@@ -9,7 +9,7 @@ use super::font;
 use super::scale::{self, Linear};
 use super::theme::{self, Colors};
 use super::warnings::Warnings;
-use crate::plan::{Kind, Line, LinePlan, X};
+use crate::plan::{Kind, Line, LinePlan, X, Zone};
 
 /// Text size in CSS pixels.
 const FONT: f64 = 12.0;
@@ -269,7 +269,13 @@ pub(super) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Strin
             c.text(label, (at, bottom + TICK), Anchor::Top, FONT, colors.text);
         }
         let center = ((left + right) / 2.0, bottom + TICK + ROW);
-        c.text(&x_title(plan), center, Anchor::Top, FONT, colors.text);
+        c.text(
+            &x_title(plan, x.domain),
+            center,
+            Anchor::Top,
+            FONT,
+            colors.text,
+        );
         warnings.draw(c, bottom + x_axis_h, &colors);
     })
 }
@@ -372,17 +378,12 @@ fn panel_title(plan: &LinePlan, members: &[usize], no_series: bool) -> Option<St
     }
 }
 
-fn x_title(plan: &LinePlan) -> String {
+fn x_title(plan: &LinePlan, (low, high): (f64, f64)) -> String {
     match &plan.x {
         X::Row => "row".to_owned(),
         X::Number { column } => column.clone(),
         X::Duration { column, unit } => format!("{column} ({})", unit.name()),
-        X::Datetime {
-            column,
-            naive: true,
-            ..
-        } => column.clone(),
-        X::Datetime { column, .. } => format!("{column} (UTC)"),
+        X::Datetime { column, zone, .. } => scale::time_title(column, zone.as_ref(), low, high),
     }
 }
 
@@ -416,9 +417,13 @@ fn fit_ticks(plan: &LinePlan, x: Linear) -> Vec<(f64, String)> {
         .iter()
         .flat_map(|line| line.segments.iter().flatten().chain(&line.dots))
         .all(|p| p[0].fract() == 0.0);
+    let calendar = match &plan.x {
+        X::Datetime { zone, .. } => zone.clone().unwrap_or_default(),
+        _ => Zone::utc(),
+    };
     let make = |count: usize| -> Vec<(f64, String)> {
         match &plan.x {
-            X::Datetime { format, .. } => scale::time_ticks(low, high, format, count),
+            X::Datetime { format, .. } => scale::time_ticks(low, high, format, count, &calendar),
             _ => {
                 let mut step = scale::nice_step(high - low, count);
                 if whole {
@@ -432,7 +437,7 @@ fn fit_ticks(plan: &LinePlan, x: Linear) -> Vec<(f64, String)> {
         }
     };
     let sample = match &plan.x {
-        X::Datetime { format, .. } => font::width(&scale::time_label(low as i64, format), FONT),
+        X::Datetime { format, .. } => font::width(&calendar.label(low as i64, format), FONT),
         _ => font::width(&scale::format_number(high, 1.0), FONT),
     };
     scale::fit_ticks(&x, sample, FONT, make)

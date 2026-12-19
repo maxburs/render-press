@@ -4,10 +4,10 @@
 
 use std::collections::HashSet;
 
-use chrono::{NaiveDate, NaiveTime};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::{Options, Zone};
 use crate::input::Column;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -106,7 +106,7 @@ pub(crate) fn is_empty(cell: &Value) -> bool {
     }
 }
 
-pub(crate) fn detect(column: &Column, detect_types: bool) -> Typed {
+pub(crate) fn detect(column: &Column, options: &Options) -> Typed {
     let present = column.cells.iter().filter(|c| !is_empty(c)).count();
     let mut typed = Typed {
         name: column.name.clone(),
@@ -130,14 +130,14 @@ pub(crate) fn detect(column: &Column, detect_types: bool) -> Typed {
         }
         Some(Kind::Datetime) => {
             typed.kind = Kind::Datetime;
-            set_datetimes(&mut typed, &column.cells);
+            set_datetimes(&mut typed, &column.cells, &options.zone);
         }
         Some(Kind::Bool) => {
             typed.kind = Kind::Bool;
             typed.values = column.cells.iter().map(bool_cell).collect();
         }
         Some(kind) => typed.kind = kind,
-        None => infer(&mut typed, &column.cells, detect_types),
+        None => infer(&mut typed, &column.cells, options),
     }
     if typed.kind == Kind::String {
         let distinct: HashSet<&str> = column
@@ -171,7 +171,7 @@ fn declared_kind(declared: &str) -> Option<Kind> {
     }
 }
 
-fn infer(typed: &mut Typed, cells: &[Value], detect_types: bool) {
+fn infer(typed: &mut Typed, cells: &[Value], options: &Options) {
     let (mut numbers, mut bools, mut strings, mut nested) = (false, false, false, false);
     for cell in cells.iter().filter(|c| !is_empty(c)) {
         match cell {
@@ -187,7 +187,7 @@ fn infer(typed: &mut Typed, cells: &[Value], detect_types: bool) {
             .filter_map(|c| c.as_str())
             .filter(|s| !s.is_empty())
     };
-    let all_texts = |parse: fn(&str) -> bool| detect_types && texts().all(parse);
+    let all_texts = |parse: fn(&str) -> bool| options.detect_types && texts().all(parse);
     let datetime = |s: &str| parse_datetime(s).is_some();
     let number = |s: &str| parse_number(s).is_some();
     let boolean = |s: &str| parse_bool(s).is_some();
@@ -204,7 +204,7 @@ fn infer(typed: &mut Typed, cells: &[Value], detect_types: bool) {
     typed.kind = kind;
     typed.converted = strings && matches!(kind, Kind::Datetime | Kind::Number | Kind::Bool);
     match kind {
-        Kind::Datetime => set_datetimes(typed, cells),
+        Kind::Datetime => set_datetimes(typed, cells, &options.zone),
         Kind::Number => {
             typed.values = cells.iter().map(number_cell).collect();
             typed.integers = cells.iter().all(|c| is_empty(c) || is_integer(c));
@@ -214,13 +214,23 @@ fn infer(typed: &mut Typed, cells: &[Value], detect_types: bool) {
     }
 }
 
-fn set_datetimes(typed: &mut Typed, cells: &[Value]) {
-    let mut offsets = false;
-    typed.values = cells
+/// Reads datetimes. In a column where some have an offset, those without
+/// are local times in `zone`.
+fn set_datetimes(typed: &mut Typed, cells: &[Value], zone: &Zone) {
+    let parsed: Vec<Option<(i64, bool)>> = cells
         .iter()
-        .map(|cell| {
-            let (micros, offset) = parse_datetime(cell.as_str()?)?;
-            offsets |= offset;
+        .map(|cell| parse_datetime(cell.as_str()?))
+        .collect();
+    let offsets = parsed.iter().flatten().any(|&(_, offset)| offset);
+    typed.values = parsed
+        .into_iter()
+        .map(|p| {
+            let (micros, offset) = p?;
+            let micros = if offsets && !offset {
+                zone.instant(micros)
+            } else {
+                micros
+            };
             Some(micros as f64)
         })
         .collect();
@@ -311,9 +321,10 @@ pub(crate) fn parse_datetime(s: &str) -> Option<(i64, bool)> {
     if b.len() < 10 || b[4] != b'-' || b[7] != b'-' {
         return None;
     }
-    let date = NaiveDate::from_ymd_opt(num(0, 4)? as i32, num(5, 2)?, num(8, 2)?)?;
+    let date =
+        jiff::civil::Date::new(num(0, 4)? as i16, num(5, 2)? as i8, num(8, 2)? as i8).ok()?;
     let mut i = 10;
-    let mut time = NaiveTime::MIN;
+    let mut time = jiff::civil::Time::midnight();
     if matches!(b.get(i), Some(b'T' | b't' | b' ')) {
         if b.get(i + 3) != Some(&b':') {
             return None;
@@ -338,9 +349,11 @@ pub(crate) fn parse_datetime(s: &str) -> Option<(i64, bool)> {
                 nanos = digits.parse::<u32>().ok()? * 10u32.pow(9 - digits.len() as u32);
             }
         }
-        time = NaiveTime::from_hms_nano_opt(hour, minute, second, nanos)?;
+        let small = |n: u32| i8::try_from(n).ok();
+        time = jiff::civil::Time::new(small(hour)?, small(minute)?, small(second)?, nanos as i32)
+            .ok()?;
     }
-    let mut offset_seconds = 0i64;
+    let mut offset_seconds = 0i32;
     let offset = i < b.len();
     match b.get(i) {
         None => {}
@@ -356,15 +369,21 @@ pub(crate) fn parse_datetime(s: &str) -> Option<(i64, bool)> {
             if minutes > 59 {
                 return None;
             }
-            offset_seconds = i64::from(hours * 3600 + minutes * 60);
+            offset_seconds = i32::try_from(hours * 3600 + minutes * 60).ok()?;
             if *sign == b'-' {
                 offset_seconds = -offset_seconds;
             }
         }
         _ => return None,
     }
-    let micros = date.and_time(time).and_utc().timestamp_micros() - offset_seconds * 1_000_000;
-    Some((micros, offset))
+    jiff::tz::Offset::from_seconds(offset_seconds).ok()?;
+    // Counted from 1970 in civil time, as jiff's instants end on 9999-12-30,
+    // and rounded down, so a time just before a daylight saving change stays
+    // before it.
+    let epoch = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
+    let nanos = date.to_datetime(time).duration_since(epoch).as_nanos();
+    let micros = i64::try_from(nanos.div_euclid(1000)).ok()?;
+    Some((micros - i64::from(offset_seconds) * 1_000_000, offset))
 }
 
 #[cfg(test)]
@@ -402,6 +421,11 @@ mod tests {
             parse_datetime("2026-01-02"),
             Some((base.0 - 10 * 3_600_000_000, false))
         );
+        assert_eq!(
+            parse_datetime("1969-12-31T23:59:59.9999999Z"),
+            Some((-1, true))
+        );
+        assert!(parse_datetime("9999-12-31").is_some());
         for s in [
             "2026-13-01",
             "2026-01-02T25:00",

@@ -53,14 +53,14 @@ pub(super) fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> S
         End::Duration { column } => format!("{} + {column}", plan.start),
         End::Changes => plan.start.clone(),
     };
-    let zone = if plan.naive { "" } else { " (UTC)" };
     bars::draw(
         &Bars {
             groups,
             bars,
             domain: (plan.domain[0], plan.domain[1]),
             format: &plan.format,
-            axis_title: format!("{axis}{zone}"),
+            zone: plan.zone.as_ref(),
+            axis_title: axis,
             legend_title: plan.color.as_deref(),
             legend,
             separate: !matches!(plan.end, End::Changes),

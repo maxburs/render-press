@@ -10,9 +10,15 @@ fn fixture(path: &str) -> String {
 }
 
 fn render(args: &[&str], stdin: Option<&[u8]>) -> Output {
+    render_in("UTC", args, stdin)
+}
+
+/// Runs `render` with `TZ` set to `tz`.
+fn render_in(tz: &str, args: &[&str], stdin: Option<&[u8]>) -> Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_render"))
         .args(args)
         .env("TERM_PROGRAM", "vscode")
+        .env("TZ", tz)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -404,5 +410,26 @@ fn a_flat_table_says_how_to_nest_it() {
         text(&out.stderr),
         "render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline\n\
          help: columns: name (string), start (datetime), end (datetime)\n"
+    );
+}
+
+#[test]
+fn times_are_shown_in_the_zone_tz_names() {
+    let csv = b"time,v\n2026-11-01T00:00:00-07:00,1\n2026-11-01T06:00:00-08:00,2\n";
+    let explain = |tz: &str| {
+        let out = render_in(tz, &["linechart", "--explain"], Some(csv));
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()
+    };
+    assert_eq!(
+        explain("America/Los_Angeles")["time_zone"],
+        "America/Los_Angeles"
+    );
+    let unknown = explain("America/Los_Angels");
+    assert_eq!(unknown["time_zone"], "UTC");
+    assert_eq!(
+        unknown["warnings"],
+        serde_json::json!([
+            "TZ=America/Los_Angels isn't a known time zone; times are drawn in UTC"
+        ])
     );
 }

@@ -2,7 +2,7 @@
 //! rules behind it on tiny tables.
 
 use render_press::input;
-use render_press::plan::{self, Error, Options, Plan, Request};
+use render_press::plan::{self, Error, Options, Plan, Request, Zone};
 use serde_json::{Value, json};
 
 fn read(path: &str) -> input::Table {
@@ -435,4 +435,17 @@ fn without_a_datetime_theres_nothing_to_draw() {
         not_a_time.message,
         "--start host is a string column, not a datetime"
     );
+}
+
+#[test]
+fn spans_keep_their_real_length_when_clocks_go_back() {
+    // The end has no offset, so it's read as local time: 02:30 PST.
+    let table = input::read(b"start,end\n2026-11-01T00:30:00-07:00,2026-11-01 02:30:00\n").unwrap();
+    let options = Options {
+        zone: Zone::named("America/Los_Angeles").unwrap(),
+        ..Options::default()
+    };
+    let plan = plan::plan(&table, &timeline(""), options).unwrap();
+    assert_eq!(spans(&plan), [": 0-3"]);
+    assert_eq!(plan.explain()["time_zone"], "America/Los_Angeles");
 }

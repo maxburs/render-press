@@ -6,9 +6,9 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::Error;
 use super::kinds::{Kind, Typed};
 use super::names;
+use super::{Error, Zone};
 
 /// Values without a fixed meaning that get colors of their own, longest
 /// first; the rest share one color.
@@ -186,6 +186,26 @@ impl Ends {
     /// there is one, have no offsets.
     pub(super) fn naive(self, cols: &[Typed], start: usize) -> bool {
         cols[start].naive && !matches!(self, Ends::Column(i) if !cols[i].naive)
+    }
+
+    /// When only one of the start and end columns has offsets, reads the
+    /// other's times as local times in `zone`, so both hold instants.
+    pub(super) fn match_offsets(self, cols: &mut [Typed], start: usize, zone: &Zone) {
+        let Ends::Column(end) = self else { return };
+        if cols[start].naive == cols[end].naive {
+            return;
+        }
+        let naive = if cols[start].naive { start } else { end };
+        for v in cols[naive].values.iter_mut().flatten() {
+            *v = zone.instant(*v as i64) as f64;
+        }
+        cols[naive].naive = false;
+    }
+
+    /// The zone a chart's times are shown in, or `None` to show them as
+    /// written.
+    pub(super) fn zone(self, cols: &[Typed], start: usize, zone: &Zone) -> Option<Zone> {
+        (!self.naive(cols, start)).then(|| zone.clone())
     }
 }
 

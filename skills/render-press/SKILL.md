@@ -55,9 +55,10 @@ differ by chart, with examples.
   another tool if you have one, or say that `render` can't draw it.
 - Times must be ISO 8601 text, such as `2026-01-02T10:00:00Z`, or Nushell
   datetimes. Numbers aren't read as Unix times.
-- Times with an offset, such as `Z` or `-07:00`, are drawn in UTC. Keep the
-  offsets anyway: times without one are drawn as written, so spans across a
-  daylight saving change come out wrong.
+- Times without an offset are drawn as written, so spans across a daylight
+  saving change come out wrong. Keep offsets such as `Z` or `-07:00`: `render`
+  draws those in the local time zone, the one `TZ` names or else the system's,
+  so `TZ=UTC` gives UTC.
 - Text such as `150ms` or `4 MB` isn't read as a duration or a size. Use plain
   numbers and put the unit in the column name, such as `took_ms`.
 - It draws at most 10 lines, 24 rows of timeline lanes and 64 rows of flame
