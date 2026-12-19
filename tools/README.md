@@ -41,6 +41,29 @@ node tools/term-harness/src/capture.ts --images-off shot.png out.bin
   VS Code's terminal reports its xterm.js version in reply to an XTVERSION
   query (`CSI > q`).
 
+`src/live.ts` runs a command in a pseudo-terminal connected live to the page,
+so the command's queries get the replies VS Code would send. When the command
+exits, it prints JSON with the `exitCode`, the `replies` and the `screen`'s
+text.
+
+```nu
+node tools/term-harness/src/live.ts --theme light-modern --shot /tmp/shot.png -- env TERM_PROGRAM=vscode render linechart data.csv
+node tools/term-harness/src/live.ts --type-before-replies 'ls\r' -- bash -c 'TERM_PROGRAM=vscode render linechart data.csv; read line; echo "[$line]"'
+```
+
+- `--shot out.png` saves a screenshot once the command exits.
+- `--theme dark-modern` or `--theme light-modern` gives the terminal VS
+  Code's colors, which xterm.js answers color queries with. Without it, the
+  terminal has xterm.js's default colors.
+- `--type keys --type-at-ms N` types keys N milliseconds after the start
+  (default 0); repeat both for more. `--type-before-replies keys` types them
+  just before xterm.js's first reply, as if typed while the command waited
+  for it. `\r` is Enter.
+- `--cols`, `--rows` and `--images-off` are as for `capture.ts`.
+- `render` only draws in terminals it knows by `TERM_PROGRAM` or `TERM`, and
+  the command gets the environment `live.ts` runs in, so set
+  `TERM_PROGRAM=vscode` in the command, as above.
+
 ## iterm-capture.nu
 
 Runs Nushell commands in a new iTerm2 window and screenshots just that window,
@@ -75,4 +98,7 @@ node tools/term-harness/src/capture.ts --rows 50 /tmp/shot.png /tmp/session.txt
 Nothing answers the terminal's queries, so the prompt waits briefly for its
 cursor-position replies; `--delay` (default 3 seconds) gives each command time
 to finish. `--cols` and `--rows` set the terminal size (default 100×50); give
-capture.ts the same size.
+capture.ts the same size. For a session whose queries are answered, run
+`nu -n` under `live.ts` instead. Type each command, and a last `exit\r`, with
+its own `--type-at-ms`, spaced so that no keys are waiting when `render`
+asks: if they are, it doesn't ask.

@@ -111,6 +111,12 @@ def tests [] {
       assert ($svg | str contains 'release #482')
       assert ($svg | str contains 'left out 3 spans with no started_at: Docs, build, publish')
     }
+    "a chart keeps its theme, unless to svg is given one": {||
+      let chart = open $DAILY_USERS | render linechart --theme dark
+      assert ($chart | to svg | str contains 'fill="#D0D0D0"')
+      assert ($chart | to svg --theme light | str contains 'fill="#333333"')
+      assert (open $DAILY_USERS | render linechart | to svg | str contains 'fill="#333333"')
+    }
     "warnings go to stderr, with --out too, and info only with --verbose": {||
       let dir = mktemp -d
       let out = $dir | path join steps.svg

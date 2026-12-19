@@ -1,8 +1,6 @@
-//! A plan's warnings, drawn small and muted under the chart's axis title,
-//! so a saved or pasted chart still says where it differs from its data.
-//! Every chart kind draws them the same way.
-
-use plotters::style::RGBColor;
+//! A plan's warnings, drawn small under the chart's axis title, each after a
+//! warning sign, so a saved or pasted chart still says where it differs from
+//! its data. Every chart kind draws them the same way.
 
 use super::canvas::{Anchor, Canvas};
 use super::font;
@@ -16,7 +14,6 @@ const PAD: f64 = 8.0;
 const ABOVE: f64 = 2.0;
 /// Before each warning, in amber. Inter has the glyph.
 const SIGN: &str = "⚠";
-const AMBER: RGBColor = RGBColor(0xd4, 0xa9, 0x1b);
 /// The most lines one warning wraps onto; past them it ends in `…`.
 const MAX_LINES: usize = 2;
 
@@ -58,9 +55,9 @@ impl Warnings {
         for (i, (first, line)) in self.lines.iter().enumerate() {
             let y = top + ABOVE + LINE * (i as f64 + 0.5);
             if *first {
-                c.text(SIGN, (PAD, y), Anchor::Left, FONT, AMBER);
+                c.text(SIGN, (PAD, y), Anchor::Left, FONT, colors.sign);
             }
-            c.text(line, (self.indent, y), Anchor::Left, FONT, colors.axis);
+            c.text(line, (self.indent, y), Anchor::Left, FONT, colors.warning);
         }
     }
 }

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
-use render_press::draw::{self, Height, Style, Theme};
+use render_press::draw::{self, Height, Style, TerminalColors, Theme};
 use render_press::plan::{self, Options, Plan, Request, Zone};
 use render_press::{input, terminal};
 
@@ -31,12 +31,17 @@ column or span mixes them with times that have one: then they're read as
 local time.
 
 It draws inline in iTerm2, kitty and VS Code's terminal, as wide as the
-terminal and no taller than it. --height sets its height in terminal rows,
-though timelines and flame charts stop short once their bars are as thick as
-they get. Elsewhere, or when stdout isn't a terminal, as in a script or a
-coding agent, it says why on stderr and exits with 1: use --out to write a
-file, or --explain to see the columns it picked. It warns on stderr and under
-the chart when it leaves data out, such as CSV fields past the header, or when
+terminal and no taller than it. It asks the terminal for its colors and
+whether it shows images, and draws in dark colors if it gets no colors;
+--theme dark or light draws in fixed colors instead, and RENDER_NO_QUERIES=1
+stops it asking. --height sets its height in terminal rows, though timelines
+and flame charts stop short once their bars are as thick as they get.
+Elsewhere, or when stdout isn't a terminal, as in a script or a coding agent,
+it says why on stderr and exits with 1: use --out to write a file, or
+--explain to see the columns it picked. It does the same when the terminal
+answers without saying it shows images, as VS Code's does until
+terminal.integrated.enableImages is on. It warns on stderr and under the
+chart when it leaves data out, such as CSV fields past the header, or when
 the data could mislead, such as a few words keeping a column as text or times
 with no offset read as local time.
 
@@ -238,7 +243,7 @@ struct Common {
     /// Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
     #[arg(long)]
     out: Option<PathBuf>,
-    /// dark or light [default: dark inline, light for --out]
+    /// dark or light [default: the terminal's colors inline, light for --out]
     #[arg(long)]
     theme: Option<Theme>,
     /// Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
@@ -388,15 +393,32 @@ fn fill(rows: Option<u16>) -> Option<Height> {
 }
 
 fn show(plan: &Plan, theme: Option<Theme>, rows: Option<u16>) -> Result<(), String> {
-    let fit = terminal::fit(&terminal::Env::current()).map_err(|why| {
+    let env = terminal::Env::current();
+    let didnt_draw = |why: terminal::Unsupported| {
         format!(
             "render: didn't draw a {} ({}): {why}. Use --out chart.png or --out chart.md to write a file, or --explain.",
             plan.chart(),
             plan.summary()
         )
-    })?;
+    };
+    let fit = terminal::fit(&env).map_err(didnt_draw)?;
+    let answers = match terminal::ask() {
+        terminal::Outcome::Answered(answers) => Some(answers),
+        terminal::Outcome::Skipped => None,
+        terminal::Outcome::Interrupted => std::process::exit(130),
+    };
+    if let Some(answers) = &answers {
+        terminal::images_on(&env, answers).map_err(didnt_draw)?;
+    }
+    let terminal_theme = answers.and_then(|a| {
+        Some(Theme::Terminal(TerminalColors {
+            foreground: a.foreground?,
+            background: a.background?,
+            ansi: a.ansi,
+        }))
+    });
     let style = Style {
-        theme: theme.unwrap_or(Theme::Dark),
+        theme: theme.or(terminal_theme).unwrap_or(Theme::Dark),
         width: fit.width,
         height: fill(rows).unwrap_or(fit.max_height.map_or(Height::Auto, Height::AtMost)),
     };

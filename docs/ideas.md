@@ -51,10 +51,12 @@ Later ideas are rough: none is a commitment. Add ideas freely.
   theme by default.
 - **MVP1** Inline charts as wide as the terminal; `--height` sets the height
   in terminal rows, or in a file 16 pixels a row (32 in a PNG).
-- **later** Colors from the terminal's own palette, foreground and background,
+- **MVP1** Colors from the terminal's own palette, foreground and background,
   read by querying it (OSC 4, 10 and 11), and a hint when VS Code's images are
-  off; proposed in
+  off; accepted in
   [Asking the terminal for its colors](./rfc/2026-12-19-terminal-queries/README.md).
+- **later** More line colors derived from the terminal's palette, instead of
+  falling back to Tableau 10 when a chart needs more than six.
 - **later** VS Code only: open the chart in an editor tab, where it's sharp,
   until xterm.js draws inline images at the screen's resolution instead of
   scaling them up on Retina screens.

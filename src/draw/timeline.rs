@@ -8,6 +8,8 @@ use crate::plan::{End, Meaning, TimelinePlan};
 
 pub(super) fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> String {
     let meaning = |key: Option<usize>| key.map_or(Meaning::Palette(0), |k| plan.keys[k].meaning);
+    let spans = || plan.lanes.iter().flat_map(|l| &l.rows).flatten();
+    let states = theme::states(style.theme, spans().map(|span| meaning(span.key)));
     let mut groups = Vec::new();
     let mut bars = Vec::new();
     let mut row = 0;
@@ -21,7 +23,7 @@ pub(super) fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> S
                 row,
                 start: span.start,
                 end: span.end,
-                color: theme::state_color(meaning(span.key), style.theme),
+                color: states.color(meaning(span.key)),
                 label: span.key.map(|k| plan.keys[k].value.as_str()),
                 open: span.open,
             }));
@@ -30,14 +32,14 @@ pub(super) fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> S
     }
     // Downtime is often a sliver between long states: draw it last, so the
     // pixel it shares with its neighbors is red.
-    let bad = theme::state_color(Meaning::Bad, style.theme);
+    let bad = states.color(Meaning::Bad);
     bars.sort_by_key(|bar| bar.color == bad);
 
     let mut legend: Vec<(String, _)> = plan
         .keys
         .iter()
         .filter(|k| k.meaning != Meaning::Other)
-        .map(|k| (k.value.clone(), theme::state_color(k.meaning, style.theme)))
+        .map(|k| (k.value.clone(), states.color(k.meaning)))
         .collect();
     let others = plan
         .keys
@@ -45,7 +47,7 @@ pub(super) fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> S
         .filter(|k| k.meaning == Meaning::Other)
         .count();
     if others > 0 {
-        let color = theme::state_color(Meaning::Other, style.theme);
+        let color = states.color(Meaning::Other);
         legend.push((format!("{others} others"), color));
     }
     let axis = match &plan.end {

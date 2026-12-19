@@ -1,7 +1,7 @@
 //! Drawn charts: a few SVGs in full, and for every fixture a check that each
 //! line or span the plan keeps is actually drawn.
 
-use render_press::draw::{self, Height, Style, Theme};
+use render_press::draw::{self, Height, Style, TerminalColors, Theme};
 use render_press::input;
 use render_press::plan::{self, Options, Plan, Request, Zone};
 use serde_json::Value;
@@ -449,4 +449,148 @@ fn time_axes_name_the_zone_they_show() {
     };
     let plan = plan::plan(&table, &request, options).unwrap();
     assert!(draw::svg(&plan, &Style::saved()).contains("\nday (PDT/PST)\n</text>"));
+}
+
+const DARK_MODERN: [&str; 16] = [
+    "000000", "cd3131", "0dbc79", "e5e510", "2472c8", "bc3fbc", "11a8cd", "e5e5e5", "666666",
+    "f14c4c", "23d18b", "f5f543", "3b8eea", "d670d6", "29b8db", "e5e5e5",
+];
+const LIGHT_MODERN: [&str; 16] = [
+    "000000", "cd3131", "107c10", "949800", "0451a5", "bc05bc", "0598bc", "555555", "666666",
+    "f14c4c", "14ce14", "b5ba00", "3b8eea", "d670d6", "29b8db", "a5a5a5",
+];
+
+fn rgb(hex: &str) -> [u8; 3] {
+    let n = u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap();
+    [(n >> 16) as u8, (n >> 8) as u8, n as u8]
+}
+
+/// VS Code's terminal colors, as it answers them.
+fn terminal(background: &str, foreground: &str, ansi: [&str; 16]) -> Style {
+    Style {
+        theme: Theme::Terminal(TerminalColors {
+            foreground: rgb(foreground),
+            background: rgb(background),
+            ansi: ansi.map(|c| Some(rgb(c))),
+        }),
+        width: 800,
+        height: Height::Auto,
+    }
+}
+
+/// A line chart with a line for each of `n` series.
+fn series(n: usize) -> Plan {
+    let mut csv = String::from("time,users,platform\n");
+    for i in 0..n {
+        for day in ["2026-01-01", "2026-01-02"] {
+            csv.push_str(&format!("{day},{},p{i}\n", i + 1));
+        }
+    }
+    plan_bytes(csv.as_bytes())
+}
+
+/// The colors of the lines drawn, leaving out the legend's swatches.
+fn line_colors(svg: &str) -> Vec<String> {
+    svg.split("<polyline")
+        .filter(|p| p.contains(r#"stroke-width="3" points="#))
+        .map(|p| p.split_once("stroke=\"#").unwrap().1[..6].to_lowercase())
+        .collect()
+}
+
+/// WCAG contrast between two colors.
+fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
+    let linear = |v: u8| {
+        let s = f64::from(v) / 255.0;
+        if s <= 0.04045 {
+            s / 12.92
+        } else {
+            ((s + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let lum = |c: [u8; 3]| 0.2126 * linear(c[0]) + 0.7152 * linear(c[1]) + 0.0722 * linear(c[2]);
+    let (a, b) = (lum(a), lum(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+#[test]
+fn inline_charts_take_the_terminals_colors() {
+    let svg = draw::svg(&series(3), &terminal("181818", "cccccc", DARK_MODERN));
+    let mut lines = line_colors(&svg);
+    lines.sort();
+    // Blue, yellow and red, in VS Code's Dark Modern
+    assert_eq!(lines, ["2472c8", "cd3131", "e5e510"]);
+    assert!(svg.contains(r##"fill="#CCCCCC""##));
+}
+
+#[test]
+fn faint_lines_are_darkened_on_a_light_background() {
+    let svg = draw::svg(&series(6), &terminal("f8f8f8", "3b3b3b", LIGHT_MODERN));
+    let lines = line_colors(&svg);
+    assert_eq!(lines.len(), 6);
+    assert!(lines.contains(&"0451a5".to_owned()), "{lines:?}");
+    // Light Modern's yellow, and its bright yellow, are too faint
+    assert!(!lines.iter().any(|c| c == "949800" || c == "b5ba00"));
+    for line in &lines {
+        assert!(contrast(rgb(line), rgb("f8f8f8")) >= 3.0, "{line}");
+    }
+}
+
+#[test]
+fn lines_fall_back_to_tableau_when_the_palette_wont_do() {
+    let tableau_blue = "4e79a7".to_owned();
+    let dark = terminal("181818", "cccccc", DARK_MODERN);
+    assert!(line_colors(&draw::svg(&series(7), &dark)).contains(&tableau_blue));
+
+    // Cyan as blue as blue: fine until a chart needs both
+    let mut alike = DARK_MODERN;
+    alike[6] = "2472c9";
+    let alike = terminal("181818", "cccccc", alike);
+    assert!(!line_colors(&draw::svg(&series(3), &alike)).contains(&tableau_blue));
+    assert!(line_colors(&draw::svg(&series(4), &alike)).contains(&tableau_blue));
+}
+
+#[test]
+fn lines_show_even_on_a_mid_gray_background() {
+    let pure = [
+        "000000", "ff0000", "00ff00", "ffff00", "0000ff", "ff00ff", "00ffff", "ffffff", "000000",
+        "ff0000", "00ff00", "ffff00", "0000ff", "ff00ff", "00ffff", "ffffff",
+    ];
+    for count in [6, 7] {
+        let svg = draw::svg(&series(count), &terminal("757575", "ffffff", pure));
+        for line in line_colors(&svg) {
+            assert!(
+                contrast(rgb(&line), rgb("757575")) >= 3.0,
+                "{count} lines: {line}"
+            );
+        }
+    }
+}
+
+#[test]
+fn states_take_the_palettes_green_and_red() {
+    let plan = timeline_bytes(
+        b"entity,state,last_changed
+a,on,2026-01-01T00:00:00Z
+a,unavailable,2026-01-01T01:00:00Z
+a,on,2026-01-01T02:00:00Z
+b,on,2026-01-01T00:00:00Z
+",
+    );
+    let svg = draw::svg(&plan, &terminal("181818", "cccccc", DARK_MODERN));
+    assert!(svg.contains(r##"fill="#0DBC79""##) && svg.contains(r##"fill="#CD3131""##));
+
+    let mut five = String::from("entity,state,last_changed\n");
+    for (i, state) in ["v1", "v2", "v3", "v4", "v5"].iter().enumerate() {
+        five.push_str(&format!(
+            "a,{state},2026-01-01T0{i}:00:00Z\nb,{state},2026-01-01T0{i}:00:00Z\n"
+        ));
+    }
+    let svg = draw::svg(
+        &timeline_bytes(five.as_bytes()),
+        &terminal("181818", "cccccc", DARK_MODERN),
+    );
+    assert!(
+        svg.contains(r##"fill="#4E79A7""##),
+        "more than four others use Tableau"
+    );
 }

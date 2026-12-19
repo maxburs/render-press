@@ -22,6 +22,17 @@ pub enum Theme {
     Dark,
     /// A white background, for files.
     Light,
+    /// A transparent background, in the terminal's own colors.
+    Terminal(TerminalColors),
+}
+
+/// The colors a terminal said it uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TerminalColors {
+    pub foreground: [u8; 3],
+    pub background: [u8; 3],
+    /// The 16 ANSI colors, normal then bright; `None` where it didn't say.
+    pub ansi: [Option<[u8; 3]>; 16],
 }
 
 impl FromStr for Theme {

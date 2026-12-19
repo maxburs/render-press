@@ -4,7 +4,9 @@
   inline-image output can be checked from a screenshot without a real terminal.
   src/capture.ts drives it headless.
 
-  Query parameters: cols, rows, fontSize, and images=off (VS Code's default).
+  Query parameters: cols, rows, fontSize, images=off (VS Code's default), and
+  theme=dark-modern or light-modern for VS Code's colors, which it answers
+  color queries with.
   feedBase64(b64) writes terminal output and resolves to the cursor position
   and anything the terminal sent back.
 
@@ -23,12 +25,33 @@
 <script src="node_modules/@xterm/addon-image/lib/addon-image.js"></script>
 <script>
   const q = new URLSearchParams(location.search);
+  const keys = [
+    "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white", "brightBlack", "brightRed",
+    "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan", "brightWhite",
+  ];
+  const ansi = (colors) => Object.fromEntries(colors.map((c, i) => [keys[i], c]));
+  const themes = {
+    "dark-modern": {
+      background: "#181818", foreground: "#cccccc", ...ansi([
+        "#000000", "#cd3131", "#0dbc79", "#e5e510", "#2472c8", "#bc3fbc", "#11a8cd", "#e5e5e5",
+        "#666666", "#f14c4c", "#23d18b", "#f5f543", "#3b8eea", "#d670d6", "#29b8db", "#e5e5e5",
+      ]),
+    },
+    "light-modern": {
+      background: "#f8f8f8", foreground: "#3b3b3b", ...ansi([
+        "#000000", "#cd3131", "#107c10", "#949800", "#0451a5", "#bc05bc", "#0598bc", "#555555",
+        "#666666", "#f14c4c", "#14ce14", "#b5ba00", "#3b8eea", "#d670d6", "#29b8db", "#a5a5a5",
+      ]),
+    },
+  };
+  const theme = themes[q.get("theme")] ?? { background: "#1f1f1f" };
+  document.body.style.background = theme.background;
   const term = new Terminal({
     cols: Number(q.get("cols") ?? 100),
     rows: Number(q.get("rows") ?? 30),
     fontFamily: "Menlo, monospace",
     fontSize: Number(q.get("fontSize") ?? 12),
-    theme: { background: "#1f1f1f" },
+    theme,
     // A pty turns "\n" into "\r\n"; captured output skips the pty.
     convertEol: true,
     allowProposedApi: true,

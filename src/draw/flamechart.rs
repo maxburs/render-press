@@ -9,6 +9,7 @@ use crate::plan::{End, FlamePlan, Meaning};
 
 pub(super) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> String {
     let meaning = |key: Option<usize>| key.map_or(Meaning::Unknown, |k| plan.keys[k].meaning);
+    let states = theme::states(style.theme, plan.spans.iter().map(|s| meaning(s.key)));
     let tops: Vec<Group> = plan
         .bands
         .iter()
@@ -33,7 +34,7 @@ pub(super) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Stri
             row: span.row,
             start: span.start,
             end: span.end,
-            color: theme::state_color(meaning(span.key), style.theme),
+            color: states.color(meaning(span.key)),
             label: Some(span.name.as_str()),
             open: span.open,
         })
@@ -58,7 +59,7 @@ pub(super) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Stri
             .keys
             .iter()
             .filter(|k| k.meaning != Meaning::Other)
-            .map(|k| (k.value.clone(), theme::state_color(k.meaning, style.theme)))
+            .map(|k| (k.value.clone(), states.color(k.meaning)))
             .collect();
         let others = plan
             .keys
@@ -66,7 +67,7 @@ pub(super) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Stri
             .filter(|k| k.meaning == Meaning::Other)
             .count();
         if others > 0 {
-            let color = theme::state_color(Meaning::Other, style.theme);
+            let color = states.color(Meaning::Other);
             legend.push((format!("{others} others"), color));
         }
         legend

@@ -20,7 +20,7 @@ export def "render linechart" [
   --by: oneof<string, list<string>>  # column or columns that split the rows into one line per value
   --explain             # return the chosen columns instead of a chart
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
-  --theme: string       # dark or light (default: dark inline, light in files)
+  --theme: string       # dark or light (default: the terminal's colors inline, light in files)
   --height: int         # height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG (default: what the chart needs, up to the terminal's height inline)
   --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
   --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
@@ -41,7 +41,7 @@ export def "render timeline" [
   --color: string       # column that colors the spans, such as a state or result
   --explain             # return the chosen columns instead of a chart
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
-  --theme: string       # dark or light (default: dark inline, light in files)
+  --theme: string       # dark or light (default: the terminal's colors inline, light in files)
   --height: int         # height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG (default: what the chart needs, up to the terminal's height inline)
   --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
   --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
@@ -66,7 +66,7 @@ export def "render flamechart" [
   --path: string        # column with each span's path: a list, or text split on / or ;
   --explain             # return the chosen columns instead of a chart
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
-  --theme: string       # dark or light (default: dark inline, light in files)
+  --theme: string       # dark or light (default: the terminal's colors inline, light in files)
   --height: int         # height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG (default: what the chart needs, up to the terminal's height inline)
   --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
   --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
@@ -77,33 +77,36 @@ export def "render flamechart" [
 
 # Draw a chart inline, or say why not
 export def "render show" [
-  --theme: string = dark  # dark or light
+  --theme: string  # dark or light (default: the chart's --theme, else the terminal's colors)
 ]: record -> nothing {
   let chart = $in | expect-chart 'render show'
+  let theme = flag theme ($theme | default $chart.theme?)
   # render prints why it can't draw, so there's nothing to add.
-  try { $chart.plan | ^render draw --to terminal --theme $theme ...(flag height $chart.height?) } catch { null }
+  try { $chart.plan | ^render draw --to terminal ...$theme ...(flag height $chart.height?) } catch { null }
 }
 
 # Convert a chart to PNG bytes; `save chart.png` uses this
 export def "to png" [
-  --theme: string = light  # light or dark
+  --theme: string          # light or dark (default: the chart's --theme, else light)
   --width: int = 800       # in CSS pixels; the PNG is twice this
 ]: [record -> binary, binary -> binary] {
   let chart = $in
   # `save x.png` calls this for any value, not only charts: pass bytes through.
   if ($chart | describe) == binary { return $chart }
   let chart = $chart | expect-chart 'to png'
+  let theme = $theme | default $chart.theme? | default light
   $chart.plan | ^render draw --to png --theme $theme --width $width ...(flag height $chart.height?) | into binary
 }
 
 # Convert a chart to SVG text; `save chart.svg` uses this
 export def "to svg" [
-  --theme: string = light  # light or dark
+  --theme: string          # light or dark (default: the chart's --theme, else light)
   --width: int = 800       # in CSS pixels
 ]: [record -> string, string -> string] {
   let chart = $in
   if ($chart | describe) == string { return $chart }
   let chart = $chart | expect-chart 'to svg'
+  let theme = $theme | default $chart.theme? | default light
   $chart.plan | ^render draw --to svg --theme $theme --width $width ...(flag height $chart.height?) | decode utf-8
 }
 
@@ -134,7 +137,7 @@ def chart [name: string, flags: list<string>, o: record]: any -> any {
   let made = call-render $name ($flags | append '--plan') $json | from json
   if $o.verbose { for info in $made.info { print -e $"render ($name): ($info)" } }
   for warning in $made.warnings { print -e $"render ($name): warning: ($warning)" }
-  {$MARKER: chart, chart: $name, summary: $made.summary, height: $o.height, plan: $made.plan}
+  {$MARKER: chart, chart: $name, summary: $made.summary, theme: $o.theme, height: $o.height, plan: $made.plan}
 }
 
 # Runs render, turning a failure into a Nushell error with its help, and

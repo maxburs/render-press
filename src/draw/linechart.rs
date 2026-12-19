@@ -6,7 +6,7 @@ use plotters::style::RGBColor;
 use super::canvas::{self, Anchor, Canvas};
 use super::font;
 use super::scale::{self, Linear};
-use super::theme::{self, Colors};
+use super::theme::{self, Colors, Lines};
 use super::warnings::Warnings;
 use super::{Height, Style};
 use crate::plan::{Kind, Line, LinePlan, X, Zone};
@@ -51,6 +51,14 @@ pub(super) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Strin
         }
     }
     let dashed = !series.is_empty() && plan.panels.iter().any(|p| p.len() > 1);
+    let lines = theme::lines(
+        style.theme,
+        if series.is_empty() {
+            plan.y.len()
+        } else {
+            series.len()
+        },
+    );
     let panel_of = |measure: usize| plan.panels.iter().position(|p| p.contains(&measure));
     let dash_of = |measure: usize| {
         let p = &plan.panels[panel_of(measure).unwrap_or(0)];
@@ -62,11 +70,11 @@ pub(super) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Strin
         }
     };
     let color_of = |line: &Line| match &line.series {
-        Some(name) => theme::line_color(series.iter().position(|s| s == name).unwrap_or(0)),
-        None => theme::line_color(line.measure),
+        Some(name) => lines.color(series.iter().position(|s| s == name).unwrap_or(0)),
+        None => lines.color(line.measure),
     };
 
-    let (title, entries) = legend(plan, &series, &colors, dashed, &dash_of);
+    let (title, entries) = legend(plan, &series, &colors, &lines, dashed, &dash_of);
     let legend_rows = place_legend(title.as_deref(), &entries, width);
     let rows = legend_rows
         .iter()
@@ -293,6 +301,7 @@ fn legend(
     plan: &LinePlan,
     series: &[&str],
     colors: &Colors,
+    lines: &Lines,
     dashed: bool,
     dash_of: &dyn Fn(usize) -> Option<(f64, f64)>,
 ) -> (Option<String>, Vec<Entry>) {
@@ -310,7 +319,7 @@ fn legend(
             .enumerate()
             .map(|(m, measure)| Entry {
                 label: measure.column.clone(),
-                color: theme::line_color(m),
+                color: lines.color(m),
                 dash: None,
             })
             .collect();
@@ -321,7 +330,7 @@ fn legend(
         .enumerate()
         .map(|(i, name)| Entry {
             label: (*name).to_owned(),
-            color: theme::line_color(i),
+            color: lines.color(i),
             dash: None,
         })
         .collect();

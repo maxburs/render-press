@@ -1,6 +1,7 @@
 # RFC: Asking the terminal for its colors
 
-**Status:** proposed.
+**Status:** accepted, with lines in the terminal's colors. See
+[Outcome](#outcome).
 
 `render` draws inline charts in fixed colors made for a dark terminal, and
 never asks the terminal anything. This RFC proposes asking it, just before
@@ -30,8 +31,9 @@ Accepting this RFC means:
 6. This reverses the [first release's](../2026-12-13-first-release/README.md#5-the-terminal)
    decision that `render` "never queries the terminal", for inline charts.
 
-One choice is left for Max: whether lines use the terminal's colors, or only
-the text, grid and axes do. See [Line colors](#line-colors).
+One choice was left for Max: whether lines use the terminal's colors, or only
+the text, grid and axes do. He chose the terminal's colors; see
+[Line colors](#line-colors).
 
 ## Why
 
@@ -187,7 +189,8 @@ tools/term-harness.
 
 ## Line colors
 
-Max to choose: lines in the palette, as above, or in Tableau 10 everywhere.
+Max chose between lines in the palette, as above, and Tableau 10
+everywhere. He chose the palette.
 
 | | The palette | Tableau 10 |
 |---|---|---|
@@ -275,7 +278,43 @@ calls need `unsafe` blocks, the first in `render`.
   points, and `render` could draw at a higher resolution when cells are
   larger than the 8×16 it assumes. Untested.
 - **Caching,** as above.
+- **More colors from the palette.** Where the palette's six colors aren't
+  enough, derive more from them instead of falling back to Tableau 10. Max
+  asked for this if the palette proves too restrictive.
 
 ## Outcome
 
-Pending.
+Accepted on 2026-12-19, with lines in the palette. Max: "Let's use the
+terminal palette. If that ever becomes too restrictive, let's derive
+additional colors from it."
+
+The first version falls back to Tableau 10 as proposed: when a chart needs
+more than six line colors or more than four other state values, or when two
+of the palette's colors are too alike. When the terminal doesn't answer its
+colors, the chart is drawn in the fixed dark theme. Deriving more colors from
+the palette instead of falling back is listed under [Later](#later).
+
+### As built
+
+Built as proposed, except:
+
+- `render` waits for replies with the terminal's own read timeout (`VMIN` 0
+  and `VTIME` 1, so each read gives up after a tenth of a second) instead of
+  `select()`. That leaves one `unsafe` block, for `TIOCSTI`. A terminal that
+  never answers costs 1 second and no CPU.
+- It doesn't ask when the terminal is already in raw mode, as when another
+  program, or another `render`, is reading keys one at a time.
+- On macOS, turning canonical mode back on sets `PENDIN`, so unread keys
+  typed before `render` started, already echoed once, are echoed again on the
+  line where the next program reads them.
+- In the Nushell module, `to png` and `to svg` also use the chart's
+  `--theme` unless given their own, as `render show` does.
+- [`tools/term-harness/src/live.ts`](../../../tools/README.md#term-harness)
+  runs a command connected live to xterm.js, which answers the queries in VS
+  Code's Dark Modern or Light Modern colors.
+
+Checked in xterm.js with both themes and with images off, with keys typed
+before and during the queries, with Ctrl-C, and through the Nushell display
+hook. kitty, VS Code itself, SSH and Linux are still untested. If another
+program kills `render` with a signal during the wait, the terminal is left in
+raw mode.

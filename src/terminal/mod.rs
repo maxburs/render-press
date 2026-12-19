@@ -1,11 +1,60 @@
 //! Shows a PNG inline in terminals known to support the kitty graphics
-//! protocol: iTerm2, VS Code and kitty. It never queries the terminal, so
-//! nothing waits on a reply, and it writes nothing when output is captured.
+//! protocol: iTerm2, VS Code and kitty, and asks them for their colors and
+//! whether images are on. It writes nothing when output is captured.
 
 use std::fmt;
 use std::io::{self, IsTerminal, Write};
 
 use base64::Engine;
+
+#[cfg(unix)]
+mod query;
+
+#[cfg(unix)]
+pub use query::ask;
+
+/// Asks only on Unix.
+#[cfg(not(unix))]
+pub fn ask() -> Outcome {
+    Outcome::Skipped
+}
+
+pub type Rgb = [u8; 3];
+
+/// What the terminal said when [`ask`]ed.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Answers {
+    pub foreground: Option<Rgb>,
+    pub background: Option<Rgb>,
+    /// The 16 ANSI colors: the 8 normal ones, then the 8 bright ones.
+    pub ansi: [Option<Rgb>; 16],
+    /// Whether it answered the kitty graphics query, so shows kitty images.
+    pub kitty: bool,
+    /// Whether it answered DA1, asked last, so it won't answer anything else.
+    pub finished: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Outcome {
+    /// It didn't ask: turned off, not in the foreground, keys were waiting,
+    /// or an error.
+    Skipped,
+    /// Ctrl-C was typed while it read the replies.
+    Interrupted,
+    Answered(Answers),
+}
+
+/// Whether the terminal's answers allow an image: one that answered DA1 but
+/// not the kitty query doesn't show kitty images.
+pub fn images_on(env: &Env, answers: &Answers) -> Result<(), Unsupported> {
+    if !answers.finished || answers.kitty {
+        return Ok(());
+    }
+    // GNU screen inside VS Code keeps TERM_PROGRAM=vscode
+    let vscode = env.term_program.as_deref() == Some("vscode")
+        && !env.term.as_deref().is_some_and(|t| t.starts_with("screen"));
+    Err(Unsupported::ImagesOff { vscode })
+}
 
 /// What `render` knows about where its output goes.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,6 +85,10 @@ pub enum Unsupported {
         term_program: Option<String>,
         term: Option<String>,
     },
+    /// It answered, but not that it shows images.
+    ImagesOff {
+        vscode: bool,
+    },
 }
 
 impl fmt::Display for Unsupported {
@@ -48,6 +101,14 @@ impl fmt::Display for Unsupported {
                 term_program.as_deref().unwrap_or(""),
                 term.as_deref().unwrap_or("")
             ),
+            Unsupported::ImagesOff { vscode: true } => f.write_str(
+                "VS Code's terminal didn't answer that it shows images: turn on \
+                 terminal.integrated.enableImages in its settings, and check \
+                 terminal.integrated.gpuAcceleration isn't off",
+            ),
+            Unsupported::ImagesOff { vscode: false } => {
+                f.write_str("the terminal didn't answer that it shows images")
+            }
         }
     }
 }
@@ -163,6 +224,26 @@ mod tests {
             ..env(Some("iTerm.app"), None)
         };
         assert_eq!(fit(&captured), Err(Unsupported::NotATerminal));
+    }
+
+    #[test]
+    fn images_are_off_when_only_da1_is_answered() {
+        let off = Answers {
+            finished: true,
+            ..Answers::default()
+        };
+        assert_eq!(
+            images_on(&env(Some("vscode"), Some("xterm-256color")), &off),
+            Err(Unsupported::ImagesOff { vscode: true })
+        );
+        assert_eq!(
+            images_on(&env(Some("vscode"), Some("screen-256color")), &off),
+            Err(Unsupported::ImagesOff { vscode: false })
+        );
+        let on = Answers { kitty: true, ..off };
+        assert_eq!(images_on(&env(Some("vscode"), None), &on), Ok(()));
+        let silent = Answers::default();
+        assert_eq!(images_on(&env(Some("vscode"), None), &silent), Ok(()));
     }
 
     #[test]
