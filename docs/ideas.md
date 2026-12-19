@@ -88,7 +88,8 @@ Later ideas are rough: none is a commitment. Add ideas freely.
   `render init nu`.
 - **later** Published as render-press, installing `render`, with install
   instructions for others.
-- **later** An agent skill: render, look at the image, adjust.
+- **MVP1** An agent skill, [skills/render-press](../skills/render-press/SKILL.md):
+  render, look at the image, adjust.
 
 ## Development aids
 

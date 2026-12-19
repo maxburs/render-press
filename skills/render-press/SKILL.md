@@ -1,0 +1,60 @@
+---
+name: render-press
+description: Plot data as an image with the `render` command, which picks the columns by itself. Use it when the user wants a chart, graph or plot of tabular, metric, log or trace data, such as a trend over time, when something was up or down, CI runs or jobs on a Gantt-like timeline, or where the time went in a pipeline run or trace. It draws line charts, timelines and flame charts from CSV, JSON or JSON Lines. Don't use it for bar, pie, scatter or histogram charts, flame graphs of sampled stacks without timestamps, diagrams such as Mermaid, or chart code in an app.
+---
+
+# Drawing charts with render
+
+`render <chart>` reads a table, picks the columns to plot, and draws the chart.
+`render <chart> --help` says how it picks them, and lists its flags, which
+differ by chart, with examples.
+
+| Chart | Draws | Such as |
+|---|---|---|
+| `render linechart` | Numbers over time, or over any sorted number, with one line per series | Daily users by platform, or latency by service |
+| `render timeline` | Spans of time in lanes: intervals with an end or a duration, or state changes that each last until the lane's next change. Not point events. | When each device was unavailable, or CI runs by pipeline, colored by result |
+| `render flamechart` | Nested spans with a start and an end or a duration, each on the row below its parent | A pipeline run's stages, jobs and tasks, or a trace's spans |
+
+## Steps
+
+1. Put the data in CSV, a JSON array of records, or JSON Lines, in a file or
+   on stdin, filtered to what the user asked about. Fix only what `render`
+   can't: flatten nested records, convert Unix times to ISO 8601, turn text
+   such as `150ms` into plain numbers, and count raw events per hour or day
+   for a line chart.
+2. Always write a file with `--out`, in a scratch folder such as `/tmp` unless
+   the user asks to keep it. You can't see the terminal, so don't draw inline.
+   To read stdin, leave out the file name; `-` doesn't mean stdin.
+
+   ```sh
+   render linechart --out /tmp/users.png users.csv
+   # wrote /tmp/users.png (linechart: x=date, y=active_users, by=platform, 355 rows)
+   jq '.runs' runs.json | render timeline --out /tmp/runs.png
+   ```
+
+   `--out` also writes `.svg`, or `.md` with a `.png` beside it, for reports.
+3. Check the columns in the summary it prints. In a line chart, make sure `y`
+   has no unrelated numbers, such as codes or ports. If a pick is wrong, drop
+   or rename columns, or name them with the flags in `render <chart> --help`.
+   `--explain` prints its choices and why, as JSON, without drawing.
+4. Look at the image if you can, then give the user its path. Pass on any
+   warnings from stderr: they say what the chart left out.
+5. Only if it helps, such as when you give the user a command to rerun: the
+   same command without `--out` draws the chart inline in iTerm2, kitty or VS
+   Code's terminal. In Nushell, with the module set up, the commands take a
+   table from the pipeline instead of a file: `open users.csv | render linechart`.
+
+## Limits
+
+- Only these three charts. For a bar, pie, scatter or histogram chart, use
+  another tool if you have one, or say that `render` can't draw it.
+- Times must be ISO 8601 text, such as `2026-01-02T10:00:00Z`, or Nushell
+  datetimes. Numbers aren't read as Unix times.
+- Text such as `150ms` or `4 MB` isn't read as a duration or a size. Use plain
+  numbers and put the unit in the column name, such as `took_ms`.
+- It draws at most 10 lines, 24 rows of timeline lanes and 64 rows of flame
+  chart, and warns about what it left out. Filter or aggregate to show the
+  rest.
+- Charts are still images: no hover, zoom or live updates.
+- If `render` isn't installed, tell the user. It installs with
+  `nix profile install github:maxburs/render-press`.

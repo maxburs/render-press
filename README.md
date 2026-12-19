@@ -39,6 +39,14 @@ And in `config.nu` (`config nu`), then start a new Nushell:
 use render *
 ```
 
+For coding agents, the [render-press skill](skills/render-press/SKILL.md) says
+when to draw a chart and how; `render <chart> --help` has the details. Install
+it with the [skills](https://skills.sh) CLI, or with `gh skill install`:
+
+```sh
+npx skills add maxburs/render-press -g
+```
+
 ## Use
 
 `render` draws inline in iTerm2, kitty and VS Code's terminal. The examples use
@@ -96,7 +104,8 @@ also lists the columns it ignored.
    [RFC: render-press v0.1](docs/rfc/2026-12-13-first-release/README.md).
 7. Build v0.1, MVP1 plus flame charts, with CI and tests, and use it daily.
    ← now; the three charts are done, and next is using them daily.
-8. Use v0.1 to find the development aids still missing, such as agent skills.
+8. Use v0.1 to find the development aids still missing. The first, an
+   [agent skill](skills/render-press/SKILL.md), is done.
 9. Choose what's next from the [ideas](docs/ideas.md), such as publishing.
 
 ## Where to look

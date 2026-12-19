@@ -18,6 +18,7 @@ Max asks you to.
 | `tools/` | Development tools that are kept working, such as the rendering checks. |
 | `Cargo.toml`, `src/` | The `render` program, in Rust. |
 | `render/` | The Nushell module, embedded in the program. |
+| `skills/render-press/` | The agent skill that tells coding agents when to use `render`. Details belong in `render --help`; keep the skill matching it. |
 | `tests/` | Tests of the program and the module, and their fixtures. |
 
 - **Name folders** with the date they were created and a kebab-case slug, with
