@@ -315,6 +315,6 @@ Built as proposed, except:
 
 Checked in xterm.js with both themes and with images off, with keys typed
 before and during the queries, with Ctrl-C, and through the Nushell display
-hook. kitty, VS Code itself, SSH and Linux are still untested. If another
+hook. iTerm2, kitty, VS Code itself, SSH and Linux are still untested. If another
 program kills `render` with a signal during the wait, the terminal is left in
 raw mode.
