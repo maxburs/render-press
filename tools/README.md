@@ -3,6 +3,16 @@
 Development tools that are kept working. Run them from the repo root, inside
 the dev shell (`nix develop`).
 
+## check.nu
+
+Runs the checks in CI's Test job, in order: formatting, clippy, the Rust tests,
+the Nushell tests and the harness's TypeScript check. It stops at the first
+failure and exits 1; warm runs take under 10 seconds.
+
+```sh
+nix develop -c nu tools/check.nu
+```
+
 ## show-inline.nu
 
 Displays a PNG inline in the terminal, with the kitty protocol (the default) or

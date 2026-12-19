@@ -137,10 +137,11 @@ nix develop -c nu
 `nix build` builds `render` into `./result/bin/render`. The flake supports
 macOS on Apple Silicon and Linux on x86-64 and ARM.
 
-[CI](.github/workflows/ci.yml) runs `cargo fmt --check`,
-`cargo clippy --all-targets -- -D warnings`, `cargo test`, the Nushell tests
-(`cargo build`, then `nu tests/nushell.nu`) and `nix build` on macOS and Linux for
-every push and pull request.
+`nix develop -c nu tools/check.nu` runs the checks: `cargo fmt --check`,
+`cargo clippy --all-targets -- -D warnings`, `cargo test`, the Nushell tests in
+[tests/nushell.nu](tests/nushell.nu) and the TypeScript check of the terminal
+harness. [CI](.github/workflows/ci.yml) runs it and `nix build` on macOS and
+Linux for every push and pull request that changes files outside `docs/`.
 
 Conventions, for people and coding agents, are in [AGENTS.md](AGENTS.md).
 

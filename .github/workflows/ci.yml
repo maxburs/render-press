@@ -2,7 +2,11 @@ name: CI
 
 on:
   push:
+    # Docs-only changes can't break anything CI checks; README.md isn't
+    # ignored, because the Nushell tests run its install steps.
+    paths-ignore: ["docs/**"]
   pull_request:
+    paths-ignore: ["docs/**"]
 
 permissions:
   contents: read
@@ -26,14 +30,8 @@ jobs:
         with:
           # Key the cache on the dev shell's Rust, not the runner's.
           cmd-format: nix develop -c {0}
-      - name: Format
-        run: nix develop -c cargo fmt --check
-      - name: Lint
-        run: nix develop -c cargo clippy --all-targets -- -D warnings
-      - name: Rust tests
-        run: nix develop -c cargo test
-      - name: Nushell tests
-        run: nix develop -c bash -c "cargo build && nu tests/nushell.nu"
+      - name: Check
+        run: nix develop -c nu tools/check.nu
 
   package:
     name: Nix package (${{ matrix.os }})
