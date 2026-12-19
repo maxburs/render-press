@@ -52,9 +52,9 @@ Later ideas are rough: none is a commitment. Add ideas freely.
 - **MVP1** Inline charts as wide as the terminal; `--height` sets the height
   in terminal rows, or in a file 16 pixels a row (32 in a PNG).
 - **later** Colors from the terminal's own palette, foreground and background,
-  read by querying it (OSC 4, 10 and 11). It would be the first time `render`
-  queries the terminal; see
-  [Fitting the image to the terminal](./research/2026-12-13-charts-in-nushell/README.md#fitting-the-image-to-the-terminal).
+  read by querying it (OSC 4, 10 and 11), and a hint when VS Code's images are
+  off; proposed in
+  [Asking the terminal for its colors](./rfc/2026-12-19-terminal-queries/README.md).
 - **later** VS Code only: open the chart in an editor tab, where it's sharp,
   until xterm.js draws inline images at the screen's resolution instead of
   scaling them up on Retina screens.

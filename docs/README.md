@@ -11,6 +11,7 @@ example commands for MVP1, and the [ideas](./ideas.md) we might build.
 
 | RFC | Status | Summary |
 |---|---|---|
+| [Asking the terminal for its colors](rfc/2026-12-19-terminal-queries/README.md) | Proposed | Before drawing inline, ask the terminal for its colors and whether it shows kitty images; draw in its colors, guard keys typed meanwhile, and say how to turn on images in VS Code. |
 | [Local time zones](rfc/2026-12-18-local-time-zones/README.md) | Accepted | Draw times that have an offset in the local time zone, from `TZ` or the system, instead of UTC, moving from chrono to jiff; ticks, date labels and daily grids follow local time across daylight saving changes. |
 | [render-press v0.1](rfc/2026-12-13-first-release/README.md) | Accepted | Build v0.1 as one Rust program, `render`, that picks columns and draws line charts, timelines and flame charts with plotters, with a small Nushell module; publish to registries after v0.1. |
 | [Render architecture](rfc/2026-12-13-render-architecture/README.md) | Superseded by render-press v0.1 | Describe charts in Vega-Lite and draw them inline with the kitty protocol, starting as a Nushell module; line charts, then timelines and flame charts. |
@@ -19,6 +20,7 @@ example commands for MVP1, and the [ideas](./ideas.md) we might build.
 
 | Research | Summary |
 |---|---|
+| [Querying the terminal](research/2026-12-18-terminal-queries/README.md) | Asking iTerm2 and xterm.js for their colors and kitty support: reply times, keys typed during a query and how to keep them, `poll()` on macOS, and how readable each terminal's palette is for lines. |
 | [Building and publishing v0.1](research/2026-12-13-building-and-publishing/README.md) | Vega-Lite in Node timed against vl-convert, publishing to each registry from Rust or Node, how other tools ship Nushell setup, plotters' maintenance, and reviews of the module layout. |
 | [Line chart prototype](research/2026-12-13-linechart-prototype/README.md) | A throwaway `render linechart` tried on the fixtures: column choice, chart values with a display hook, the agent path from bash, rendering and speed. |
 | [Charts in Nushell](research/2026-12-13-charts-in-nushell/README.md) | Terminal image protocols tested in iTerm2 and VS Code, Kusto's `render` and other prior art, Nushell integration, and a comparison of five charting libraries. |
