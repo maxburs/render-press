@@ -1,10 +1,14 @@
 # Vision
 
+> **Frozen (2026-12-19):** v0.1 built this, with some changes, so this is no
+> longer updated. What `render` does now is in `render --help` and the
+> [README](../README.md); ideas for later are in [ideas.md](./ideas.md).
+
 Example commands to work towards for MVP1, at the prompt in iTerm2 and VS
 Code, in scripts, and from coding agents, which usually run commands from bash
 with their output captured. Everything after MVP1 is a rough idea in
 [ideas.md](./ideas.md); how we'll build it is decided in the
-[RFCs](./README.md#rfcs). Update this as we learn.
+[RFCs](./README.md#rfcs).
 
 ## Principles
 
