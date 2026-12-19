@@ -42,11 +42,11 @@
                 ./src
                 ./assets
                 (lib.fileset.maybeMissing ./render)
-                # The tests read their fixtures and snapshots from here.
-                ./tests
               ];
             };
             cargoLock.lockFile = ./Cargo.lock;
+            # CI runs the tests; skipping them here keeps installs quick.
+            doCheck = false;
             meta = {
               description = "Charts from tables, drawn inline in the terminal";
               homepage = "https://github.com/maxburs/render-press";
