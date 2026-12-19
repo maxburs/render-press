@@ -1,5 +1,6 @@
 ---
 source: tests/linechart.rs
+assertion_line: 64
 expression: "snapshot(&fixture(\"derived/ci-daily.json\"))"
 ---
 {
@@ -53,6 +54,7 @@ expression: "snapshot(&fixture(\"derived/ci-daily.json\"))"
       }
     ],
     "left_out": "",
+    "y_left_out": "",
     "warnings": [],
     "info": []
   }

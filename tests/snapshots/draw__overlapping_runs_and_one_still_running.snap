@@ -1,5 +1,6 @@
 ---
 source: tests/draw.rs
+assertion_line: 334
 expression: "draw::svg(&plan, &Style::saved())"
 ---
 <svg width="800" height="165" stroke-linejoin="round" viewBox="0 0 1600 330" xmlns="http://www.w3.org/2000/svg">
@@ -17,7 +18,7 @@ failed
 </text>
 <rect x="408" y="16" width="20" height="20" opacity="1" fill="#DCDCDC" stroke="none"/>
 <text x="438" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
-null
+(none)
 </text>
 <line opacity="1" stroke="#E6E6E6" stroke-width="2" x1="114" y1="68" x2="114" y2="244"/>
 <line opacity="1" stroke="#E6E6E6" stroke-width="2" x1="292" y1="68" x2="292" y2="244"/>
@@ -52,7 +53,7 @@ succeeded
 succeeded
 </text>
 <text x="1189" y="215" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="22" opacity="1" fill="#1E1E1E">
-null
+(none)
 </text>
 <text x="478" y="151" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="22" opacity="1" fill="#FFFFFF">
 failed

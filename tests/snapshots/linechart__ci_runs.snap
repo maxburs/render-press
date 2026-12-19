@@ -1,5 +1,6 @@
 ---
 source: tests/linechart.rs
+assertion_line: 74
 expression: "snapshot(&fixture(\"synthetic/ci-runs.json\"))"
 ---
 {
@@ -94,7 +95,8 @@ expression: "snapshot(&fixture(\"synthetic/ci-runs.json\"))"
         "dots": 0
       }
     ],
-    "left_out": "build · feature/search · succeeded · pull_request, build · fix/retry-timeouts · succeeded · pull_request, nightly · main · succeeded · manual, test · docs/readme · succeeded · pull_request, test · feature/search · failed · pull_request, test · feature/export · failed · pull_request, test · docs/readme · failed · pull_request, build · docs/readme · succeeded · pull_request, build · main · failed · push, test · feature/export · canceled · pull_request, test · fix/retry-timeouts · canceled · pull_request, test · fix/retry-timeouts · failed · pull_request, deploy · main · succeeded · manual, deploy · main · failed · push, test · feature/search · canceled · pull_request, build · feature/export · canceled · pull_request, test · main · canceled · push, build · main · canceled · push, build · fix/retry-timeouts · failed · pull_request, build · feature/search · canceled · pull_request, build · feature/export · failed · pull_request, build · fix/retry-timeouts · canceled · pull_request, deploy · main · null · push",
+    "left_out": "build · feature/search · succeeded · pull_request, build · fix/retry-timeouts · succeeded · pull_request, nightly · main · succeeded · manual, test · docs/readme · succeeded · pull_request, test · feature/search · failed · pull_request, test · feature/export · failed · pull_request, test · docs/readme · failed · pull_request, build · docs/readme · succeeded · pull_request, build · main · failed · push, test · feature/export · canceled · pull_request, test · fix/retry-timeouts · canceled · pull_request, test · fix/retry-timeouts · failed · pull_request, deploy · main · succeeded · manual, deploy · main · failed · push, test · feature/search · canceled · pull_request, build · feature/export · canceled · pull_request, test · main · canceled · push, build · main · canceled · push, build · fix/retry-timeouts · failed · pull_request, build · feature/search · canceled · pull_request, build · feature/export · failed · pull_request, build · fix/retry-timeouts · canceled · pull_request, deploy · main · (none) · push",
+    "y_left_out": "",
     "warnings": [
       "left out 23 lines: build · feature/search · succeeded · pull_request, build · fix/retry-timeouts · succeeded · pull_request, nightly · main · succeeded · manual, test · docs/readme · succeeded · pull_request, test · feature/search · failed · pull_request, …"
     ],

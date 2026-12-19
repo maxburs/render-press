@@ -1,5 +1,6 @@
 ---
 source: tests/linechart.rs
+assertion_line: 84
 expression: "snapshot(&fixture(\"derived/ha-sensors.json\"))"
 ---
 {
@@ -53,6 +54,7 @@ expression: "snapshot(&fixture(\"derived/ha-sensors.json\"))"
       }
     ],
     "left_out": "",
+    "y_left_out": "",
     "warnings": [],
     "info": [
       "ignored: state_class, unit_of_measurement, device_class, friendly_name, last_updated"

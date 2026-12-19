@@ -1,5 +1,6 @@
 ---
 source: tests/linechart.rs
+assertion_line: 79
 expression: "snapshot(&fixture(\"seattle/fremont-bridge.csv\"))"
 ---
 {
@@ -43,6 +44,7 @@ expression: "snapshot(&fixture(\"seattle/fremont-bridge.csv\"))"
       }
     ],
     "left_out": "",
+    "y_left_out": "",
     "warnings": [],
     "info": []
   }

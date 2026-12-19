@@ -377,6 +377,22 @@ fn a_flamechart_nests_by_a_path_or_by_ids_not_both() {
 }
 
 #[test]
+fn a_table_with_no_rows_says_so() {
+    for (chart, input) in [
+        ("timeline", &b"[]"[..]),
+        ("linechart", b"date,users\n"),
+        ("flamechart", b"{\"render-press\": \"table\", \"columns\": [{\"name\": \"start\", \"type\": \"datetime\"}], \"rows\": []}"),
+    ] {
+        let out = render(&[chart, "--explain"], Some(input));
+        assert_eq!(out.status.code(), Some(1));
+        assert_eq!(
+            text(&out.stderr),
+            format!("render {chart}: nothing to draw: the table has no rows\n")
+        );
+    }
+}
+
+#[test]
 fn a_flat_table_says_how_to_nest_it() {
     let out = render(
         &["flamechart", "--explain"],

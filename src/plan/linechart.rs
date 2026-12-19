@@ -35,6 +35,9 @@ pub struct LinePlan {
     pub(crate) lines: Vec<Line>,
     /// Series left out by the line limit.
     pub(crate) left_out: Vec<String>,
+    /// Measures left out by the line limit, as in a wide table with a column
+    /// per device.
+    pub(crate) y_left_out: Vec<String>,
     pub(crate) spacing: Spacing,
     /// Draw step-after lines rather than straight ones.
     pub(crate) steps: bool,
@@ -145,7 +148,8 @@ pub(super) fn plan(
         .iter()
         .map(|c| kinds::detect(c, options.detect_types))
         .collect();
-    let roles = choose(table, &cols, x, y, by)?;
+    let mut roles = choose(table, &cols, x, y, by)?;
+    let y_left_out = keep_measures(&mut roles.y, &cols);
     let x_col = roles.x.map(|i| &cols[i]);
     let x_kind = x_col.map(|c| c.kind);
 
@@ -196,12 +200,8 @@ pub(super) fn plan(
                 .zip(&series_of)
                 .filter_map(|(v, s)| Some((*v, (*s)?)))
         };
-        let adds = matches!(first.kind, Kind::Duration | Kind::Filesize)
-            || (first.kind == Kind::Number
-                && first.integers
-                && present().all(|(v, _)| v.is_none_or(|v| v >= 0.0)));
         let mut order: Vec<usize> = (0..series_names.len()).collect();
-        if adds {
+        if adds_up(first) {
             let mut totals = vec![0.0; series_names.len()];
             for (v, s) in present() {
                 totals[s] += v.unwrap_or(0.0);
@@ -321,6 +321,8 @@ pub(super) fn plan(
                 Role::Y
             } else if roles.by.contains(&i) {
                 Role::By
+            } else if y_left_out.contains(&c.name) {
+                Role::Ignored(OVER_LIMIT.to_owned())
             } else {
                 Role::Ignored(why_ignored(c, &roles).to_owned())
             },
@@ -336,6 +338,7 @@ pub(super) fn plan(
         panels,
         lines,
         left_out,
+        y_left_out,
         spacing,
         steps,
     })
@@ -347,6 +350,29 @@ struct Roles {
     by: Vec<usize>,
     y_given: bool,
     by_given: bool,
+}
+
+/// Whether a measure's values add up to a total that ranks it: durations,
+/// file sizes and counts.
+fn adds_up(c: &Typed) -> bool {
+    matches!(c.kind, Kind::Duration | Kind::Filesize)
+        || (c.kind == Kind::Number && c.integers && c.values.iter().flatten().all(|v| *v >= 0.0))
+}
+
+/// Keeps at most MAX_LINES measures, in column order: the largest by total
+/// when they all add up, otherwise the first. Returns the names of the rest.
+fn keep_measures(y: &mut Vec<usize>, cols: &[Typed]) -> Vec<String> {
+    if y.len() <= MAX_LINES {
+        return Vec::new();
+    }
+    let mut order = y.clone();
+    if y.iter().all(|&i| adds_up(&cols[i])) {
+        let total = |i: usize| cols[i].values.iter().flatten().sum::<f64>();
+        order.sort_by(|&a, &b| total(b).total_cmp(&total(a)));
+    }
+    let left_out = order.split_off(MAX_LINES);
+    y.retain(|i| !left_out.contains(i));
+    left_out.iter().map(|&i| cols[i].name.clone()).collect()
 }
 
 fn choose(
@@ -522,8 +548,9 @@ fn axis_groups(
     let mut groups: Vec<(Kind, f64, Vec<usize>)> = Vec::new();
     for m in by_top {
         let kind = measures[m].kind;
+        // A measure that's all zero can share any axis of its kind.
         let shares = |g: &&mut (Kind, f64, Vec<usize>)| {
-            g.0 == kind && (kind != Kind::Number || g.1 <= tops[m] * SHARE_RATIO)
+            g.0 == kind && (kind != Kind::Number || tops[m] == 0.0 || g.1 <= tops[m] * SHARE_RATIO)
         };
         match groups.iter_mut().find(shares) {
             Some(group) => group.2.push(m),
@@ -616,6 +643,9 @@ fn largest(values: impl Iterator<Item = f64>) -> f64 {
 /// Why a column the flags made unnecessary is ignored. `--explain` lists these,
 /// but `--verbose` doesn't print them: the user chose to leave them out.
 const NOT_NEEDED: &str = "not needed";
+/// Why a measure past the line limit is ignored. The warning names these, so
+/// `--verbose` doesn't print them again.
+const OVER_LIMIT: &str = "over the line limit";
 
 fn why_ignored(c: &Typed, roles: &Roles) -> &'static str {
     if names::is_id(&c.name) && c.kind != Kind::String {
@@ -747,6 +777,7 @@ impl LinePlan {
             .collect();
         out.insert("lines".into(), Value::Array(lines));
         out.insert("left_out".into(), json!(self.left_out.join(", ")));
+        out.insert("y_left_out".into(), json!(self.y_left_out.join(", ")));
         Value::Object(out)
     }
 
@@ -765,7 +796,7 @@ impl LinePlan {
 
     pub(super) fn info(&self) -> Vec<String> {
         let names: Vec<&str> = (self.ignored().into_iter())
-            .filter(|(_, why)| *why != NOT_NEEDED)
+            .filter(|(_, why)| ![NOT_NEEDED, OVER_LIMIT].contains(why))
             .map(|(c, _)| c)
             .collect();
         if names.is_empty() {
@@ -775,12 +806,23 @@ impl LinePlan {
     }
 
     pub(super) fn warnings(&self) -> Vec<String> {
-        let mut notes = Vec::new();
-        if !self.left_out.is_empty() {
-            let mut names: Vec<&str> = self.left_out.iter().take(5).map(String::as_str).collect();
-            if self.left_out.len() > 5 {
+        let list = |items: &[String]| {
+            let mut names: Vec<&str> = items.iter().take(5).map(String::as_str).collect();
+            if items.len() > 5 {
                 names.push("…");
             }
+            names.join(", ")
+        };
+        let mut notes = Vec::new();
+        if !self.y_left_out.is_empty() {
+            let n = self.y_left_out.len();
+            let s = if n == 1 { "" } else { "s" };
+            notes.push(format!(
+                "left out {n} column{s}: {}",
+                list(&self.y_left_out)
+            ));
+        }
+        if !self.left_out.is_empty() {
             let n = self.left_out.len();
             let what = match (self.y.len(), n) {
                 (1, 1) => "line".to_owned(),
@@ -788,7 +830,7 @@ impl LinePlan {
                 (m, 1) => format!("series ({m} lines)"),
                 (m, _) => format!("series ({} lines)", n * m),
             };
-            notes.push(format!("left out {n} {what}: {}", names.join(", ")));
+            notes.push(format!("left out {n} {what}: {}", list(&self.left_out)));
         }
         if self.rows_without_x > 0 {
             let s = if self.rows_without_x == 1 { "" } else { "s" };

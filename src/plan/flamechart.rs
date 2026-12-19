@@ -299,7 +299,7 @@ pub(super) fn plan(table: &Table, flags: &Flags, options: Options) -> Result<Fla
     };
     for node in &mut nodes {
         if node.name.is_empty() {
-            node.name = "null".to_owned();
+            node.name = kinds::NO_VALUE.to_owned();
         }
     }
     for node in nodes.iter_mut().take(table.rows) {

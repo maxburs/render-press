@@ -287,6 +287,21 @@ fn points_sharing_an_x_are_dots_not_a_zigzag() {
 }
 
 #[test]
+fn a_wide_table_draws_at_most_ten_columns_keeping_the_largest() {
+    let names: Vec<String> = (1..=12).map(|n| format!("node {n}")).collect();
+    let mut csv = format!("date,{}\n", names.join(","));
+    for day in 1..=3 {
+        let counts: Vec<String> = (1..=12).map(|n| (n % 12).to_string()).collect();
+        csv += &format!("2026-01-0{day},{}\n", counts.join(","));
+    }
+    let plan = auto(&csv);
+    assert_eq!(explain(&plan)["lines"].as_array().unwrap().len(), 10);
+    assert_eq!(explain(&plan)["y_left_out"], "node 1, node 12");
+    assert_eq!(plan.warnings(), ["left out 2 columns: node 1, node 12"]);
+    assert!(plan.info().is_empty());
+}
+
+#[test]
 fn measures_more_than_ten_times_apart_get_their_own_panels() {
     let panels = |csv: &str| explain(&auto(csv))["panels"].clone();
     assert_eq!(
@@ -296,6 +311,10 @@ fn measures_more_than_ten_times_apart_get_their_own_panels() {
     assert_eq!(
         panels("date,a,b\n2026-01-01,1,10\n2026-01-02,2,21\n"),
         "b | a"
+    );
+    assert_eq!(
+        panels("date,a,b\n2026-01-01,0,10\n2026-01-02,0,21\n"),
+        "a, b"
     );
 }
 

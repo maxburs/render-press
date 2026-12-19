@@ -72,7 +72,7 @@ pub(super) fn meaning_of(value: &str) -> Option<Meaning> {
         "unavailable" | "error" | "errored" | "failed" | "failure" | "fail" | "failing"
         | "down" | "offline" | "unhealthy" | "critical" | "timeout" | "timed_out" | "crashed"
         | "broken" => Meaning::Bad,
-        "unknown" | "null" | "none" | "pending" => Meaning::Unknown,
+        "unknown" | "null" | "none" | "(none)" | "pending" => Meaning::Unknown,
         _ => return None,
     })
 }

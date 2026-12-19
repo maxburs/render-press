@@ -163,6 +163,13 @@ impl fmt::Display for Error {
 impl std::error::Error for Error {}
 
 pub fn plan(table: &Table, request: &Request, options: Options) -> Result<Plan, Error> {
+    if table.rows == 0 {
+        return Err(Error {
+            chart: request.chart(),
+            message: "nothing to draw: the table has no rows".into(),
+            help: None,
+        });
+    }
     match request {
         Request::Linechart { x, y, by } => {
             linechart::plan(table, x.as_deref(), y, by, options).map(Plan::Linechart)

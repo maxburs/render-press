@@ -83,11 +83,15 @@ pub(crate) fn columns_help(cols: &[Typed]) -> String {
     format!("columns: {}", columns.join(", "))
 }
 
-/// A cell as text, to name a series, lane or state; empty cells are `null`.
+/// How a series, lane or state with no value is labeled.
+pub(crate) const NO_VALUE: &str = "(none)";
+
+/// A cell as text, to name a series, lane or state; empty cells are
+/// [`NO_VALUE`].
 pub(crate) fn label(cell: &Value) -> String {
     match cell {
-        Value::Null => "null".to_owned(),
-        Value::String(s) if s.is_empty() => "null".to_owned(),
+        Value::Null => NO_VALUE.to_owned(),
+        Value::String(s) if s.is_empty() => NO_VALUE.to_owned(),
         Value::String(s) => s.clone(),
         other => other.to_string(),
     }

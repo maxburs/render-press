@@ -310,6 +310,29 @@ fn common_states_have_fixed_colors() {
 }
 
 #[test]
+fn empty_lanes_and_states_are_labeled_none_in_gray() {
+    let plan = auto(
+        "host,at,state\na,2026-01-01T00:00,on\n,2026-01-01T01:00,on\n\
+         a,2026-01-01T02:00,\na,2026-01-01T03:00,off\n",
+    );
+    let explained = explain(&plan);
+    let lanes: Vec<&Value> = explained["lanes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| &l["lane"])
+        .collect();
+    assert_eq!(lanes, ["(none)", "a"]);
+    let none = explained["colors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["value"] == "(none)")
+        .unwrap();
+    assert_eq!(none["meaning"], "unknown");
+}
+
+#[test]
 fn values_past_the_palette_share_a_color() {
     let mut csv = String::from("at,state\n");
     for i in 0..12 {
