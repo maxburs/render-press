@@ -1,0 +1,17 @@
+# The spell checker tools/check.nu runs: https://github.com/crate-ci/typos
+[files]
+# Research is a record, with quoted code and generated spike output.
+extend-exclude = ["docs/research/"]
+
+[default]
+# Hex colors, such as b5ba00
+extend-ignore-re = ["\\b[0-9a-fA-F]{6}\\b"]
+
+[default.extend-identifiers]
+PNGs = "PNGs"
+# India Standard Time
+IST = "IST"
+
+[default.extend-words]
+# Misspelled on purpose, to test the error for a column that doesn't exist
+datee = "datee"

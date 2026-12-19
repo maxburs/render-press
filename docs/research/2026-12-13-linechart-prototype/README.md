@@ -41,6 +41,10 @@ Tested on macOS 27.2.1 (arm64) with Nushell 0.117.0, vl-convert 1.9.0
 
 In the dev shell (`nix develop -c nu`), from the repo root:
 
+> **Note (2026-12-19):** the dev shell no longer has vl-convert. Put
+> [vl-convert 1.9.0](https://github.com/vega/vl-convert/releases/tag/v1.9.0)
+> on `PATH` first.
+
 ```nu
 use docs/research/2026-12-13-linechart-prototype/spikes/render *
 open tests/fixtures/synthetic/daily-users.csv | render linechart

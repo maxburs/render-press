@@ -9,6 +9,7 @@ def main [] {
   let steps = [
     [name run];
     [format {|| ^cargo fmt --check }]
+    [spelling {|| ^typos }]
     [lint {|| ^cargo clippy --all-targets -- -D warnings }]
     ["Rust tests" {|| ^cargo test }]
     ["Nushell tests" {|| ^cargo build; ^$nu.current-exe tests/nushell.nu }]
