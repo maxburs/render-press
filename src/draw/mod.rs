@@ -42,9 +42,20 @@ pub struct Style {
     /// Width in CSS pixels. A PNG has twice as many pixels, for sharp text
     /// on high-density screens.
     pub width: u32,
-    /// The tallest the chart may be, in CSS pixels, so it fits the
-    /// terminal. Charts pick their own height up to this.
-    pub max_height: Option<u32>,
+    pub height: Height,
+}
+
+/// How tall to draw a chart, in CSS pixels. A chart that can't fit its axes
+/// and labels in the height asked for is drawn taller.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Height {
+    /// The chart picks its height from its width and contents.
+    Auto,
+    /// As `Auto`, but at most this tall, so it fits the terminal.
+    AtMost(u32),
+    /// This tall. Line charts fill it; timelines and flame charts stop short
+    /// once their bars are as thick as they get.
+    Fill(u32),
 }
 
 impl Style {
@@ -53,7 +64,7 @@ impl Style {
         Style {
             theme: Theme::Light,
             width: 800,
-            max_height: None,
+            height: Height::Auto,
         }
     }
 }

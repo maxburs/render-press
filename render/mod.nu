@@ -21,11 +21,12 @@ export def "render linechart" [
   --explain             # return the chosen columns instead of a chart
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
   --theme: string       # dark or light (default: dark inline, light in files)
+  --height: int         # height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG (default: what the chart needs, up to the terminal's height inline)
   --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
   --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
 ]: any -> any {
   let flags = [] | append (flag x $x) | append (flag y $y) | append (flag by $by)
-  $in | chart linechart $flags {explain: $explain, out: $out, theme: $theme, detect: (not $no_detect_types), verbose: $verbose}
+  $in | chart linechart $flags {explain: $explain, out: $out, theme: $theme, height: $height, detect: (not $no_detect_types), verbose: $verbose}
 }
 
 # Draw spans of time in lanes, picking the columns by itself: intervals with a
@@ -41,11 +42,12 @@ export def "render timeline" [
   --explain             # return the chosen columns instead of a chart
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
   --theme: string       # dark or light (default: dark inline, light in files)
+  --height: int         # height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG (default: what the chart needs, up to the terminal's height inline)
   --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
   --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
 ]: any -> any {
   let flags = [] | append (flag start $start) | append (flag end $end) | append (flag duration $duration) | append (flag by $by) | append (flag color $color)
-  $in | chart timeline $flags {explain: $explain, out: $out, theme: $theme, detect: (not $no_detect_types), verbose: $verbose}
+  $in | chart timeline $flags {explain: $explain, out: $out, theme: $theme, height: $height, detect: (not $no_detect_types), verbose: $verbose}
 }
 
 # Draw nested spans of time as a flame chart, picking the columns by itself:
@@ -65,11 +67,12 @@ export def "render flamechart" [
   --explain             # return the chosen columns instead of a chart
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
   --theme: string       # dark or light (default: dark inline, light in files)
+  --height: int         # height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG (default: what the chart needs, up to the terminal's height inline)
   --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
   --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
 ]: any -> any {
   let flags = [] | append (flag start $start) | append (flag end $end) | append (flag duration $duration) | append (flag name $name) | append (flag color $color) | append (flag id $id) | append (flag parent $parent) | append (flag path $path)
-  $in | chart flamechart $flags {explain: $explain, out: $out, theme: $theme, detect: (not $no_detect_types), verbose: $verbose}
+  $in | chart flamechart $flags {explain: $explain, out: $out, theme: $theme, height: $height, detect: (not $no_detect_types), verbose: $verbose}
 }
 
 # Draw a chart inline, or say why not
@@ -78,7 +81,7 @@ export def "render show" [
 ]: record -> nothing {
   let chart = $in | expect-chart 'render show'
   # render prints why it can't draw, so there's nothing to add.
-  try { $chart.plan | ^render draw --to terminal --theme $theme } catch { null }
+  try { $chart.plan | ^render draw --to terminal --theme $theme ...(flag height $chart.height?) } catch { null }
 }
 
 # Convert a chart to PNG bytes; `save chart.png` uses this
@@ -89,7 +92,8 @@ export def "to png" [
   let chart = $in
   # `save x.png` calls this for any value, not only charts: pass bytes through.
   if ($chart | describe) == binary { return $chart }
-  $chart | expect-chart 'to png' | get plan | ^render draw --to png --theme $theme --width $width | into binary
+  let chart = $chart | expect-chart 'to png'
+  $chart.plan | ^render draw --to png --theme $theme --width $width ...(flag height $chart.height?) | into binary
 }
 
 # Convert a chart to SVG text; `save chart.svg` uses this
@@ -99,7 +103,8 @@ export def "to svg" [
 ]: [record -> string, string -> string] {
   let chart = $in
   if ($chart | describe) == string { return $chart }
-  $chart | expect-chart 'to svg' | get plan | ^render draw --to svg --theme $theme --width $width | decode utf-8
+  let chart = $chart | expect-chart 'to svg'
+  $chart.plan | ^render draw --to svg --theme $theme --width $width ...(flag height $chart.height?) | decode utf-8
 }
 
 # ---- Running the program
@@ -123,13 +128,13 @@ def chart [name: string, flags: list<string>, o: record]: any -> any {
   if $o.out != null {
     let theme = if $o.theme == null { [] } else { ['--theme' $o.theme] }
     let verbose = if $o.verbose { ['--verbose'] } else { [] }
-    print -n (call-render $name ($flags | append ['--out' $o.out] | append $theme | append $verbose) $json)
+    print -n (call-render $name ($flags | append ['--out' $o.out] | append $theme | append (flag height $o.height) | append $verbose) $json)
     return
   }
   let made = call-render $name ($flags | append '--plan') $json | from json
   if $o.verbose { for info in $made.info { print -e $"render ($name): ($info)" } }
   for warning in $made.warnings { print -e $"render ($name): warning: ($warning)" }
-  {$MARKER: chart, chart: $name, summary: $made.summary, plan: $made.plan}
+  {$MARKER: chart, chart: $name, summary: $made.summary, height: $o.height, plan: $made.plan}
 }
 
 # Runs render, turning a failure into a Nushell error with its help, and

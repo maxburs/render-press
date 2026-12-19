@@ -74,4 +74,5 @@ node tools/term-harness/src/capture.ts --rows 50 /tmp/shot.png /tmp/session.txt
 
 Nothing answers the terminal's queries, so the prompt waits briefly for its
 cursor-position replies; `--delay` (default 3 seconds) gives each command time
-to finish.
+to finish. `--cols` and `--rows` set the terminal size (default 100×50); give
+capture.ts the same size.

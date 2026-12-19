@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
-use render_press::draw::{self, Style, Theme};
+use render_press::draw::{self, Height, Style, Theme};
 use render_press::plan::{self, Options, Plan, Request, Zone};
 use render_press::{input, terminal};
 
@@ -28,11 +28,13 @@ set TZ=UTC for UTC. Times without an offset are drawn as written, unless a
 column or span mixes them with times that have one: then they're read as
 local time.
 
-It draws inline in iTerm2, kitty and VS Code's terminal. Elsewhere, or when
-stdout isn't a terminal, as in a script or a coding agent, it says why on
-stderr and exits with 1: use --out to write a file, or --explain to see the
-columns it picked. When it leaves data out, it warns on stderr and under the
-chart.
+It draws inline in iTerm2, kitty and VS Code's terminal, as wide as the
+terminal and no taller than it. --height sets its height in terminal rows,
+though timelines and flame charts stop short once their bars are as thick as
+they get. Elsewhere, or when stdout isn't a terminal, as in a script or a
+coding agent, it says why on stderr and exits with 1: use --out to write a
+file, or --explain to see the columns it picked. When it leaves data out, it
+warns on stderr and under the chart.
 
 Examples:
   render linechart daily-users.csv
@@ -209,6 +211,8 @@ enum Command {
         /// Width in CSS pixels, for png and svg
         #[arg(long)]
         width: Option<u32>,
+        #[arg(long, value_parser = clap::value_parser!(u16).range(1..))]
+        height: Option<u16>,
     },
     /// Print the module that adds the `render` commands to a shell
     #[command(after_long_help = INIT_HELP)]
@@ -233,6 +237,9 @@ struct Common {
     /// dark or light [default: dark inline, light for --out]
     #[arg(long)]
     theme: Option<Theme>,
+    /// Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
+    #[arg(long, value_name = "ROWS", value_parser = clap::value_parser!(u16).range(1..))]
+    height: Option<u16>,
     /// Keep text columns as text, instead of reading numbers and dates in them
     #[arg(long)]
     no_detect_types: bool,
@@ -305,16 +312,21 @@ fn run(cli: Cli) -> Result<(), String> {
             common,
         ),
         Command::Init { shell: Shell::Nu } => write_stdout(NU_INIT.as_bytes()),
-        Command::Draw { to, theme, width } => {
+        Command::Draw {
+            to,
+            theme,
+            width,
+            height,
+        } => {
             let plan: Plan = serde_json::from_slice(&read_stdin()?)
                 .map_err(|e| format!("render draw: not a plan: {e}"))?;
             let saved = Style {
                 theme: theme.unwrap_or(Theme::Light),
                 width: width.unwrap_or(800),
-                max_height: None,
+                height: fill(height).unwrap_or(Height::Auto),
             };
             match to {
-                DrawTo::Terminal => show(&plan, theme),
+                DrawTo::Terminal => show(&plan, theme, height),
                 DrawTo::Png => write_stdout(&draw::png(&plan, &saved)),
                 DrawTo::Svg => write_stdout(draw::svg(&plan, &saved).as_bytes()),
             }
@@ -361,12 +373,17 @@ fn chart(request: Request, common: Common) -> Result<(), String> {
         eprintln!("render {}: warning: {warning}", plan.chart());
     }
     match &common.out {
-        Some(out) => save(&plan, out, common.theme),
-        None => show(&plan, common.theme),
+        Some(out) => save(&plan, out, common.theme, common.height),
+        None => show(&plan, common.theme, common.height),
     }
 }
 
-fn show(plan: &Plan, theme: Option<Theme>) -> Result<(), String> {
+/// `--height` rows as a height to fill.
+fn fill(rows: Option<u16>) -> Option<Height> {
+    rows.map(|rows| Height::Fill(u32::from(rows) * terminal::PIXELS_PER_ROW))
+}
+
+fn show(plan: &Plan, theme: Option<Theme>, rows: Option<u16>) -> Result<(), String> {
     let fit = terminal::fit(&terminal::Env::current()).map_err(|why| {
         format!(
             "render: didn't draw a {} ({}): {why}. Use --out chart.png or --out chart.md to write a file, or --explain.",
@@ -377,15 +394,16 @@ fn show(plan: &Plan, theme: Option<Theme>) -> Result<(), String> {
     let style = Style {
         theme: theme.unwrap_or(Theme::Dark),
         width: fit.width,
-        max_height: fit.max_height,
+        height: fill(rows).unwrap_or(fit.max_height.map_or(Height::Auto, Height::AtMost)),
     };
     let png = draw::png(plan, &style);
     terminal::show(&png, &fit, &mut io::stdout().lock()).map_err(|e| format!("render: {e}"))
 }
 
-fn save(plan: &Plan, out: &Path, theme: Option<Theme>) -> Result<(), String> {
+fn save(plan: &Plan, out: &Path, theme: Option<Theme>, rows: Option<u16>) -> Result<(), String> {
     let style = Style {
         theme: theme.unwrap_or(Theme::Light),
+        height: fill(rows).unwrap_or(Height::Auto),
         ..Style::saved()
     };
     let write = |path: &Path, bytes: &[u8]| {

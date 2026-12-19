@@ -49,6 +49,15 @@ Later ideas are rough: none is a commitment. Add ideas freely.
 - **MVP1** A one-line summary instead of an image when there's no terminal.
 - **MVP1** Charts that match the terminal's background; saved files in a light
   theme by default.
+- **MVP1** Inline charts as wide as the terminal; `--height` sets the height
+  in terminal rows, or in a file 16 pixels a row (32 in a PNG).
+- **later** Colors from the terminal's own palette, foreground and background,
+  read by querying it (OSC 4, 10 and 11). It would be the first time `render`
+  queries the terminal; see
+  [Fitting the image to the terminal](./research/2026-12-13-charts-in-nushell/README.md#fitting-the-image-to-the-terminal).
+- **later** VS Code only: open the chart in an editor tab, where it's sharp,
+  until xterm.js draws inline images at the screen's resolution instead of
+  scaling them up on Retina screens.
 - **later** `save chart.jpg` and `save chart.pdf`, through `to jpg` and
   `to pdf`.
 - **later** `save chart.md` with a text renderer: a `to md` that writes charts

@@ -11,6 +11,7 @@ export def main [
   out: path              # where to write the raw terminal output
   ...commands: string    # Nushell commands to type, in order
   --delay: duration = 3sec
+  --cols: int = 100
   --rows: int = 50
   --term-program: string = vscode
 ] {
@@ -20,6 +21,6 @@ export def main [
       sleep (if $i == 0 { 1sec } else { $delay })
       if $i < ($lines | length) { $lines | get $i } else { "" }
     }
-    | to text | ^script -q $out bash -c $"stty cols 100 rows ($rows); exec nu -n" | ignore
+    | to text | ^script -q $out bash -c $"stty cols ($cols) rows ($rows); exec nu -n" | ignore
   }
 }

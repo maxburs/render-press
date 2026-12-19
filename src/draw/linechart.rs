@@ -3,12 +3,12 @@
 
 use plotters::style::RGBColor;
 
-use super::Style;
 use super::canvas::{self, Anchor, Canvas};
 use super::font;
 use super::scale::{self, Linear};
 use super::theme::{self, Colors};
 use super::warnings::Warnings;
+use super::{Height, Style};
 use crate::plan::{Kind, Line, LinePlan, X, Zone};
 
 /// Text size in CSS pixels.
@@ -92,14 +92,21 @@ pub(super) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Strin
     let x_axis_h = TICK + 2.0 * ROW + 2.0;
     let warnings = Warnings::new(warnings, width);
     let chrome = PAD / 2.0 + legend_h + titles_h + GAP * (n - 1.0) + x_axis_h;
-    let mut height = (width * 0.4 * (1.0 + 0.5 * (n - 1.0))).max(chrome + 60.0 * n);
-    if let Some(max) = style.max_height {
-        height = height
-            .min(f64::from(max) - warnings.height())
-            .max(chrome + 40.0 * n);
+    let natural = (width * 0.4 * (1.0 + 0.5 * (n - 1.0))).max(chrome + 60.0 * n);
+    let room = |h: u32| f64::from(h) - warnings.height();
+    let height = match style.height {
+        Height::Auto => natural,
+        Height::AtMost(max) => natural.min(room(max)),
+        Height::Fill(h) => room(h),
     }
+    .max(chrome + 40.0 * n);
     let plot_h = ((height - chrome) / n).floor();
-    let height = (chrome + plot_h * n + warnings.height()).ceil();
+    let drawn = chrome + plot_h * n + warnings.height();
+    let height = match style.height {
+        Height::Fill(h) => drawn.max(f64::from(h)),
+        _ => drawn,
+    }
+    .ceil();
 
     // Panels top to bottom, with their y scales.
     let mut top = PAD / 2.0 + legend_h;

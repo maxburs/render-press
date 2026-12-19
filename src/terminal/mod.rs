@@ -63,12 +63,14 @@ pub struct Fit {
     pub max_height: Option<u32>,
 }
 
-const MAX_COLUMNS: u16 = 100;
+/// Columns to fill when the terminal doesn't say how wide it is.
+const DEFAULT_COLUMNS: u16 = 100;
 /// Charts are drawn 8 CSS pixels per column.
 const PIXELS_PER_COLUMN: u32 = 8;
 /// Terminal cells are about twice as tall as wide, so a row is about 16 CSS
-/// pixels; erring low keeps the chart on screen.
-const PIXELS_PER_ROW: u32 = 16;
+/// pixels; erring low keeps the chart on screen. `--height` counts rows of
+/// this size in files too.
+pub const PIXELS_PER_ROW: u32 = 16;
 /// Rows kept free for the prompt and the command above the chart.
 const SPARE_ROWS: u16 = 4;
 
@@ -85,8 +87,8 @@ pub fn fit(env: &Env) -> Result<Fit, Unsupported> {
             term: env.term.clone(),
         });
     }
-    let (columns, rows) = env.size.unwrap_or((MAX_COLUMNS, 0));
-    let columns = columns.clamp(1, MAX_COLUMNS);
+    let (columns, rows) = env.size.unwrap_or((DEFAULT_COLUMNS, 0));
+    let columns = columns.max(1);
     let max_height = (rows > SPARE_ROWS).then(|| u32::from(rows - SPARE_ROWS) * PIXELS_PER_ROW);
     Ok(Fit {
         columns,
@@ -128,7 +130,7 @@ mod tests {
     }
 
     #[test]
-    fn known_terminals_fit_to_100_columns() {
+    fn known_terminals_fill_their_width() {
         for env in [
             env(Some("iTerm.app"), None),
             env(Some("vscode"), None),
@@ -137,12 +139,17 @@ mod tests {
             assert_eq!(
                 fit(&env),
                 Ok(Fit {
-                    columns: 100,
-                    width: 800,
+                    columns: 120,
+                    width: 960,
                     max_height: Some(576)
                 })
             );
         }
+        let unknown_size = Env {
+            size: None,
+            ..env(Some("vscode"), None)
+        };
+        assert_eq!(fit(&unknown_size).map(|f| f.columns), Ok(100));
     }
 
     #[test]

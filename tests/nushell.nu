@@ -52,6 +52,16 @@ def tests [] {
       assert (($dir | path join report.png) | path exists)
       rm -r $dir
     }
+    "--height is kept with the chart and used by --out": {||
+      let dir = mktemp -d
+      let out = $dir | path join c.svg
+      let kept = open $DAILY_USERS | render linechart --height 40 | to svg
+      open $DAILY_USERS | render linechart --height 40 --out $out
+      for svg in [$kept (open --raw $out)] {
+        assert ($svg | str contains '<svg width="800" height="640"')
+      }
+      rm -r $dir
+    }
     "durations stay durations": {||
       let plan = [[at took]; [2026-01-01T00:00:00Z 1sec] [2026-01-02T00:00:00Z 3min] [2026-01-03T00:00:00Z 2min]]
       | render linechart --explain

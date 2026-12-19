@@ -1,7 +1,7 @@
 //! Drawn charts: a few SVGs in full, and for every fixture a check that each
 //! line or span the plan keeps is actually drawn.
 
-use render_press::draw::{self, Style, Theme};
+use render_press::draw::{self, Height, Style, Theme};
 use render_press::input;
 use render_press::plan::{self, Options, Plan, Request, Zone};
 use serde_json::Value;
@@ -70,7 +70,7 @@ fn dark(max_height: u32) -> Style {
     Style {
         theme: Theme::Dark,
         width: 800,
-        max_height: Some(max_height),
+        height: Height::AtMost(max_height),
     }
 }
 
@@ -105,7 +105,7 @@ fn assert_every_line_drawn(plan: &Plan, style: &Style) {
     // swatches are wider.
     assert_eq!(svg.matches(r#"stroke-width="3" points="#).count(), paths);
     assert_eq!(svg.matches("<circle").count(), circles);
-    if let Some(max) = style.max_height {
+    if let Height::AtMost(max) = style.height {
         assert!(svg_height(&svg) <= max, "taller than {max}");
     }
 }
@@ -270,7 +270,7 @@ fn assert_every_span_drawn(plan: &Plan, style: &Style) {
     };
     assert_eq!(rects("1"), spans + swatches + background);
     assert_eq!(rects("0.7"), open);
-    if let Some(max) = style.max_height {
+    if let Height::AtMost(max) = style.height {
         assert!(svg_height(&svg) <= max, "taller than {max}");
     }
 }
@@ -414,6 +414,22 @@ fn deep_flame_charts_get_thin_unlabeled_rows_to_fit_the_terminal() {
     assert!(!inline.contains("\nstep 64\n</text>"));
     let file = draw::svg(&plan, &Style::saved());
     assert!(file.contains("\nstep 64\n</text>"));
+}
+
+#[test]
+fn a_height_to_fill_sets_line_charts_and_caps_bars_at_full_height() {
+    let fill = |height| Style {
+        height: Height::Fill(height),
+        ..dark(0)
+    };
+    let line = fixture("synthetic/daily-users.csv");
+    for height in [300, 901] {
+        assert_eq!(svg_height(&draw::svg(&line, &fill(height))), height);
+    }
+    let lanes = timeline_bytes(&read("synthetic/ci-runs.json"));
+    let natural = svg_height(&draw::svg(&lanes, &Style::saved()));
+    let tall = svg_height(&draw::svg(&lanes, &fill(2000)));
+    assert!(natural < tall && tall < 2000, "{natural} {tall}");
 }
 
 #[test]

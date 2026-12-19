@@ -5,12 +5,12 @@
 
 use plotters::style::RGBColor;
 
-use super::Style;
 use super::canvas::{self, Anchor, Canvas};
 use super::font;
 use super::scale::{self, Linear};
 use super::theme;
 use super::warnings::Warnings;
+use super::{Height, Style};
 use crate::plan::Zone;
 
 /// Text size in CSS pixels.
@@ -106,11 +106,13 @@ pub(super) fn draw(chart: &Bars, style: &Style) -> String {
     let warnings = Warnings::new(chart.warnings, width);
     let top = PAD / 2.0 + legend_h + PAD;
     let chrome = top + gaps + x_axis_h;
-    let mut row_h = ((width * 0.4 - chrome) / rows as f64).clamp(ROOMY_ROW, MAX_ROW);
-    if let Some(max) = style.max_height {
-        let room = f64::from(max) - chrome - warnings.height();
-        row_h = row_h.min(room / rows as f64);
-    }
+    let natural = ((width * 0.4 - chrome) / rows as f64).clamp(ROOMY_ROW, MAX_ROW);
+    let room = |h: u32| (f64::from(h) - chrome - warnings.height()) / rows as f64;
+    let row_h = match style.height {
+        Height::Auto => natural,
+        Height::AtMost(max) => natural.min(room(max)),
+        Height::Fill(h) => room(h).min(MAX_ROW),
+    };
     let min_row = if chart.groups.iter().any(|g| g.label.is_some()) {
         MIN_ROW
     } else {
