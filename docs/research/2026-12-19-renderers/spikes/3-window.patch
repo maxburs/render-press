@@ -1,0 +1,3590 @@
+From 5f84e793ff1b197fc0d3c4b990e03b4b59d39cac Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 13:46:53 -0800
+Subject: [PATCH] Spike: show plans and the live chart in a CPU window, with a
+ hover readout
+
+Adds `render spike window` behind the `window` cargo feature: winit
+0.30.13 opens the window, the scene is painted by resvg at the
+window's scale factor, and softbuffer 0.4.8 shows it. Scenes now carry
+the plot areas and x and y scales each chart draws, for the readout.
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+---
+ Cargo.lock                    | 1658 ++++++++++++++++++++++++++++++++-
+ Cargo.toml                    |   10 +
+ src/charts/flamechart/draw.rs |    2 +-
+ src/charts/linechart/draw.rs  |   26 +-
+ src/charts/timeline/draw.rs   |    2 +-
+ src/draw/bars.rs              |   14 +-
+ src/kit/svg/mod.rs            |  293 ++++--
+ src/spike.rs                  |  105 ++-
+ src/spike/window.rs           |  805 ++++++++++++++++
+ 9 files changed, 2821 insertions(+), 94 deletions(-)
+ create mode 100644 src/spike/window.rs
+
+diff --git a/Cargo.lock b/Cargo.lock
+index 25237a4..8b3c3fc 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -24,6 +24,48 @@ version = "2.0.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
+ 
++[[package]]
++name = "ahash"
++version = "0.8.17"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
++dependencies = [
++ "cfg-if",
++ "getrandom",
++ "once_cell",
++ "serde",
++ "version_check",
++ "zerocopy",
++]
++
++[[package]]
++name = "android-activity"
++version = "0.6.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "39293b3bf2f082f97795562c97b34b3b0838d487ca06675fbb6756db721ffbaa"
++dependencies = [
++ "android_system_properties",
++ "bitflags 2.13.2",
++ "cc",
++ "jni",
++ "libc",
++ "log",
++ "ndk",
++ "ndk-context",
++ "ndk-sys",
++ "num_enum",
++ "thiserror 2.0.21",
++]
++
++[[package]]
++name = "android_system_properties"
++version = "0.1.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "204ddd8b860c1ff4b89d3cef1d23180caa4d0c34d34c9c2b009bc441ffb94d0f"
++dependencies = [
++ "libc",
++]
++
+ [[package]]
+ name = "anstream"
+ version = "1.0.1"
+@@ -92,6 +134,18 @@ version = "0.7.9"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
+ 
++[[package]]
++name = "as-raw-xcb-connection"
++version = "1.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "175571dd1d178ced59193a6fc02dde1b972eb0bc56c892cde9beeceac5bf0f6b"
++
++[[package]]
++name = "atomic-waker"
++version = "1.1.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
++
+ [[package]]
+ name = "autocfg"
+ version = "1.5.2"
+@@ -104,12 +158,33 @@ version = "0.23.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
+ 
++[[package]]
++name = "bitflags"
++version = "1.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bef38d45163c2f1dde094a7dfd33ccf595c92905c8f8f4fdc18d06fb1037718a"
++
+ [[package]]
+ name = "bitflags"
+ version = "2.13.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
+ 
++[[package]]
++name = "block2"
++version = "0.5.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2c132eebf10f5cad5289222520a4a058514204aed6d791f1cf4fe8088b82d15f"
++dependencies = [
++ "objc2 0.5.3",
++]
++
++[[package]]
++name = "bumpalo"
++version = "3.20.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
++
+ [[package]]
+ name = "bytemuck"
+ version = "1.25.2"
+@@ -127,7 +202,45 @@ checksum = "6a1f896587b6f2c069c73d2f0913e2d590c3990285cd2f0b6aa02b786b4c679c"
+ dependencies = [
+  "proc-macro2",
+  "quote",
+- "syn",
++ "syn 3.0.10",
++]
++
++[[package]]
++name = "calloop"
++version = "0.13.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b99da2f8558ca23c71f4fd15dc57c906239752dd27ff3c00a1d56b685b7cbfec"
++dependencies = [
++ "bitflags 2.13.2",
++ "log",
++ "polling",
++ "rustix 0.38.44",
++ "slab",
++ "thiserror 1.0.69",
++]
++
++[[package]]
++name = "calloop-wayland-source"
++version = "0.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "95a66a987056935f7efce4ab5668920b5d0dac4a7c99991a67395f13702ddd20"
++dependencies = [
++ "calloop",
++ "rustix 0.38.44",
++ "wayland-backend",
++ "wayland-client",
++]
++
++[[package]]
++name = "cc"
++version = "1.15.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6bcc41d6ea6a5a81790848dd0b869637a838ca83a3947105d9d9e415cb25f915"
++dependencies = [
++ "find-msvc-tools",
++ "jobserver",
++ "libc",
++ "shlex",
+ ]
+ 
+ [[package]]
+@@ -136,6 +249,12 @@ version = "1.0.5"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
+ 
++[[package]]
++name = "cfg_aliases"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
++
+ [[package]]
+ name = "clap"
+ version = "4.6.10"
+@@ -167,7 +286,7 @@ dependencies = [
+  "heck",
+  "proc-macro2",
+  "quote",
+- "syn",
++ "syn 3.0.10",
+ ]
+ 
+ [[package]]
+@@ -182,6 +301,15 @@ version = "1.0.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "8f7f11958434c85b6efac08f8299dc08bd263184ce080232e2168940cda4368e"
+ 
++[[package]]
++name = "concurrent-queue"
++version = "2.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4ca0197aee26d1ae37445ee532fefce43251d24cc7c166799f4d46817f1d3973"
++dependencies = [
++ "crossbeam-utils",
++]
++
+ [[package]]
+ name = "console"
+ version = "0.16.8"
+@@ -193,6 +321,46 @@ dependencies = [
+  "windows-link 0.101.0",
+ ]
+ 
++[[package]]
++name = "core-foundation"
++version = "0.9.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "91e195e091a93c46f7102ec7818a2aa394e1e1771c3ab4825963fa03e45afb8f"
++dependencies = [
++ "core-foundation-sys",
++ "libc",
++]
++
++[[package]]
++name = "core-foundation-sys"
++version = "0.8.7"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b"
++
++[[package]]
++name = "core-graphics"
++version = "0.23.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c07782be35f9e1140080c6b96f0d44b739e2278479f64e02fdab4e32dfd8b081"
++dependencies = [
++ "bitflags 1.3.2",
++ "core-foundation",
++ "core-graphics-types",
++ "foreign-types",
++ "libc",
++]
++
++[[package]]
++name = "core-graphics-types"
++version = "0.1.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "45390e6114f68f718cc7a830514a96f903cccd70d02a8f6d9f643ac4ba45afaf"
++dependencies = [
++ "bitflags 1.3.2",
++ "core-foundation",
++ "libc",
++]
++
+ [[package]]
+ name = "crc32fast"
+ version = "1.5.6"
+@@ -202,6 +370,12 @@ dependencies = [
+  "cfg-if",
+ ]
+ 
++[[package]]
++name = "crossbeam-utils"
++version = "0.8.23"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
++
+ [[package]]
+ name = "csv"
+ version = "1.4.0"
+@@ -223,12 +397,110 @@ dependencies = [
+  "memchr",
+ ]
+ 
++[[package]]
++name = "ctor"
++version = "0.10.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "83cf0d42651b16c6dfe68685716d18480d18a9c39c62d76e8cf3eb6ed5d8bcbf"
++dependencies = [
++ "dtor",
++]
++
++[[package]]
++name = "cursor-icon"
++version = "1.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
++
+ [[package]]
+ name = "data-url"
+ version = "0.3.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
+ 
++[[package]]
++name = "dispatch"
++version = "0.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bd0c93bb4b0c6d9b77f4435b0ae98c24d17f1c45b2ff844c6151a07256ca923b"
++
++[[package]]
++name = "dispatch2"
++version = "0.3.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1e0e367e4e7da84520dedcac1901e4da967309406d1e51017ae1abfb97adbd38"
++dependencies = [
++ "bitflags 2.13.2",
++ "objc2 0.6.5",
++]
++
++[[package]]
++name = "dlib"
++version = "0.5.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ab8ecd87370524b461f8557c119c405552c396ed91fc0a8eec68679eab26f94a"
++dependencies = [
++ "libloading",
++]
++
++[[package]]
++name = "downcast-rs"
++version = "1.2.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "75b325c5dbd37f80359721ad39aca5a29fb04c89279657cffdda8736d0c0b9d2"
++
++[[package]]
++name = "dpi"
++version = "0.1.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
++
++[[package]]
++name = "drm"
++version = "0.14.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "80bc8c5c6c2941f70a55c15f8d9f00f9710ebda3ffda98075f996a0e6c92756f"
++dependencies = [
++ "bitflags 2.13.2",
++ "bytemuck",
++ "drm-ffi",
++ "drm-fourcc",
++ "libc",
++ "rustix 0.38.44",
++]
++
++[[package]]
++name = "drm-ffi"
++version = "0.9.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "51a91c9b32ac4e8105dec255e849e0d66e27d7c34d184364fb93e469db08f690"
++dependencies = [
++ "drm-sys",
++ "rustix 1.1.6",
++]
++
++[[package]]
++name = "drm-fourcc"
++version = "2.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0aafbcdb8afc29c1a7ee5fbe53b5d62f4565b35a042a662ca9fecd0b54dae6f4"
++
++[[package]]
++name = "drm-sys"
++version = "0.8.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ecc8e1361066d91f5ffccff060a3c3be9c3ecde15be2959c1937595f7a82a9f8"
++dependencies = [
++ "libc",
++ "linux-raw-sys 0.9.4",
++]
++
++[[package]]
++name = "dtor"
++version = "0.8.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "edf234dd1594d6dd434a8fb8cada51ddbbc593e40e4a01556a0b31c62da2775b"
++
+ [[package]]
+ name = "encode_unicode"
+ version = "1.0.0"
+@@ -318,6 +590,12 @@ version = "0.1.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "41f1c187a92e1ee39a2e70ca7c569d53302c13ed721cce8deefe834595263d9f"
+ 
++[[package]]
++name = "find-msvc-tools"
++version = "0.1.18"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
++
+ [[package]]
+ name = "flate2"
+ version = "1.1.11"
+@@ -350,6 +628,67 @@ dependencies = [
+  "bytemuck",
+ ]
+ 
++[[package]]
++name = "foreign-types"
++version = "0.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d737d9aa519fb7b749cbc3b962edcf310a8dd1f4b67c91c4f83975dbdd17d965"
++dependencies = [
++ "foreign-types-macros",
++ "foreign-types-shared",
++]
++
++[[package]]
++name = "foreign-types-macros"
++version = "0.2.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ea5190182e6915eb873ddbc16e23b711b6eb1f9c00a0d0a3a91b5f6228475225"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 3.0.10",
++]
++
++[[package]]
++name = "foreign-types-shared"
++version = "0.3.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
++
++[[package]]
++name = "futures-core"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e"
++
++[[package]]
++name = "futures-task"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cd417de3d1d015fc3bfd2b1ea46dfc7bab72ef86f1cc7cc9c78e728b34a6d1fd"
++
++[[package]]
++name = "futures-util"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0d50a92467f8ba5dd6e3ee5d4bd04d73ab2e4e1c44474a0674821dfce14b79bc"
++dependencies = [
++ "futures-core",
++ "futures-task",
++ "pin-project-lite",
++ "slab",
++]
++
++[[package]]
++name = "gethostname"
++version = "1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1bd49230192a3797a9a4d6abe9b3eed6f7fa4c8a8a4947977c6f80025f92cbd8"
++dependencies = [
++ "rustix 1.1.6",
++ "windows-link 0.2.1",
++]
++
+ [[package]]
+ name = "getrandom"
+ version = "0.4.4"
+@@ -357,8 +696,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f"
+ dependencies = [
+  "cfg-if",
++ "js-sys",
+  "libc",
+  "r-efi",
++ "wasm-bindgen",
+ ]
+ 
+ [[package]]
+@@ -367,7 +708,7 @@ version = "0.16.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "d29463af2039b1bd7ccf60cb9f11fafbfe14b18ab6fb1790dab57aba456e155f"
+ dependencies = [
+- "bitflags",
++ "bitflags 2.13.2",
+  "bytemuck",
+  "read-fonts",
+  "smallvec",
+@@ -386,6 +727,12 @@ version = "0.5.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
+ 
++[[package]]
++name = "hermit-abi"
++version = "0.5.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e17592d60ebacc7d5e169f4663c5f84f9161cc90328abcfe8456f41e4dfcb284"
++
+ [[package]]
+ name = "imagesize"
+ version = "0.15.0"
+@@ -462,7 +809,7 @@ dependencies = [
+  "jiff-core",
+  "proc-macro2",
+  "quote",
+- "syn",
++ "syn 3.0.10",
+ ]
+ 
+ [[package]]
+@@ -480,6 +827,84 @@ dependencies = [
+  "jiff-tzdb",
+ ]
+ 
++[[package]]
++name = "jni"
++version = "0.22.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4248e6ad2d64f22d2571c2797765524dd5b54edb4fa77179bdee2130d85baf34"
++dependencies = [
++ "android_system_properties",
++ "cfg-if",
++ "jni-macros",
++ "jni-sys 0.4.1",
++ "log",
++ "simd_cesu8",
++ "thiserror 2.0.21",
++ "windows-link 0.100.0",
++]
++
++[[package]]
++name = "jni-macros"
++version = "0.22.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "672258ce91341391d5c8d2cea722d54890592df5f63c388d8316d01814fb38f9"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "rustc_version",
++ "simd_cesu8",
++ "syn 3.0.10",
++]
++
++[[package]]
++name = "jni-sys"
++version = "0.3.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "41a652e1f9b6e0275df1f15b32661cf0d4b78d4d87ddec5e0c3c20f097433258"
++dependencies = [
++ "jni-sys 0.4.1",
++]
++
++[[package]]
++name = "jni-sys"
++version = "0.4.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c6377a88cb3910bee9b0fa88d4f42e1d2da8e79915598f65fb0c7ee14c878af2"
++dependencies = [
++ "jni-sys-macros",
++]
++
++[[package]]
++name = "jni-sys-macros"
++version = "0.4.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "38c0b942f458fe50cdac086d2f946512305e5631e720728f2a61aabcd47a6264"
++dependencies = [
++ "quote",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "jobserver"
++version = "0.1.36"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a1cd2b3c7d559deea925c21c9ec750b70fccb124d77d9d66bdaad54796a61be2"
++dependencies = [
++ "getrandom",
++ "libc",
++]
++
++[[package]]
++name = "js-sys"
++version = "0.3.107"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8dc09d2154098bbf4ef54eab6b117a3c24cbbffe94046b16ee6d6d4510584d3a"
++dependencies = [
++ "cfg-if",
++ "futures-util",
++ "wasm-bindgen",
++]
++
+ [[package]]
+ name = "kurbo"
+ version = "0.13.1"
+@@ -498,6 +923,40 @@ version = "0.2.191"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+ 
++[[package]]
++name = "libloading"
++version = "0.8.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d7c4b02199fee7c5d21a5ae7d8cfa79a6ef5bb2fc834d6e9058e89c825efdc55"
++dependencies = [
++ "cfg-if",
++ "windows-link 0.2.1",
++]
++
++[[package]]
++name = "libredox"
++version = "0.1.25"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "61ff90caf6077a803a240f62fdbe88645a890bbca49ef8174c3cb0404362171d"
++dependencies = [
++ "bitflags 2.13.2",
++ "libc",
++ "plain",
++ "redox_syscall 0.9.5",
++]
++
++[[package]]
++name = "linux-raw-sys"
++version = "0.4.15"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d26c52dbd32dccf2d10cac7725f8eae5296885fb5703b261f7d0a0739ec807ab"
++
++[[package]]
++name = "linux-raw-sys"
++version = "0.9.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cd945864f07fe9f5371a27ad7b52a172b4b499999f1d97574c9fa68373937e12"
++
+ [[package]]
+ name = "linux-raw-sys"
+ version = "0.12.1"
+@@ -516,6 +975,15 @@ version = "2.8.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+ 
++[[package]]
++name = "memmap2"
++version = "0.9.12"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
++dependencies = [
++ "libc",
++]
++
+ [[package]]
+ name = "miniz_oxide"
+ version = "0.8.9"
+@@ -536,6 +1004,36 @@ dependencies = [
+  "simd-adler32",
+ ]
+ 
++[[package]]
++name = "ndk"
++version = "0.9.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "c3f42e7bbe13d351b6bead8286a43aac9534b82bd3cc43e47037f012ebfd62d4"
++dependencies = [
++ "bitflags 2.13.2",
++ "jni-sys 0.3.1",
++ "log",
++ "ndk-sys",
++ "num_enum",
++ "raw-window-handle",
++ "thiserror 1.0.69",
++]
++
++[[package]]
++name = "ndk-context"
++version = "0.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "27b02d87554356db9e9a873add8782d4ea6e3e58ea071a9adb9a2e8ddb884a8b"
++
++[[package]]
++name = "ndk-sys"
++version = "0.6.0+11769913"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ee6cda3051665f1fb8d9e08fc35c96d5a244fb1be711a03b71118828afc9a873"
++dependencies = [
++ "jni-sys 0.3.1",
++]
++
+ [[package]]
+ name = "num-traits"
+ version = "0.2.19"
+@@ -545,6 +1043,298 @@ dependencies = [
+  "autocfg",
+ ]
+ 
++[[package]]
++name = "num_enum"
++version = "0.7.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5d0bca838442ec211fa11de3a8b0e0e8f3a4522575b5c4c06ed722e005036f26"
++dependencies = [
++ "num_enum_derive",
++ "rustversion",
++]
++
++[[package]]
++name = "num_enum_derive"
++version = "0.7.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "680998035259dcfcafe653688bf2aa6d3e2dc05e98be6ab46afb089dc84f1df8"
++dependencies = [
++ "proc-macro-crate",
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "objc-sys"
++version = "0.3.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cdb91bdd390c7ce1a8607f35f3ca7151b65afc0ff5ff3b34fa350f7d7c7e4310"
++
++[[package]]
++name = "objc2"
++version = "0.5.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "19d5490aaf8f1d7cf7688dfa9b0ce07900e168852c45cd2c03f534dfd27cfd0b"
++dependencies = [
++ "objc-sys",
++ "objc2-encode",
++]
++
++[[package]]
++name = "objc2"
++version = "0.6.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "08849bbd4767dfae9457696856ae1c84fe4e0281bbe4a7abff2d0e06fb7981f8"
++dependencies = [
++ "objc2-encode",
++]
++
++[[package]]
++name = "objc2-app-kit"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e4e89ad9e3d7d297152b17d39ed92cd50ca8063a89a9fa569046d41568891eff"
++dependencies = [
++ "bitflags 2.13.2",
++ "block2",
++ "libc",
++ "objc2 0.5.3",
++ "objc2-core-data",
++ "objc2-core-image",
++ "objc2-foundation 0.2.2",
++ "objc2-quartz-core 0.2.2",
++]
++
++[[package]]
++name = "objc2-cloud-kit"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "74dd3b56391c7a0596a295029734d3c1c5e7e510a4cb30245f8221ccea96b009"
++dependencies = [
++ "bitflags 2.13.2",
++ "block2",
++ "objc2 0.5.3",
++ "objc2-core-location",
++ "objc2-foundation 0.2.2",
++]
++
++[[package]]
++name = "objc2-contacts"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a5ff520e9c33812fd374d8deecef01d4a840e7b41862d849513de77e44aa4889"
++dependencies = [
++ "block2",
++ "objc2 0.5.3",
++ "objc2-foundation 0.2.2",
++]
++
++[[package]]
++name = "objc2-core-data"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "617fbf49e071c178c0b24c080767db52958f716d9eabdf0890523aeae54773ef"
++dependencies = [
++ "bitflags 2.13.2",
++ "block2",
++ "objc2 0.5.3",
++ "objc2-foundation 0.2.2",
++]
++
++[[package]]
++name = "objc2-core-foundation"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2a180dd8642fa45cdb7dd721cd4c11b1cadd4929ce112ebd8b9f5803cc79d536"
++dependencies = [
++ "bitflags 2.13.2",
++ "dispatch2",
++ "objc2 0.6.5",
++]
++
++[[package]]
++name = "objc2-core-graphics"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e022c9d066895efa1345f8e33e584b9f958da2fd4cd116792e15e07e4720a807"
++dependencies = [
++ "bitflags 2.13.2",
++ "dispatch2",
++ "objc2 0.6.5",
++ "objc2-core-foundation",
++ "objc2-io-surface",
++]
++
++[[package]]
++name = "objc2-core-image"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "55260963a527c99f1819c4f8e3b47fe04f9650694ef348ffd2227e8196d34c80"
++dependencies = [
++ "block2",
++ "objc2 0.5.3",
++ "objc2-foundation 0.2.2",
++ "objc2-metal",
++]
++
++[[package]]
++name = "objc2-core-location"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "000cfee34e683244f284252ee206a27953279d370e309649dc3ee317b37e5781"
++dependencies = [
++ "block2",
++ "objc2 0.5.3",
++ "objc2-contacts",
++ "objc2-foundation 0.2.2",
++]
++
++[[package]]
++name = "objc2-encode"
++version = "4.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ef25abbcd74fb2609453eb695bd2f860d389e457f67dc17cafc8b8cbc89d0c33"
++
++[[package]]
++name = "objc2-foundation"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0ee638a5da3799329310ad4cfa62fbf045d5f56e3ef5ba4149e7452dcf89d5a8"
++dependencies = [
++ "bitflags 2.13.2",
++ "block2",
++ "dispatch",
++ "libc",
++ "objc2 0.5.3",
++]
++
++[[package]]
++name = "objc2-foundation"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e3e0adef53c21f888deb4fa59fc59f7eb17404926ee8a6f59f5df0fd7f9f3272"
++dependencies = [
++ "bitflags 2.13.2",
++ "objc2 0.6.5",
++ "objc2-core-foundation",
++]
++
++[[package]]
++name = "objc2-io-surface"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "180788110936d59bab6bd83b6060ffdfffb3b922ba1396b312ae795e1de9d81d"
++dependencies = [
++ "bitflags 2.13.2",
++ "objc2 0.6.5",
++ "objc2-core-foundation",
++]
++
++[[package]]
++name = "objc2-link-presentation"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a1a1ae721c5e35be65f01a03b6d2ac13a54cb4fa70d8a5da293d7b0020261398"
++dependencies = [
++ "block2",
++ "objc2 0.5.3",
++ "objc2-app-kit",
++ "objc2-foundation 0.2.2",
++]
++
++[[package]]
++name = "objc2-metal"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "dd0cba1276f6023976a406a14ffa85e1fdd19df6b0f737b063b95f6c8c7aadd6"
++dependencies = [
++ "bitflags 2.13.2",
++ "block2",
++ "objc2 0.5.3",
++ "objc2-foundation 0.2.2",
++]
++
++[[package]]
++name = "objc2-quartz-core"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e42bee7bff906b14b167da2bac5efe6b6a07e6f7c0a21a7308d40c960242dc7a"
++dependencies = [
++ "bitflags 2.13.2",
++ "block2",
++ "objc2 0.5.3",
++ "objc2-foundation 0.2.2",
++ "objc2-metal",
++]
++
++[[package]]
++name = "objc2-quartz-core"
++version = "0.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "96c1358452b371bf9f104e21ec536d37a650eb10f7ee379fff67d2e08d537f1f"
++dependencies = [
++ "bitflags 2.13.2",
++ "objc2 0.6.5",
++ "objc2-core-foundation",
++ "objc2-foundation 0.3.2",
++]
++
++[[package]]
++name = "objc2-symbols"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0a684efe3dec1b305badae1a28f6555f6ddd3bb2c2267896782858d5a78404dc"
++dependencies = [
++ "objc2 0.5.3",
++ "objc2-foundation 0.2.2",
++]
++
++[[package]]
++name = "objc2-ui-kit"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b8bb46798b20cd6b91cbd113524c490f1686f4c4e8f49502431415f3512e2b6f"
++dependencies = [
++ "bitflags 2.13.2",
++ "block2",
++ "objc2 0.5.3",
++ "objc2-cloud-kit",
++ "objc2-core-data",
++ "objc2-core-image",
++ "objc2-core-location",
++ "objc2-foundation 0.2.2",
++ "objc2-link-presentation",
++ "objc2-quartz-core 0.2.2",
++ "objc2-symbols",
++ "objc2-uniform-type-identifiers",
++ "objc2-user-notifications",
++]
++
++[[package]]
++name = "objc2-uniform-type-identifiers"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "44fa5f9748dbfe1ca6c0b79ad20725a11eca7c2218bceb4b005cb1be26273bfe"
++dependencies = [
++ "block2",
++ "objc2 0.5.3",
++ "objc2-foundation 0.2.2",
++]
++
++[[package]]
++name = "objc2-user-notifications"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "76cfcbf642358e8689af64cee815d139339f3ed8ad05103ed5eaf73db8d84cb3"
++dependencies = [
++ "bitflags 2.13.2",
++ "block2",
++ "objc2 0.5.3",
++ "objc2-core-location",
++ "objc2-foundation 0.2.2",
++]
++
+ [[package]]
+ name = "once_cell"
+ version = "1.21.4"
+@@ -557,6 +1347,16 @@ version = "1.70.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
+ 
++[[package]]
++name = "orbclient"
++version = "0.3.55"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5df339f526ea9a60e371768d50efc2f2508c7203290731565d1f7a6f71d21747"
++dependencies = [
++ "libc",
++ "libredox",
++]
++
+ [[package]]
+ name = "owned_ttf_parser"
+ version = "0.25.3"
+@@ -566,25 +1366,83 @@ dependencies = [
+  "ttf-parser",
+ ]
+ 
++[[package]]
++name = "percent-encoding"
++version = "2.3.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
++
+ [[package]]
+ name = "pico-args"
+ version = "0.5.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "5be167a7af36ee22fe3115051bc51f6e6c7054c9348e28deb4f49bd6f705a315"
+ 
++[[package]]
++name = "pin-project"
++version = "1.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a6c2123f4708bbd422630a6dae7c03f678b1ce1f1c99e4c4b3beac69c8174cc9"
++dependencies = [
++ "pin-project-internal",
++]
++
++[[package]]
++name = "pin-project-internal"
++version = "1.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "358938fd6df944c1e44bb328b60fb275f13c804aac47ba26a1165d45a3f87756"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 3.0.10",
++]
++
++[[package]]
++name = "pin-project-lite"
++version = "0.2.19"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
++
++[[package]]
++name = "pkg-config"
++version = "0.3.34"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
++
++[[package]]
++name = "plain"
++version = "0.2.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
++
+ [[package]]
+ name = "png"
+ version = "0.18.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "60769b8b31b2a9f263dae2776c37b1b28ae246943cf719eb6946a1db05128a61"
+ dependencies = [
+- "bitflags",
++ "bitflags 2.13.2",
+  "crc32fast",
+  "fdeflate",
+  "flate2",
+  "miniz_oxide 0.8.9",
+ ]
+ 
++[[package]]
++name = "polling"
++version = "3.12.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7ef68681b8567f8908e84dbaf3e0ca8d6200671d9c4b6b791b6ced20341465bb"
++dependencies = [
++ "cfg-if",
++ "concurrent-queue",
++ "hermit-abi",
++ "pin-project-lite",
++ "rustix 1.1.6",
++ "windows-sys 0.101.0",
++]
++
+ [[package]]
+ name = "polycool"
+ version = "0.4.0"
+@@ -609,6 +1467,15 @@ dependencies = [
+  "portable-atomic",
+ ]
+ 
++[[package]]
++name = "proc-macro-crate"
++version = "3.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e67ba7e9b2b56446f1d419b1d807906278ffa1a658a8a5d8a39dcb1f5a78614f"
++dependencies = [
++ "toml_edit",
++]
++
+ [[package]]
+ name = "proc-macro2"
+ version = "1.0.107"
+@@ -618,6 +1485,15 @@ dependencies = [
+  "unicode-ident",
+ ]
+ 
++[[package]]
++name = "quick-xml"
++version = "0.41.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e660451e55124f798a69a5af3f49ccfbefbd41910eefd25caf2393e1f3473ec1"
++dependencies = [
++ "memchr",
++]
++
+ [[package]]
+ name = "quote"
+ version = "1.0.47"
+@@ -633,6 +1509,12 @@ version = "7.2.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
+ 
++[[package]]
++name = "raw-window-handle"
++version = "0.6.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "20675572f6f24e9e76ef639bc5552774ed45f1c30e2951e1e99c59888861c539"
++
+ [[package]]
+ name = "read-fonts"
+ version = "0.47.0"
+@@ -647,6 +1529,33 @@ dependencies = [
+  "yoke",
+ ]
+ 
++[[package]]
++name = "redox_syscall"
++version = "0.4.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4722d768eff46b75989dd134e5c353f0d6296e5aaa3132e776cbdb56be7731aa"
++dependencies = [
++ "bitflags 1.3.2",
++]
++
++[[package]]
++name = "redox_syscall"
++version = "0.5.18"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
++dependencies = [
++ "bitflags 2.13.2",
++]
++
++[[package]]
++name = "redox_syscall"
++version = "0.9.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "580c875845b41ecb1564ad1ae4703044cef774145e3d7a94dc2b3fa7c97868fd"
++dependencies = [
++ "bitflags 2.13.2",
++]
++
+ [[package]]
+ name = "render-press"
+ version = "0.1.0"
+@@ -659,13 +1568,16 @@ dependencies = [
+  "insta",
+  "jiff",
+  "libc",
++ "objc2 0.6.5",
+  "png",
+  "resvg",
+- "rustix",
++ "rustix 1.1.6",
+  "serde",
+  "serde_json",
++ "softbuffer",
+  "tempfile",
+  "terminal_size",
++ "winit",
+ ]
+ 
+ [[package]]
+@@ -679,7 +1591,7 @@ dependencies = [
+  "pico-args",
+  "rgb",
+  "svgtypes",
+- "tiny-skia",
++ "tiny-skia 0.12.0",
+  "usvg",
+ ]
+ 
+@@ -701,25 +1613,78 @@ dependencies = [
+  "memchr",
+ ]
+ 
++[[package]]
++name = "rustc_version"
++version = "0.4.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cfcb3a22ef46e85b45de6ee7e79d063319ebb6594faafcf1c225ea92ab6e9b92"
++dependencies = [
++ "semver",
++]
++
++[[package]]
++name = "rustix"
++version = "0.38.44"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fdb5bc1ae2baa591800df16c9ca78619bf65c0488b41b96ccec5d11220d8c154"
++dependencies = [
++ "bitflags 2.13.2",
++ "errno",
++ "libc",
++ "linux-raw-sys 0.4.15",
++ "windows-sys 0.59.0",
++]
++
+ [[package]]
+ name = "rustix"
+ version = "1.1.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
+ dependencies = [
+- "bitflags",
++ "bitflags 2.13.2",
+  "errno",
+  "libc",
+- "linux-raw-sys",
++ "linux-raw-sys 0.12.1",
+  "windows-sys 0.61.2",
+ ]
+ 
++[[package]]
++name = "rustversion"
++version = "1.0.23"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
++
+ [[package]]
+ name = "ryu"
+ version = "1.0.23"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
+ 
++[[package]]
++name = "scoped-tls"
++version = "1.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e1cf6437eb19a8f4a6cc0f7dca544973b0b78843adbfeb3683d1a94a0024a294"
++
++[[package]]
++name = "sctk-adwaita"
++version = "0.10.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b6277f0217056f77f1d8f49f2950ac6c278c0d607c45f5ee99328d792ede24ec"
++dependencies = [
++ "ab_glyph",
++ "log",
++ "memmap2",
++ "smithay-client-toolkit",
++ "tiny-skia 0.11.4",
++]
++
++[[package]]
++name = "semver"
++version = "1.0.28"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd"
++
+ [[package]]
+ name = "serde"
+ version = "1.0.230"
+@@ -747,7 +1712,7 @@ checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
+ dependencies = [
+  "proc-macro2",
+  "quote",
+- "syn",
++ "syn 3.0.10",
+ ]
+ 
+ [[package]]
+@@ -765,12 +1730,33 @@ dependencies = [
+  "zmij",
+ ]
+ 
++[[package]]
++name = "shlex"
++version = "2.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
++
+ [[package]]
+ name = "simd-adler32"
+ version = "0.3.10"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
+ 
++[[package]]
++name = "simd_cesu8"
++version = "1.2.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "51d61a816cde498a2e06c57cadc42c3f2f149eadcaf9e18ab388d4190d683873"
++dependencies = [
++ "simdutf8",
++]
++
++[[package]]
++name = "simdutf8"
++version = "0.1.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
++
+ [[package]]
+ name = "similar"
+ version = "2.7.0"
+@@ -805,12 +1791,84 @@ dependencies = [
+  "yoke",
+ ]
+ 
++[[package]]
++name = "slab"
++version = "0.4.12"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
++
+ [[package]]
+ name = "smallvec"
+ version = "1.16.6"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+ 
++[[package]]
++name = "smithay-client-toolkit"
++version = "0.19.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3457dea1f0eb631b4034d61d4d8c32074caa6cd1ab2d59f2327bd8461e2c0016"
++dependencies = [
++ "bitflags 2.13.2",
++ "calloop",
++ "calloop-wayland-source",
++ "cursor-icon",
++ "libc",
++ "log",
++ "memmap2",
++ "rustix 0.38.44",
++ "thiserror 1.0.69",
++ "wayland-backend",
++ "wayland-client",
++ "wayland-csd-frame",
++ "wayland-cursor",
++ "wayland-protocols",
++ "wayland-protocols-wlr",
++ "wayland-scanner",
++ "xkeysym",
++]
++
++[[package]]
++name = "smol_str"
++version = "0.2.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "dd538fb6910ac1099850255cf94a94df6551fbdd602454387d0adb2d1ca6dead"
++dependencies = [
++ "serde",
++]
++
++[[package]]
++name = "softbuffer"
++version = "0.4.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "aac18da81ebbf05109ab275b157c22a653bb3c12cf884450179942f81bcbf6c3"
++dependencies = [
++ "as-raw-xcb-connection",
++ "bytemuck",
++ "drm",
++ "fastrand",
++ "js-sys",
++ "memmap2",
++ "ndk",
++ "objc2 0.6.5",
++ "objc2-core-foundation",
++ "objc2-core-graphics",
++ "objc2-foundation 0.3.2",
++ "objc2-quartz-core 0.3.2",
++ "raw-window-handle",
++ "redox_syscall 0.5.18",
++ "rustix 1.1.6",
++ "tiny-xlib",
++ "tracing",
++ "wasm-bindgen",
++ "wayland-backend",
++ "wayland-client",
++ "wayland-sys",
++ "web-sys",
++ "windows-sys 0.61.2",
++ "x11rb",
++]
++
+ [[package]]
+ name = "stable_deref_trait"
+ version = "1.2.1"
+@@ -842,6 +1900,17 @@ dependencies = [
+  "siphasher",
+ ]
+ 
++[[package]]
++name = "syn"
++version = "2.0.119"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "872831b642d1a07999a962a351ed35b955ea2cfc8f3862091e2a240a84f17297"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "unicode-ident",
++]
++
+ [[package]]
+ name = "syn"
+ version = "3.0.10"
+@@ -861,7 +1930,7 @@ checksum = "901704edd0dfe137f1987838ee4f259e4e063c31371bdb423f7ae38ec6f77f02"
+ dependencies = [
+  "proc-macro2",
+  "quote",
+- "syn",
++ "syn 3.0.10",
+ ]
+ 
+ [[package]]
+@@ -873,7 +1942,7 @@ dependencies = [
+  "fastrand",
+  "getrandom",
+  "once_cell",
+- "rustix",
++ "rustix 1.1.6",
+  "windows-sys 0.61.2",
+ ]
+ 
+@@ -883,10 +1952,64 @@ version = "0.4.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874"
+ dependencies = [
+- "rustix",
++ "rustix 1.1.6",
+  "windows-sys 0.61.2",
+ ]
+ 
++[[package]]
++name = "thiserror"
++version = "1.0.69"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b6aaf5339b578ea85b50e080feb250a3e8ae8cfcdff9a461c9ec2904bc923f52"
++dependencies = [
++ "thiserror-impl 1.0.69",
++]
++
++[[package]]
++name = "thiserror"
++version = "2.0.21"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
++dependencies = [
++ "thiserror-impl 2.0.21",
++]
++
++[[package]]
++name = "thiserror-impl"
++version = "1.0.69"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4fee6c4efc90059e10f81e6d42c60a18f76588c3d74cb83a0b242a2b6c7504c1"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
++[[package]]
++name = "thiserror-impl"
++version = "2.0.21"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 3.0.10",
++]
++
++[[package]]
++name = "tiny-skia"
++version = "0.11.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "83d13394d44dae3207b52a326c0c85a8bf87f1541f23b0d143811088497b09ab"
++dependencies = [
++ "arrayref",
++ "arrayvec",
++ "bytemuck",
++ "cfg-if",
++ "log",
++ "tiny-skia-path 0.11.4",
++]
++
+ [[package]]
+ name = "tiny-skia"
+ version = "0.12.0"
+@@ -899,7 +2022,18 @@ dependencies = [
+  "cfg-if",
+  "log",
+  "png",
+- "tiny-skia-path",
++ "tiny-skia-path 0.12.0",
++]
++
++[[package]]
++name = "tiny-skia-path"
++version = "0.11.4"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9c9e7fc0c2e86a30b117d0462aa261b72b7a99b7ebd7deb3a14ceda95c5bdc93"
++dependencies = [
++ "arrayref",
++ "bytemuck",
++ "strict-num",
+ ]
+ 
+ [[package]]
+@@ -913,6 +2047,74 @@ dependencies = [
+  "strict-num",
+ ]
+ 
++[[package]]
++name = "tiny-xlib"
++version = "0.2.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a90a0ca3ee6a69f2ad28fd11621a4c3f03b371f366be500b64df260c4ffbafb4"
++dependencies = [
++ "as-raw-xcb-connection",
++ "ctor",
++ "libloading",
++ "pkg-config",
++ "tracing",
++]
++
++[[package]]
++name = "tokio"
++version = "1.55.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e"
++dependencies = [
++ "pin-project-lite",
++]
++
++[[package]]
++name = "toml_datetime"
++version = "1.1.3+spec-1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "173f25c883cd2176a2d8212155638c0a60d484a9d84546d270866f40f56b6e49"
++dependencies = [
++ "serde_core",
++]
++
++[[package]]
++name = "toml_edit"
++version = "0.25.22+spec-1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6b9e2f174230a9e221833335599d494f42b5888d57ba05bad4ea1eea52708a79"
++dependencies = [
++ "indexmap",
++ "toml_datetime",
++ "toml_parser",
++ "winnow",
++]
++
++[[package]]
++name = "toml_parser"
++version = "1.1.7+spec-1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a"
++dependencies = [
++ "winnow",
++]
++
++[[package]]
++name = "tracing"
++version = "0.1.45"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77"
++dependencies = [
++ "pin-project-lite",
++ "tracing-core",
++]
++
++[[package]]
++name = "tracing-core"
++version = "0.1.37"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
++
+ [[package]]
+ name = "ttf-parser"
+ version = "0.25.1"
+@@ -937,6 +2139,12 @@ version = "0.5.9"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "aa04c955db05429d464c74d495c1ee677e1866e783a4c3747f9c0cef7756cabf"
+ 
++[[package]]
++name = "unicode-segmentation"
++version = "1.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
++
+ [[package]]
+ name = "unicode-vo"
+ version = "0.1.0"
+@@ -963,7 +2171,7 @@ dependencies = [
+  "skrifa",
+  "strict-num",
+  "svgtypes",
+- "tiny-skia-path",
++ "tiny-skia-path 0.12.0",
+  "unicode-bidi",
+  "unicode-script",
+  "unicode-vo",
+@@ -976,18 +2184,232 @@ version = "0.2.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "06abde3611657adf66d383f00b093d7faecc7fa57071cce2578660c9f1010821"
+ 
++[[package]]
++name = "version_check"
++version = "0.9.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
++
++[[package]]
++name = "wasm-bindgen"
++version = "0.2.130"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a0181c14ddd6c7b8b0b0132a5f1ea2f32be0d893cd3ea97b6e3b28886b8a3d1c"
++dependencies = [
++ "cfg-if",
++ "rustversion",
++ "wasm-bindgen-macro",
++ "wasm-bindgen-shared",
++]
++
++[[package]]
++name = "wasm-bindgen-futures"
++version = "0.4.80"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5e14e0327cb5368ad60ccb22d04a9827a693c95a926d8d125e9fa39e0baec501"
++dependencies = [
++ "js-sys",
++ "tokio",
++ "wasm-bindgen",
++]
++
++[[package]]
++name = "wasm-bindgen-macro"
++version = "0.2.130"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6e931a02a39abdbf66966fc35902b5ed58344750a70885bed4ebb3d8eaf28ed9"
++dependencies = [
++ "quote",
++ "wasm-bindgen-macro-support",
++]
++
++[[package]]
++name = "wasm-bindgen-macro-support"
++version = "0.2.130"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2ca4b54280e455bd831e33a6b8e734baf432fe63fbc35c42ac14ce67a043a53a"
++dependencies = [
++ "bumpalo",
++ "proc-macro2",
++ "quote",
++ "syn 3.0.10",
++ "wasm-bindgen-shared",
++]
++
++[[package]]
++name = "wasm-bindgen-shared"
++version = "0.2.130"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
++dependencies = [
++ "unicode-ident",
++]
++
++[[package]]
++name = "wayland-backend"
++version = "0.3.17"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "38a91b4eaddff87b1cd1074985e3713da4af2c49742d1b356b2c01670a67a078"
++dependencies = [
++ "cc",
++ "downcast-rs",
++ "rustix 1.1.6",
++ "scoped-tls",
++ "smallvec",
++ "wayland-sys",
++]
++
++[[package]]
++name = "wayland-client"
++version = "0.31.15"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e3c36a0f861ad76d0901f2800b46321410d9f73f2ea88aac0650d86c32688073"
++dependencies = [
++ "bitflags 2.13.2",
++ "rustix 1.1.6",
++ "wayland-backend",
++ "wayland-scanner",
++]
++
++[[package]]
++name = "wayland-csd-frame"
++version = "0.3.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "625c5029dbd43d25e6aa9615e88b829a5cad13b2819c4ae129fdbb7c31ab4c7e"
++dependencies = [
++ "bitflags 2.13.2",
++ "cursor-icon",
++ "wayland-backend",
++]
++
++[[package]]
++name = "wayland-cursor"
++version = "0.31.14"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4a52d18780be9b1314328a3de5f930b73d2200112e3849ca6cb11822793fb34d"
++dependencies = [
++ "rustix 1.1.6",
++ "wayland-client",
++ "xcursor",
++]
++
++[[package]]
++name = "wayland-protocols"
++version = "0.32.13"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "23d0c813de3daa2ed6520af85a3bd49b0e722a3078506899aa9686fea58dc4b6"
++dependencies = [
++ "bitflags 2.13.2",
++ "wayland-backend",
++ "wayland-client",
++ "wayland-scanner",
++]
++
++[[package]]
++name = "wayland-protocols-plasma"
++version = "0.3.12"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2b6d8cf1eb2c1c31ed1f5643c88a6e53538129d4af80030c8cabd1f9fa884d91"
++dependencies = [
++ "bitflags 2.13.2",
++ "wayland-backend",
++ "wayland-client",
++ "wayland-protocols",
++ "wayland-scanner",
++]
++
++[[package]]
++name = "wayland-protocols-wlr"
++version = "0.3.12"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "eb04e52f7836d7c7976c78ca0250d61e33873c34156a2a1fc9474828ec268234"
++dependencies = [
++ "bitflags 2.13.2",
++ "wayland-backend",
++ "wayland-client",
++ "wayland-protocols",
++ "wayland-scanner",
++]
++
++[[package]]
++name = "wayland-scanner"
++version = "0.31.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "338e30461b3a2b67d70eb30a6d89f8e0c93a833e07d2ae89085cd070c4a00ac0"
++dependencies = [
++ "proc-macro2",
++ "quick-xml",
++ "quote",
++]
++
++[[package]]
++name = "wayland-sys"
++version = "0.31.11"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d8eab23fefc9e41f8e841df4a9c707e8a8c4ed26e944ef69297184de2785e3be"
++dependencies = [
++ "dlib",
++ "log",
++ "once_cell",
++ "pkg-config",
++]
++
++[[package]]
++name = "web-sys"
++version = "0.3.107"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d7d179596ff5ec0f6de4db64d54011bde6289cc49603d3a6e4ce3f329207ab88"
++dependencies = [
++ "js-sys",
++ "wasm-bindgen",
++]
++
++[[package]]
++name = "web-time"
++version = "1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "5a6580f308b1fad9207618087a65c04e7a10bc77e02c8e84e9b00dd4b12fa0bb"
++dependencies = [
++ "js-sys",
++ "wasm-bindgen",
++]
++
+ [[package]]
+ name = "windows-link"
+ version = "0.2.1"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
+ 
++[[package]]
++name = "windows-link"
++version = "0.100.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9b39de7c7fe78858b0144c50c3fc000bab3be17d5e9b85b1053871693c7f7415"
++
+ [[package]]
+ name = "windows-link"
+ version = "0.101.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
+ 
++[[package]]
++name = "windows-sys"
++version = "0.52.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
++dependencies = [
++ "windows-targets",
++]
++
++[[package]]
++name = "windows-sys"
++version = "0.59.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
++dependencies = [
++ "windows-targets",
++]
++
+ [[package]]
+ name = "windows-sys"
+ version = "0.61.2"
+@@ -1006,6 +2428,188 @@ dependencies = [
+  "windows-link 0.101.0",
+ ]
+ 
++[[package]]
++name = "windows-targets"
++version = "0.52.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9b724f72796e036ab90c1021d4780d4d3d648aca59e491e6b98e725b84e99973"
++dependencies = [
++ "windows_aarch64_gnullvm",
++ "windows_aarch64_msvc",
++ "windows_i686_gnu",
++ "windows_i686_gnullvm",
++ "windows_i686_msvc",
++ "windows_x86_64_gnu",
++ "windows_x86_64_gnullvm",
++ "windows_x86_64_msvc",
++]
++
++[[package]]
++name = "windows_aarch64_gnullvm"
++version = "0.52.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "32a4622180e7a0ec044bb555404c800bc9fd9ec262ec147edd5989ccd0c02cd3"
++
++[[package]]
++name = "windows_aarch64_msvc"
++version = "0.52.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "09ec2a7bb152e2252b53fa7803150007879548bc709c039df7627cabbd05d469"
++
++[[package]]
++name = "windows_i686_gnu"
++version = "0.52.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8e9b5ad5ab802e97eb8e295ac6720e509ee4c243f69d781394014ebfe8bbfa0b"
++
++[[package]]
++name = "windows_i686_gnullvm"
++version = "0.52.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0eee52d38c090b3caa76c563b86c3a4bd71ef1a819287c19d586d7334ae8ed66"
++
++[[package]]
++name = "windows_i686_msvc"
++version = "0.52.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "240948bc05c5e7c6dabba28bf89d89ffce3e303022809e73deaefe4f6ec56c66"
++
++[[package]]
++name = "windows_x86_64_gnu"
++version = "0.52.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "147a5c80aabfbf0c7d901cb5895d1de30ef2907eb21fbbab29ca94c5b08b1a78"
++
++[[package]]
++name = "windows_x86_64_gnullvm"
++version = "0.52.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "24d5b23dc417412679681396f2b49f3de8c1473deb516bd34410872eff51ed0d"
++
++[[package]]
++name = "windows_x86_64_msvc"
++version = "0.52.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
++
++[[package]]
++name = "winit"
++version = "0.30.13"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a6755fa58a9f8350bd1e472d4c3fcc25f824ec358933bba33306d0b63df5978d"
++dependencies = [
++ "ahash",
++ "android-activity",
++ "atomic-waker",
++ "bitflags 2.13.2",
++ "block2",
++ "bytemuck",
++ "calloop",
++ "cfg_aliases",
++ "concurrent-queue",
++ "core-foundation",
++ "core-graphics",
++ "cursor-icon",
++ "dpi",
++ "js-sys",
++ "libc",
++ "memmap2",
++ "ndk",
++ "objc2 0.5.3",
++ "objc2-app-kit",
++ "objc2-foundation 0.2.2",
++ "objc2-ui-kit",
++ "orbclient",
++ "percent-encoding",
++ "pin-project",
++ "raw-window-handle",
++ "redox_syscall 0.4.1",
++ "rustix 0.38.44",
++ "sctk-adwaita",
++ "smithay-client-toolkit",
++ "smol_str",
++ "tracing",
++ "unicode-segmentation",
++ "wasm-bindgen",
++ "wasm-bindgen-futures",
++ "wayland-backend",
++ "wayland-client",
++ "wayland-protocols",
++ "wayland-protocols-plasma",
++ "web-sys",
++ "web-time",
++ "windows-sys 0.52.0",
++ "x11-dl",
++ "x11rb",
++ "xkbcommon-dl",
++]
++
++[[package]]
++name = "winnow"
++version = "1.0.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
++dependencies = [
++ "memchr",
++]
++
++[[package]]
++name = "x11-dl"
++version = "2.21.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "38735924fedd5314a6e548792904ed8c6de6636285cb9fec04d5b1db85c1516f"
++dependencies = [
++ "libc",
++ "once_cell",
++ "pkg-config",
++]
++
++[[package]]
++name = "x11rb"
++version = "0.13.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "9993aa5be5a26815fe2c3eacfc1fde061fc1a1f094bf1ad2a18bf9c495dd7414"
++dependencies = [
++ "as-raw-xcb-connection",
++ "gethostname",
++ "libc",
++ "libloading",
++ "once_cell",
++ "rustix 1.1.6",
++ "x11rb-protocol",
++]
++
++[[package]]
++name = "x11rb-protocol"
++version = "0.13.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ea6fc2961e4ef194dcbfe56bb845534d0dc8098940c7e5c012a258bfec6701bd"
++
++[[package]]
++name = "xcursor"
++version = "0.3.12"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "083a6e8d274c0502e7dc9b37f9bc26fdaf666efc9002c38815ea50d19a179aac"
++
++[[package]]
++name = "xkbcommon-dl"
++version = "0.4.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d039de8032a9a8856a6be89cea3e5d12fdd82306ab7c94d74e6deab2460651c5"
++dependencies = [
++ "bitflags 2.13.2",
++ "dlib",
++ "log",
++ "once_cell",
++ "xkeysym",
++]
++
++[[package]]
++name = "xkeysym"
++version = "0.2.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "b9cc00251562a284751c9973bace760d86c0276c471b4be569fe6b068ee97a56"
++
+ [[package]]
+ name = "xmlwriter"
+ version = "0.1.0"
+@@ -1031,10 +2635,30 @@ checksum = "ec8ebde2db3681e8c9980cc27822030e68752690ddfa9473e739aeb4dbde6d71"
+ dependencies = [
+  "proc-macro2",
+  "quote",
+- "syn",
++ "syn 3.0.10",
+  "synstructure",
+ ]
+ 
++[[package]]
++name = "zerocopy"
++version = "0.8.66"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "cba8a86aee14fc8cc6c208af60854b3d4ab7185a9a369a12c648faa2716ff42a"
++dependencies = [
++ "zerocopy-derive",
++]
++
++[[package]]
++name = "zerocopy-derive"
++version = "0.8.66"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "f89bca3b96ceb3cfcb4572790402f977442270d252b9a8504ebc258760c55f94"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn 2.0.119",
++]
++
+ [[package]]
+ name = "zerofrom"
+ version = "0.1.8"
+@@ -1052,7 +2676,7 @@ checksum = "f75b4683f6c7f45248d4d64056a24298c6281e0993356d7d1b4a1a962ef10d4a"
+ dependencies = [
+  "proc-macro2",
+  "quote",
+- "syn",
++ "syn 3.0.10",
+  "synstructure",
+ ]
+ 
+diff --git a/Cargo.toml b/Cargo.toml
+index b553d18..21799e1 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -28,6 +28,12 @@ resvg = { version = "0.51.0", default-features = false, features = ["text"] }
+ serde = { version = "1.0.230", features = ["derive"] }
+ serde_json = { version = "1.0.157", features = ["preserve_order"] }
+ terminal_size = "0.4.4"
++# Spike 3: a window drawn on the CPU, behind the `window` feature.
++winit = { version = "=0.30.13", optional = true }
++softbuffer = { version = "=0.4.8", optional = true }
++
++[features]
++window = ["dep:winit", "dep:softbuffer", "dep:objc2"]
+ 
+ [dev-dependencies]
+ insta = { version = "1.49.0", features = ["json"] }
+@@ -38,5 +44,9 @@ tempfile = "3.27.0"
+ libc = "0.2.191"
+ rustix = { version = "1.1.6", features = ["termios", "process"] }
+ 
++# Spike 3: finds the window's number for screenshots; softbuffer already uses it.
++[target."cfg(target_os = \"macos\")".dependencies]
++objc2 = { version = "=0.6.5", optional = true }
++
+ [target."cfg(unix)".dev-dependencies]
+ rustix = { version = "1.1.6", features = ["pty", "termios"] }
+diff --git a/src/charts/flamechart/draw.rs b/src/charts/flamechart/draw.rs
+index 2817eb9..0678cd2 100644
+--- a/src/charts/flamechart/draw.rs
++++ b/src/charts/flamechart/draw.rs
+@@ -4,9 +4,9 @@
+ 
+ use super::FlamePlan;
+ use crate::draw::Style;
+-use crate::kit::svg::Scene;
+ use crate::draw::bars::{self, Bar, Bars, Group, Shade};
+ use crate::draw::theme;
++use crate::kit::svg::Scene;
+ use crate::plan::{End, Meaning};
+ 
+ pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Scene {
+diff --git a/src/charts/linechart/draw.rs b/src/charts/linechart/draw.rs
+index dd2cae4..77c4144 100644
+--- a/src/charts/linechart/draw.rs
++++ b/src/charts/linechart/draw.rs
+@@ -9,7 +9,7 @@ use crate::draw::theme::{self, Colors, Lines};
+ use crate::draw::warnings::Warnings;
+ use crate::draw::{Height, Style};
+ use crate::kit::svg::font;
+-use crate::kit::svg::{self as canvas, Anchor, Canvas, Scene};
++use crate::kit::svg::{self as canvas, Anchor, Canvas, Plot, Scale, Scene, Values};
+ use crate::plan::{Kind, Zone};
+ 
+ /// Text size in CSS pixels.
+@@ -226,6 +226,19 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+         }
+         for panel in &panels {
+             let (low, high) = panel.y.range;
++            c.plot(Plot {
++                from: (left, high),
++                to: (right, low),
++                x: Scale {
++                    domain: x.domain,
++                    range: x.range,
++                },
++                y: Some(Scale {
++                    domain: panel.y.domain,
++                    range: panel.y.range,
++                }),
++                values: x_values(plan),
++            });
+             for (v, _) in &panel.ticks {
+                 let y = panel.y.map(*v);
+                 c.line((left, y), (right, y), colors.grid, 1.0);
+@@ -470,3 +483,14 @@ fn step_after(points: &[(f64, f64)]) -> Vec<(f64, f64)> {
+     out.extend(points.last());
+     out
+ }
++
++/// Spike: what the x values are, for a window's hover readout.
++fn x_values(plan: &LinePlan) -> Values {
++    match &plan.x {
++        X::Datetime { zone, .. } => Values::Time { zone: zone.clone() },
++        X::Duration { unit, .. } => Values::Number {
++            unit: Some(unit.name().to_owned()),
++        },
++        X::Number { .. } | X::Row => Values::Number { unit: None },
++    }
++}
+diff --git a/src/charts/timeline/draw.rs b/src/charts/timeline/draw.rs
+index b7a8f5e..0d066fa 100644
+--- a/src/charts/timeline/draw.rs
++++ b/src/charts/timeline/draw.rs
+@@ -3,9 +3,9 @@
+ 
+ use super::TimelinePlan;
+ use crate::draw::Style;
+-use crate::kit::svg::Scene;
+ use crate::draw::bars::{self, Bar, Bars, Group};
+ use crate::draw::theme;
++use crate::kit::svg::Scene;
+ use crate::plan::{End, Meaning};
+ 
+ pub(crate) fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> Scene {
+diff --git a/src/draw/bars.rs b/src/draw/bars.rs
+index 26124dd..0ba57e7 100644
+--- a/src/draw/bars.rs
++++ b/src/draw/bars.rs
+@@ -10,7 +10,7 @@ use super::theme;
+ use super::warnings::Warnings;
+ use super::{Height, Style};
+ use crate::kit::svg::font;
+-use crate::kit::svg::{self as canvas, Anchor, Canvas, Scene};
++use crate::kit::svg::{self as canvas, Anchor, Canvas, Plot, Scale, Scene, Values};
+ use crate::plan::Zone;
+ 
+ /// Text size in CSS pixels.
+@@ -193,6 +193,18 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
+             c.rect((0.0, 0.0), (width, height), background);
+         }
+         let mut items = legend.iter();
++        c.plot(Plot {
++            from: (left, top),
++            to: (right, bottom),
++            x: Scale {
++                domain: x.domain,
++                range: x.range,
++            },
++            y: None,
++            values: Values::Time {
++                zone: chart.zone.cloned(),
++            },
++        });
+         if let Some(title) = title {
+             let (at, row) = items.next().expect("the title has a place");
+             let y = PAD / 2.0 + ROW * (*row as f64 + 0.5);
+diff --git a/src/kit/svg/mod.rs b/src/kit/svg/mod.rs
+index 391607a..a89c79f 100644
+--- a/src/kit/svg/mod.rs
++++ b/src/kit/svg/mod.rs
+@@ -80,6 +80,128 @@ pub struct Scene {
+     pub width: f64,
+     pub height: f64,
+     pub shapes: Vec<Shape>,
++    /// Spike: where the drawing plots data, so a window can say what's
++    /// under the mouse. Not drawn.
++    pub plots: Vec<Plot>,
++}
++
++/// Spike: an area where a chart plots data, and how its pixels map to
++/// values.
++#[derive(Debug, Clone, PartialEq)]
++pub struct Plot {
++    /// The top left and bottom right corners, in CSS pixels.
++    pub from: (f64, f64),
++    pub to: (f64, f64),
++    pub x: Scale,
++    /// Only line charts have one: bars are on rows.
++    pub y: Option<Scale>,
++    pub values: Values,
++}
++
++/// Maps values from a domain onto CSS pixels, and back.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct Scale {
++    pub domain: (f64, f64),
++    pub range: (f64, f64),
++}
++
++/// What a plot's x values are.
++#[derive(Debug, Clone, PartialEq)]
++pub enum Values {
++    /// Numbers, with a unit to name after them.
++    Number { unit: Option<String> },
++    /// Milliseconds since 1970, shown in `zone`, or as written without one.
++    Time {
++        zone: Option<crate::kit::zone::Zone>,
++    },
++}
++
++impl Scale {
++    /// The value at pixel `at`.
++    pub fn invert(&self, at: f64) -> f64 {
++        let (d0, d1) = self.domain;
++        let (r0, r1) = self.range;
++        if r1 == r0 {
++            d0
++        } else {
++            d0 + (at - r0) / (r1 - r0) * (d1 - d0)
++        }
++    }
++
++    /// How much a pixel is worth.
++    fn per_pixel(&self) -> f64 {
++        let (d0, d1) = self.domain;
++        let (r0, r1) = self.range;
++        ((d1 - d0) / (r1 - r0)).abs()
++    }
++
++    fn moved(self, by: f64) -> Scale {
++        Scale {
++            domain: self.domain,
++            range: (self.range.0 + by, self.range.1 + by),
++        }
++    }
++}
++
++impl Plot {
++    pub fn contains(&self, (x, y): (f64, f64)) -> bool {
++        x >= self.from.0 && x <= self.to.0 && y >= self.from.1 && y <= self.to.1
++    }
++
++    /// What's at `at`: the x value, and the y value if the plot has a y
++    /// scale, each as precise as a pixel.
++    pub fn readout(&self, at: (f64, f64)) -> (String, Option<String>) {
++        let x = self.x.invert(at.0);
++        let per = self.x.per_pixel();
++        let x = match &self.values {
++            Values::Time { zone } => {
++                let format = if per >= 86_400_000.0 {
++                    "%a %Y-%m-%d"
++                } else if per >= 60_000.0 {
++                    "%Y-%m-%d %H:%M"
++                } else if per >= 1_000.0 {
++                    "%Y-%m-%d %H:%M:%S"
++                } else {
++                    "%H:%M:%S%.3f"
++                };
++                let mut label = zone
++                    .clone()
++                    .unwrap_or_default()
++                    .label(x.round() as i64, format);
++                if let Some(zone) = zone {
++                    label.push(' ');
++                    label.push_str(&zone.abbreviations(x, x));
++                }
++                label
++            }
++            Values::Number { unit } => {
++                let mut label = number(x, per);
++                if let Some(unit) = unit {
++                    label.push(' ');
++                    label.push_str(unit);
++                }
++                label
++            }
++        };
++        let y = self.y.map(|y| number(y.invert(at.1), y.per_pixel()));
++        (x, y)
++    }
++}
++
++/// `v`, with as many decimals as a pixel worth `per` shows.
++fn number(v: f64, per: f64) -> String {
++    let decimals = if per > 0.0 {
++        (-per.log10().floor()).clamp(0.0, 6.0) as usize
++    } else {
++        0
++    };
++    format!("{v:.decimals$}")
++}
++
++/// Spike: the width of `text` at size `size` in the embedded font, in CSS
++/// pixels.
++pub fn text_width(text: &str, size: f64) -> f64 {
++    font::width(text, size)
+ }
+ 
+ /// How hard to compress a PNG.
+@@ -93,16 +215,21 @@ pub enum Compression {
+ 
+ pub(crate) struct Canvas {
+     shapes: Vec<Shape>,
++    plots: Vec<Plot>,
+ }
+ 
+ /// A scene `width` by `height` CSS pixels, painted by `paint`.
+ pub(crate) fn scene(width: u32, height: u32, paint: impl FnOnce(&mut Canvas)) -> Scene {
+-    let mut canvas = Canvas { shapes: Vec::new() };
++    let mut canvas = Canvas {
++        shapes: Vec::new(),
++        plots: Vec::new(),
++    };
+     paint(&mut canvas);
+     Scene {
+         width: f64::from(width),
+         height: f64::from(height),
+         shapes: canvas.shapes,
++        plots: canvas.plots,
+     }
+ }
+ 
+@@ -110,6 +237,11 @@ pub(crate) fn scene(width: u32, height: u32, paint: impl FnOnce(&mut Canvas)) ->
+ const SCALE: f64 = 2.0;
+ 
+ impl Canvas {
++    /// Spike: says where data is plotted, without drawing anything.
++    pub(crate) fn plot(&mut self, plot: Plot) {
++        self.plots.push(plot);
++    }
++
+     pub(crate) fn rect(&mut self, from: (f64, f64), to: (f64, f64), color: RGBColor) {
+         self.faded_rect(from, to, color, 1.0);
+     }
+@@ -187,57 +319,69 @@ impl Scene {
+     /// Adds `other`'s shapes, moved right by `x` and down by `y`.
+     pub fn place(&mut self, other: Scene, (x, y): (f64, f64)) {
+         let at = |(px, py): (f64, f64)| (px + x, py + y);
+-        self.shapes.extend(other.shapes.into_iter().map(|shape| match shape {
+-            Shape::Rect {
+-                from,
+-                to,
+-                color,
+-                opacity,
+-            } => Shape::Rect {
+-                from: at(from),
+-                to: at(to),
+-                color,
+-                opacity,
+-            },
+-            Shape::Line {
+-                from,
+-                to,
+-                color,
+-                width,
+-            } => Shape::Line {
+-                from: at(from),
+-                to: at(to),
+-                color,
+-                width,
+-            },
+-            Shape::Path {
+-                points,
+-                color,
+-                width,
+-            } => Shape::Path {
+-                points: points.into_iter().map(at).collect(),
+-                color,
+-                width,
+-            },
+-            Shape::Dot { at: p, radius, color } => Shape::Dot {
+-                at: at(p),
+-                radius,
+-                color,
+-            },
+-            Shape::Text {
+-                text,
+-                at: p,
+-                anchor,
+-                size,
+-                color,
+-            } => Shape::Text {
+-                text,
+-                at: at(p),
+-                anchor,
+-                size,
+-                color,
+-            },
++        self.plots.extend(other.plots.into_iter().map(|plot| Plot {
++            from: at(plot.from),
++            to: at(plot.to),
++            x: plot.x.moved(x),
++            y: plot.y.map(|s| s.moved(y)),
++            values: plot.values,
+         }));
++        self.shapes
++            .extend(other.shapes.into_iter().map(|shape| match shape {
++                Shape::Rect {
++                    from,
++                    to,
++                    color,
++                    opacity,
++                } => Shape::Rect {
++                    from: at(from),
++                    to: at(to),
++                    color,
++                    opacity,
++                },
++                Shape::Line {
++                    from,
++                    to,
++                    color,
++                    width,
++                } => Shape::Line {
++                    from: at(from),
++                    to: at(to),
++                    color,
++                    width,
++                },
++                Shape::Path {
++                    points,
++                    color,
++                    width,
++                } => Shape::Path {
++                    points: points.into_iter().map(at).collect(),
++                    color,
++                    width,
++                },
++                Shape::Dot {
++                    at: p,
++                    radius,
++                    color,
++                } => Shape::Dot {
++                    at: at(p),
++                    radius,
++                    color,
++                },
++                Shape::Text {
++                    text,
++                    at: p,
++                    anchor,
++                    size,
++                    color,
++                } => Shape::Text {
++                    text,
++                    at: at(p),
++                    anchor,
++                    size,
++                    color,
++                },
++            }));
+     }
+ 
+     /// The scene as SVG, in CSS pixels.
+@@ -353,13 +497,7 @@ impl Scene {
+ 
+     /// The scene drawn at twice its size, by resvg from its SVG.
+     pub fn pixels(&self) -> resvg::tiny_skia::Pixmap {
+-        let resolvers = resvg::usvg::Resolvers {
+-            font: &font::Embedded,
+-            ..Default::default()
+-        };
+-        let tree =
+-            resvg::usvg::Tree::from_str(&self.svg(), &resvg::usvg::Options::default(), &resolvers)
+-                .expect("we write valid SVG");
++        let tree = self.tree();
+         let size = tree
+             .size()
+             .to_int_size()
+@@ -374,6 +512,25 @@ impl Scene {
+         );
+         pixmap
+     }
++
++    /// Spike: draws the scene onto `pixmap` at `scale` device pixels to a
++    /// CSS pixel, by resvg from its SVG, over what's there.
++    pub fn paint(&self, pixmap: &mut resvg::tiny_skia::PixmapMut, scale: f32) {
++        resvg::render(
++            &self.tree(),
++            resvg::tiny_skia::Transform::from_scale(scale, scale),
++            pixmap,
++        );
++    }
++
++    fn tree(&self) -> resvg::usvg::Tree {
++        let resolvers = resvg::usvg::Resolvers {
++            font: &font::Embedded,
++            ..Default::default()
++        };
++        resvg::usvg::Tree::from_str(&self.svg(), &resvg::usvg::Options::default(), &resolvers)
++            .expect("we write valid SVG")
++    }
+ }
+ 
+ /// A pixmap as PNG bytes: straight alpha, as tiny-skia's own encoder writes.
+@@ -404,7 +561,11 @@ pub fn encode(pixmap: &resvg::tiny_skia::Pixmap, compression: Compression) -> Ve
+ fn num(v: f64) -> String {
+     let s = format!("{v:.2}");
+     let s = s.trim_end_matches('0').trim_end_matches('.');
+-    if s == "-0" { "0".to_owned() } else { s.to_owned() }
++    if s == "-0" {
++        "0".to_owned()
++    } else {
++        s.to_owned()
++    }
+ }
+ 
+ fn hex(RGBColor(r, g, b): RGBColor) -> String {
+@@ -437,8 +598,18 @@ fn thin(points: &[(f64, f64)]) -> Vec<(f64, f64)> {
+         }
+         let run = &points[start..end];
+         let by_y = |a: &&(f64, f64), b: &&(f64, f64)| a.1.total_cmp(&b.1);
+-        let low = run.iter().enumerate().min_by(|a, b| by_y(&a.1, &b.1)).unwrap().0;
+-        let high = run.iter().enumerate().max_by(|a, b| by_y(&a.1, &b.1)).unwrap().0;
++        let low = run
++            .iter()
++            .enumerate()
++            .min_by(|a, b| by_y(&a.1, &b.1))
++            .unwrap()
++            .0;
++        let high = run
++            .iter()
++            .enumerate()
++            .max_by(|a, b| by_y(&a.1, &b.1))
++            .unwrap()
++            .0;
+         let mut keep = vec![0, low, high, run.len() - 1];
+         keep.sort_unstable();
+         keep.dedup();
+diff --git a/src/spike.rs b/src/spike.rs
+index 8278e2e..f1e733e 100644
+--- a/src/spike.rs
++++ b/src/spike.rs
+@@ -1,7 +1,11 @@
+ //! Spike: hidden commands for the renderer bakeoff. `render spike dashboard`
+ //! draws four plans as one image that reflows with the width, and
+ //! `render spike live` redraws a line chart in place with kitty image ids,
+-//! timing each step of each frame.
++//! timing each step of each frame. `render spike window` shows them in a
++//! window of its own, with the `window` feature.
++
++#[cfg(feature = "window")]
++mod window;
+ 
+ use std::io::{self, Write};
+ use std::path::{Path, PathBuf};
+@@ -44,6 +48,9 @@ pub(crate) enum Spike {
+         #[arg(long)]
+         null: bool,
+     },
++    /// Show plans in a window of its own, drawn on the CPU: one plan fills it,
++    /// more make the dashboard. Needs the `window` feature
++    Window(WindowArgs),
+ }
+ 
+ pub(crate) fn run(spike: Spike) -> Result<(), String> {
+@@ -56,9 +63,64 @@ pub(crate) fn run(spike: Spike) -> Result<(), String> {
+             rows,
+             null,
+         } => live(fps, frames, cols, rows, null),
++        Spike::Window(args) => show_window(args),
+     }
+ }
+ 
++#[derive(clap::Args)]
++pub(crate) struct WindowArgs {
++    /// Plans from `--plan`: one fills the window, more make a dashboard
++    plans: Vec<PathBuf>,
++    /// Draw the live chart from `render spike live` instead
++    #[arg(long, conflicts_with = "plans")]
++    live: bool,
++    /// Frames a second for `--live`
++    #[arg(long, default_value_t = 10)]
++    fps: u32,
++    /// Quit after this many seconds; 0 quits once the first frame is shown
++    #[arg(long)]
++    seconds: Option<f64>,
++    /// The window's size in CSS pixels, as 800x500, or `screen` for the
++    /// screen's full width
++    #[arg(long, default_value = "800x500")]
++    size: String,
++    /// Sizes to change to in turn, one every `--every` seconds, as 700x600
++    #[arg(long)]
++    resize: Vec<String>,
++    #[arg(long, default_value_t = 2.0)]
++    every: f64,
++    /// Screenshot the window at each size into this folder (macOS)
++    #[arg(long)]
++    shots: Option<PathBuf>,
++    /// Redraw this many times as fast as it can after the first frame, then
++    /// print how long each step took
++    #[arg(long, default_value_t = 0)]
++    bench: u32,
++    /// Then move the hover readout this many times, a pixel each time
++    #[arg(long, default_value_t = 0)]
++    bench_hover: u32,
++    #[arg(long, default_value = "dark")]
++    theme: Theme,
++    /// Show the hover readout as if the mouse were here, in CSS pixels, as
++    /// 400,200, until it moves
++    #[arg(long)]
++    hover: Option<String>,
++}
++
++#[cfg(feature = "window")]
++fn show_window(args: WindowArgs) -> Result<(), String> {
++    window::run(args)
++}
++
++#[cfg(not(feature = "window"))]
++fn show_window(_: WindowArgs) -> Result<(), String> {
++    Err(
++        "render spike window: this render was built without windows: build it with \
++         `cargo build --release --features window`"
++            .into(),
++    )
++}
++
+ /// The narrowest a chart in a dashboard gets before the grid drops to one
+ /// column, in CSS pixels.
+ const MIN_CELL: f64 = 560.0;
+@@ -96,7 +158,11 @@ fn terminal_theme() -> Theme {
+ /// gets at least `MIN_CELL`, else one. Charts in a row are drawn twice: once
+ /// to find the tallest, then all at that height, so their axes line up.
+ pub(crate) fn layout(plans: &[Plan], width: f64, theme: Theme) -> Scene {
+-    let columns = if (width - GAP) / 2.0 >= MIN_CELL { 2 } else { 1 };
++    let columns = if (width - GAP) / 2.0 >= MIN_CELL {
++        2
++    } else {
++        1
++    };
+     let cell = ((width - GAP * (columns as f64 - 1.0)) / columns as f64).floor();
+     let style = |height| Style {
+         theme,
+@@ -107,6 +173,7 @@ pub(crate) fn layout(plans: &[Plan], width: f64, theme: Theme) -> Scene {
+         width,
+         height: 0.0,
+         shapes: Vec::new(),
++        plots: Vec::new(),
+     };
+     let mut y = 0.0;
+     for row in plans.chunks(columns) {
+@@ -140,6 +207,7 @@ fn dashboard(paths: &[PathBuf], cols: Option<u16>, out: Option<&Path>) -> Result
+                 width: scene.width,
+                 height: scene.height,
+                 shapes: Vec::new(),
++                plots: Vec::new(),
+             };
+             background.shapes.push(svg::Shape::Rect {
+                 from: (0.0, 0.0),
+@@ -251,10 +319,9 @@ fn ms(since: Instant) -> f64 {
+     since.elapsed().as_secs_f64() * 1000.0
+ }
+ 
+-/// One frame of the live chart, as PNG bytes, and how long each step took.
+-fn frame(metrics: &Metrics, style: &Style) -> (Vec<u8>, Steps) {
+-    let mut steps = Steps::default();
+-    let t = Instant::now();
++/// The live chart's plan, from the metrics as CSV, as `render linechart`
++/// would plan it.
++fn live_plan(metrics: &Metrics) -> Plan {
+     let table = input::read(metrics.csv().as_bytes()).expect("synthetic CSV reads");
+     let request = Request::Linechart(linechart::Flags {
+         x: None,
+@@ -265,7 +332,14 @@ fn frame(metrics: &Metrics, style: &Style) -> (Vec<u8>, Steps) {
+         detect_types: true,
+         zone: Zone::local(),
+     };
+-    let plan = charts::plan(table, &request, options).expect("synthetic data plans");
++    charts::plan(table, &request, options).expect("synthetic data plans")
++}
++
++/// One frame of the live chart, as PNG bytes, and how long each step took.
++fn frame(metrics: &Metrics, style: &Style) -> (Vec<u8>, Steps) {
++    let mut steps = Steps::default();
++    let t = Instant::now();
++    let plan = live_plan(metrics);
+     steps.plan = ms(t);
+     let t = Instant::now();
+     let scene = plan.scene(style);
+@@ -358,11 +432,16 @@ fn live(fps: u32, frames: u32, cols: Option<u16>, rows: u16, null: bool) -> Resu
+         write!(stdout, "\x1b[{rows}B\n").map_err(|e| e.to_string())?;
+         stdout.flush().map_err(|e| e.to_string())?;
+     }
+-    report(&all, elapsed, style.width);
++    report(&all, elapsed, style.width, ["encode", "write"]);
+     Ok(())
+ }
+ 
+-fn report(all: &[Steps], elapsed: f64, width: u32) {
++/// Prints the median and 95th percentile of each step, naming the last two
++/// steps `last`.
++fn report(all: &[Steps], elapsed: f64, width: u32, last: [&str; 2]) {
++    if all.is_empty() {
++        return;
++    }
+     let median = |f: fn(&Steps) -> f64| {
+         let mut v: Vec<f64> = all.iter().map(f).collect();
+         v.sort_by(f64::total_cmp);
+@@ -378,13 +457,15 @@ fn report(all: &[Steps], elapsed: f64, width: u32) {
+         ("plan", (|s: &Steps| s.plan) as fn(&Steps) -> f64),
+         ("draw", |s| s.draw),
+         ("raster", |s| s.raster),
+-        ("encode", |s| s.encode),
+-        ("write", |s| s.write),
++        (last[0], |s| s.encode),
++        (last[1], |s| s.write),
+         ("total", total),
+     ] {
+         let (m, p95) = median(f);
+         eprintln!("  {name:<7} median {m:6.2} ms  p95 {p95:6.2} ms");
+     }
+     let (bytes, _) = median(|s| s.bytes as f64);
+-    eprintln!("  png     median {:.0} KB", bytes / 1024.0);
++    if bytes > 0.0 {
++        eprintln!("  png     median {:.0} KB", bytes / 1024.0);
++    }
+ }
+diff --git a/src/spike/window.rs b/src/spike/window.rs
+new file mode 100644
+index 0000000..c95c41f
+--- /dev/null
++++ b/src/spike/window.rs
+@@ -0,0 +1,805 @@
++//! Spike 3: `render spike window`, charts in a window of their own, drawn
++//! on the CPU. winit opens the window, today's drawing makes a scene at the
++//! window's size in CSS pixels, resvg paints it at the window's scale, and
++//! softbuffer shows the pixels. Resizing draws the scene again, so a chart
++//! or the dashboard reflows, and moving the mouse over a chart shows the
++//! value under it, from the plot areas the scene carries.
++
++use std::num::NonZeroU32;
++use std::path::PathBuf;
++use std::process::{Child, Command};
++use std::rc::Rc;
++use std::time::{Duration, Instant};
++
++use render_press::charts::Plan;
++use render_press::draw::{Height, Style, Theme};
++use render_press::kit::svg::{self, Anchor, Compression, RGBColor, Scene, Shape, text_width};
++use resvg::tiny_skia::{Color, Pixmap};
++use winit::application::ApplicationHandler;
++use winit::dpi::{LogicalPosition, LogicalSize};
++use winit::event::{ElementState, WindowEvent};
++use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
++use winit::keyboard::{Key, NamedKey};
++use winit::window::{Window, WindowId};
++
++use super::{Metrics, Steps, WindowArgs, layout, live_plan, ms, read_plan, report};
++
++/// How long after a size is first drawn to screenshot it, so the window
++/// server has shown it.
++const SHOT_DELAY: Duration = Duration::from_millis(600);
++
++pub(super) fn run(args: WindowArgs) -> Result<(), String> {
++    let started = Instant::now();
++    let content = if args.live {
++        let metrics = Metrics::new();
++        let plan = Box::new(live_plan(&metrics));
++        Content::Live {
++            metrics,
++            plan,
++            fresh: false,
++        }
++    } else if args.plans.is_empty() {
++        return Err("render spike window: give it plans from `--plan`, or --live".into());
++    } else {
++        let plans = args
++            .plans
++            .iter()
++            .map(|p| read_plan(p))
++            .collect::<Result<Vec<_>, _>>()?;
++        Content::Plans(plans)
++    };
++    let size = parse_size(&args.size)?;
++    let resizes = args
++        .resize
++        .iter()
++        .map(|s| match parse_size(s)? {
++            Size::Css(w, h) => Ok((w, h)),
++            Size::Screen => Err(format!("render spike window: --resize {s}: give WxH")),
++        })
++        .collect::<Result<Vec<_>, String>>()?;
++    let hover = args
++        .hover
++        .as_deref()
++        .map(|s| parse_pair(s, ',').ok_or(format!("render spike window: --hover {s}: give X,Y")))
++        .transpose()?;
++    if let Some(shots) = &args.shots {
++        std::fs::create_dir_all(shots).map_err(|e| format!("{}: {e}", shots.display()))?;
++    }
++    if let Some(reason) = no_display() {
++        return Err(format!(
++            "render spike window: can't open a window: {reason}. Draw the chart inline in \
++             the terminal, or write it to a file with --out, instead."
++        ));
++    }
++
++    let mut builder = EventLoop::builder();
++    #[cfg(target_os = "macos")]
++    {
++        // No Dock icon or menu bar: the window belongs to the terminal's
++        // command
++        use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
++        builder.with_activation_policy(ActivationPolicy::Accessory);
++    }
++    let event_loop = builder
++        .build()
++        .map_err(|e| format!("render spike window: can't open a window: {e}"))?;
++    let mut app = App {
++        started,
++        content,
++        theme: args.theme,
++        size,
++        seconds: args.seconds,
++        period: Duration::from_secs_f64(1.0 / f64::from(args.fps.max(1))),
++        resizes,
++        every: Duration::from_secs_f64(args.every.max(0.1)),
++        shots: args.shots,
++        bench_left: args.bench,
++        bench_hover_left: args.bench_hover,
++        hover,
++        window: None,
++        surface: None,
++        number: None,
++        scene: Scene::default(),
++        base: None,
++        stale: true,
++        frames: 0,
++        first_frame: None,
++        next_tick: None,
++        live: Vec::new(),
++        bench: Vec::new(),
++        bench_started: None,
++        hovers: Vec::new(),
++        next_resize: None,
++        resized: 0,
++        shot_due: true,
++        shot_at: None,
++        shot_count: 0,
++        children: Vec::new(),
++        title: String::new(),
++        error: None,
++    };
++    event_loop
++        .run_app(&mut app)
++        .map_err(|e| format!("render spike window: {e}"))?;
++    for mut child in app.children.drain(..) {
++        let _ = child.wait();
++    }
++    if let Some(error) = app.error {
++        return Err(error);
++    }
++    app.finish();
++    Ok(())
++}
++
++/// Why no window can open here, if we can tell before trying.
++fn no_display() -> Option<String> {
++    #[cfg(target_os = "macos")]
++    {
++        // Null outside a login session's window server, as over SSH
++        #[link(name = "CoreGraphics", kind = "framework")]
++        unsafe extern "C" {
++            fn CGSessionCopyCurrentDictionary() -> *const std::ffi::c_void;
++        }
++        #[link(name = "CoreFoundation", kind = "framework")]
++        unsafe extern "C" {
++            fn CFRelease(cf: *const std::ffi::c_void);
++        }
++        // SAFETY: takes no arguments, and returns an owned dictionary or null
++        let session = unsafe { CGSessionCopyCurrentDictionary() };
++        if session.is_null() {
++            return Some(
++                "there's no display: this isn't a macOS login session's window server, as \
++                 over SSH"
++                    .into(),
++            );
++        }
++        // SAFETY: we own the dictionary
++        unsafe { CFRelease(session) };
++        None
++    }
++    #[cfg(all(unix, not(target_os = "macos")))]
++    {
++        let set = |name: &str| std::env::var_os(name).is_some_and(|v| !v.is_empty());
++        if !set("WAYLAND_DISPLAY") && !set("WAYLAND_SOCKET") && !set("DISPLAY") {
++            return Some(
++                "there's no display: neither WAYLAND_DISPLAY nor DISPLAY is set, as over SSH \
++                 without X forwarding"
++                    .into(),
++            );
++        }
++        None
++    }
++    #[cfg(not(unix))]
++    None
++}
++
++#[derive(Clone, Copy)]
++enum Size {
++    Css(f64, f64),
++    /// The screen's full width.
++    Screen,
++}
++
++fn parse_size(s: &str) -> Result<Size, String> {
++    if s == "screen" {
++        return Ok(Size::Screen);
++    }
++    parse_pair(s, 'x')
++        .map(|(w, h)| Size::Css(w, h))
++        .ok_or(format!(
++            "render spike window: size {s}: give WxH, as 800x500, or screen"
++        ))
++}
++
++fn parse_pair(s: &str, separator: char) -> Option<(f64, f64)> {
++    let (a, b) = s.split_once(separator)?;
++    Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
++}
++
++enum Content {
++    Plans(Vec<Plan>),
++    /// `fresh` when the metrics have moved on since `plan` was made.
++    Live {
++        metrics: Metrics,
++        plan: Box<Plan>,
++        fresh: bool,
++    },
++}
++
++impl Content {
++    /// The scene for a window `width` by `height` CSS pixels.
++    fn scene(&self, (width, height): (f64, f64), theme: Theme) -> Scene {
++        let style = Style {
++            theme,
++            width: width.floor() as u32,
++            height: Height::Fill(height.floor() as u32),
++        };
++        match self {
++            Content::Plans(plans) if plans.len() == 1 => plans[0].scene(&style),
++            Content::Plans(plans) => layout(plans, width.floor(), theme),
++            Content::Live { plan, .. } => plan.scene(&style),
++        }
++    }
++}
++
++struct App {
++    started: Instant,
++    content: Content,
++    theme: Theme,
++    size: Size,
++    seconds: Option<f64>,
++    period: Duration,
++    resizes: Vec<(f64, f64)>,
++    every: Duration,
++    shots: Option<PathBuf>,
++    bench_left: u32,
++    bench_hover_left: u32,
++    /// Where the mouse is, in CSS pixels.
++    hover: Option<(f64, f64)>,
++
++    window: Option<Rc<Window>>,
++    surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
++    /// The window server's number for the window, for `screencapture -l`.
++    number: Option<isize>,
++    /// The scene drawn last, and its pixels at the window's size.
++    scene: Scene,
++    base: Option<Pixmap>,
++    /// The scene needs drawing again, though the window's size hasn't
++    /// changed.
++    stale: bool,
++
++    frames: u32,
++    first_frame: Option<Instant>,
++    next_tick: Option<Instant>,
++    live: Vec<Steps>,
++    bench: Vec<Steps>,
++    bench_started: Option<Instant>,
++    /// Milliseconds for each redraw that only moved the hover readout.
++    hovers: Vec<f64>,
++    next_resize: Option<Instant>,
++    resized: usize,
++    shot_due: bool,
++    shot_at: Option<Instant>,
++    shot_count: usize,
++    children: Vec<Child>,
++    title: String,
++    error: Option<String>,
++}
++
++impl ApplicationHandler for App {
++    fn resumed(&mut self, el: &ActiveEventLoop) {
++        if self.window.is_some() {
++            return;
++        }
++        let mut attributes = Window::default_attributes().with_title("render");
++        attributes = match self.size {
++            Size::Css(w, h) => attributes.with_inner_size(LogicalSize::new(w, h)),
++            Size::Screen => {
++                let monitor = el
++                    .primary_monitor()
++                    .or_else(|| el.available_monitors().next());
++                let (w, h) = monitor.map_or((1512.0, 982.0), |m| {
++                    let size = m.size().to_logical::<f64>(m.scale_factor());
++                    (size.width, size.height)
++                });
++                // Leave room for the menu bar and the title bar
++                attributes
++                    .with_inner_size(LogicalSize::new(w, h - 64.0))
++                    .with_position(LogicalPosition::new(0.0, 0.0))
++            }
++        };
++        let window = match el.create_window(attributes) {
++            Ok(w) => Rc::new(w),
++            Err(e) => return self.fail(el, format!("can't open a window: {e}")),
++        };
++        let made = ms(self.started);
++        let surface = softbuffer::Context::new(window.clone())
++            .and_then(|context| softbuffer::Surface::new(&context, window.clone()));
++        match surface {
++            Ok(s) => self.surface = Some(s),
++            Err(e) => return self.fail(el, format!("can't draw in the window: {e}")),
++        }
++        self.number = window_number(&window);
++        eprintln!("window made after {made:.1} ms");
++        window.request_redraw();
++        self.window = Some(window);
++    }
++
++    fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
++        let Some(window) = self.window.clone() else {
++            return;
++        };
++        match event {
++            WindowEvent::CloseRequested | WindowEvent::Destroyed => el.exit(),
++            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
++                match event.logical_key.as_ref() {
++                    Key::Named(NamedKey::Escape) | Key::Character("q") => el.exit(),
++                    _ => {}
++                }
++            }
++            WindowEvent::Resized(_) => window.request_redraw(),
++            WindowEvent::ScaleFactorChanged { .. } => {
++                self.stale = true;
++                window.request_redraw();
++            }
++            WindowEvent::CursorMoved { position, .. } => {
++                let scale = window.scale_factor();
++                self.hover = Some((position.x / scale, position.y / scale));
++                window.request_redraw();
++            }
++            WindowEvent::CursorLeft { .. } => {
++                self.hover = None;
++                window.request_redraw();
++            }
++            WindowEvent::RedrawRequested => {
++                if let Err(e) = self.redraw(&window) {
++                    self.fail(el, e);
++                }
++            }
++            _ => {}
++        }
++    }
++
++    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
++        let now = Instant::now();
++        let Some(window) = self.window.clone() else {
++            return;
++        };
++        if let Some(seconds) = self.seconds {
++            let at = self.started + Duration::from_secs_f64(seconds);
++            // Draw at least once, and finish benchmarks, though a window that
++            // never draws still quits
++            let done = self.frames > 0 && self.bench_left == 0 && self.bench_hover_left == 0;
++            if now >= at && (done || now >= at + Duration::from_secs(30)) {
++                return el.exit();
++            }
++        }
++        if self.first_frame.is_none() {
++            return;
++        }
++        if let Some(tick) = self.next_tick
++            && now >= tick
++        {
++            if let Content::Live { metrics, fresh, .. } = &mut self.content {
++                metrics.step();
++                *fresh = true;
++                self.stale = true;
++                window.request_redraw();
++            }
++            let next = tick + self.period;
++            self.next_tick = Some(if next > now { next } else { now + self.period });
++        }
++        if let Some(at) = self.next_resize
++            && now >= at
++        {
++            let (w, h) = self.resizes[self.resized];
++            self.resized += 1;
++            self.shot_due = true;
++            let _ = window.request_inner_size(LogicalSize::new(w, h));
++            window.request_redraw();
++            self.next_resize = (self.resized < self.resizes.len()).then(|| now + self.every);
++        }
++        if let Some(at) = self.shot_at
++            && now >= at
++        {
++            self.shot_at = None;
++            self.screenshot(&window);
++        }
++        let wakes = [
++            self.seconds
++                .map(|s| self.started + Duration::from_secs_f64(s)),
++            self.next_tick,
++            self.next_resize,
++            self.shot_at,
++        ];
++        match wakes.into_iter().flatten().min() {
++            Some(at) => el.set_control_flow(ControlFlow::WaitUntil(at)),
++            None => el.set_control_flow(ControlFlow::Wait),
++        }
++    }
++}
++
++impl App {
++    fn fail(&mut self, el: &ActiveEventLoop, message: String) {
++        self.error = Some(format!("render spike window: {message}"));
++        el.exit();
++    }
++
++    /// Draws the scene again if the window's size or the data changed, then
++    /// shows it with the hover readout over it.
++    fn redraw(&mut self, window: &Window) -> Result<(), String> {
++        let size = window.inner_size();
++        let (Some(pw), Some(ph)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height))
++        else {
++            return Ok(());
++        };
++        let scale = window.scale_factor();
++        let css = (
++            f64::from(size.width) / scale,
++            f64::from(size.height) / scale,
++        );
++        let fits = self
++            .base
++            .as_ref()
++            .is_some_and(|b| b.width() == size.width && b.height() == size.height);
++        let drawn = self.stale || !fits;
++        let mut planned = false;
++        let mut steps = Steps::default();
++        if drawn {
++            if let Content::Live {
++                metrics,
++                plan,
++                fresh,
++            } = &mut self.content
++                && *fresh
++            {
++                let t = Instant::now();
++                **plan = live_plan(metrics);
++                *fresh = false;
++                planned = true;
++                steps.plan = ms(t);
++            }
++            let t = Instant::now();
++            self.scene = self.content.scene(css, self.theme);
++            steps.draw = ms(t);
++            let t = Instant::now();
++            let mut pixmap = Pixmap::new(size.width, size.height).ok_or("the window is too big")?;
++            let RGBColor(r, g, b) = background(self.theme);
++            pixmap.fill(Color::from_rgba8(r, g, b, 255));
++            self.scene.paint(&mut pixmap.as_mut(), scale as f32);
++            steps.raster = ms(t);
++            self.base = Some(pixmap);
++            self.stale = false;
++        }
++        let base = self.base.as_ref().expect("drawn above");
++
++        let t = Instant::now();
++        let readout = self.hover.and_then(|at| hover(&self.scene, at, self.theme));
++        let title = match &readout {
++            Some((_, text)) => format!("render · {text}"),
++            None => "render".to_owned(),
++        };
++        let composed = readout.map(|(overlay, _)| {
++            let mut pixmap = base.clone();
++            overlay.paint(&mut pixmap.as_mut(), scale as f32);
++            pixmap
++        });
++        let pixels = composed.as_ref().unwrap_or(base);
++        let surface = self.surface.as_mut().expect("made with the window");
++        surface.resize(pw, ph).map_err(|e| e.to_string())?;
++        let mut buffer = surface.buffer_mut().map_err(|e| e.to_string())?;
++        copy(pixels, &mut buffer);
++        steps.encode = ms(t);
++        let t = Instant::now();
++        buffer.present().map_err(|e| e.to_string())?;
++        commit();
++        steps.write = ms(t);
++        // After presenting: changing the title opens a Core Animation
++        // transaction, which holds back the commit that presents
++        if title != self.title {
++            window.set_title(&title);
++            self.title = title;
++        }
++
++        self.frames += 1;
++        let now = Instant::now();
++        if self.first_frame.is_none() {
++            self.first_frame = Some(now);
++            eprintln!(
++                "first frame shown after {:.1} ms: {}x{} px at scale {scale}, {:.0}x{:.0} css \
++                 px; draw {:.1} ms, raster {:.1} ms, copy {:.1} ms, present {:.1} ms",
++                ms(self.started),
++                size.width,
++                size.height,
++                css.0,
++                css.1,
++                steps.draw,
++                steps.raster,
++                steps.encode,
++                steps.write
++            );
++            if matches!(self.content, Content::Live { .. }) {
++                self.next_tick = Some(now + self.period);
++            }
++            if !self.resizes.is_empty() {
++                self.next_resize = Some(now + self.every);
++            }
++        } else if planned {
++            self.live.push(steps);
++        } else if self.bench_started.is_some() {
++            self.bench.push(steps);
++        } else if !drawn {
++            self.hovers.push(steps.encode + steps.write);
++        }
++        if self.shot_due && self.shots.is_some() {
++            self.shot_due = false;
++            self.shot_at = Some(now + SHOT_DELAY);
++        }
++        if self.bench_left > 0 {
++            self.bench_left -= 1;
++            self.bench_started.get_or_insert(now);
++            self.stale = true;
++            window.request_redraw();
++        } else {
++            if let Some(started) = self.bench_started.take() {
++                report(
++                    &self.bench,
++                    started.elapsed().as_secs_f64(),
++                    css.0 as u32,
++                    ["copy", "present"],
++                );
++            }
++            if self.bench_hover_left > 0 {
++                // Move the readout a pixel right, as a mouse would
++                self.bench_hover_left -= 1;
++                let middle = |p: &svg::Plot| ((p.from.0 + p.to.0) / 2.0, (p.from.1 + p.to.1) / 2.0);
++                let (x, y) = self
++                    .hover
++                    .or_else(|| self.scene.plots.first().map(middle))
++                    .unwrap_or_default();
++                self.hover = Some((x + 1.0, y));
++                window.request_redraw();
++            }
++        }
++        Ok(())
++    }
++
++    /// Saves the pixels the window shows as `frame-N-WxH.png`, then asks
++    /// `screencapture` for the window with its title bar as
++    /// `window-N-WxH.png`, without waiting for it. That needs the Screen
++    /// Recording permission; without it, macOS gives an empty image or none.
++    fn screenshot(&mut self, window: &Window) {
++        let (Some(dir), Some(base)) = (&self.shots, &self.base) else {
++            return;
++        };
++        let size = window.inner_size().to_logical::<f64>(window.scale_factor());
++        self.shot_count += 1;
++        let name = format!(
++            "{}-{:.0}x{:.0}.png",
++            self.shot_count, size.width, size.height
++        );
++        let mut pixels = base.clone();
++        if let Some((overlay, _)) = self.hover.and_then(|at| hover(&self.scene, at, self.theme)) {
++            overlay.paint(&mut pixels.as_mut(), window.scale_factor() as f32);
++        }
++        let path = dir.join(format!("frame-{name}"));
++        match std::fs::write(&path, svg::encode(&pixels, Compression::Fast)) {
++            Ok(()) => eprintln!("saved {}", path.display()),
++            Err(e) => eprintln!("render spike window: {}: {e}", path.display()),
++        }
++        let Some(number) = self.number else {
++            return;
++        };
++        eprintln!("{}", describe(number));
++        let path = dir.join(format!("window-{name}"));
++        match Command::new("screencapture")
++            .args(["-x", "-o", &format!("-l{number}")])
++            .arg(&path)
++            .spawn()
++        {
++            Ok(child) => self.children.push(child),
++            Err(e) => eprintln!("render spike window: screencapture: {e}"),
++        }
++    }
++    /// Prints how long the live frames and hover redraws took.
++    fn finish(&self) {
++        if let (Content::Live { .. }, Some(first)) = (&self.content, self.first_frame)
++            && let Some(window) = &self.window
++        {
++            let width = window
++                .inner_size()
++                .to_logical::<f64>(window.scale_factor())
++                .width;
++            eprintln!("live:");
++            report(
++                &self.live,
++                first.elapsed().as_secs_f64(),
++                width as u32,
++                ["copy", "present"],
++            );
++        }
++        if !self.hovers.is_empty() {
++            let mut v = self.hovers.clone();
++            v.sort_by(f64::total_cmp);
++            eprintln!(
++                "{} hover redraws: median {:.2} ms, p95 {:.2} ms",
++                v.len(),
++                v[v.len() / 2],
++                v[v.len() * 95 / 100]
++            );
++        }
++    }
++}
++
++fn background(theme: Theme) -> RGBColor {
++    match theme {
++        Theme::Light => RGBColor(0xff, 0xff, 0xff),
++        _ => RGBColor(0x1f, 0x1f, 0x1f),
++    }
++}
++
++/// The hover readout at `at`, if it's over a plot: a crosshair and a label
++/// to draw over the scene, and the label's text.
++fn hover(scene: &Scene, at: (f64, f64), theme: Theme) -> Option<(Scene, String)> {
++    const SIZE: f64 = 12.0;
++    let plot = scene.plots.iter().rev().find(|p| p.contains(at))?;
++    let (x, y) = plot.readout(at);
++    let text = match y {
++        Some(y) => format!("{x} · {y}"),
++        None => x,
++    };
++    let (ink, paper) = match theme {
++        Theme::Light => (RGBColor(0x33, 0x33, 0x33), RGBColor(0xff, 0xff, 0xff)),
++        _ => (RGBColor(0xe8, 0xe8, 0xe8), RGBColor(0x2b, 0x2b, 0x2b)),
++    };
++    let mut shapes = vec![Shape::Line {
++        from: (at.0, plot.from.1),
++        to: (at.0, plot.to.1),
++        color: ink,
++        width: 1.0,
++    }];
++    if plot.y.is_some() {
++        shapes.push(Shape::Line {
++            from: (plot.from.0, at.1),
++            to: (plot.to.0, at.1),
++            color: ink,
++            width: 1.0,
++        });
++    }
++    let (w, h) = (text_width(&text, SIZE) + 12.0, 20.0);
++    let left = if at.0 + 8.0 + w <= plot.to.0 {
++        at.0 + 8.0
++    } else {
++        (at.0 - 8.0 - w).max(0.0)
++    };
++    let top = plot.from.1 + 4.0;
++    shapes.push(Shape::Rect {
++        from: (left, top),
++        to: (left + w, top + h),
++        color: paper,
++        opacity: 0.92,
++    });
++    shapes.push(Shape::Text {
++        text: text.clone(),
++        at: (left + 6.0, top + h / 2.0),
++        anchor: Anchor::Left,
++        size: SIZE,
++        color: ink,
++    });
++    let overlay = Scene {
++        width: scene.width,
++        height: scene.height,
++        shapes,
++        plots: Vec::new(),
++    };
++    Some((overlay, text))
++}
++
++/// Copies opaque premultiplied RGBA pixels into softbuffer's 0RGB words.
++fn copy(pixmap: &Pixmap, buffer: &mut [u32]) {
++    for (dst, src) in buffer.iter_mut().zip(pixmap.data().as_chunks::<4>().0) {
++        let v = u32::from_le_bytes(*src);
++        *dst = ((v & 0xff) << 16) | (v & 0xff00) | ((v >> 16) & 0xff);
++    }
++}
++
++/// The window server's number for `window`, which `screencapture -l` takes.
++#[cfg(target_os = "macos")]
++fn window_number(window: &Window) -> Option<isize> {
++    use objc2::msg_send;
++    use objc2::runtime::AnyObject;
++    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
++    let RawWindowHandle::AppKit(handle) = window.window_handle().ok()?.as_raw() else {
++        return None;
++    };
++    let view = handle.ns_view.as_ptr().cast::<AnyObject>();
++    // SAFETY: winit's handle is a live NSView, and we're on the main thread
++    unsafe {
++        let ns_window: *mut AnyObject = msg_send![view, window];
++        if ns_window.is_null() {
++            return None;
++        }
++        Some(msg_send![ns_window, windowNumber])
++    }
++}
++
++#[cfg(not(target_os = "macos"))]
++fn window_number(_: &Window) -> Option<isize> {
++    None
++}
++
++/// What the window server says about window `number`: its bounds in
++/// points, whether it's on screen, and whether others may read it.
++#[cfg(target_os = "macos")]
++fn describe(number: isize) -> String {
++    use std::ffi::c_void;
++    #[repr(C)]
++    #[derive(Default)]
++    struct CGRect {
++        x: f64,
++        y: f64,
++        width: f64,
++        height: f64,
++    }
++    #[link(name = "CoreGraphics", kind = "framework")]
++    unsafe extern "C" {
++        fn CGWindowListCopyWindowInfo(option: u32, window: u32) -> *const c_void;
++        fn CGRectMakeWithDictionaryRepresentation(dict: *const c_void, rect: *mut CGRect) -> bool;
++        static kCGWindowBounds: *const c_void;
++        static kCGWindowIsOnscreen: *const c_void;
++        static kCGWindowSharingState: *const c_void;
++        static kCGWindowLayer: *const c_void;
++        static kCGWindowOwnerPID: *const c_void;
++        static kCGWindowNumber: *const c_void;
++    }
++    #[link(name = "CoreFoundation", kind = "framework")]
++    unsafe extern "C" {
++        fn CFArrayGetCount(array: *const c_void) -> isize;
++        fn CFArrayGetValueAtIndex(array: *const c_void, i: isize) -> *const c_void;
++        fn CFDictionaryGetValue(dict: *const c_void, key: *const c_void) -> *const c_void;
++        fn CFNumberGetValue(number: *const c_void, kind: isize, out: *mut c_void) -> bool;
++        fn CFBooleanGetValue(boolean: *const c_void) -> bool;
++        fn CFRelease(cf: *const c_void);
++    }
++    const SINT64: isize = 4;
++    // SAFETY: CoreFoundation calls on an array we own and release, reading
++    // values of the types the window server documents
++    unsafe {
++        let list = CGWindowListCopyWindowInfo(0, 0);
++        let mut text = String::new();
++        for i in 0..CFArrayGetCount(list) {
++            let info = CFArrayGetValueAtIndex(list, i);
++            let mut bounds = CGRect::default();
++            CGRectMakeWithDictionaryRepresentation(
++                CFDictionaryGetValue(info, kCGWindowBounds),
++                &mut bounds,
++            );
++            let number_of = |key| {
++                let mut v: i64 = -1;
++                let value = CFDictionaryGetValue(info, key);
++                if !value.is_null() {
++                    CFNumberGetValue(value, SINT64, (&raw mut v).cast());
++                }
++                v
++            };
++            let onscreen = CFDictionaryGetValue(info, kCGWindowIsOnscreen);
++            let onscreen = !onscreen.is_null() && CFBooleanGetValue(onscreen);
++            if number_of(kCGWindowOwnerPID) != i64::from(std::process::id()) {
++                continue;
++            }
++            text += &format!(
++                "the window server has window {} (winit's {number}): {}x{} points at {},{}, on screen {onscreen}, layer {}, sharing {}\n",
++                number_of(kCGWindowNumber),
++                bounds.width,
++                bounds.height,
++                bounds.x,
++                bounds.y,
++                number_of(kCGWindowLayer),
++                number_of(kCGWindowSharingState)
++            );
++        }
++        CFRelease(list);
++        text.trim_end().to_owned()
++    }
++}
++
++#[cfg(not(target_os = "macos"))]
++fn describe(number: isize) -> String {
++    format!("window {number}")
++}
++
++/// Commits Core Animation's open transaction now. softbuffer presents by
++/// setting a layer's contents in a transaction of its own, but when another
++/// is open, as after changing the window's title, the work waits for it, and
++/// would be missing from the timings.
++#[cfg(target_os = "macos")]
++fn commit() {
++    use objc2::runtime::AnyClass;
++    if let Some(class) = AnyClass::get(c"CATransaction") {
++        // SAFETY: +[CATransaction flush] takes no arguments, on the main thread
++        let () = unsafe { objc2::msg_send![class, flush] };
++    }
++}
++
++#[cfg(not(target_os = "macos"))]
++fn commit() {}
+-- 
+2.56.1
+

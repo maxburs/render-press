@@ -1,0 +1,1612 @@
+From 4beb6e55478ae9782d232d4f500f19d5b5a81d6e Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 13:21:57 -0800
+Subject: [PATCH 1/3] Spike: record shapes into a scene and write SVG
+ ourselves, without plotters
+
+---
+ Cargo.lock                    | 143 +---------
+ Cargo.toml                    |   2 +-
+ src/charts/flamechart/draw.rs |   3 +-
+ src/charts/flamechart/mod.rs  |   2 +-
+ src/charts/linechart/draw.rs  |   8 +-
+ src/charts/linechart/mod.rs   |   2 +-
+ src/charts/mod.rs             |  23 +-
+ src/charts/timeline/draw.rs   |   3 +-
+ src/charts/timeline/mod.rs    |   2 +-
+ src/draw/bars.rs              |   8 +-
+ src/draw/theme.rs             |   2 +-
+ src/kit/svg/mod.rs            | 521 ++++++++++++++++++++++++----------
+ src/run.rs                    |   2 +-
+ tests/draw.rs                 |   4 +-
+ 14 files changed, 407 insertions(+), 318 deletions(-)
+
+diff --git a/Cargo.lock b/Cargo.lock
+index 011409b..25237a4 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -110,12 +110,6 @@ version = "2.13.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
+ 
+-[[package]]
+-name = "bumpalo"
+-version = "3.20.4"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
+-
+ [[package]]
+ name = "bytemuck"
+ version = "1.25.2"
+@@ -356,30 +350,6 @@ dependencies = [
+  "bytemuck",
+ ]
+ 
+-[[package]]
+-name = "futures-core"
+-version = "0.3.34"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e"
+-
+-[[package]]
+-name = "futures-task"
+-version = "0.3.34"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "cd417de3d1d015fc3bfd2b1ea46dfc7bab72ef86f1cc7cc9c78e728b34a6d1fd"
+-
+-[[package]]
+-name = "futures-util"
+-version = "0.3.34"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "0d50a92467f8ba5dd6e3ee5d4bd04d73ab2e4e1c44474a0674821dfce14b79bc"
+-dependencies = [
+- "futures-core",
+- "futures-task",
+- "pin-project-lite",
+- "slab",
+-]
+-
+ [[package]]
+ name = "getrandom"
+ version = "0.4.4"
+@@ -510,17 +480,6 @@ dependencies = [
+  "jiff-tzdb",
+ ]
+ 
+-[[package]]
+-name = "js-sys"
+-version = "0.3.107"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "8dc09d2154098bbf4ef54eab6b117a3c24cbbffe94046b16ee6d6d4510584d3a"
+-dependencies = [
+- "cfg-if",
+- "futures-util",
+- "wasm-bindgen",
+-]
+-
+ [[package]]
+ name = "kurbo"
+ version = "0.13.1"
+@@ -613,40 +572,6 @@ version = "0.5.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "5be167a7af36ee22fe3115051bc51f6e6c7054c9348e28deb4f49bd6f705a315"
+ 
+-[[package]]
+-name = "pin-project-lite"
+-version = "0.2.19"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
+-
+-[[package]]
+-name = "plotters"
+-version = "0.3.7"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "5aeb6f403d7a4911efb1e33402027fc44f29b5bf6def3effcc22d7bb75f2b747"
+-dependencies = [
+- "num-traits",
+- "plotters-backend",
+- "plotters-svg",
+- "wasm-bindgen",
+- "web-sys",
+-]
+-
+-[[package]]
+-name = "plotters-backend"
+-version = "0.3.7"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "df42e13c12958a16b3f7f4386b9ab1f3e7933914ecea48da7139435263a4172a"
+-
+-[[package]]
+-name = "plotters-svg"
+-version = "0.3.7"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "51bae2ac328883f7acdfea3d66a7c35751187f870bc81f94563733a154d7a670"
+-dependencies = [
+- "plotters-backend",
+-]
+-
+ [[package]]
+ name = "png"
+ version = "0.18.1"
+@@ -734,7 +659,7 @@ dependencies = [
+  "insta",
+  "jiff",
+  "libc",
+- "plotters",
++ "png",
+  "resvg",
+  "rustix",
+  "serde",
+@@ -789,12 +714,6 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
+-[[package]]
+-name = "rustversion"
+-version = "1.0.23"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+-
+ [[package]]
+ name = "ryu"
+ version = "1.0.23"
+@@ -886,12 +805,6 @@ dependencies = [
+  "yoke",
+ ]
+ 
+-[[package]]
+-name = "slab"
+-version = "0.4.12"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+-
+ [[package]]
+ name = "smallvec"
+ version = "1.16.6"
+@@ -1063,60 +976,6 @@ version = "0.2.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "06abde3611657adf66d383f00b093d7faecc7fa57071cce2578660c9f1010821"
+ 
+-[[package]]
+-name = "wasm-bindgen"
+-version = "0.2.130"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "a0181c14ddd6c7b8b0b0132a5f1ea2f32be0d893cd3ea97b6e3b28886b8a3d1c"
+-dependencies = [
+- "cfg-if",
+- "rustversion",
+- "wasm-bindgen-macro",
+- "wasm-bindgen-shared",
+-]
+-
+-[[package]]
+-name = "wasm-bindgen-macro"
+-version = "0.2.130"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "6e931a02a39abdbf66966fc35902b5ed58344750a70885bed4ebb3d8eaf28ed9"
+-dependencies = [
+- "quote",
+- "wasm-bindgen-macro-support",
+-]
+-
+-[[package]]
+-name = "wasm-bindgen-macro-support"
+-version = "0.2.130"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "2ca4b54280e455bd831e33a6b8e734baf432fe63fbc35c42ac14ce67a043a53a"
+-dependencies = [
+- "bumpalo",
+- "proc-macro2",
+- "quote",
+- "syn",
+- "wasm-bindgen-shared",
+-]
+-
+-[[package]]
+-name = "wasm-bindgen-shared"
+-version = "0.2.130"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
+-dependencies = [
+- "unicode-ident",
+-]
+-
+-[[package]]
+-name = "web-sys"
+-version = "0.3.107"
+-source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "d7d179596ff5ec0f6de4db64d54011bde6289cc49603d3a6e4ce3f329207ab88"
+-dependencies = [
+- "js-sys",
+- "wasm-bindgen",
+-]
+-
+ [[package]]
+ name = "windows-link"
+ version = "0.2.1"
+diff --git a/Cargo.toml b/Cargo.toml
+index f047105..b553d18 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -23,7 +23,7 @@ base64 = "0.23.1"
+ clap = { version = "4.6.10", features = ["derive"] }
+ csv = "1.4.0"
+ jiff = "1.1.1"
+-plotters = { version = "0.3.7", default-features = false, features = ["svg_backend", "all_series", "all_elements"] }
++png = "0.18.1"
+ resvg = { version = "0.51.0", default-features = false, features = ["text"] }
+ serde = { version = "1.0.230", features = ["derive"] }
+ serde_json = { version = "1.0.157", features = ["preserve_order"] }
+diff --git a/src/charts/flamechart/draw.rs b/src/charts/flamechart/draw.rs
+index 797ec0a..2817eb9 100644
+--- a/src/charts/flamechart/draw.rs
++++ b/src/charts/flamechart/draw.rs
+@@ -4,11 +4,12 @@
+ 
+ use super::FlamePlan;
+ use crate::draw::Style;
++use crate::kit::svg::Scene;
+ use crate::draw::bars::{self, Bar, Bars, Group, Shade};
+ use crate::draw::theme;
+ use crate::plan::{End, Meaning};
+ 
+-pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> String {
++pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Scene {
+     let meaning = |key: Option<usize>| key.map_or(Meaning::Unknown, |k| plan.keys[k].meaning);
+     let states = theme::states(style.theme, plan.spans.iter().map(|s| meaning(s.key)));
+     let tops: Vec<Group> = plan
+diff --git a/src/charts/flamechart/mod.rs b/src/charts/flamechart/mod.rs
+index 71f70b2..d033737 100644
+--- a/src/charts/flamechart/mod.rs
++++ b/src/charts/flamechart/mod.rs
+@@ -75,7 +75,7 @@ impl Chart for Flags {
+         plan::plan(table, &flags)
+     }
+ 
+-    fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> String {
++    fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> crate::kit::svg::Scene {
+         draw::draw(plan, warnings, style)
+     }
+ }
+diff --git a/src/charts/linechart/draw.rs b/src/charts/linechart/draw.rs
+index 0fab510..dd2cae4 100644
+--- a/src/charts/linechart/draw.rs
++++ b/src/charts/linechart/draw.rs
+@@ -1,7 +1,7 @@
+ //! Draws a line chart plan: a legend, stacked panels that share the x axis,
+ //! and the x axis under the last panel.
+ 
+-use plotters::style::RGBColor;
++use crate::kit::svg::RGBColor;
+ 
+ use super::plan::{Line, LinePlan, X};
+ use crate::draw::axes::{self, Linear};
+@@ -9,7 +9,7 @@ use crate::draw::theme::{self, Colors, Lines};
+ use crate::draw::warnings::Warnings;
+ use crate::draw::{Height, Style};
+ use crate::kit::svg::font;
+-use crate::kit::svg::{self as canvas, Anchor, Canvas};
++use crate::kit::svg::{self as canvas, Anchor, Canvas, Scene};
+ use crate::plan::{Kind, Zone};
+ 
+ /// Text size in CSS pixels.
+@@ -42,7 +42,7 @@ struct Panel {
+     ticks: Vec<(f64, String)>,
+ }
+ 
+-pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> String {
++pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene {
+     let colors = theme::colors(style.theme);
+     let width = f64::from(style.width.max(240));
+     let mut series: Vec<&str> = Vec::new();
+@@ -197,7 +197,7 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Strin
+         x.map(*v) - half >= 0.0 && x.map(*v) + half <= width
+     });
+ 
+-    canvas::svg(width as u32, height as u32, |c| {
++    canvas::scene(width as u32, height as u32, |c| {
+         if let Some(background) = colors.background {
+             c.rect((0.0, 0.0), (width, height), background);
+         }
+diff --git a/src/charts/linechart/mod.rs b/src/charts/linechart/mod.rs
+index dbf2b6e..532b66f 100644
+--- a/src/charts/linechart/mod.rs
++++ b/src/charts/linechart/mod.rs
+@@ -53,7 +53,7 @@ impl Chart for Flags {
+         plan::plan(table, self.x.as_deref(), &self.y, &self.by)
+     }
+ 
+-    fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> String {
++    fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> crate::kit::svg::Scene {
+         draw::draw(plan, warnings, style)
+     }
+ }
+diff --git a/src/charts/mod.rs b/src/charts/mod.rs
+index dd11616..9d9c94a 100644
+--- a/src/charts/mod.rs
++++ b/src/charts/mod.rs
+@@ -14,6 +14,7 @@ use serde::Serialize;
+ use serde::de::DeserializeOwned;
+ 
+ use crate::draw::Style;
++use crate::kit::svg::{Compression, Scene};
+ use crate::kit::table::Table;
+ use crate::plan::typed::{self, TypedTable};
+ use crate::plan::{Error, Options};
+@@ -26,8 +27,8 @@ pub(crate) trait Chart: clap::Args + Default {
+     type Plan: Serialize + DeserializeOwned + Report;
+ 
+     fn plan(&self, table: TypedTable) -> Result<Self::Plan, Error>;
+-    /// The chart as SVG.
+-    fn draw(plan: &Self::Plan, warnings: &[String], style: &Style) -> String;
++    /// The chart as a scene of shapes.
++    fn draw(plan: &Self::Plan, warnings: &[String], style: &Style) -> Scene;
+ }
+ 
+ /// What a plan says about itself.
+@@ -118,8 +119,8 @@ macro_rules! charts {
+                 }
+             }
+ 
+-            /// The chart as SVG.
+-            pub fn svg(&self, style: &Style) -> String {
++            /// The chart as a scene of shapes.
++            pub fn scene(&self, style: &Style) -> Scene {
+                 let warnings = self.warnings();
+                 match self {
+                     $(Plan::$chart(plan) => <$flags as Chart>::draw(plan, &warnings, style),)*
+@@ -179,9 +180,19 @@ impl Plan {
+         out
+     }
+ 
+-    /// The chart as PNG bytes, drawn at twice the style's size.
++    /// The chart as SVG.
++    pub fn svg(&self, style: &Style) -> String {
++        self.scene(style).svg()
++    }
++
++    /// The chart as PNG bytes for a file, drawn at twice the style's size.
+     pub fn png(&self, style: &Style) -> Vec<u8> {
+-        crate::kit::svg::png(&self.svg(style))
++        self.scene(style).png(Compression::Small)
++    }
++
++    /// The chart as PNG bytes, compressed as asked.
++    pub fn png_with(&self, style: &Style, compression: Compression) -> Vec<u8> {
++        self.scene(style).png(compression)
+     }
+ }
+ 
+diff --git a/src/charts/timeline/draw.rs b/src/charts/timeline/draw.rs
+index 5793a31..b7a8f5e 100644
+--- a/src/charts/timeline/draw.rs
++++ b/src/charts/timeline/draw.rs
+@@ -3,11 +3,12 @@
+ 
+ use super::TimelinePlan;
+ use crate::draw::Style;
++use crate::kit::svg::Scene;
+ use crate::draw::bars::{self, Bar, Bars, Group};
+ use crate::draw::theme;
+ use crate::plan::{End, Meaning};
+ 
+-pub(crate) fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> String {
++pub(crate) fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> Scene {
+     let meaning = |key: Option<usize>| key.map_or(Meaning::Palette(0), |k| plan.keys[k].meaning);
+     let spans = || plan.lanes.iter().flat_map(|l| &l.rows).flatten();
+     let states = theme::states(style.theme, spans().map(|span| meaning(span.key)));
+diff --git a/src/charts/timeline/mod.rs b/src/charts/timeline/mod.rs
+index 1f5e6fe..40ff169 100644
+--- a/src/charts/timeline/mod.rs
++++ b/src/charts/timeline/mod.rs
+@@ -67,7 +67,7 @@ impl Chart for Flags {
+         plan::plan(table, &flags)
+     }
+ 
+-    fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> String {
++    fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> crate::kit::svg::Scene {
+         draw::draw(plan, warnings, style)
+     }
+ }
+diff --git a/src/draw/bars.rs b/src/draw/bars.rs
+index 0b77a35..26124dd 100644
+--- a/src/draw/bars.rs
++++ b/src/draw/bars.rs
+@@ -3,14 +3,14 @@
+ //! lanes with it, and flame charts their spans; each bar shows its label
+ //! inside when the label fits.
+ 
+-use plotters::style::RGBColor;
++use crate::kit::svg::RGBColor;
+ 
+ use super::axes::{self, Linear};
+ use super::theme;
+ use super::warnings::Warnings;
+ use super::{Height, Style};
+ use crate::kit::svg::font;
+-use crate::kit::svg::{self as canvas, Anchor, Canvas};
++use crate::kit::svg::{self as canvas, Anchor, Canvas, Scene};
+ use crate::plan::Zone;
+ 
+ /// Text size in CSS pixels.
+@@ -88,7 +88,7 @@ pub(crate) struct Bar<'a> {
+     pub(crate) open: bool,
+ }
+ 
+-pub(crate) fn draw(chart: &Bars, style: &Style) -> String {
++pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
+     let colors = theme::colors(style.theme);
+     let width = f64::from(style.width.max(240));
+     let rows = chart.groups.iter().map(|g| g.rows).sum::<usize>().max(1);
+@@ -188,7 +188,7 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> String {
+         x.map(*v) - half >= 0.0 && x.map(*v) + half <= width
+     });
+ 
+-    canvas::svg(width as u32, height as u32, |c| {
++    canvas::scene(width as u32, height as u32, |c| {
+         if let Some(background) = colors.background {
+             c.rect((0.0, 0.0), (width, height), background);
+         }
+diff --git a/src/draw/theme.rs b/src/draw/theme.rs
+index 517cbcd..10e56ee 100644
+--- a/src/draw/theme.rs
++++ b/src/draw/theme.rs
+@@ -4,7 +4,7 @@
+ //! adjusted to show on its background, falling back to Tableau 10 where the
+ //! palette won't do.
+ 
+-use plotters::style::RGBColor;
++use crate::kit::svg::RGBColor;
+ 
+ use super::{TerminalColors, Theme};
+ use crate::kit::color::{Rgb, contrast, distance, from_oklab, oklab};
+diff --git a/src/kit/svg/mod.rs b/src/kit/svg/mod.rs
+index 19f9f41..391607a 100644
+--- a/src/kit/svg/mod.rs
++++ b/src/kit/svg/mod.rs
+@@ -1,23 +1,24 @@
+-//! Drawing in CSS pixels on plotters' SVG backend. The backend only takes
+-//! whole numbers, so the canvas draws at twice the size, for 1.5-pixel lines
+-//! and smooth curves, and the SVG's width and height are set back to CSS
+-//! pixels; its viewBox keeps the drawing's size. Text is measured with the
+-//! embedded font, and [`png`] draws it in that font, so it looks the same on
+-//! every machine.
++//! Drawing in CSS pixels. The canvas records shapes into a [`Scene`], which
++//! is written as SVG by [`Scene::svg`], or drawn to a PNG by [`Scene::png`].
++//! Text is measured with the embedded font, and drawn in it, so it looks the
++//! same on every machine.
++//!
++//! Spike: this replaces plotters' SVG backend with our own writer, and
++//! records shapes first, so other painters can draw the same scene.
+ 
+ pub(crate) mod font;
+ 
+-use plotters::prelude::{DrawingBackend, IntoFont, SVGBackend};
+-use plotters::style::text_anchor::{HPos, Pos, VPos};
+-use plotters::style::{Color, RGBColor, ShapeStyle, TextStyle};
++use std::fmt::Write as _;
+ 
+ use font::FAMILY;
+ 
+-const SCALE: f64 = 2.0;
++/// A color: red, green and blue.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub struct RGBColor(pub u8, pub u8, pub u8);
+ 
+ /// Where a text's position is on the text.
+-#[derive(Debug, Clone, Copy)]
+-pub(crate) enum Anchor {
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum Anchor {
+     /// The left end, centered vertically.
+     Left,
+     /// The right end, centered vertically.
+@@ -26,52 +27,89 @@ pub(crate) enum Anchor {
+     Top,
+ }
+ 
+-pub(crate) struct Canvas<'a> {
+-    backend: SVGBackend<'a>,
+-}
+-
+-/// An SVG `width` by `height` CSS pixels, painted by `paint`.
+-pub(crate) fn svg(width: u32, height: u32, paint: impl FnOnce(&mut Canvas)) -> String {
+-    let mut out = String::new();
+-    {
+-        let size = (width * SCALE as u32, height * SCALE as u32);
+-        let mut canvas = Canvas {
+-            backend: SVGBackend::with_string(&mut out, size),
+-        };
+-        paint(&mut canvas);
+-        canvas
+-            .backend
+-            .present()
+-            .expect("drawing to a string can't fail");
+-    }
+-    let header = format!(
+-        r#"<svg width="{}" height="{}" "#,
+-        width * SCALE as u32,
+-        height * SCALE as u32
+-    );
+-    assert!(
+-        out.starts_with(&header),
+-        "plotters starts the SVG as expected"
+-    );
+-    format!(
+-        r#"<svg width="{width}" height="{height}" stroke-linejoin="round" {}"#,
+-        &out[header.len()..]
+-    )
+-}
+-
+-fn px(v: f64) -> i32 {
+-    (v * SCALE).round() as i32
+-}
+-
+-fn stroke(color: RGBColor, width: f64) -> ShapeStyle {
+-    ShapeStyle {
+-        color: color.to_rgba(),
+-        filled: false,
+-        stroke_width: (width * SCALE).round() as u32,
++impl Anchor {
++    /// How far below its position a text's baseline is, as a share of its
++    /// size: the same as plotters' `dy="0.5ex"` and `dy="0.76em"`, as resvg
++    /// reads them.
++    pub fn baseline(self) -> f64 {
++        match self {
++            Anchor::Left | Anchor::Right => 0.25,
++            Anchor::Top => 0.76,
++        }
+     }
+ }
+ 
+-impl Canvas<'_> {
++/// One thing drawn, in CSS pixels.
++#[derive(Debug, Clone, PartialEq)]
++pub enum Shape {
++    Rect {
++        from: (f64, f64),
++        to: (f64, f64),
++        color: RGBColor,
++        /// 0 is clear and 1 solid.
++        opacity: f64,
++    },
++    Line {
++        from: (f64, f64),
++        to: (f64, f64),
++        color: RGBColor,
++        width: f64,
++    },
++    Path {
++        points: Vec<(f64, f64)>,
++        color: RGBColor,
++        width: f64,
++    },
++    Dot {
++        at: (f64, f64),
++        radius: f64,
++        color: RGBColor,
++    },
++    Text {
++        text: String,
++        at: (f64, f64),
++        anchor: Anchor,
++        size: f64,
++        color: RGBColor,
++    },
++}
++
++/// A drawing: its size in CSS pixels, and its shapes, in the order drawn.
++#[derive(Debug, Clone, PartialEq, Default)]
++pub struct Scene {
++    pub width: f64,
++    pub height: f64,
++    pub shapes: Vec<Shape>,
++}
++
++/// How hard to compress a PNG.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub enum Compression {
++    /// Smaller, for files.
++    Small,
++    /// Faster, for the terminal and live charts.
++    Fast,
++}
++
++pub(crate) struct Canvas {
++    shapes: Vec<Shape>,
++}
++
++/// A scene `width` by `height` CSS pixels, painted by `paint`.
++pub(crate) fn scene(width: u32, height: u32, paint: impl FnOnce(&mut Canvas)) -> Scene {
++    let mut canvas = Canvas { shapes: Vec::new() };
++    paint(&mut canvas);
++    Scene {
++        width: f64::from(width),
++        height: f64::from(height),
++        shapes: canvas.shapes,
++    }
++}
++
++/// The scale PNGs are drawn at, and that thinning works in.
++const SCALE: f64 = 2.0;
++
++impl Canvas {
+     pub(crate) fn rect(&mut self, from: (f64, f64), to: (f64, f64), color: RGBColor) {
+         self.faded_rect(from, to, color, 1.0);
+     }
+@@ -84,32 +122,30 @@ impl Canvas<'_> {
+         color: RGBColor,
+         opacity: f64,
+     ) {
+-        let style = ShapeStyle {
+-            color: color.mix(opacity),
+-            filled: true,
+-            stroke_width: 0,
+-        };
+-        self.backend
+-            .draw_rect((px(from.0), px(from.1)), (px(to.0), px(to.1)), &style, true)
+-            .expect("drawing to a string can't fail");
++        self.shapes.push(Shape::Rect {
++            from,
++            to,
++            color,
++            opacity,
++        });
+     }
+ 
+     pub(crate) fn line(&mut self, from: (f64, f64), to: (f64, f64), color: RGBColor, width: f64) {
+-        self.backend
+-            .draw_line(
+-                (px(from.0), px(from.1)),
+-                (px(to.0), px(to.1)),
+-                &stroke(color, width),
+-            )
+-            .expect("drawing to a string can't fail");
++        self.shapes.push(Shape::Line {
++            from,
++            to,
++            color,
++            width,
++        });
+     }
+ 
+     /// A polyline, without the points that wouldn't change how it looks.
+     pub(crate) fn path(&mut self, points: &[(f64, f64)], color: RGBColor, width: f64) {
+-        let points = thin(points.iter().map(|&(x, y)| (px(x), px(y))));
+-        self.backend
+-            .draw_path(points, &stroke(color, width))
+-            .expect("drawing to a string can't fail");
++        self.shapes.push(Shape::Path {
++            points: thin(points),
++            color,
++            width,
++        });
+     }
+ 
+     /// A polyline drawn as dashes `on` long, `off` apart.
+@@ -126,19 +162,7 @@ impl Canvas<'_> {
+     }
+ 
+     pub(crate) fn dot(&mut self, at: (f64, f64), radius: f64, color: RGBColor) {
+-        let style = ShapeStyle {
+-            color: color.to_rgba(),
+-            filled: true,
+-            stroke_width: 0,
+-        };
+-        self.backend
+-            .draw_circle(
+-                (px(at.0), px(at.1)),
+-                (radius * SCALE).round() as u32,
+-                &style,
+-                true,
+-            )
+-            .expect("drawing to a string can't fail");
++        self.shapes.push(Shape::Dot { at, radius, color });
+     }
+ 
+     pub(crate) fn text(
+@@ -149,49 +173,272 @@ impl Canvas<'_> {
+         size: f64,
+         color: RGBColor,
+     ) {
+-        let pos = match anchor {
+-            Anchor::Left => Pos::new(HPos::Left, VPos::Center),
+-            Anchor::Right => Pos::new(HPos::Right, VPos::Center),
+-            Anchor::Top => Pos::new(HPos::Center, VPos::Top),
+-        };
+-        let style = TextStyle::from((FAMILY, plotters_size(size * SCALE)).into_font())
+-            .color(&color)
+-            .pos(pos);
+-        self.backend
+-            .draw_text(text, &style, (px(at.0), px(at.1)))
+-            .expect("drawing to a string can't fail");
++        self.shapes.push(Shape::Text {
++            text: text.to_owned(),
++            at,
++            anchor,
++            size,
++            color,
++        });
+     }
+ }
+ 
+-/// The size to ask plotters for to get `size`: it writes a font size 1.24
+-/// times smaller than asked.
+-fn plotters_size(size: f64) -> f64 {
+-    let mut asked = size * 1.24;
+-    for _ in 0..4 {
+-        let written = asked / 1.24;
+-        if written == size {
+-            break;
++impl Scene {
++    /// Adds `other`'s shapes, moved right by `x` and down by `y`.
++    pub fn place(&mut self, other: Scene, (x, y): (f64, f64)) {
++        let at = |(px, py): (f64, f64)| (px + x, py + y);
++        self.shapes.extend(other.shapes.into_iter().map(|shape| match shape {
++            Shape::Rect {
++                from,
++                to,
++                color,
++                opacity,
++            } => Shape::Rect {
++                from: at(from),
++                to: at(to),
++                color,
++                opacity,
++            },
++            Shape::Line {
++                from,
++                to,
++                color,
++                width,
++            } => Shape::Line {
++                from: at(from),
++                to: at(to),
++                color,
++                width,
++            },
++            Shape::Path {
++                points,
++                color,
++                width,
++            } => Shape::Path {
++                points: points.into_iter().map(at).collect(),
++                color,
++                width,
++            },
++            Shape::Dot { at: p, radius, color } => Shape::Dot {
++                at: at(p),
++                radius,
++                color,
++            },
++            Shape::Text {
++                text,
++                at: p,
++                anchor,
++                size,
++                color,
++            } => Shape::Text {
++                text,
++                at: at(p),
++                anchor,
++                size,
++                color,
++            },
++        }));
++    }
++
++    /// The scene as SVG, in CSS pixels.
++    pub fn svg(&self) -> String {
++        let mut out = String::with_capacity(64 * self.shapes.len() + 256);
++        let (w, h) = (num(self.width), num(self.height));
++        let _ = writeln!(
++            out,
++            r#"<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}" xmlns="http://www.w3.org/2000/svg" stroke-linejoin="round" font-family="{FAMILY}">"#
++        );
++        for shape in &self.shapes {
++            match shape {
++                Shape::Rect {
++                    from,
++                    to,
++                    color,
++                    opacity,
++                } => {
++                    let (x, y) = (from.0.min(to.0), from.1.min(to.1));
++                    let (w, h) = ((to.0 - from.0).abs(), (to.1 - from.1).abs());
++                    let _ = writeln!(
++                        out,
++                        r#"<rect x="{}" y="{}" width="{}" height="{}" opacity="{}" fill="{}"/>"#,
++                        num(x),
++                        num(y),
++                        num(w),
++                        num(h),
++                        num(*opacity),
++                        hex(*color)
++                    );
++                }
++                Shape::Line {
++                    from,
++                    to,
++                    color,
++                    width,
++                } => {
++                    let _ = writeln!(
++                        out,
++                        r#"<line x1="{}" y1="{}" x2="{}" y2="{}" stroke="{}" stroke-width="{}"/>"#,
++                        num(from.0),
++                        num(from.1),
++                        num(to.0),
++                        num(to.1),
++                        hex(*color),
++                        num(*width)
++                    );
++                }
++                Shape::Path {
++                    points,
++                    color,
++                    width,
++                } => {
++                    let _ = write!(
++                        out,
++                        r#"<polyline fill="none" stroke="{}" stroke-width="{}" points=""#,
++                        hex(*color),
++                        num(*width)
++                    );
++                    for (i, (x, y)) in points.iter().enumerate() {
++                        if i > 0 {
++                            out.push(' ');
++                        }
++                        let _ = write!(out, "{},{}", num(*x), num(*y));
++                    }
++                    out.push_str("\"/>\n");
++                }
++                Shape::Dot { at, radius, color } => {
++                    let _ = writeln!(
++                        out,
++                        r#"<circle cx="{}" cy="{}" r="{}" fill="{}"/>"#,
++                        num(at.0),
++                        num(at.1),
++                        num(*radius),
++                        hex(*color)
++                    );
++                }
++                Shape::Text {
++                    text,
++                    at,
++                    anchor,
++                    size,
++                    color,
++                } => {
++                    let (align, dy) = match anchor {
++                        Anchor::Left => ("start", "0.5ex"),
++                        Anchor::Right => ("end", "0.5ex"),
++                        Anchor::Top => ("middle", "0.76em"),
++                    };
++                    let _ = write!(
++                        out,
++                        r#"<text x="{}" y="{}" dy="{dy}" text-anchor="{align}" font-size="{}" fill="{}">
++"#,
++                        num(at.0),
++                        num(at.1),
++                        num(*size),
++                        hex(*color)
++                    );
++                    escape(text, &mut out);
++                    out.push_str("\n</text>\n");
++                }
++            }
+         }
+-        asked = if written < size {
+-            asked.next_up()
+-        } else {
+-            asked.next_down()
++        out.push_str("</svg>\n");
++        out
++    }
++
++    /// The scene as PNG bytes, drawn at twice its size.
++    pub fn png(&self, compression: Compression) -> Vec<u8> {
++        let pixmap = self.pixels();
++        encode(&pixmap, compression)
++    }
++
++    /// The scene drawn at twice its size, by resvg from its SVG.
++    pub fn pixels(&self) -> resvg::tiny_skia::Pixmap {
++        let resolvers = resvg::usvg::Resolvers {
++            font: &font::Embedded,
++            ..Default::default()
+         };
++        let tree =
++            resvg::usvg::Tree::from_str(&self.svg(), &resvg::usvg::Options::default(), &resolvers)
++                .expect("we write valid SVG");
++        let size = tree
++            .size()
++            .to_int_size()
++            .scale_by(SCALE as f32)
++            .expect("the chart has a size");
++        let mut pixmap = resvg::tiny_skia::Pixmap::new(size.width(), size.height())
++            .expect("the chart has a size");
++        resvg::render(
++            &tree,
++            resvg::tiny_skia::Transform::from_scale(SCALE as f32, SCALE as f32),
++            &mut pixmap.as_mut(),
++        );
++        pixmap
+     }
+-    asked
+ }
+ 
+-/// Keeps, for each run of points in the same pixel column, the first, the
+-/// lowest, the highest and the last, which draw the same as all of them.
+-fn thin(points: impl Iterator<Item = (i32, i32)>) -> Vec<(i32, i32)> {
+-    let mut out: Vec<(i32, i32)> = Vec::new();
+-    let mut run: Vec<(i32, i32)> = Vec::new();
+-    let flush = |run: &mut Vec<(i32, i32)>, out: &mut Vec<(i32, i32)>| {
+-        if run.is_empty() {
+-            return;
++/// A pixmap as PNG bytes: straight alpha, as tiny-skia's own encoder writes.
++pub fn encode(pixmap: &resvg::tiny_skia::Pixmap, compression: Compression) -> Vec<u8> {
++    let mut data = Vec::with_capacity(pixmap.data().len());
++    for p in pixmap.pixels() {
++        let c = p.demultiply();
++        data.extend_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
++    }
++    let mut out = Vec::new();
++    {
++        let mut encoder = png::Encoder::new(&mut out, pixmap.width(), pixmap.height());
++        encoder.set_color(png::ColorType::Rgba);
++        encoder.set_depth(png::BitDepth::Eight);
++        encoder.set_compression(match compression {
++            Compression::Small => png::Compression::Balanced,
++            Compression::Fast => png::Compression::Fast,
++        });
++        let mut writer = encoder.write_header().expect("a PNG header writes");
++        writer
++            .write_image_data(&data)
++            .expect("a PNG writes to memory");
++    }
++    out
++}
++
++/// A number for SVG: at most two decimals, without trailing zeros.
++fn num(v: f64) -> String {
++    let s = format!("{v:.2}");
++    let s = s.trim_end_matches('0').trim_end_matches('.');
++    if s == "-0" { "0".to_owned() } else { s.to_owned() }
++}
++
++fn hex(RGBColor(r, g, b): RGBColor) -> String {
++    format!("#{r:02X}{g:02X}{b:02X}")
++}
++
++fn escape(text: &str, out: &mut String) {
++    for c in text.chars() {
++        match c {
++            '&' => out.push_str("&amp;"),
++            '<' => out.push_str("&lt;"),
++            '>' => out.push_str("&gt;"),
++            '"' => out.push_str("&quot;"),
++            c => out.push(c),
+         }
+-        let low = run.iter().enumerate().min_by_key(|(_, p)| p.1).unwrap().0;
+-        let high = run.iter().enumerate().max_by_key(|(_, p)| p.1).unwrap().0;
++    }
++}
++
++/// Keeps, for each run of points in the same pixel column at twice the
++/// size, the first, the lowest, the highest and the last, which draw the
++/// same as all of them.
++fn thin(points: &[(f64, f64)]) -> Vec<(f64, f64)> {
++    let column = |p: &(f64, f64)| (p.0 * SCALE).round() as i64;
++    let mut out: Vec<(f64, f64)> = Vec::new();
++    let mut start = 0;
++    while start < points.len() {
++        let mut end = start + 1;
++        while end < points.len() && column(&points[end]) == column(&points[start]) {
++            end += 1;
++        }
++        let run = &points[start..end];
++        let by_y = |a: &&(f64, f64), b: &&(f64, f64)| a.1.total_cmp(&b.1);
++        let low = run.iter().enumerate().min_by(|a, b| by_y(&a.1, &b.1)).unwrap().0;
++        let high = run.iter().enumerate().max_by(|a, b| by_y(&a.1, &b.1)).unwrap().0;
+         let mut keep = vec![0, low, high, run.len() - 1];
+         keep.sort_unstable();
+         keep.dedup();
+@@ -200,15 +447,8 @@ fn thin(points: impl Iterator<Item = (i32, i32)>) -> Vec<(i32, i32)> {
+                 out.push(run[i]);
+             }
+         }
+-        run.clear();
+-    };
+-    for p in points {
+-        if run.last().is_some_and(|last| last.0 != p.0) {
+-            flush(&mut run, &mut out);
+-        }
+-        run.push(p);
++        start = end;
+     }
+-    flush(&mut run, &mut out);
+     out
+ }
+ 
+@@ -247,26 +487,3 @@ fn dashes(points: &[(f64, f64)], on: f64, off: f64) -> Vec<Vec<(f64, f64)>> {
+     }
+     out
+ }
+-
+-/// An SVG as PNG bytes, drawn at twice its size.
+-pub(crate) fn png(svg: &str) -> Vec<u8> {
+-    let resolvers = resvg::usvg::Resolvers {
+-        font: &font::Embedded,
+-        ..Default::default()
+-    };
+-    let tree = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default(), &resolvers)
+-        .expect("plotters writes valid SVG");
+-    let size = tree
+-        .size()
+-        .to_int_size()
+-        .scale_by(2.0)
+-        .expect("the chart has a size");
+-    let mut pixmap =
+-        resvg::tiny_skia::Pixmap::new(size.width(), size.height()).expect("the chart has a size");
+-    resvg::render(
+-        &tree,
+-        resvg::tiny_skia::Transform::from_scale(2.0, 2.0),
+-        &mut pixmap.as_mut(),
+-    );
+-    pixmap.encode_png().expect("a pixmap encodes as PNG")
+-}
+diff --git a/src/run.rs b/src/run.rs
+index c2274d0..8f3ef5e 100644
+--- a/src/run.rs
++++ b/src/run.rs
+@@ -127,7 +127,7 @@ fn show(plan: &Plan, theme: Option<Theme>, rows: Option<u16>) -> Result<(), Stri
+         width: fit.width,
+         height: fill(rows).unwrap_or(fit.max_height.map_or(Height::Auto, Height::AtMost)),
+     };
+-    let png = plan.png(&style);
++    let png = plan.png_with(&style, render_press::kit::svg::Compression::Fast);
+     terminal::show(&png, &fit, &mut io::stdout().lock()).map_err(|e| format!("render: {e}"))
+ }
+ 
+diff --git a/tests/draw.rs b/tests/draw.rs
+index 9aaa723..131e90d 100644
+--- a/tests/draw.rs
++++ b/tests/draw.rs
+@@ -104,7 +104,7 @@ fn assert_every_line_drawn(plan: &Plan, style: &Style) {
+     }
+     // Lines are 1.5 CSS pixels wide, drawn at twice the size; legend
+     // swatches are wider.
+-    assert_eq!(svg.matches(r#"stroke-width="3" points="#).count(), paths);
++    assert_eq!(svg.matches(r#"stroke-width="1.5" points="#).count(), paths);
+     assert_eq!(svg.matches("<circle").count(), circles);
+     if let Height::AtMost(max) = style.height {
+         assert!(svg_height(&svg) <= max, "taller than {max}");
+@@ -490,7 +490,7 @@ fn series(n: usize) -> Plan {
+ /// The colors of the lines drawn, leaving out the legend's swatches.
+ fn line_colors(svg: &str) -> Vec<String> {
+     svg.split("<polyline")
+-        .filter(|p| p.contains(r#"stroke-width="3" points="#))
++        .filter(|p| p.contains(r#"stroke-width="1.5" points="#))
+         .map(|p| p.split_once("stroke=\"#").unwrap().1[..6].to_lowercase())
+         .collect()
+ }
+-- 
+2.56.1
+
+
+From e142fd8792e470068dadc73f3330a1c70e837699 Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 13:23:33 -0800
+Subject: [PATCH 2/3] Spike: hidden dashboard and live commands
+
+---
+ src/main.rs  |   8 ++
+ src/run.rs   |   9 +-
+ src/spike.rs | 390 +++++++++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 406 insertions(+), 1 deletion(-)
+ create mode 100644 src/spike.rs
+
+diff --git a/src/main.rs b/src/main.rs
+index 345cd40..db5a5ac 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,4 +1,5 @@
+ mod run;
++mod spike;
+ 
+ use std::process::ExitCode;
+ 
+@@ -92,6 +93,12 @@ enum Command {
+         #[arg(long, value_parser = clap::value_parser!(u16).range(1..))]
+         height: Option<u16>,
+     },
++    /// Spike: commands for the renderer bakeoff
++    #[command(hide = true)]
++    Spike {
++        #[command(subcommand)]
++        what: spike::Spike,
++    },
+     /// Print the module that adds the `render` commands to a shell
+     #[command(after_long_help = INIT_HELP)]
+     Init { shell: Shell },
+@@ -111,6 +118,7 @@ fn main() -> ExitCode {
+             width,
+             height,
+         } => run::draw(to, theme, width, height),
++        Command::Spike { what } => spike::run(what),
+         Command::Init { shell: Shell::Nu } => run::write_stdout(NU_INIT.as_bytes()),
+     };
+     match result {
+diff --git a/src/run.rs b/src/run.rs
+index 8f3ef5e..9c4e605 100644
+--- a/src/run.rs
++++ b/src/run.rs
+@@ -149,7 +149,14 @@ fn save(plan: &Plan, out: &Path, theme: Option<Theme>, rows: Option<u16>) -> Res
+     let what = format!("{}: {}", plan.chart(), plan.summary());
+     match out.extension().and_then(|e| e.to_str()) {
+         Some("png") => {
+-            write(out, &plan.png(&style))?;
++            // Spike: RENDER_PNG=fast times the fast encoding from the command line
++            let fast = std::env::var("RENDER_PNG").is_ok_and(|v| v == "fast");
++            let compression = if fast {
++                render_press::kit::svg::Compression::Fast
++            } else {
++                render_press::kit::svg::Compression::Small
++            };
++            write(out, &plan.png_with(&style, compression))?;
+             println!("wrote {} ({what})", out.display());
+         }
+         Some("svg") => {
+diff --git a/src/spike.rs b/src/spike.rs
+new file mode 100644
+index 0000000..8278e2e
+--- /dev/null
++++ b/src/spike.rs
+@@ -0,0 +1,390 @@
++//! Spike: hidden commands for the renderer bakeoff. `render spike dashboard`
++//! draws four plans as one image that reflows with the width, and
++//! `render spike live` redraws a line chart in place with kitty image ids,
++//! timing each step of each frame.
++
++use std::io::{self, Write};
++use std::path::{Path, PathBuf};
++use std::time::{Duration, Instant};
++
++use base64::Engine;
++use render_press::charts::{self, Plan, Request, linechart};
++use render_press::draw::{Height, Style, TerminalColors, Theme};
++use render_press::input;
++use render_press::kit::svg::{self, Compression, Scene};
++use render_press::kit::terminal;
++use render_press::plan::{Options, Zone};
++
++#[derive(clap::Subcommand)]
++pub(crate) enum Spike {
++    /// Draw up to four plans from `--plan` in a grid: two columns when
++    /// there's room, one when there isn't
++    Dashboard {
++        /// Terminal columns to fill; the terminal's width by default
++        #[arg(long)]
++        cols: Option<u16>,
++        /// Write a .png or .svg instead of drawing inline
++        #[arg(long)]
++        out: Option<PathBuf>,
++        plans: Vec<PathBuf>,
++    },
++    /// Redraw a live line chart in place, then print how long each step took
++    Live {
++        #[arg(long, default_value_t = 10)]
++        fps: u32,
++        #[arg(long, default_value_t = 100)]
++        frames: u32,
++        /// Terminal columns to fill; the terminal's width by default
++        #[arg(long)]
++        cols: Option<u16>,
++        /// Terminal rows the chart fills
++        #[arg(long, default_value_t = 20)]
++        rows: u16,
++        /// Time the frames without writing them to the terminal
++        #[arg(long)]
++        null: bool,
++    },
++}
++
++pub(crate) fn run(spike: Spike) -> Result<(), String> {
++    match spike {
++        Spike::Dashboard { cols, out, plans } => dashboard(&plans, cols, out.as_deref()),
++        Spike::Live {
++            fps,
++            frames,
++            cols,
++            rows,
++            null,
++        } => live(fps, frames, cols, rows, null),
++    }
++}
++
++/// The narrowest a chart in a dashboard gets before the grid drops to one
++/// column, in CSS pixels.
++const MIN_CELL: f64 = 560.0;
++const GAP: f64 = 16.0;
++
++/// Reads a plan from `--plan`'s output, or a bare plan.
++fn read_plan(path: &Path) -> Result<Plan, String> {
++    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
++    let value: serde_json::Value =
++        serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
++    let plan = match value.get("plan").and_then(|p| p.as_str()) {
++        Some(inner) => serde_json::from_str(inner),
++        None => serde_json::from_value(value),
++    };
++    plan.map_err(|e| format!("{}: not a plan: {e}", path.display()))
++}
++
++/// The terminal's theme, asking it for its colors, as `render` does inline.
++fn terminal_theme() -> Theme {
++    match terminal::ask() {
++        terminal::Outcome::Answered(a) => match (a.foreground, a.background) {
++            (Some(foreground), Some(background)) => Theme::Terminal(TerminalColors {
++                foreground,
++                background,
++                ansi: a.ansi,
++            }),
++            _ => Theme::Dark,
++        },
++        terminal::Outcome::Interrupted => std::process::exit(130),
++        terminal::Outcome::Skipped => Theme::Dark,
++    }
++}
++
++/// Lays `plans` out in a grid `width` CSS pixels wide: two columns if each
++/// gets at least `MIN_CELL`, else one. Charts in a row are drawn twice: once
++/// to find the tallest, then all at that height, so their axes line up.
++pub(crate) fn layout(plans: &[Plan], width: f64, theme: Theme) -> Scene {
++    let columns = if (width - GAP) / 2.0 >= MIN_CELL { 2 } else { 1 };
++    let cell = ((width - GAP * (columns as f64 - 1.0)) / columns as f64).floor();
++    let style = |height| Style {
++        theme,
++        width: cell as u32,
++        height,
++    };
++    let mut out = Scene {
++        width,
++        height: 0.0,
++        shapes: Vec::new(),
++    };
++    let mut y = 0.0;
++    for row in plans.chunks(columns) {
++        let tallest = row
++            .iter()
++            .map(|p| p.scene(&style(Height::Auto)).height)
++            .fold(0.0, f64::max);
++        let mut row_height: f64 = 0.0;
++        for (i, plan) in row.iter().enumerate() {
++            let scene = plan.scene(&style(Height::Fill(tallest as u32)));
++            row_height = row_height.max(scene.height);
++            out.place(scene, (i as f64 * (cell + GAP), y));
++        }
++        y += row_height + GAP;
++    }
++    out.height = (y - GAP).max(0.0);
++    out
++}
++
++fn dashboard(paths: &[PathBuf], cols: Option<u16>, out: Option<&Path>) -> Result<(), String> {
++    let plans = paths
++        .iter()
++        .map(|p| read_plan(p))
++        .collect::<Result<Vec<_>, _>>()?;
++    let started = Instant::now();
++    match out {
++        Some(out) => {
++            let width = f64::from(cols.unwrap_or(200)) * 8.0;
++            let mut scene = layout(&plans, width, Theme::Light);
++            let mut background = Scene {
++                width: scene.width,
++                height: scene.height,
++                shapes: Vec::new(),
++            };
++            background.shapes.push(svg::Shape::Rect {
++                from: (0.0, 0.0),
++                to: (scene.width, scene.height),
++                color: svg::RGBColor(0xff, 0xff, 0xff),
++                opacity: 1.0,
++            });
++            background.place(std::mem::take(&mut scene), (0.0, 0.0));
++            let bytes = match out.extension().and_then(|e| e.to_str()) {
++                Some("svg") => background.svg().into_bytes(),
++                _ => background.png(Compression::Small),
++            };
++            std::fs::write(out, bytes).map_err(|e| format!("{}: {e}", out.display()))?;
++            eprintln!(
++                "wrote {} ({}x{} css px) in {:.1} ms",
++                out.display(),
++                background.width,
++                background.height,
++                started.elapsed().as_secs_f64() * 1000.0
++            );
++            Ok(())
++        }
++        None => {
++            let env = terminal::Env::current();
++            let mut fit = terminal::fit(&env).map_err(|e| format!("render spike: {e}"))?;
++            if let Some(cols) = cols {
++                fit.columns = cols;
++                fit.width = u32::from(cols) * 8;
++            }
++            let theme = terminal_theme();
++            let scene = layout(&plans, f64::from(fit.width), theme);
++            let png = scene.png(Compression::Fast);
++            terminal::show(&png, &fit, &mut io::stdout().lock()).map_err(|e| e.to_string())
++        }
++    }
++}
++
++/// A small, fast, repeatable random number generator.
++struct XorShift(u64);
++
++impl XorShift {
++    fn next(&mut self) -> f64 {
++        self.0 ^= self.0 << 13;
++        self.0 ^= self.0 >> 7;
++        self.0 ^= self.0 << 17;
++        (self.0 >> 11) as f64 / (1u64 << 53) as f64
++    }
++}
++
++/// Synthetic metrics: three hosts' CPU load, a point a second each.
++struct Metrics {
++    random: XorShift,
++    values: [f64; 3],
++    rows: std::collections::VecDeque<(jiff::Timestamp, usize, f64)>,
++    now: jiff::Timestamp,
++}
++
++const HOSTS: [&str; 3] = ["web-1", "web-2", "db-1"];
++/// Points kept per host.
++const WINDOW: usize = 120;
++
++impl Metrics {
++    fn new() -> Metrics {
++        let mut metrics = Metrics {
++            random: XorShift(0x9e37_79b9_7f4a_7c15),
++            values: [35.0, 50.0, 20.0],
++            rows: Default::default(),
++            now: jiff::Timestamp::now() - jiff::SignedDuration::from_secs(WINDOW as i64),
++        };
++        for _ in 0..WINDOW {
++            metrics.step();
++        }
++        metrics
++    }
++
++    fn step(&mut self) {
++        self.now += jiff::SignedDuration::from_secs(1);
++        for host in 0..HOSTS.len() {
++            let v = &mut self.values[host];
++            *v = (*v + (self.random.next() - 0.5) * 8.0).clamp(0.0, 100.0);
++            self.rows.push_back((self.now, host, *v));
++        }
++        while self.rows.len() > WINDOW * HOSTS.len() {
++            self.rows.pop_front();
++        }
++    }
++
++    fn csv(&self) -> String {
++        let mut out = String::from("time,host,cpu_percent\n");
++        for (time, host, value) in &self.rows {
++            out.push_str(&format!("{time},{},{value:.1}\n", HOSTS[*host]));
++        }
++        out
++    }
++}
++
++/// Times for one frame, in milliseconds.
++#[derive(Default, Clone, Copy)]
++struct Steps {
++    plan: f64,
++    draw: f64,
++    raster: f64,
++    encode: f64,
++    write: f64,
++    bytes: usize,
++}
++
++fn ms(since: Instant) -> f64 {
++    since.elapsed().as_secs_f64() * 1000.0
++}
++
++/// One frame of the live chart, as PNG bytes, and how long each step took.
++fn frame(metrics: &Metrics, style: &Style) -> (Vec<u8>, Steps) {
++    let mut steps = Steps::default();
++    let t = Instant::now();
++    let table = input::read(metrics.csv().as_bytes()).expect("synthetic CSV reads");
++    let request = Request::Linechart(linechart::Flags {
++        x: None,
++        y: Vec::new(),
++        by: Vec::new(),
++    });
++    let options = Options {
++        detect_types: true,
++        zone: Zone::local(),
++    };
++    let plan = charts::plan(table, &request, options).expect("synthetic data plans");
++    steps.plan = ms(t);
++    let t = Instant::now();
++    let scene = plan.scene(style);
++    steps.draw = ms(t);
++    let t = Instant::now();
++    let pixmap = scene.pixels();
++    steps.raster = ms(t);
++    let t = Instant::now();
++    let png = svg::encode(&pixmap, Compression::Fast);
++    steps.encode = ms(t);
++    steps.bytes = png.len();
++    (png, steps)
++}
++
++/// The kitty escapes that show `png` under image `id` without moving the
++/// cursor, then delete image `old`, inside a synchronized update.
++fn kitty_frame(png: &[u8], columns: u16, id: u32, old: Option<u32>) -> Vec<u8> {
++    let data = base64::engine::general_purpose::STANDARD.encode(png);
++    let mut out = Vec::with_capacity(data.len() + 256);
++    out.extend_from_slice(b"\x1b[?2026h");
++    let chunks: Vec<&[u8]> = data.as_bytes().chunks(4096).collect();
++    for (i, chunk) in chunks.iter().enumerate() {
++        let more = u8::from(i + 1 < chunks.len());
++        if i == 0 {
++            out.extend_from_slice(
++                format!("\x1b_Ga=T,f=100,i={id},C=1,q=2,c={columns},m={more};").as_bytes(),
++            );
++        } else {
++            out.extend_from_slice(format!("\x1b_Gq=2,m={more};").as_bytes());
++        }
++        out.extend_from_slice(chunk);
++        out.extend_from_slice(b"\x1b\\");
++    }
++    if let Some(old) = old {
++        out.extend_from_slice(format!("\x1b_Ga=d,d=I,i={old},q=2\x1b\\").as_bytes());
++    }
++    out.extend_from_slice(b"\x1b[?2026l");
++    out
++}
++
++fn live(fps: u32, frames: u32, cols: Option<u16>, rows: u16, null: bool) -> Result<(), String> {
++    let columns = match cols {
++        Some(cols) => cols,
++        None if null => 100,
++        None => {
++            let env = terminal::Env::current();
++            terminal::fit(&env)
++                .map_err(|e| format!("render spike: {e}"))?
++                .columns
++        }
++    };
++    let theme = if null { Theme::Dark } else { terminal_theme() };
++    let style = Style {
++        theme,
++        width: u32::from(columns) * 8,
++        height: Height::Fill(u32::from(rows) * terminal::PIXELS_PER_ROW),
++    };
++    let mut stdout = io::stdout().lock();
++    if !null {
++        // Make room first, so the terminal doesn't scroll mid-run
++        let room = "\n".repeat(usize::from(rows));
++        write!(stdout, "{room}\x1b[{rows}A").map_err(|e| e.to_string())?;
++        stdout.flush().map_err(|e| e.to_string())?;
++    }
++    let mut metrics = Metrics::new();
++    let mut all = Vec::with_capacity(frames as usize);
++    let period = Duration::from_secs_f64(1.0 / f64::from(fps.max(1)));
++    let started = Instant::now();
++    let mut old = None;
++    for n in 0..frames {
++        let deadline = started + period * n;
++        if let Some(wait) = deadline.checked_duration_since(Instant::now()) {
++            std::thread::sleep(wait);
++        }
++        metrics.step();
++        let (png, mut steps) = frame(&metrics, &style);
++        let t = Instant::now();
++        let id = 1_000 + (n % 2);
++        let bytes = kitty_frame(&png, columns, id, old);
++        if !null {
++            stdout.write_all(&bytes).map_err(|e| e.to_string())?;
++            stdout.flush().map_err(|e| e.to_string())?;
++        }
++        steps.write = ms(t);
++        old = Some(id);
++        all.push(steps);
++    }
++    let elapsed = started.elapsed().as_secs_f64();
++    if !null {
++        write!(stdout, "\x1b[{rows}B\n").map_err(|e| e.to_string())?;
++        stdout.flush().map_err(|e| e.to_string())?;
++    }
++    report(&all, elapsed, style.width);
++    Ok(())
++}
++
++fn report(all: &[Steps], elapsed: f64, width: u32) {
++    let median = |f: fn(&Steps) -> f64| {
++        let mut v: Vec<f64> = all.iter().map(f).collect();
++        v.sort_by(f64::total_cmp);
++        (v[v.len() / 2], v[v.len() * 95 / 100])
++    };
++    let total = |s: &Steps| s.plan + s.draw + s.raster + s.encode + s.write;
++    eprintln!(
++        "{} frames in {elapsed:.2} s ({:.1} a second), {width} css px wide",
++        all.len(),
++        all.len() as f64 / elapsed
++    );
++    for (name, f) in [
++        ("plan", (|s: &Steps| s.plan) as fn(&Steps) -> f64),
++        ("draw", |s| s.draw),
++        ("raster", |s| s.raster),
++        ("encode", |s| s.encode),
++        ("write", |s| s.write),
++        ("total", total),
++    ] {
++        let (m, p95) = median(f);
++        eprintln!("  {name:<7} median {m:6.2} ms  p95 {p95:6.2} ms");
++    }
++    let (bytes, _) = median(|s| s.bytes as f64);
++    eprintln!("  png     median {:.0} KB", bytes / 1024.0);
++}
+-- 
+2.56.1
+
+
+From 69ea06a443ada2e74d4c89019c698e1d4ea1fd7a Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 13:57:38 -0800
+Subject: [PATCH 3/3] Spike: snap rectangles and lines to device pixels, as
+ plotters did
+
+---
+ src/kit/svg/mod.rs | 14 ++++++++++----
+ 1 file changed, 10 insertions(+), 4 deletions(-)
+
+diff --git a/src/kit/svg/mod.rs b/src/kit/svg/mod.rs
+index 391607a..709dd02 100644
+--- a/src/kit/svg/mod.rs
++++ b/src/kit/svg/mod.rs
+@@ -123,8 +123,8 @@ impl Canvas {
+         opacity: f64,
+     ) {
+         self.shapes.push(Shape::Rect {
+-            from,
+-            to,
++            from: snap(from),
++            to: snap(to),
+             color,
+             opacity,
+         });
+@@ -132,8 +132,8 @@ impl Canvas {
+ 
+     pub(crate) fn line(&mut self, from: (f64, f64), to: (f64, f64), color: RGBColor, width: f64) {
+         self.shapes.push(Shape::Line {
+-            from,
+-            to,
++            from: snap(from),
++            to: snap(to),
+             color,
+             width,
+         });
+@@ -400,6 +400,12 @@ pub fn encode(pixmap: &resvg::tiny_skia::Pixmap, compression: Compression) -> Ve
+     out
+ }
+ 
++/// A point moved to the nearest pixel at twice the size, as plotters
++/// placed every point: edges between pixels cost resvg time to smooth.
++fn snap((x, y): (f64, f64)) -> (f64, f64) {
++    ((x * SCALE).round() / SCALE, (y * SCALE).round() / SCALE)
++}
++
+ /// A number for SVG: at most two decimals, without trailing zeros.
+ fn num(v: f64) -> String {
+     let s = format!("{v:.2}");
+-- 
+2.56.1
+

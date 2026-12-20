@@ -1,0 +1,1374 @@
+From 977bff3d23c72211abd2dcafb48f8635e4bef164 Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 13:32:33 -0800
+Subject: [PATCH 1/5] Spike: draw scenes with vello_cpu too, chosen with
+ RENDER_PAINTER=vello
+
+A second painter behind the vello feature: shapes drawn directly with
+vello_cpu 0.5.0, text shaped by harfrust 0.16.2 in the embedded Inter and
+drawn as glyph runs. Plan::png, inline drawing and the dashboard and live
+spikes use it; resvg stays the default.
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+---
+ Cargo.lock           | 215 ++++++++++++++++++++++++++++++++++++++++++-
+ Cargo.toml           |  10 ++
+ src/kit/svg/font.rs  |   2 +-
+ src/kit/svg/mod.rs   |  93 +++++++++++++++++--
+ src/kit/svg/vello.rs | 209 +++++++++++++++++++++++++++++++++++++++++
+ src/spike.rs         |  20 ++--
+ 6 files changed, 530 insertions(+), 19 deletions(-)
+ create mode 100644 src/kit/svg/vello.rs
+
+diff --git a/Cargo.lock b/Cargo.lock
+index 25237a4..3885bfe 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -176,6 +176,15 @@ version = "1.1.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
+ 
++[[package]]
++name = "color"
++version = "0.3.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2ec7c5eb7a16992b1904d76c517d170ab353b0e0b3d5a0c81a8a0cd1037893cf"
++dependencies = [
++ "bytemuck",
++]
++
+ [[package]]
+ name = "colorchoice"
+ version = "1.0.6"
+@@ -202,6 +211,40 @@ dependencies = [
+  "cfg-if",
+ ]
+ 
++[[package]]
++name = "crossbeam-channel"
++version = "0.5.17"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "98b0cc327b5bc766e7fda9c9260cc0fa81b43a8e240440422dff70788e3f9ef1"
++dependencies = [
++ "crossbeam-utils",
++]
++
++[[package]]
++name = "crossbeam-deque"
++version = "0.8.8"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a"
++dependencies = [
++ "crossbeam-epoch",
++ "crossbeam-utils",
++]
++
++[[package]]
++name = "crossbeam-epoch"
++version = "0.9.21"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d"
++dependencies = [
++ "crossbeam-utils",
++]
++
++[[package]]
++name = "crossbeam-utils"
++version = "0.8.23"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
++
+ [[package]]
+ name = "csv"
+ version = "1.4.0"
+@@ -229,6 +272,12 @@ version = "0.3.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
+ 
++[[package]]
++name = "either"
++version = "1.19.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
++
+ [[package]]
+ name = "encode_unicode"
+ version = "1.0.0"
+@@ -251,6 +300,15 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
++[[package]]
++name = "etagere"
++version = "0.3.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "482e9b9608874cd691324c61fcc7cc796cf3f7d309b4a6ba4291e240e158fc6f"
++dependencies = [
++ "euclid",
++]
++
+ [[package]]
+ name = "euclid"
+ version = "0.22.14"
+@@ -281,6 +339,17 @@ version = "1.3.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "6a7107516a8be9a4ffe92495f3dbfe04348be0ad18f17c67a1d846511f99e599"
+ 
++[[package]]
++name = "fearless_simd_macros"
++version = "0.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3e91d94c6885390b81782d7ee60fd6583b33907333a8b340de25ccf468353315"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn",
++]
++
+ [[package]]
+ name = "filtra"
+ version = "0.1.1"
+@@ -361,6 +430,31 @@ dependencies = [
+  "r-efi",
+ ]
+ 
++[[package]]
++name = "glifo"
++version = "0.6.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8f12d45bbb0eaf85805a439703c636124b4e70d7a5b5ca97affac0171189c603"
++dependencies = [
++ "bytemuck",
++ "foldhash",
++ "hashbrown",
++ "log",
++ "peniko",
++ "skrifa",
++ "smallvec",
++ "vello_common",
++]
++
++[[package]]
++name = "guillotiere"
++version = "0.7.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6b17e70c989c36bad147b27a58d148c0741c51448aa5653436547323e524d0ab"
++dependencies = [
++ "euclid",
++]
++
+ [[package]]
+ name = "harfrust"
+ version = "0.16.2"
+@@ -376,9 +470,12 @@ dependencies = [
+ 
+ [[package]]
+ name = "hashbrown"
+-version = "0.17.0"
++version = "0.17.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+-checksum = "4f467dd6dccf739c208452f8014c75c18bb8301b050ad1cfb27153803edb0f51"
++checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
++dependencies = [
++ "foldhash",
++]
+ 
+ [[package]]
+ name = "heck"
+@@ -498,6 +595,12 @@ version = "0.2.191"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+ 
++[[package]]
++name = "linebender_resource_handle"
++version = "0.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
++
+ [[package]]
+ name = "linux-raw-sys"
+ version = "0.12.1"
+@@ -557,6 +660,15 @@ version = "1.70.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
+ 
++[[package]]
++name = "ordered-channel"
++version = "1.2.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "95be4d57809897b5a7539fc15a7dfe0e84141bc3dfaa2e9b1b27caa90acf61ab"
++dependencies = [
++ "crossbeam-channel",
++]
++
+ [[package]]
+ name = "owned_ttf_parser"
+ version = "0.25.3"
+@@ -566,6 +678,19 @@ dependencies = [
+  "ttf-parser",
+ ]
+ 
++[[package]]
++name = "peniko"
++version = "0.6.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "839c8299360d2e998bdb106dc0a6cd71dcc5f4df51df1b620361bf50e283cca6"
++dependencies = [
++ "bytemuck",
++ "color",
++ "kurbo",
++ "linebender_resource_handle",
++ "smallvec",
++]
++
+ [[package]]
+ name = "pico-args"
+ version = "0.5.0"
+@@ -633,6 +758,26 @@ version = "7.2.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
+ 
++[[package]]
++name = "rayon"
++version = "1.12.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fb39b166781f92d482534ef4b4b1b2568f42613b53e5b6c160e24cfbfa30926d"
++dependencies = [
++ "either",
++ "rayon-core",
++]
++
++[[package]]
++name = "rayon-core"
++version = "1.13.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91"
++dependencies = [
++ "crossbeam-deque",
++ "crossbeam-utils",
++]
++
+ [[package]]
+ name = "read-fonts"
+ version = "0.47.0"
+@@ -656,6 +801,7 @@ dependencies = [
+  "base64",
+  "clap",
+  "csv",
++ "harfrust",
+  "insta",
+  "jiff",
+  "libc",
+@@ -666,6 +812,7 @@ dependencies = [
+  "serde_json",
+  "tempfile",
+  "terminal_size",
++ "vello_cpu",
+ ]
+ 
+ [[package]]
+@@ -887,6 +1034,35 @@ dependencies = [
+  "windows-sys 0.61.2",
+ ]
+ 
++[[package]]
++name = "thiserror"
++version = "2.0.21"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e"
++dependencies = [
++ "thiserror-impl",
++]
++
++[[package]]
++name = "thiserror-impl"
++version = "2.0.21"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524"
++dependencies = [
++ "proc-macro2",
++ "quote",
++ "syn",
++]
++
++[[package]]
++name = "thread_local"
++version = "1.1.10"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "1ad99c4c6d32803332c548b1af0540b357b3f5fc0be8f6c6bfe8b2e6ae784070"
++dependencies = [
++ "cfg-if",
++]
++
+ [[package]]
+ name = "tiny-skia"
+ version = "0.12.0"
+@@ -976,6 +1152,41 @@ version = "0.2.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "06abde3611657adf66d383f00b093d7faecc7fa57071cce2578660c9f1010821"
+ 
++[[package]]
++name = "vello_common"
++version = "0.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "174bb29766b3db7ed643b6355331752d1efc22c196f809120a963dd9d4ec0764"
++dependencies = [
++ "bytemuck",
++ "etagere",
++ "fearless_simd",
++ "fearless_simd_macros",
++ "guillotiere",
++ "log",
++ "peniko",
++ "smallvec",
++ "thiserror",
++]
++
++[[package]]
++name = "vello_cpu"
++version = "0.5.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "4ae9fbd409e3130cedb84ba0ffbd473e41d2031698520faa053bcafd2bfe4fe5"
++dependencies = [
++ "bytemuck",
++ "crossbeam-channel",
++ "fearless_simd",
++ "fearless_simd_macros",
++ "glifo",
++ "hashbrown",
++ "ordered-channel",
++ "rayon",
++ "thread_local",
++ "vello_common",
++]
++
+ [[package]]
+ name = "windows-link"
+ version = "0.2.1"
+diff --git a/Cargo.toml b/Cargo.toml
+index b553d18..c10fecd 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -22,12 +22,22 @@ anyhow = "1.0.105"
+ base64 = "0.23.1"
+ clap = { version = "4.6.10", features = ["derive"] }
+ csv = "1.4.0"
++# Spike: shapes text for the vello painter; resvg already compiles it in.
++harfrust = { version = "=0.16.2", optional = true }
+ jiff = "1.1.1"
+ png = "0.18.1"
+ resvg = { version = "0.51.0", default-features = false, features = ["text"] }
+ serde = { version = "1.0.230", features = ["derive"] }
+ serde_json = { version = "1.0.157", features = ["preserve_order"] }
+ terminal_size = "0.4.4"
++# Spike: a second painter, picked with RENDER_PAINTER=vello.
++vello_cpu = { version = "=0.5.0", optional = true, default-features = false, features = ["std", "text", "u8_pipeline"] }
++
++[features]
++# Spike: draw scenes with vello_cpu as well as resvg.
++vello = ["dep:vello_cpu", "dep:harfrust"]
++# Spike: vello_cpu with worker threads, set with RENDER_VELLO_THREADS.
++vello-threads = ["vello", "vello_cpu/multithreading"]
+ 
+ [dev-dependencies]
+ insta = { version = "1.49.0", features = ["json"] }
+diff --git a/src/kit/svg/font.rs b/src/kit/svg/font.rs
+index 6a8a77e..898e69b 100644
+--- a/src/kit/svg/font.rs
++++ b/src/kit/svg/font.rs
+@@ -8,7 +8,7 @@ use std::sync::OnceLock;
+ use ab_glyph::{Font as _, FontRef};
+ use resvg::usvg::{Font, FontData, FontKey, FontResolver};
+ 
+-static INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
++pub(crate) static INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
+ 
+ /// The family name the canvas writes into the SVG; resvg draws it in Inter.
+ pub(super) const FAMILY: &str = "sans-serif";
+diff --git a/src/kit/svg/mod.rs b/src/kit/svg/mod.rs
+index 391607a..e7d7fb1 100644
+--- a/src/kit/svg/mod.rs
++++ b/src/kit/svg/mod.rs
+@@ -4,9 +4,12 @@
+ //! same on every machine.
+ //!
+ //! Spike: this replaces plotters' SVG backend with our own writer, and
+-//! records shapes first, so other painters can draw the same scene.
++//! records shapes first, so other painters can draw the same scene: resvg
++//! by default, or vello_cpu with `RENDER_PAINTER=vello` (see [`Painter`]).
+ 
+ pub(crate) mod font;
++#[cfg(feature = "vello")]
++mod vello;
+ 
+ use std::fmt::Write as _;
+ 
+@@ -345,10 +348,10 @@ impl Scene {
+         out
+     }
+ 
+-    /// The scene as PNG bytes, drawn at twice its size.
++    /// The scene as PNG bytes, drawn at twice its size by the painter
++    /// `RENDER_PAINTER` names.
+     pub fn png(&self, compression: Compression) -> Vec<u8> {
+-        let pixmap = self.pixels();
+-        encode(&pixmap, compression)
++        Painter::from_env().paint(self).png(compression)
+     }
+ 
+     /// The scene drawn at twice its size, by resvg from its SVG.
+@@ -376,6 +379,73 @@ impl Scene {
+     }
+ }
+ 
++/// What draws scenes as pixels. Spike: `RENDER_PAINTER=vello` picks
++/// vello_cpu, when built with the `vello` feature; resvg is the default.
++pub enum Painter {
++    Resvg,
++    #[cfg(feature = "vello")]
++    Vello(Box<vello::Vello>),
++}
++
++impl Painter {
++    pub fn from_env() -> Painter {
++        match std::env::var("RENDER_PAINTER").as_deref() {
++            #[cfg(feature = "vello")]
++            Ok("vello") => Painter::Vello(Box::new(vello::Vello::new())),
++            #[cfg(not(feature = "vello"))]
++            Ok("vello") => {
++                eprintln!("render: RENDER_PAINTER=vello needs the vello feature; using resvg");
++                Painter::Resvg
++            }
++            _ => Painter::Resvg,
++        }
++    }
++
++    /// The painter's name, and its threads, for timings.
++    pub fn name(&self) -> String {
++        match self {
++            Painter::Resvg => "resvg".to_owned(),
++            #[cfg(feature = "vello")]
++            Painter::Vello(v) => format!("vello_cpu, {} extra threads", v.threads()),
++        }
++    }
++
++    /// Draws `scene` at twice its size. vello_cpu reuses its buffers from
++    /// the last scene of the same size.
++    pub fn paint(&mut self, scene: &Scene) -> Pixels {
++        match self {
++            Painter::Resvg => Pixels::Resvg(scene.pixels()),
++            #[cfg(feature = "vello")]
++            Painter::Vello(v) => match vello::Vello::size(scene) {
++                Some(size) => Pixels::Vello(v.paint(scene, size)),
++                None => Pixels::Resvg(scene.pixels()),
++            },
++        }
++    }
++}
++
++/// A scene drawn as premultiplied RGBA, by one painter or the other.
++pub enum Pixels {
++    Resvg(resvg::tiny_skia::Pixmap),
++    #[cfg(feature = "vello")]
++    Vello(vello_cpu::Pixmap),
++}
++
++impl Pixels {
++    /// The pixels as PNG bytes. vello_cpu's are demultiplied in place and
++    /// handed to the encoder without a copy.
++    pub fn png(self, compression: Compression) -> Vec<u8> {
++        match self {
++            Pixels::Resvg(pixmap) => encode(&pixmap, compression),
++            #[cfg(feature = "vello")]
++            Pixels::Vello(pixmap) => {
++                let (w, h) = (u32::from(pixmap.width()), u32::from(pixmap.height()));
++                write_png(&vello::straight(pixmap), w, h, compression)
++            }
++        }
++    }
++}
++
+ /// A pixmap as PNG bytes: straight alpha, as tiny-skia's own encoder writes.
+ pub fn encode(pixmap: &resvg::tiny_skia::Pixmap, compression: Compression) -> Vec<u8> {
+     let mut data = Vec::with_capacity(pixmap.data().len());
+@@ -383,9 +453,14 @@ pub fn encode(pixmap: &resvg::tiny_skia::Pixmap, compression: Compression) -> Ve
+         let c = p.demultiply();
+         data.extend_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
+     }
++    write_png(&data, pixmap.width(), pixmap.height(), compression)
++}
++
++/// Straight RGBA pixels as PNG bytes.
++fn write_png(rgba: &[u8], width: u32, height: u32, compression: Compression) -> Vec<u8> {
+     let mut out = Vec::new();
+     {
+-        let mut encoder = png::Encoder::new(&mut out, pixmap.width(), pixmap.height());
++        let mut encoder = png::Encoder::new(&mut out, width, height);
+         encoder.set_color(png::ColorType::Rgba);
+         encoder.set_depth(png::BitDepth::Eight);
+         encoder.set_compression(match compression {
+@@ -394,7 +469,7 @@ pub fn encode(pixmap: &resvg::tiny_skia::Pixmap, compression: Compression) -> Ve
+         });
+         let mut writer = encoder.write_header().expect("a PNG header writes");
+         writer
+-            .write_image_data(&data)
++            .write_image_data(rgba)
+             .expect("a PNG writes to memory");
+     }
+     out
+@@ -404,7 +479,11 @@ pub fn encode(pixmap: &resvg::tiny_skia::Pixmap, compression: Compression) -> Ve
+ fn num(v: f64) -> String {
+     let s = format!("{v:.2}");
+     let s = s.trim_end_matches('0').trim_end_matches('.');
+-    if s == "-0" { "0".to_owned() } else { s.to_owned() }
++    if s == "-0" {
++        "0".to_owned()
++    } else {
++        s.to_owned()
++    }
+ }
+ 
+ fn hex(RGBColor(r, g, b): RGBColor) -> String {
+diff --git a/src/kit/svg/vello.rs b/src/kit/svg/vello.rs
+new file mode 100644
+index 0000000..c56e7b1
+--- /dev/null
++++ b/src/kit/svg/vello.rs
+@@ -0,0 +1,209 @@
++//! Spike: a second painter for [`Scene`]s, vello_cpu, drawing the shapes
++//! directly instead of through SVG. Text is shaped by harfrust in the
++//! embedded Inter, as usvg shapes it for resvg, and drawn as vello_cpu glyph
++//! runs.
++
++use std::sync::{Arc, OnceLock};
++
++use vello_cpu::kurbo::{self, Affine, BezPath, Cap, Join, Shape as _, Stroke};
++use vello_cpu::peniko::{Blob, Color, FontData, ImageAlphaType};
++use vello_cpu::{Glyph, Pixmap, RenderContext, RenderSettings, Resources};
++
++use super::font::INTER;
++use super::{Anchor, RGBColor, SCALE, Scene, Shape};
++
++/// Draws scenes with vello_cpu, keeping its buffers between frames.
++pub struct Vello {
++    context: Option<RenderContext>,
++    resources: Resources,
++    settings: RenderSettings,
++    hint: bool,
++}
++
++impl Vello {
++    /// `RENDER_VELLO_THREADS=n` adds `n` worker threads, when built with
++    /// the `vello-threads` feature; `RENDER_VELLO_HINT=1` hints glyphs.
++    pub(crate) fn new() -> Vello {
++        let threads = std::env::var("RENDER_VELLO_THREADS")
++            .ok()
++            .and_then(|v| v.parse().ok())
++            .unwrap_or(0);
++        let hint = std::env::var("RENDER_VELLO_HINT").is_ok_and(|v| v == "1");
++        Vello {
++            context: None,
++            resources: Resources::new(),
++            settings: RenderSettings {
++                num_threads: threads,
++                ..RenderSettings::default()
++            },
++            hint,
++        }
++    }
++
++    /// The scene's size in pixels at `SCALE`, rounded as resvg rounds it,
++    /// or `None` if vello_cpu can't draw that big.
++    pub(crate) fn size(scene: &Scene) -> Option<(u16, u16)> {
++        let px = |css: f64| {
++            let px = css.round().max(1.0) * SCALE;
++            (px <= f64::from(u16::MAX)).then_some(px as u16)
++        };
++        Some((px(scene.width)?, px(scene.height)?))
++    }
++
++    pub(crate) fn threads(&self) -> u16 {
++        self.settings.num_threads
++    }
++
++    /// Draws `scene` at `SCALE` into a pixmap of premultiplied RGBA.
++    pub(crate) fn paint(&mut self, scene: &Scene, (width, height): (u16, u16)) -> Pixmap {
++        let context = match &mut self.context {
++            Some(c) if c.width() == width && c.height() == height => {
++                c.reset();
++                c
++            }
++            slot => slot.insert(RenderContext::new_with(width, height, self.settings)),
++        };
++        let font = font();
++        let root = Affine::scale(SCALE);
++        context.set_transform(root);
++        let mut stroke = Stroke::new(1.0).with_caps(Cap::Butt).with_join(Join::Round);
++        let mut path = BezPath::new();
++        for shape in &scene.shapes {
++            match shape {
++                Shape::Rect {
++                    from,
++                    to,
++                    color,
++                    opacity,
++                } => {
++                    context.set_paint(rgb(*color).with_alpha(*opacity as f32));
++                    context.fill_rect(&kurbo::Rect::from_points(*from, *to));
++                }
++                Shape::Line {
++                    from,
++                    to,
++                    color,
++                    width,
++                } => {
++                    path.truncate(0);
++                    path.move_to(*from);
++                    path.line_to(*to);
++                    stroke.width = *width;
++                    context.set_stroke(stroke.clone());
++                    context.set_paint(rgb(*color));
++                    context.stroke_path(&path);
++                }
++                Shape::Path {
++                    points,
++                    color,
++                    width,
++                } => {
++                    let Some((first, rest)) = points.split_first() else {
++                        continue;
++                    };
++                    path.truncate(0);
++                    path.move_to(*first);
++                    for p in rest {
++                        path.line_to(*p);
++                    }
++                    stroke.width = *width;
++                    context.set_stroke(stroke.clone());
++                    context.set_paint(rgb(*color));
++                    context.stroke_path(&path);
++                }
++                Shape::Dot { at, radius, color } => {
++                    context.set_paint(rgb(*color));
++                    context.fill_path(&kurbo::Circle::new(*at, *radius).to_path(0.01));
++                }
++                Shape::Text {
++                    text,
++                    at,
++                    anchor,
++                    size,
++                    color,
++                } => {
++                    let (glyphs, advance) = font.shape(text, *size as f32);
++                    let x = match anchor {
++                        Anchor::Left => at.0,
++                        Anchor::Right => at.0 - f64::from(advance),
++                        Anchor::Top => at.0 - f64::from(advance) / 2.0,
++                    };
++                    let y = at.1 + anchor.baseline() * size;
++                    context.set_transform(root * Affine::translate((x, y)));
++                    context.set_paint(rgb(*color));
++                    // A glyph the font lacks draws as nothing, as in resvg.
++                    let _ = context
++                        .glyph_run(&mut self.resources, &font.data)
++                        .font_size(*size as f32)
++                        .hint(self.hint)
++                        .fill_glyphs(glyphs.into_iter());
++                    context.set_transform(root);
++                }
++            }
++        }
++        context.flush();
++        let mut pixmap = Pixmap::new(width, height);
++        context.render(&mut pixmap, &mut self.resources);
++        pixmap
++    }
++}
++
++/// The pixmap's pixels as straight RGBA, demultiplied in place.
++pub(crate) fn straight(pixmap: Pixmap) -> Vec<u8> {
++    pixmap.take_rgba8(ImageAlphaType::Alpha)
++}
++
++fn rgb(RGBColor(r, g, b): RGBColor) -> Color {
++    Color::from_rgb8(r, g, b)
++}
++
++/// The embedded Inter, for shaping and for glyph runs.
++struct Font {
++    shaping: harfrust::Font,
++    data: FontData,
++    units_per_em: f32,
++}
++
++fn font() -> &'static Font {
++    static FONT: OnceLock<Font> = OnceLock::new();
++    FONT.get_or_init(|| {
++        let shaping = harfrust::Font::new(INTER, 0).expect("the embedded font is valid");
++        let units_per_em = f32::from(shaping.units_per_em());
++        Font {
++            shaping,
++            data: FontData::new(Blob::new(Arc::new(INTER)), 0),
++            units_per_em,
++        }
++    })
++}
++
++impl Font {
++    /// `text`'s glyphs from x = 0 on the baseline, at `size`, and how far
++    /// they advance: kerned and with ligatures, as usvg shapes them.
++    fn shape(&self, text: &str, size: f32) -> (Vec<Glyph>, f32) {
++        let shaper = harfrust::ShaperFont::new(&self.shaping);
++        let mut buffer = harfrust::Buffer::new();
++        buffer.push_str(text);
++        buffer.guess_segment_properties();
++        if harfrust::shape(&shaper, &mut buffer, harfrust::ShapeOptions::new()).is_err() {
++            return (Vec::new(), 0.0);
++        }
++        let k = size / self.units_per_em;
++        let mut x = 0.0;
++        let glyphs = buffer
++            .glyph_infos()
++            .iter()
++            .zip(buffer.glyph_positions())
++            .map(|(info, pos)| {
++                let glyph = Glyph {
++                    id: info.glyph_id,
++                    x: x + pos.x_offset as f32 * k,
++                    y: -(pos.y_offset as f32) * k,
++                };
++                x += pos.x_advance as f32 * k;
++                glyph
++            })
++            .collect();
++        (glyphs, x)
++    }
++}
+diff --git a/src/spike.rs b/src/spike.rs
+index 8278e2e..1cc1651 100644
+--- a/src/spike.rs
++++ b/src/spike.rs
+@@ -11,7 +11,7 @@ use base64::Engine;
+ use render_press::charts::{self, Plan, Request, linechart};
+ use render_press::draw::{Height, Style, TerminalColors, Theme};
+ use render_press::input;
+-use render_press::kit::svg::{self, Compression, Scene};
++use render_press::kit::svg::{self, Compression, Painter, Scene};
+ use render_press::kit::terminal;
+ use render_press::plan::{Options, Zone};
+ 
+@@ -154,10 +154,11 @@ fn dashboard(paths: &[PathBuf], cols: Option<u16>, out: Option<&Path>) -> Result
+             };
+             std::fs::write(out, bytes).map_err(|e| format!("{}: {e}", out.display()))?;
+             eprintln!(
+-                "wrote {} ({}x{} css px) in {:.1} ms",
++                "wrote {} ({}x{} css px, painted by {}) in {:.1} ms",
+                 out.display(),
+                 background.width,
+                 background.height,
++                Painter::from_env().name(),
+                 started.elapsed().as_secs_f64() * 1000.0
+             );
+             Ok(())
+@@ -252,7 +253,7 @@ fn ms(since: Instant) -> f64 {
+ }
+ 
+ /// One frame of the live chart, as PNG bytes, and how long each step took.
+-fn frame(metrics: &Metrics, style: &Style) -> (Vec<u8>, Steps) {
++fn frame(metrics: &Metrics, style: &Style, painter: &mut Painter) -> (Vec<u8>, Steps) {
+     let mut steps = Steps::default();
+     let t = Instant::now();
+     let table = input::read(metrics.csv().as_bytes()).expect("synthetic CSV reads");
+@@ -271,10 +272,10 @@ fn frame(metrics: &Metrics, style: &Style) -> (Vec<u8>, Steps) {
+     let scene = plan.scene(style);
+     steps.draw = ms(t);
+     let t = Instant::now();
+-    let pixmap = scene.pixels();
++    let pixels = painter.paint(&scene);
+     steps.raster = ms(t);
+     let t = Instant::now();
+-    let png = svg::encode(&pixmap, Compression::Fast);
++    let png = pixels.png(Compression::Fast);
+     steps.encode = ms(t);
+     steps.bytes = png.len();
+     (png, steps)
+@@ -331,6 +332,7 @@ fn live(fps: u32, frames: u32, cols: Option<u16>, rows: u16, null: bool) -> Resu
+         stdout.flush().map_err(|e| e.to_string())?;
+     }
+     let mut metrics = Metrics::new();
++    let mut painter = Painter::from_env();
+     let mut all = Vec::with_capacity(frames as usize);
+     let period = Duration::from_secs_f64(1.0 / f64::from(fps.max(1)));
+     let started = Instant::now();
+@@ -341,7 +343,7 @@ fn live(fps: u32, frames: u32, cols: Option<u16>, rows: u16, null: bool) -> Resu
+             std::thread::sleep(wait);
+         }
+         metrics.step();
+-        let (png, mut steps) = frame(&metrics, &style);
++        let (png, mut steps) = frame(&metrics, &style, &mut painter);
+         let t = Instant::now();
+         let id = 1_000 + (n % 2);
+         let bytes = kitty_frame(&png, columns, id, old);
+@@ -358,11 +360,11 @@ fn live(fps: u32, frames: u32, cols: Option<u16>, rows: u16, null: bool) -> Resu
+         write!(stdout, "\x1b[{rows}B\n").map_err(|e| e.to_string())?;
+         stdout.flush().map_err(|e| e.to_string())?;
+     }
+-    report(&all, elapsed, style.width);
++    report(&all, elapsed, style.width, &painter.name());
+     Ok(())
+ }
+ 
+-fn report(all: &[Steps], elapsed: f64, width: u32) {
++fn report(all: &[Steps], elapsed: f64, width: u32, painter: &str) {
+     let median = |f: fn(&Steps) -> f64| {
+         let mut v: Vec<f64> = all.iter().map(f).collect();
+         v.sort_by(f64::total_cmp);
+@@ -370,7 +372,7 @@ fn report(all: &[Steps], elapsed: f64, width: u32) {
+     };
+     let total = |s: &Steps| s.plan + s.draw + s.raster + s.encode + s.write;
+     eprintln!(
+-        "{} frames in {elapsed:.2} s ({:.1} a second), {width} css px wide",
++        "{} frames in {elapsed:.2} s ({:.1} a second), {width} css px wide, painted by {painter}",
+         all.len(),
+         all.len() as f64 / elapsed
+     );
+-- 
+2.56.1
+
+
+From b5a0442865e6145e8bd01a4909a7938b00990084 Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 13:37:25 -0800
+Subject: [PATCH 2/5] Spike: time each step from plan to PNG with render spike
+ paint
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+---
+ src/spike.rs | 66 ++++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 66 insertions(+)
+
+diff --git a/src/spike.rs b/src/spike.rs
+index 1cc1651..9398130 100644
+--- a/src/spike.rs
++++ b/src/spike.rs
+@@ -44,6 +44,15 @@ pub(crate) enum Spike {
+         #[arg(long)]
+         null: bool,
+     },
++    /// Time each step from plan to PNG, as `--out x.png` draws it
++    Paint {
++        #[arg(long, default_value_t = 20)]
++        runs: u32,
++        /// Columns of 8 CSS pixels; 100 is the width of `--out`
++        #[arg(long, default_value_t = 100)]
++        cols: u16,
++        plans: Vec<PathBuf>,
++    },
+ }
+ 
+ pub(crate) fn run(spike: Spike) -> Result<(), String> {
+@@ -56,9 +65,66 @@ pub(crate) fn run(spike: Spike) -> Result<(), String> {
+             rows,
+             null,
+         } => live(fps, frames, cols, rows, null),
++        Spike::Paint { runs, cols, plans } => paint(&plans, runs, cols),
+     }
+ }
+ 
++/// Times each step from plan to PNG in one process, as `--out x.png` draws
++/// it: the first run, which pays for setting up, and the median of the rest.
++fn paint(paths: &[PathBuf], runs: u32, cols: u16) -> Result<(), String> {
++    let style = Style {
++        width: u32::from(cols) * 8,
++        ..Style::saved()
++    };
++    let mut painter = Painter::from_env();
++    eprintln!("painted by {}, {} css px wide", painter.name(), style.width);
++    for path in paths {
++        let plan = read_plan(path)?;
++        let mut times: Vec<[f64; 4]> = Vec::new();
++        let mut sizes = (0, 0);
++        for _ in 0..runs.max(2) {
++            let t = Instant::now();
++            let scene = plan.scene(&style);
++            let draw = ms(t);
++            let t = Instant::now();
++            let pixels = painter.paint(&scene);
++            let raster = ms(t);
++            let t = Instant::now();
++            sizes.0 = pixels.png(Compression::Small).len();
++            let small = ms(t);
++            let pixels = painter.paint(&scene);
++            let t = Instant::now();
++            sizes.1 = pixels.png(Compression::Fast).len();
++            let fast = ms(t);
++            times.push([draw, raster, small, fast]);
++        }
++        let first = times[0];
++        let rest = &times[1..];
++        let median = |i: usize| {
++            let mut v: Vec<f64> = rest.iter().map(|t| t[i]).collect();
++            v.sort_by(f64::total_cmp);
++            v[v.len() / 2]
++        };
++        eprintln!("{}:", path.display());
++        for (i, name) in ["draw", "raster", "encode small", "encode fast"]
++            .iter()
++            .enumerate()
++        {
++            eprintln!(
++                "  {name:<13} first {:6.2} ms  then median {:6.2} ms",
++                first[i],
++                median(i)
++            );
++        }
++        eprintln!(
++            "  png           {} KB small, {} KB fast",
++            sizes.0 / 1024,
++            sizes.1 / 1024
++        );
++    }
++    Ok(())
++}
++
+ /// The narrowest a chart in a dashboard gets before the grid drops to one
+ /// column, in CSS pixels.
+ const MIN_CELL: f64 = 560.0;
+-- 
+2.56.1
+
+
+From deb7a25a10e0c33ef67d094923a983239d0393d1 Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 13:41:44 -0800
+Subject: [PATCH 3/5] Spike: try vello_cpu at 1x with hinted glyphs, for text
+ in VS Code
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+---
+ src/kit/svg/mod.rs   |  4 ++--
+ src/kit/svg/vello.rs | 31 ++++++++++++++++++++++---------
+ 2 files changed, 24 insertions(+), 11 deletions(-)
+
+diff --git a/src/kit/svg/mod.rs b/src/kit/svg/mod.rs
+index e7d7fb1..d3d38dc 100644
+--- a/src/kit/svg/mod.rs
++++ b/src/kit/svg/mod.rs
+@@ -406,7 +406,7 @@ impl Painter {
+         match self {
+             Painter::Resvg => "resvg".to_owned(),
+             #[cfg(feature = "vello")]
+-            Painter::Vello(v) => format!("vello_cpu, {} extra threads", v.threads()),
++            Painter::Vello(v) => v.describe(),
+         }
+     }
+ 
+@@ -416,7 +416,7 @@ impl Painter {
+         match self {
+             Painter::Resvg => Pixels::Resvg(scene.pixels()),
+             #[cfg(feature = "vello")]
+-            Painter::Vello(v) => match vello::Vello::size(scene) {
++            Painter::Vello(v) => match v.size(scene) {
+                 Some(size) => Pixels::Vello(v.paint(scene, size)),
+                 None => Pixels::Resvg(scene.pixels()),
+             },
+diff --git a/src/kit/svg/vello.rs b/src/kit/svg/vello.rs
+index c56e7b1..da1e3bf 100644
+--- a/src/kit/svg/vello.rs
++++ b/src/kit/svg/vello.rs
+@@ -18,17 +18,23 @@ pub struct Vello {
+     resources: Resources,
+     settings: RenderSettings,
+     hint: bool,
++    scale: f64,
+ }
+ 
+ impl Vello {
+     /// `RENDER_VELLO_THREADS=n` adds `n` worker threads, when built with
+-    /// the `vello-threads` feature; `RENDER_VELLO_HINT=1` hints glyphs.
++    /// the `vello-threads` feature; `RENDER_VELLO_HINT=1` hints glyphs, and
++    /// `RENDER_VELLO_SCALE=1` draws at the CSS size instead of twice it.
+     pub(crate) fn new() -> Vello {
+         let threads = std::env::var("RENDER_VELLO_THREADS")
+             .ok()
+             .and_then(|v| v.parse().ok())
+             .unwrap_or(0);
+         let hint = std::env::var("RENDER_VELLO_HINT").is_ok_and(|v| v == "1");
++        let scale = match std::env::var("RENDER_VELLO_SCALE").as_deref() {
++            Ok("1") => 1.0,
++            _ => SCALE,
++        };
+         Vello {
+             context: None,
+             resources: Resources::new(),
+@@ -37,24 +43,31 @@ impl Vello {
+                 ..RenderSettings::default()
+             },
+             hint,
++            scale,
+         }
+     }
+ 
+-    /// The scene's size in pixels at `SCALE`, rounded as resvg rounds it,
+-    /// or `None` if vello_cpu can't draw that big.
+-    pub(crate) fn size(scene: &Scene) -> Option<(u16, u16)> {
++    /// The scene's size in pixels at its scale, rounded as resvg rounds
++    /// it, or `None` if vello_cpu can't draw that big.
++    pub(crate) fn size(&self, scene: &Scene) -> Option<(u16, u16)> {
+         let px = |css: f64| {
+-            let px = css.round().max(1.0) * SCALE;
++            let px = css.round().max(1.0) * self.scale;
+             (px <= f64::from(u16::MAX)).then_some(px as u16)
+         };
+         Some((px(scene.width)?, px(scene.height)?))
+     }
+ 
+-    pub(crate) fn threads(&self) -> u16 {
+-        self.settings.num_threads
++    /// Its settings, for timings.
++    pub(crate) fn describe(&self) -> String {
++        format!(
++            "vello_cpu, {} extra threads, {}x{}",
++            self.settings.num_threads,
++            self.scale,
++            if self.hint { ", hinted" } else { "" }
++        )
+     }
+ 
+-    /// Draws `scene` at `SCALE` into a pixmap of premultiplied RGBA.
++    /// Draws `scene` at its scale into a pixmap of premultiplied RGBA.
+     pub(crate) fn paint(&mut self, scene: &Scene, (width, height): (u16, u16)) -> Pixmap {
+         let context = match &mut self.context {
+             Some(c) if c.width() == width && c.height() == height => {
+@@ -64,7 +77,7 @@ impl Vello {
+             slot => slot.insert(RenderContext::new_with(width, height, self.settings)),
+         };
+         let font = font();
+-        let root = Affine::scale(SCALE);
++        let root = Affine::scale(self.scale);
+         context.set_transform(root);
+         let mut stroke = Stroke::new(1.0).with_caps(Cap::Butt).with_join(Join::Round);
+         let mut path = BezPath::new();
+-- 
+2.56.1
+
+
+From 0f853c5ce9834aacef088f76433e89297c8c668a Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 13:45:01 -0800
+Subject: [PATCH 4/5] Spike: test that vello_cpu draws a scene as resvg does
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+---
+ src/kit/svg/vello.rs | 74 ++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 74 insertions(+)
+
+diff --git a/src/kit/svg/vello.rs b/src/kit/svg/vello.rs
+index da1e3bf..8700932 100644
+--- a/src/kit/svg/vello.rs
++++ b/src/kit/svg/vello.rs
+@@ -220,3 +220,77 @@ impl Font {
+         (glyphs, x)
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::super::{Anchor, Painter, Pixels, RGBColor, Scene, Shape};
++
++    fn rgba(pixels: Pixels) -> Vec<u8> {
++        match pixels {
++            Pixels::Resvg(p) => p.data().to_vec(),
++            Pixels::Vello(p) => p.data_as_u8_slice().to_vec(),
++        }
++    }
++
++    /// vello_cpu draws a scene as resvg does: the same text in the same
++    /// places, and the same shapes, differing only at anti-aliased edges.
++    #[test]
++    fn matches_resvg() {
++        let ink = RGBColor(0x33, 0x33, 0x33);
++        let mut scene = Scene {
++            width: 240.0,
++            height: 90.0,
++            shapes: vec![Shape::Rect {
++                from: (0.0, 0.0),
++                to: (240.0, 90.0),
++                color: RGBColor(0xff, 0xff, 0xff),
++                opacity: 1.0,
++            }],
++        };
++        for (anchor, at) in [
++            (Anchor::Left, (10.0, 15.0)),
++            (Anchor::Right, (230.0, 40.0)),
++            (Anchor::Top, (120.0, 55.0)),
++        ] {
++            scene.shapes.push(Shape::Text {
++                text: "Wave AV, 1.5 ms".to_owned(),
++                at,
++                anchor,
++                size: 13.0,
++                color: ink,
++            });
++        }
++        scene.shapes.extend([
++            Shape::Rect {
++                from: (10.5, 80.0),
++                to: (60.25, 86.0),
++                color: RGBColor(0x59, 0xa1, 0x4f),
++                opacity: 0.4,
++            },
++            Shape::Line {
++                from: (70.0, 83.0),
++                to: (120.0, 83.0),
++                color: ink,
++                width: 1.0,
++            },
++            Shape::Path {
++                points: vec![(130.0, 86.0), (150.0, 74.0), (170.0, 86.0)],
++                color: RGBColor(0xe1, 0x57, 0x59),
++                width: 2.0,
++            },
++            Shape::Dot {
++                at: (200.0, 80.0),
++                radius: 3.0,
++                color: ink,
++            },
++        ]);
++        let resvg = rgba(Painter::Resvg.paint(&scene));
++        let vello = rgba(Painter::Vello(Box::new(super::Vello::new())).paint(&scene));
++        assert_eq!(resvg.len(), vello.len());
++        let diffs: Vec<u8> = resvg.iter().zip(&vello).map(|(a, b)| a.abs_diff(*b)).collect();
++        let mean = diffs.iter().map(|&d| f64::from(d)).sum::<f64>() / diffs.len() as f64;
++        let far = diffs.iter().filter(|&&d| d > 96).count();
++        assert!(mean < 1.0, "mean difference {mean}");
++        assert_eq!(far, 0, "{far} channels differ by more than 96");
++    }
++}
+-- 
+2.56.1
+
+
+From d1b8b464c1a8134d9990d85bf11d8125032632da Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 13:49:57 -0800
+Subject: [PATCH 5/5] Spike: shape bidi runs and collapse spaces as usvg does;
+ guard sizes
+
+Fixes from review: vello_cpu now gets text as usvg would, falls back to
+resvg well before its size limit, caps worker threads, and says when it
+fell back.
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+---
+ Cargo.lock           |  1 +
+ Cargo.toml           |  4 +-
+ src/kit/svg/mod.rs   |  5 ++-
+ src/kit/svg/vello.rs | 87 +++++++++++++++++++++++++++++++++-----------
+ 4 files changed, 73 insertions(+), 24 deletions(-)
+
+diff --git a/Cargo.lock b/Cargo.lock
+index 3885bfe..e7dee34 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -812,6 +812,7 @@ dependencies = [
+  "serde_json",
+  "tempfile",
+  "terminal_size",
++ "unicode-bidi",
+  "vello_cpu",
+ ]
+ 
+diff --git a/Cargo.toml b/Cargo.toml
+index c10fecd..0e674ad 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -30,12 +30,14 @@ resvg = { version = "0.51.0", default-features = false, features = ["text"] }
+ serde = { version = "1.0.230", features = ["derive"] }
+ serde_json = { version = "1.0.157", features = ["preserve_order"] }
+ terminal_size = "0.4.4"
++# Spike: orders right-to-left text for the vello painter, as usvg does.
++unicode-bidi = { version = "=0.3.18", optional = true }
+ # Spike: a second painter, picked with RENDER_PAINTER=vello.
+ vello_cpu = { version = "=0.5.0", optional = true, default-features = false, features = ["std", "text", "u8_pipeline"] }
+ 
+ [features]
+ # Spike: draw scenes with vello_cpu as well as resvg.
+-vello = ["dep:vello_cpu", "dep:harfrust"]
++vello = ["dep:vello_cpu", "dep:harfrust", "dep:unicode-bidi"]
+ # Spike: vello_cpu with worker threads, set with RENDER_VELLO_THREADS.
+ vello-threads = ["vello", "vello_cpu/multithreading"]
+ 
+diff --git a/src/kit/svg/mod.rs b/src/kit/svg/mod.rs
+index d3d38dc..6b82550 100644
+--- a/src/kit/svg/mod.rs
++++ b/src/kit/svg/mod.rs
+@@ -418,7 +418,10 @@ impl Painter {
+             #[cfg(feature = "vello")]
+             Painter::Vello(v) => match v.size(scene) {
+                 Some(size) => Pixels::Vello(v.paint(scene, size)),
+-                None => Pixels::Resvg(scene.pixels()),
++                None => {
++                    v.fallbacks += 1;
++                    Pixels::Resvg(scene.pixels())
++                }
+             },
+         }
+     }
+diff --git a/src/kit/svg/vello.rs b/src/kit/svg/vello.rs
+index 8700932..899412d 100644
+--- a/src/kit/svg/vello.rs
++++ b/src/kit/svg/vello.rs
+@@ -19,6 +19,8 @@ pub struct Vello {
+     settings: RenderSettings,
+     hint: bool,
+     scale: f64,
++    /// Scenes too big for vello_cpu, drawn by resvg instead.
++    pub(crate) fallbacks: u32,
+ }
+ 
+ impl Vello {
+@@ -35,6 +37,17 @@ impl Vello {
+             Ok("1") => 1.0,
+             _ => SCALE,
+         };
++        Vello::with(threads, hint, scale)
++    }
++
++    pub(crate) fn with(threads: u16, hint: bool, scale: f64) -> Vello {
++        // Without its multithreading feature, vello_cpu ignores the count.
++        let threads = if cfg!(feature = "vello-threads") {
++            // vello_cpu numbers its workers with a u8.
++            threads.min(u16::from(u8::MAX))
++        } else {
++            0
++        };
+         Vello {
+             context: None,
+             resources: Resources::new(),
+@@ -44,15 +57,18 @@ impl Vello {
+             },
+             hint,
+             scale,
++            fallbacks: 0,
+         }
+     }
+ 
+     /// The scene's size in pixels at its scale, rounded as resvg rounds
+-    /// it, or `None` if vello_cpu can't draw that big.
++    /// it, or `None` if vello_cpu can't draw that big: it rounds sizes up
++    /// to whole tiles inside, so stay well under `u16::MAX`.
+     pub(crate) fn size(&self, scene: &Scene) -> Option<(u16, u16)> {
++        const MAX: f64 = 65_000.0;
+         let px = |css: f64| {
+             let px = css.round().max(1.0) * self.scale;
+-            (px <= f64::from(u16::MAX)).then_some(px as u16)
++            (px <= MAX).then_some(px as u16)
+         };
+         Some((px(scene.width)?, px(scene.height)?))
+     }
+@@ -60,10 +76,14 @@ impl Vello {
+     /// Its settings, for timings.
+     pub(crate) fn describe(&self) -> String {
+         format!(
+-            "vello_cpu, {} extra threads, {}x{}",
++            "vello_cpu, {} extra threads, {}x{}{}",
+             self.settings.num_threads,
+             self.scale,
+-            if self.hint { ", hinted" } else { "" }
++            if self.hint { ", hinted" } else { "" },
++            match self.fallbacks {
++                0 => String::new(),
++                n => format!(", but resvg for {n} too big"),
++            }
+         )
+     }
+ 
+@@ -192,35 +212,58 @@ fn font() -> &'static Font {
+ 
+ impl Font {
+     /// `text`'s glyphs from x = 0 on the baseline, at `size`, and how far
+-    /// they advance: kerned and with ligatures, as usvg shapes them.
++    /// they advance, as usvg shapes them: spaces collapsed, then each
++    /// direction's run shaped in visual order, kerned and with ligatures.
+     fn shape(&self, text: &str, size: f32) -> (Vec<Glyph>, f32) {
+-        let shaper = harfrust::ShaperFont::new(&self.shaping);
+-        let mut buffer = harfrust::Buffer::new();
+-        buffer.push_str(text);
+-        buffer.guess_segment_properties();
+-        if harfrust::shape(&shaper, &mut buffer, harfrust::ShapeOptions::new()).is_err() {
++        let text = collapse(text);
++        let bidi = unicode_bidi::BidiInfo::new(&text, Some(unicode_bidi::Level::ltr()));
++        // usvg draws only the first paragraph too.
++        let Some(paragraph) = bidi.paragraphs.first() else {
+             return (Vec::new(), 0.0);
+-        }
++        };
++        let (levels, runs) = bidi.visual_runs(paragraph, paragraph.range.clone());
++        let shaper = harfrust::ShaperFont::new(&self.shaping);
+         let k = size / self.units_per_em;
+         let mut x = 0.0;
+-        let glyphs = buffer
+-            .glyph_infos()
+-            .iter()
+-            .zip(buffer.glyph_positions())
+-            .map(|(info, pos)| {
+-                let glyph = Glyph {
++        let mut glyphs = Vec::new();
++        for run in runs {
++            let mut buffer = harfrust::Buffer::new();
++            buffer.push_str(&text[run.clone()]);
++            buffer.set_direction(if levels[run.start].is_ltr() {
++                harfrust::Direction::LeftToRight
++            } else {
++                harfrust::Direction::RightToLeft
++            });
++            buffer.guess_segment_properties();
++            if harfrust::shape(&shaper, &mut buffer, harfrust::ShapeOptions::new()).is_err() {
++                continue;
++            }
++            for (info, pos) in buffer.glyph_infos().iter().zip(buffer.glyph_positions()) {
++                glyphs.push(Glyph {
+                     id: info.glyph_id,
+                     x: x + pos.x_offset as f32 * k,
+                     y: -(pos.y_offset as f32) * k,
+-                };
++                });
+                 x += pos.x_advance as f32 * k;
+-                glyph
+-            })
+-            .collect();
++            }
++        }
+         (glyphs, x)
+     }
+ }
+ 
++/// `text` with its white space treated as SVG treats it by default: line
++/// breaks and tabs as spaces, runs of spaces as one, and none at the ends.
++fn collapse(text: &str) -> String {
++    let mut out = String::with_capacity(text.len());
++    for c in text.chars() {
++        let c = if matches!(c, '\r' | '\n' | '\t') { ' ' } else { c };
++        if !(c == ' ' && out.ends_with(' ')) {
++            out.push(c);
++        }
++    }
++    out.trim_matches(' ').to_owned()
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::super::{Anchor, Painter, Pixels, RGBColor, Scene, Shape};
+@@ -285,7 +328,7 @@ mod tests {
+             },
+         ]);
+         let resvg = rgba(Painter::Resvg.paint(&scene));
+-        let vello = rgba(Painter::Vello(Box::new(super::Vello::new())).paint(&scene));
++        let vello = rgba(Painter::Vello(Box::new(super::Vello::with(0, false, super::SCALE))).paint(&scene));
+         assert_eq!(resvg.len(), vello.len());
+         let diffs: Vec<u8> = resvg.iter().zip(&vello).map(|(a, b)| a.abs_diff(*b)).collect();
+         let mean = diffs.iter().map(|&d| f64::from(d)).sum::<f64>() / diffs.len() as f64;
+-- 
+2.56.1
+

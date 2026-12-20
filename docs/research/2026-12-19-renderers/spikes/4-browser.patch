@@ -1,0 +1,3159 @@
+From 8f003ce0e82dac1acd385908ed3b1943eabb2443 Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 13:47:05 -0800
+Subject: [PATCH 1/5] Spike: serve plans to a browser page with ECharts or our
+ SVG
+
+render spike open, behind the browser feature, serves a page with only the
+standard library: ECharts drawing each plan, or our own SVG at the width of
+its box, in a CSS grid, and a live chart over Server-Sent Events. Plan::web
+gives the page our colors, legend, titles and the zone's offsets.
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+---
+ Cargo.toml                         |   6 +
+ spikes/browser/.gitignore          |   2 +
+ spikes/browser/build.ts            |  45 +++
+ spikes/browser/package.json        |  20 ++
+ spikes/browser/pnpm-lock.yaml      | 545 +++++++++++++++++++++++++++++
+ spikes/browser/pnpm-workspace.yaml |   4 +
+ spikes/browser/shoot.ts            | 289 +++++++++++++++
+ spikes/browser/src/echarts.ts      | 506 ++++++++++++++++++++++++++
+ spikes/browser/src/index.html      |  29 ++
+ spikes/browser/src/page.ts         | 223 ++++++++++++
+ spikes/browser/src/types.ts        | 104 ++++++
+ spikes/browser/tsconfig.json       |  23 ++
+ src/charts/flamechart/draw.rs      |  22 ++
+ src/charts/linechart/draw.rs       |  63 ++++
+ src/charts/mod.rs                  |   2 +
+ src/charts/timeline/draw.rs        |  23 ++
+ src/charts/web.rs                  |  78 +++++
+ src/kit/svg/font.rs                |   2 +-
+ src/kit/svg/mod.rs                 |   9 +-
+ src/kit/zone.rs                    |  21 ++
+ src/spike.rs                       |  67 +++-
+ src/spike/open.rs                  | 301 ++++++++++++++++
+ tsconfig.json                      |   5 +-
+ 23 files changed, 2372 insertions(+), 17 deletions(-)
+ create mode 100644 spikes/browser/.gitignore
+ create mode 100644 spikes/browser/build.ts
+ create mode 100644 spikes/browser/package.json
+ create mode 100644 spikes/browser/pnpm-lock.yaml
+ create mode 100644 spikes/browser/pnpm-workspace.yaml
+ create mode 100644 spikes/browser/shoot.ts
+ create mode 100644 spikes/browser/src/echarts.ts
+ create mode 100644 spikes/browser/src/index.html
+ create mode 100644 spikes/browser/src/page.ts
+ create mode 100644 spikes/browser/src/types.ts
+ create mode 100644 spikes/browser/tsconfig.json
+ create mode 100644 src/charts/web.rs
+ create mode 100644 src/spike/open.rs
+
+diff --git a/Cargo.toml b/Cargo.toml
+index b553d18..f7a4562 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -40,3 +40,9 @@ rustix = { version = "1.1.6", features = ["termios", "process"] }
+ 
+ [target."cfg(unix)".dev-dependencies]
+ rustix = { version = "1.1.6", features = ["pty", "termios"] }
++
++[features]
++# Spike: `render spike open`, a page served on 127.0.0.1 that draws plans with
++# ECharts or shows our own SVG. Embeds the page and ECharts, built first with
++# `pnpm build` in spikes/browser.
++browser = []
+diff --git a/spikes/browser/.gitignore b/spikes/browser/.gitignore
+new file mode 100644
+index 0000000..b947077
+--- /dev/null
++++ b/spikes/browser/.gitignore
+@@ -0,0 +1,2 @@
++node_modules/
++dist/
+diff --git a/spikes/browser/build.ts b/spikes/browser/build.ts
+new file mode 100644
+index 0000000..2a52ca9
+--- /dev/null
++++ b/spikes/browser/build.ts
+@@ -0,0 +1,45 @@
++// Builds the page for `render spike open`: bundles src/page.ts with the
++// parts of ECharts it uses, minified, and gzips it and the HTML into dist/,
++// where `cargo build --features browser` embeds them.
++//
++//   pnpm build
++
++import fs from "node:fs";
++import zlib from "node:zlib";
++import * as esbuild from "esbuild";
++
++const dist = new URL("./dist/", import.meta.url);
++fs.mkdirSync(dist, { recursive: true });
++
++const result = await esbuild.build({
++  entryPoints: [new URL("./src/page.ts", import.meta.url).pathname],
++  bundle: true,
++  minify: true,
++  format: "iife",
++  target: "chrome120",
++  metafile: true,
++  write: false,
++});
++
++const js = result.outputFiles[0]!.contents;
++const html = fs.readFileSync(new URL("./src/index.html", import.meta.url));
++const gzip = (bytes: Uint8Array) => zlib.gzipSync(bytes, { level: 9 });
++const files: [string, Uint8Array][] = [
++  ["app.js", js],
++  ["app.js.gz", gzip(js)],
++  ["index.html", html],
++  ["index.html.gz", gzip(html)],
++];
++for (const [name, bytes] of files) fs.writeFileSync(new URL(name, dist), bytes);
++
++// How much of the bundle is ECharts (with zrender and tslib) and how much ours.
++const shares = new Map<string, number>();
++for (const output of Object.values(result.metafile.outputs)) {
++  for (const [input, { bytesInOutput }] of Object.entries(output.inputs)) {
++    const name = /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?((?:@[^/]+\/)?[^/]+)/.exec(input)?.[1] ?? "page";
++    shares.set(name, (shares.get(name) ?? 0) + bytesInOutput);
++  }
++}
++const kb = (n: number) => `${(n / 1024).toFixed(1)} KB`;
++for (const [name, bytes] of files) console.log(`dist/${name.padEnd(14)} ${kb(bytes.length)}`);
++for (const [name, bytes] of shares) console.log(`  ${name.padEnd(12)} ${kb(bytes)} minified`);
+diff --git a/spikes/browser/package.json b/spikes/browser/package.json
+new file mode 100644
+index 0000000..e6b03d0
+--- /dev/null
++++ b/spikes/browser/package.json
+@@ -0,0 +1,20 @@
++{
++  "name": "render-press-browser-spike",
++  "private": true,
++  "description": "Spike: the page `render spike open` serves, drawing plans with ECharts or showing render's own SVG. A pnpm folder of its own.",
++  "type": "module",
++  "scripts": {
++    "build": "node build.ts",
++    "check": "tsc -p .",
++    "shoot": "node shoot.ts"
++  },
++  "dependencies": {
++    "echarts": "6.1.0"
++  },
++  "devDependencies": {
++    "@types/node": "24.19.5",
++    "esbuild": "0.28.2",
++    "playwright-core": "1.66.0",
++    "typescript": "7.0.2"
++  }
++}
+diff --git a/spikes/browser/pnpm-lock.yaml b/spikes/browser/pnpm-lock.yaml
+new file mode 100644
+index 0000000..66e01c6
+--- /dev/null
++++ b/spikes/browser/pnpm-lock.yaml
+@@ -0,0 +1,545 @@
++lockfileVersion: '9.0'
++
++settings:
++  autoInstallPeers: true
++  excludeLinksFromLockfile: false
++
++importers:
++
++  .:
++    dependencies:
++      echarts:
++        specifier: 6.1.0
++        version: 6.1.0
++    devDependencies:
++      '@types/node':
++        specifier: 24.19.5
++        version: 24.19.5
++      esbuild:
++        specifier: 0.28.2
++        version: 0.28.2
++      playwright-core:
++        specifier: 1.66.0
++        version: 1.66.0
++      typescript:
++        specifier: 7.0.2
++        version: 7.0.2
++
++packages:
++
++  '@esbuild/aix-ppc64@0.28.2':
++    resolution: {integrity: sha512-XExcO+dvLKvVtNTibSTBej1NCAbaGhWn9Ww1ZPx80qsahhPFe/8jgWP0IchNe0F3HwkU7n8ejhH8bjonqht8mQ==}
++    engines: {node: '>=18'}
++    cpu: [ppc64]
++    os: [aix]
++
++  '@esbuild/android-arm64@0.28.2':
++    resolution: {integrity: sha512-5YfKeeI8qWfBZIX+u2xZC3Zlb3Os/gLS2sbEKM+I4ZOcsWmHS2WLysCcQZDAFRslDUU5Oiq44gf6PYN1vGwG5A==}
++    engines: {node: '>=18'}
++    cpu: [arm64]
++    os: [android]
++
++  '@esbuild/android-arm@0.28.2':
++    resolution: {integrity: sha512-kXXoiPVVGQcnIYGOeaovwOURpniDBpSq4A03qkQ+BMQqtGG6HYap3xne9C1O1yo4TR3qxlCX5IqqmX6fFo2Lqg==}
++    engines: {node: '>=18'}
++    cpu: [arm]
++    os: [android]
++
++  '@esbuild/android-x64@0.28.2':
++    resolution: {integrity: sha512-O387ite7SzUyCcy3JQX4P4bLtEA7bLLkx+esve5JHnyYfNTxcVpXZo9jhdB0lTKN44gztELTdU7nS8Nr16Fs1Q==}
++    engines: {node: '>=18'}
++    cpu: [x64]
++    os: [android]
++
++  '@esbuild/darwin-arm64@0.28.2':
++    resolution: {integrity: sha512-n4KqkOQrraxHJcgjM1RvwbigfQKIKJVpM7xp+KsxiyUSrRdIXnt73VhrPAx0fV44hgfmIVKjxMN9J1t5jySVkw==}
++    engines: {node: '>=18'}
++    cpu: [arm64]
++    os: [darwin]
++
++  '@esbuild/darwin-x64@0.28.2':
++    resolution: {integrity: sha512-uq6suIWYP37qzGddBKPw5QEQPi6HiLGsO7UmkpfyaYNQ3D+rN6w6WfwH+nuqcGXWvawGwxOEroO4YGnFh95azw==}
++    engines: {node: '>=18'}
++    cpu: [x64]
++    os: [darwin]
++
++  '@esbuild/freebsd-arm64@0.28.2':
++    resolution: {integrity: sha512-n+I0BTSRIoy+d6RPKnEVwql5UwBJolytvY4mAOIEJorKlqgPII8ix6slVVrfZ5Tnj7glIZvloylbB/EJPMWEXw==}
++    engines: {node: '>=18'}
++    cpu: [arm64]
++    os: [freebsd]
++
++  '@esbuild/freebsd-x64@0.28.2':
++    resolution: {integrity: sha512-78XJTJkvPs0kz2w61301PJjXl4g7q3JqiYMZ/M/yVI73EHBrCRTgkhu9oqG7vPqq+a/yadEW8aD+agKlk5xrmg==}
++    engines: {node: '>=18'}
++    cpu: [x64]
++    os: [freebsd]
++
++  '@esbuild/linux-arm64@0.28.2':
++    resolution: {integrity: sha512-pW4AC0P3it8c7do9MVM4p51FzHzdM/TZrerurgRcHJ2WTa1VQ1CIq18xncfpBJw4ojkiZZrKW2yIBWBP92j6Ug==}
++    engines: {node: '>=18'}
++    cpu: [arm64]
++    os: [linux]
++
++  '@esbuild/linux-arm@0.28.2':
++    resolution: {integrity: sha512-XlDnu2q5yoqems+xay6wSAcg9DDD7K9RLKZEBOMZm3ckNpJBvOX20tSfby8KfrrhINDyv9V2YVZKY/SpoGJI8w==}
++    engines: {node: '>=18'}
++    cpu: [arm]
++    os: [linux]
++
++  '@esbuild/linux-ia32@0.28.2':
++    resolution: {integrity: sha512-CYbnj78HsIeA+DhgUKgFCfvNsTHFhMMrinUrMZpDXJXKN8T3XViTZ/+wtHeVxEWY8ewSzTFN+nRmSwO2tZaLUQ==}
++    engines: {node: '>=18'}
++    cpu: [ia32]
++    os: [linux]
++
++  '@esbuild/linux-loong64@0.28.2':
++    resolution: {integrity: sha512-buwkd8nsph4R+ajRvw0qM5Hja/TXQow3ptzWO2EbG/cqcIkHloRrdlBtQlshyYGTNFvfkfJ5tpPLVkY4DtsPfQ==}
++    engines: {node: '>=18'}
++    cpu: [loong64]
++    os: [linux]
++
++  '@esbuild/linux-mips64el@0.28.2':
++    resolution: {integrity: sha512-ZVykbDyk7519VwiNb9Lcj9m8XM6v5V9uKPvrEMkkEedVewf+0itkhahp4HDpgERXhwLRpWFypsGbG/J8s0QjJA==}
++    engines: {node: '>=18'}
++    cpu: [mips64el]
++    os: [linux]
++
++  '@esbuild/linux-ppc64@0.28.2':
++    resolution: {integrity: sha512-CAXl+Dtd9UUuJd8pKKdwh6MLm3MUMiqMPmhZ3tTSXPqfyQ3vDl6R5hZdZ/kYojK4ofXtdfSv1tFq8XzWx3heNQ==}
++    engines: {node: '>=18'}
++    cpu: [ppc64]
++    os: [linux]
++
++  '@esbuild/linux-riscv64@0.28.2':
++    resolution: {integrity: sha512-GeXCej4IQtU1B+QlDV8W/RRvbzI3O/Stss+/bCXv4lZls5WGRtu2a+3JkA3i4qIUlMXpcHebWpF8AkJhATowuA==}
++    engines: {node: '>=18'}
++    cpu: [riscv64]
++    os: [linux]
++
++  '@esbuild/linux-s390x@0.28.2':
++    resolution: {integrity: sha512-3H1weTYZPxt/WOhByszQZybS9w5lKzUn1FDMsgEChbHWQwHYQQRfBxgCcZvPhjHfKyJjIievvMmEUawJrdY9Dg==}
++    engines: {node: '>=18'}
++    cpu: [s390x]
++    os: [linux]
++
++  '@esbuild/linux-x64@0.28.2':
++    resolution: {integrity: sha512-4xTZr1FUmSoQW4XIWmit3tzQrUTZM+N3P0XV8xROKYF50XfI7xeO90+1bZvNwxIufQ9hDQVRJH5YhgPVF8A/HQ==}
++    engines: {node: '>=18'}
++    cpu: [x64]
++    os: [linux]
++
++  '@esbuild/netbsd-arm64@0.28.2':
++    resolution: {integrity: sha512-sSATRjPeDBg3pdgHoQfoYBob11Kk1FGa9lui5RIHZCoCkJa9QKlvl3/vKz2usCmYYjs7ymJR/2Nnsqe+Hjt5nw==}
++    engines: {node: '>=18'}
++    cpu: [arm64]
++    os: [netbsd]
++
++  '@esbuild/netbsd-x64@0.28.2':
++    resolution: {integrity: sha512-lqnzCV+mM0gIADaKihiCg6ifgfU2L3h5E33rNQBN1Y4MaVGnzryzmvvf7UHxprpQdE8hpqLolJ9Rl+SkIRDpyw==}
++    engines: {node: '>=18'}
++    cpu: [x64]
++    os: [netbsd]
++
++  '@esbuild/openbsd-arm64@0.28.2':
++    resolution: {integrity: sha512-AL2qJILH7lNjrDmCQDvdxMfAUIv8KMNZOvrwAQ8i8//ntL9FflhOyMJ8OZSMBb8/AWXe3/5v5S20y3zCoZWKoQ==}
++    engines: {node: '>=18'}
++    cpu: [arm64]
++    os: [openbsd]
++
++  '@esbuild/openbsd-x64@0.28.2':
++    resolution: {integrity: sha512-QtiuPytchRyC4rwUKhexJdQKvDuZ6hWloi3igqPQNUJCS1/v9EiO3UTOXR6A3FoMo4fnAKbWJdqaIwhOzh8qEw==}
++    engines: {node: '>=18'}
++    cpu: [x64]
++    os: [openbsd]
++
++  '@esbuild/openharmony-arm64@0.28.2':
++    resolution: {integrity: sha512-WkhYDmpTjLvGlScA1rwjRUmhl4k8oXR3cIbtqWmELgU/dFeHHlEllxDvdWcNJV9rbzCexB5vz8gtNewWLgCT7Q==}
++    engines: {node: '>=18'}
++    cpu: [arm64]
++    os: [openharmony]
++
++  '@esbuild/sunos-x64@0.28.2':
++    resolution: {integrity: sha512-GPMSkTOtMnv2U2F8gxe4Io6qmVs+YKyp832Etqqxr0hFngmXQ3rzwytelm3GIn7T4VviRUlf3sOgBOiTdvaf7g==}
++    engines: {node: '>=18'}
++    cpu: [x64]
++    os: [sunos]
++
++  '@esbuild/win32-arm64@0.28.2':
++    resolution: {integrity: sha512-PIhhEkE9uPBleRBrQEJpUn7MBnibZzbGzYWPmY3x+YoVg/95zbjB4CxPPOQ8l5tYYM4mMaCthF8/1DIfBQQyWQ==}
++    engines: {node: '>=18'}
++    cpu: [arm64]
++    os: [win32]
++
++  '@esbuild/win32-ia32@0.28.2':
++    resolution: {integrity: sha512-YmJbfTlvU7Sdn9BB+4PRES4oB6pxgS37MAONj+hBr/cpXS1aBPKXxNnDbu+QCWPj0o9dgyxeq79g6c5P8KeuYA==}
++    engines: {node: '>=18'}
++    cpu: [ia32]
++    os: [win32]
++
++  '@esbuild/win32-x64@0.28.2':
++    resolution: {integrity: sha512-5ebpxr3nWMzrL/rnUI755Jkuee0bHL/Gq0WTF9lvcpv73wAp5eu8MfBUgWK9bhWvZjj7yX8etf/8tI8Ney695g==}
++    engines: {node: '>=18'}
++    cpu: [x64]
++    os: [win32]
++
++  '@types/node@24.19.5':
++    resolution: {integrity: sha512-ec/rFZqAUZi/EC7ULlCz+5PA1LhVyJRuKosNWxIwxqmTBl2s3HrNfHePxJboPKzzjPl4POoSp1b0bSyrjz2sRQ==}
++
++  '@typescript/typescript-aix-ppc64@7.0.2':
++    resolution: {integrity: sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ==}
++    engines: {node: '>=16.20.0'}
++    cpu: [ppc64]
++    os: [aix]
++
++  '@typescript/typescript-darwin-arm64@7.0.2':
++    resolution: {integrity: sha512-gowzar9MwS/aRWp6f3a4KUqzRjAZjOsmGNCM6LcTgXum+dBfgsBVMN+AgvOCCbguXyick6LJhpBszxMebJ8syA==}
++    engines: {node: '>=16.20.0'}
++    cpu: [arm64]
++    os: [darwin]
++
++  '@typescript/typescript-darwin-x64@7.0.2':
++    resolution: {integrity: sha512-SZ9xZInqApNlNGc9s0W1VSsktYSOe9cFqNOIqmN1Gs8SmkjKZYFt017G4VwPxASInODuAdbTW7sXiFUf893RgA==}
++    engines: {node: '>=16.20.0'}
++    cpu: [x64]
++    os: [darwin]
++
++  '@typescript/typescript-freebsd-arm64@7.0.2':
++    resolution: {integrity: sha512-W5NH4y/J0plIIS5b2xvTEkU7JFxyqdMAOgf+Ilhl0vHQXKO5dZoxd+C/jEtq56c4F3wk71RB4BMRQ2XdI+bwYQ==}
++    engines: {node: '>=16.20.0'}
++    cpu: [arm64]
++    os: [freebsd]
++
++  '@typescript/typescript-freebsd-x64@7.0.2':
++    resolution: {integrity: sha512-UMGDx5sTpzNw3WiPebH7l90IWfJggEd+egHt/q6p7/Cm3zqoV7VxkGXt+3DxPIw8CcmvAB0j3sVVfbhX+M4Tpw==}
++    engines: {node: '>=16.20.0'}
++    cpu: [x64]
++    os: [freebsd]
++
++  '@typescript/typescript-linux-arm64@7.0.2':
++    resolution: {integrity: sha512-Qh4eU4/y3yDjnfjjyPYihMj5/ODIlmt+Bzu17OI+fiSRDW57QmU5SiN63exPRNJPKUzcc1INa1NXdrJ+MqHjUQ==}
++    engines: {node: '>=16.20.0'}
++    cpu: [arm64]
++    os: [linux]
++
++  '@typescript/typescript-linux-arm@7.0.2':
++    resolution: {integrity: sha512-gffT3xPz9sR7j/YJExkyPntrI0P2EP9XbOyWzth2/Gs0RstK+90RBcO0ncXoXy/beYll1SXw846Nf2zdnEz0QQ==}
++    engines: {node: '>=16.20.0'}
++    cpu: [arm]
++    os: [linux]
++
++  '@typescript/typescript-linux-loong64@7.0.2':
++    resolution: {integrity: sha512-uEHck9i8hoAzXPiYRib1O7miOnz23SxIeVl6F4LXox+qov1K35jHcEW6VHKvZI+pyvl7fZEP4MCU5LYvIq1GuQ==}
++    engines: {node: '>=16.20.0'}
++    cpu: [loong64]
++    os: [linux]
++
++  '@typescript/typescript-linux-mips64el@7.0.2':
++    resolution: {integrity: sha512-R4KvAMnE43W5Qeqb0Ly56O3mWMWIAgsMyz36DCaycd5nbg/9kzm0liw3JocfRqyJY0KPmzFjbswozXyW0DnIYA==}
++    engines: {node: '>=16.20.0'}
++    cpu: [mips64el]
++    os: [linux]
++
++  '@typescript/typescript-linux-ppc64@7.0.2':
++    resolution: {integrity: sha512-DORx5b3sd/4S7eayxm4FQv+A7CrkUIGRaHiwI8oiHTAI1fAPWhF4J0vAlkC8biAlHSVVwxMQ3tjZ2/DVbnQiiA==}
++    engines: {node: '>=16.20.0'}
++    cpu: [ppc64]
++    os: [linux]
++
++  '@typescript/typescript-linux-riscv64@7.0.2':
++    resolution: {integrity: sha512-wf0jqEDOjrPRnKwYRyyJDRo11KMbvMFrU+q4zqKyChODBzvlkbhNQfKvLxQCcwTpdDaXSHZTVuh0JoCrKCUMHQ==}
++    engines: {node: '>=16.20.0'}
++    cpu: [riscv64]
++    os: [linux]
++
++  '@typescript/typescript-linux-s390x@7.0.2':
++    resolution: {integrity: sha512-IkwJc3L7yhytWd/ewjyxNDfOmswCm9GWMJT/ue/dU4aZNbwZeYAetq42VyLmsmSjvoX7z74X6ZaYCtzAr0EuGw==}
++    engines: {node: '>=16.20.0'}
++    cpu: [s390x]
++    os: [linux]
++
++  '@typescript/typescript-linux-x64@7.0.2':
++    resolution: {integrity: sha512-EYdf2cNg7rgCWJnxCdJ+F3V39O8ihb37eHAu1LK8oAFizgTQbPOK7zHHXbPt8rX24COqODXeI3sIf0fCXG7H/A==}
++    engines: {node: '>=16.20.0'}
++    cpu: [x64]
++    os: [linux]
++
++  '@typescript/typescript-netbsd-arm64@7.0.2':
++    resolution: {integrity: sha512-+polYF4MF04aPpO5FTkHran9yUQDSXqy5GiSDKpsll5jy3l3+g9QLhpf39T+ePtefhXLOGrLl0QIjkQP6VnelA==}
++    engines: {node: '>=16.20.0'}
++    cpu: [arm64]
++    os: [netbsd]
++
++  '@typescript/typescript-netbsd-x64@7.0.2':
++    resolution: {integrity: sha512-8YIT0EHM/3dq10ZOVF/A7pc/YSMtbcecct4rWtexrnSCHOPcpC2KTLXfTCR6vDpnSiY12heNb1GiN/wu+T/FyA==}
++    engines: {node: '>=16.20.0'}
++    cpu: [x64]
++    os: [netbsd]
++
++  '@typescript/typescript-openbsd-arm64@7.0.2':
++    resolution: {integrity: sha512-APT8+ClYnuYm1u9+kgGXoMj2VzWzcymwh2gNSQVySHfkRDGOTVkoWLjCmOQSaO+PoqQ57B0flRp9SA+7GnnkzQ==}
++    engines: {node: '>=16.20.0'}
++    cpu: [arm64]
++    os: [openbsd]
++
++  '@typescript/typescript-openbsd-x64@7.0.2':
++    resolution: {integrity: sha512-yX7s+Q0Dln0Dt9tEzZsAjXXR/+ytBM7AlglaqyeMPxQszJ1JhlJdZ6jLA+IzldHtflX81em7lDao1xXu+aRRkg==}
++    engines: {node: '>=16.20.0'}
++    cpu: [x64]
++    os: [openbsd]
++
++  '@typescript/typescript-sunos-x64@7.0.2':
++    resolution: {integrity: sha512-dLJDGaLZ1D4HPQn62u1n8mBDkJREwMsAkCdkwd4Ieqw+x3TUyTsqY0YiBCtE6H6OzzgGk3iuZ3vFWRS+E8/d1g==}
++    engines: {node: '>=16.20.0'}
++    cpu: [x64]
++    os: [sunos]
++
++  '@typescript/typescript-win32-arm64@7.0.2':
++    resolution: {integrity: sha512-Gyl1Vy6OsWesLzmq+EP0Fb7b4Nid5232AvcA2SFcdYreldpNtYFFofPjnt62y9hQy7VTaZp65ICJjuAQRaVcIQ==}
++    engines: {node: '>=16.20.0'}
++    cpu: [arm64]
++    os: [win32]
++
++  '@typescript/typescript-win32-x64@7.0.2':
++    resolution: {integrity: sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g==}
++    engines: {node: '>=16.20.0'}
++    cpu: [x64]
++    os: [win32]
++
++  echarts@6.1.0:
++    resolution: {integrity: sha512-q0yaFPggC9FUdsWH4blavRWFmxdrIodbkoKNAjJudAI6CA9gNPxHtV2RcZNEepZVlk4yvBYkOkbk6HIVpIyHZA==}
++
++  esbuild@0.28.2:
++    resolution: {integrity: sha512-HKVLS8dvII+xoKW9kmqxbRKrnWEXfJJr/FZhhJmiqIB0e053QNYFqOBouTMO/k5sID4MvCiUCvv8b9M4h32wIA==}
++    engines: {node: '>=18'}
++    hasBin: true
++
++  playwright-core@1.66.0:
++    resolution: {integrity: sha512-VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA==}
++    engines: {node: '>=20'}
++    hasBin: true
++
++  tslib@2.3.0:
++    resolution: {integrity: sha512-N82ooyxVNm6h1riLCoyS9e3fuJ3AMG2zIZs2Gd1ATcSFjSA23Q0fzjjZeh0jbJvWVDZ0cJT8yaNNaaXHzueNjg==}
++
++  typescript@7.0.2:
++    resolution: {integrity: sha512-8FYau96o3NKOhbjKi/qNvG/W5jhzxkbdm5sj9AbZ/5T5sWqn3hJgLfGx27sRKZWTvyzCP8dLRBTf5tBTSRVUNA==}
++    engines: {node: '>=16.20.0'}
++    hasBin: true
++
++  undici-types@7.24.6:
++    resolution: {integrity: sha512-WRNW+sJgj5OBN4/0JpHFqtqzhpbnV0GuB+OozA9gCL7a993SmU+1JBZCzLNxYsbMfIeDL+lTsphD5jN5N+n0zg==}
++
++  zrender@6.1.0:
++    resolution: {integrity: sha512-oEGMDB6pOP2S6OwRR4PdVv610zrjnA3Bh+JnSG12fYJlBKjtNAoEb5fSUoCOOINlH96I2fU38/A2UpRKs67xYQ==}
++
++snapshots:
++
++  '@esbuild/aix-ppc64@0.28.2':
++    optional: true
++
++  '@esbuild/android-arm64@0.28.2':
++    optional: true
++
++  '@esbuild/android-arm@0.28.2':
++    optional: true
++
++  '@esbuild/android-x64@0.28.2':
++    optional: true
++
++  '@esbuild/darwin-arm64@0.28.2':
++    optional: true
++
++  '@esbuild/darwin-x64@0.28.2':
++    optional: true
++
++  '@esbuild/freebsd-arm64@0.28.2':
++    optional: true
++
++  '@esbuild/freebsd-x64@0.28.2':
++    optional: true
++
++  '@esbuild/linux-arm64@0.28.2':
++    optional: true
++
++  '@esbuild/linux-arm@0.28.2':
++    optional: true
++
++  '@esbuild/linux-ia32@0.28.2':
++    optional: true
++
++  '@esbuild/linux-loong64@0.28.2':
++    optional: true
++
++  '@esbuild/linux-mips64el@0.28.2':
++    optional: true
++
++  '@esbuild/linux-ppc64@0.28.2':
++    optional: true
++
++  '@esbuild/linux-riscv64@0.28.2':
++    optional: true
++
++  '@esbuild/linux-s390x@0.28.2':
++    optional: true
++
++  '@esbuild/linux-x64@0.28.2':
++    optional: true
++
++  '@esbuild/netbsd-arm64@0.28.2':
++    optional: true
++
++  '@esbuild/netbsd-x64@0.28.2':
++    optional: true
++
++  '@esbuild/openbsd-arm64@0.28.2':
++    optional: true
++
++  '@esbuild/openbsd-x64@0.28.2':
++    optional: true
++
++  '@esbuild/openharmony-arm64@0.28.2':
++    optional: true
++
++  '@esbuild/sunos-x64@0.28.2':
++    optional: true
++
++  '@esbuild/win32-arm64@0.28.2':
++    optional: true
++
++  '@esbuild/win32-ia32@0.28.2':
++    optional: true
++
++  '@esbuild/win32-x64@0.28.2':
++    optional: true
++
++  '@types/node@24.19.5':
++    dependencies:
++      undici-types: 7.24.6
++
++  '@typescript/typescript-aix-ppc64@7.0.2':
++    optional: true
++
++  '@typescript/typescript-darwin-arm64@7.0.2':
++    optional: true
++
++  '@typescript/typescript-darwin-x64@7.0.2':
++    optional: true
++
++  '@typescript/typescript-freebsd-arm64@7.0.2':
++    optional: true
++
++  '@typescript/typescript-freebsd-x64@7.0.2':
++    optional: true
++
++  '@typescript/typescript-linux-arm64@7.0.2':
++    optional: true
++
++  '@typescript/typescript-linux-arm@7.0.2':
++    optional: true
++
++  '@typescript/typescript-linux-loong64@7.0.2':
++    optional: true
++
++  '@typescript/typescript-linux-mips64el@7.0.2':
++    optional: true
++
++  '@typescript/typescript-linux-ppc64@7.0.2':
++    optional: true
++
++  '@typescript/typescript-linux-riscv64@7.0.2':
++    optional: true
++
++  '@typescript/typescript-linux-s390x@7.0.2':
++    optional: true
++
++  '@typescript/typescript-linux-x64@7.0.2':
++    optional: true
++
++  '@typescript/typescript-netbsd-arm64@7.0.2':
++    optional: true
++
++  '@typescript/typescript-netbsd-x64@7.0.2':
++    optional: true
++
++  '@typescript/typescript-openbsd-arm64@7.0.2':
++    optional: true
++
++  '@typescript/typescript-openbsd-x64@7.0.2':
++    optional: true
++
++  '@typescript/typescript-sunos-x64@7.0.2':
++    optional: true
++
++  '@typescript/typescript-win32-arm64@7.0.2':
++    optional: true
++
++  '@typescript/typescript-win32-x64@7.0.2':
++    optional: true
++
++  echarts@6.1.0:
++    dependencies:
++      tslib: 2.3.0
++      zrender: 6.1.0
++
++  esbuild@0.28.2:
++    optionalDependencies:
++      '@esbuild/aix-ppc64': 0.28.2
++      '@esbuild/android-arm': 0.28.2
++      '@esbuild/android-arm64': 0.28.2
++      '@esbuild/android-x64': 0.28.2
++      '@esbuild/darwin-arm64': 0.28.2
++      '@esbuild/darwin-x64': 0.28.2
++      '@esbuild/freebsd-arm64': 0.28.2
++      '@esbuild/freebsd-x64': 0.28.2
++      '@esbuild/linux-arm': 0.28.2
++      '@esbuild/linux-arm64': 0.28.2
++      '@esbuild/linux-ia32': 0.28.2
++      '@esbuild/linux-loong64': 0.28.2
++      '@esbuild/linux-mips64el': 0.28.2
++      '@esbuild/linux-ppc64': 0.28.2
++      '@esbuild/linux-riscv64': 0.28.2
++      '@esbuild/linux-s390x': 0.28.2
++      '@esbuild/linux-x64': 0.28.2
++      '@esbuild/netbsd-arm64': 0.28.2
++      '@esbuild/netbsd-x64': 0.28.2
++      '@esbuild/openbsd-arm64': 0.28.2
++      '@esbuild/openbsd-x64': 0.28.2
++      '@esbuild/openharmony-arm64': 0.28.2
++      '@esbuild/sunos-x64': 0.28.2
++      '@esbuild/win32-arm64': 0.28.2
++      '@esbuild/win32-ia32': 0.28.2
++      '@esbuild/win32-x64': 0.28.2
++
++  playwright-core@1.66.0: {}
++
++  tslib@2.3.0: {}
++
++  typescript@7.0.2:
++    optionalDependencies:
++      '@typescript/typescript-aix-ppc64': 7.0.2
++      '@typescript/typescript-darwin-arm64': 7.0.2
++      '@typescript/typescript-darwin-x64': 7.0.2
++      '@typescript/typescript-freebsd-arm64': 7.0.2
++      '@typescript/typescript-freebsd-x64': 7.0.2
++      '@typescript/typescript-linux-arm': 7.0.2
++      '@typescript/typescript-linux-arm64': 7.0.2
++      '@typescript/typescript-linux-loong64': 7.0.2
++      '@typescript/typescript-linux-mips64el': 7.0.2
++      '@typescript/typescript-linux-ppc64': 7.0.2
++      '@typescript/typescript-linux-riscv64': 7.0.2
++      '@typescript/typescript-linux-s390x': 7.0.2
++      '@typescript/typescript-linux-x64': 7.0.2
++      '@typescript/typescript-netbsd-arm64': 7.0.2
++      '@typescript/typescript-netbsd-x64': 7.0.2
++      '@typescript/typescript-openbsd-arm64': 7.0.2
++      '@typescript/typescript-openbsd-x64': 7.0.2
++      '@typescript/typescript-sunos-x64': 7.0.2
++      '@typescript/typescript-win32-arm64': 7.0.2
++      '@typescript/typescript-win32-x64': 7.0.2
++
++  undici-types@7.24.6: {}
++
++  zrender@6.1.0:
++    dependencies:
++      tslib: 2.3.0
+diff --git a/spikes/browser/pnpm-workspace.yaml b/spikes/browser/pnpm-workspace.yaml
+new file mode 100644
+index 0000000..add4c10
+--- /dev/null
++++ b/spikes/browser/pnpm-workspace.yaml
+@@ -0,0 +1,4 @@
++# A pnpm folder of its own, apart from the repo's root package.json.
++# esbuild's install script only checks its binary, which pnpm installs anyway.
++allowBuilds:
++  esbuild: false
+diff --git a/spikes/browser/shoot.ts b/spikes/browser/shoot.ts
+new file mode 100644
+index 0000000..ad20e72
+--- /dev/null
++++ b/spikes/browser/shoot.ts
+@@ -0,0 +1,289 @@
++// Screenshots and timings of the page `render spike open` serves, in headless
++// Google Chrome at 2x, through playwright-core. Starts and stops its own
++// servers; each also stops itself after 5 minutes.
++//
++//   node shoot.ts --render ../../target/release/render --plans DIR --out DIR [timeline] [dashboard] [live]
++//
++// DIR for --plans holds the four plans from `render <chart> --plan`, named
++// 1-timeline.json, 2-users.json, 3-flame.json and 4-ci-daily.json.
++
++import { spawn } from "node:child_process";
++import fs from "node:fs";
++import path from "node:path";
++import zlib from "node:zlib";
++import { parseArgs } from "node:util";
++import { chromium, type Browser, type Page } from "playwright-core";
++
++const { values, positionals } = parseArgs({
++  options: {
++    render: { type: "string", default: path.resolve(import.meta.dirname, "../../target/release/render") },
++    plans: { type: "string" },
++    out: { type: "string" },
++    seconds: { type: "string", default: "10" },
++  },
++  allowPositionals: true,
++});
++if (!values.plans || !values.out) throw new Error("give --plans DIR and --out DIR");
++const plansDir = path.resolve(values.plans);
++const out = path.resolve(values.out);
++fs.mkdirSync(out, { recursive: true });
++const what = positionals.length ? positionals : ["timeline", "dashboard", "live"];
++const plan = (name: string) => path.join(plansDir, name);
++const PLANS = ["1-timeline.json", "2-users.json", "3-flame.json", "4-ci-daily.json"].map(plan);
++
++interface Server {
++  url: string;
++  stop: () => Promise<string>;
++}
++
++/** Starts `render spike open` with `args`, and gives its URL. */
++async function serve(args: string[]): Promise<Server> {
++  const child = spawn(values.render!, ["spike", "open", "--seconds", "300", ...args], {
++    stdio: ["ignore", "pipe", "pipe"],
++  });
++  let stderr = "";
++  let exited = false;
++  child.on("exit", () => (exited = true));
++  child.stderr.on("data", (d: Buffer) => (stderr += d));
++  const url = await new Promise<string>((resolve, reject) => {
++    child.stdout.on("data", (d: Buffer) => {
++      const found = /http:\/\/[^/\s]+\//.exec(String(d));
++      if (found) resolve(found[0]);
++    });
++    child.on("exit", (code) => reject(new Error(`render exited with ${code}: ${stderr}`)));
++  });
++  return {
++    url,
++    stop: async () => {
++      if (!exited) {
++        child.kill();
++        await new Promise((resolve) => child.once("exit", resolve));
++      }
++      return stderr;
++    },
++  };
++}
++
++async function open(
++  browser: Browser,
++  url: string,
++  width: number,
++  timezoneId?: string,
++): Promise<Page> {
++  const context = await browser.newContext({
++    viewport: { width, height: 900 },
++    deviceScaleFactor: 2,
++    ...(timezoneId ? { timezoneId } : {}),
++  });
++  const page = await context.newPage();
++  page.on("pageerror", (e) => console.log(`page error: ${e.message}`));
++  page.on("console", (m) => {
++    if (m.type() === "error" || m.type() === "warning") console.log(`page ${m.type()}: ${m.text()}`);
++  });
++  await page.goto(url);
++  await page.waitForFunction(() => (window as any).spike?.ready === true);
++  await page.waitForTimeout(500);
++  return page;
++}
++
++async function shot(page: Page, name: string): Promise<void> {
++  await page.locator("main").screenshot({ path: path.join(out, name) });
++  console.log(`  ${name}`);
++}
++
++const results: Record<string, unknown> = {};
++
++function stats(values: number[]) {
++  const v = [...values].sort((a, b) => a - b);
++  const at = (q: number) => Number(v[Math.min(v.length - 1, Math.floor(v.length * q))]?.toFixed(2));
++  return { n: v.length, median: at(0.5), p95: at(0.95) };
++}
++
++/** The x axis labels ECharts drew on chart `i`, read from its model,
++ * without the ones at the ends, which it hides. */
++function labels(page: Page, i = 0): Promise<string[]> {
++  return page.evaluate((i) => {
++    const axis = (window as any).spike.charts[i].getModel().getComponent("xAxis", 0).axis;
++    return axis
++      .getViewLabels()
++      .slice(1, -1)
++      .map((l: any) => l.formattedLabel);
++  }, i);
++}
++
++/** How long the page's first draw of each chart takes, over `n` loads. */
++async function drawTimes(page: Page, n: number) {
++  const times: number[] = [];
++  for (let i = 0; i < n; i++) {
++    await page.reload();
++    await page.waitForFunction(() => (window as any).spike?.ready === true);
++    times.push(...(await page.evaluate(() => (window as any).spike.draws.map((d: { ms: number }) => d.ms))));
++  }
++  await page.waitForTimeout(300);
++  return stats(times);
++}
++
++async function timeline(browser: Browser) {
++  console.log("timeline");
++  const server = await serve([plan("1-timeline.json")]);
++  try {
++    const out: Record<string, unknown> = {};
++    for (const mode of ["echarts", "svg"]) {
++      const page = await open(browser, `${server.url}?mode=${mode}`, 800);
++      await shot(page, `timeline-${mode}.png`);
++      out[`${mode} draws`] = await page.evaluate(() => (window as any).spike.draws);
++      out[`${mode} draw, 10 loads`] = await drawTimes(page, 10);
++      if (mode === "echarts") {
++        out["labels, America/Los_Angeles"] = await labels(page);
++        // Hover over the longest failed run.
++        const at = await page.evaluate(() => {
++          const chart = (window as any).spike.charts[0];
++          const series = chart.getOption().series.find((s: any) => s.name === "failed");
++          const length = (r: number[]) => r[2]! - r[1]!;
++          const [row, a, b] = series.data.reduce((x: number[], y: number[]) => (length(y) > length(x) ? y : x));
++          return chart.convertToPixel({ xAxisIndex: 0, yAxisIndex: 0 }, [(a + b) / 2, row]);
++        });
++        await page.mouse.move(at[0], at[1]);
++        await page.waitForTimeout(400);
++        await shot(page, "timeline-echarts-tooltip.png");
++        // Zoom with the wheel, then drag to pan.
++        const zoom = () =>
++          page.evaluate(() => {
++            const z = (window as any).spike.charts[0].getOption().dataZoom[0];
++            return [Number(z.start.toFixed(1)), Number(z.end.toFixed(1))];
++          });
++        await page.mouse.move(400, 200);
++        for (let i = 0; i < 6; i++) {
++          await page.mouse.wheel(0, -200);
++          await page.waitForTimeout(60);
++        }
++        await page.waitForTimeout(300);
++        out["zoom after wheel"] = await zoom();
++        out["labels after wheel"] = await labels(page);
++        await shot(page, "timeline-echarts-zoom.png");
++        await page.mouse.move(500, 200);
++        await page.mouse.down();
++        await page.mouse.move(250, 200, { steps: 10 });
++        await page.mouse.up();
++        await page.waitForTimeout(300);
++        out["zoom after drag"] = await zoom();
++        await shot(page, "timeline-echarts-pan.png");
++        // Browsers in other zones draw the same times.
++        const reference = await (await open(browser, `${server.url}?mode=echarts`, 800)).screenshot();
++        for (const zone of ["Asia/Tokyo", "UTC"]) {
++          const other = await open(browser, `${server.url}?mode=echarts`, 800, zone);
++          out[`labels, ${zone}`] = await labels(other);
++          out[`same pixels in ${zone}`] = Buffer.compare(reference, await other.screenshot()) === 0;
++          await other.context().close();
++        }
++      }
++      await page.context().close();
++    }
++    results.timeline = out;
++  } finally {
++    await server.stop();
++  }
++}
++
++async function dashboard(browser: Browser) {
++  console.log("dashboard");
++  const server = await serve(PLANS);
++  try {
++    const out: Record<string, unknown> = {};
++    for (const mode of ["echarts", "svg"]) {
++      for (const width of [1600, 800]) {
++        const page = await open(browser, `${server.url}?mode=${mode}`, width);
++        await shot(page, `dashboard-${mode}-${width}.png`);
++        out[`${mode} ${width} draws`] = await page.evaluate(() => (window as any).spike.draws);
++        if (mode === "echarts" && width === 1600) {
++          // Hover over the users chart.
++          const box = await page.locator(".cell").nth(1).boundingBox();
++          await page.mouse.move(box!.x + box!.width * 0.6, box!.y + 200);
++          await page.waitForTimeout(400);
++          await shot(page, "dashboard-echarts-tooltip.png");
++        }
++        if (width === 1600) {
++          // Narrow the window: the grid drops to one column, and render
++          // draws the SVG again at the new width.
++          await page.setViewportSize({ width: 800, height: 900 });
++          await page.waitForTimeout(1500);
++          await shot(page, `dashboard-${mode}-1600-then-800.png`);
++        }
++        await page.context().close();
++      }
++    }
++    results.dashboard = out;
++  } finally {
++    await server.stop();
++  }
++}
++
++/** How small updates would be gzipped one by one, and as one stream that
++ * flushes after each, as an event stream sent with Content-Encoding: gzip
++ * would be. */
++function compression(payloads: string[]): Promise<object> {
++  const each = payloads.map((p) => zlib.gzipSync(p, { level: 6 }).length);
++  const stream = zlib.createDeflateRaw({ level: 6 });
++  const sizes: number[] = [];
++  let pending = 0;
++  stream.on("data", (chunk: Buffer) => (pending += chunk.length));
++  return new Promise((resolve) => {
++    const next = (i: number) => {
++      if (i === payloads.length) {
++        resolve({ "gzip each": stats(each), "gzip stream": stats(sizes.slice(1)) });
++        return;
++      }
++      stream.write(payloads[i]!);
++      stream.flush(zlib.constants.Z_SYNC_FLUSH, () => {
++        sizes.push(pending);
++        pending = 0;
++        next(i + 1);
++      });
++    };
++    next(0);
++  });
++}
++
++async function live(browser: Browser) {
++  console.log("live");
++  const server = await serve(["--live"]);
++  const seconds = Number(values.seconds);
++  try {
++    const out: Record<string, unknown> = {};
++    for (const mode of ["echarts", "svg"]) {
++      const page = await open(browser, `${server.url}?mode=${mode}`, 800);
++      await page.waitForTimeout(seconds * 1000);
++      await shot(page, `live-${mode}.png`);
++      const { live: updates, payloads }: {
++        live: { handle: number; render: number; latency: number; chars: number }[];
++        payloads: string[];
++      } = await page.evaluate(() => (window as any).spike);
++      const skip = updates.slice(5);
++      out[mode] = {
++        handle: stats(skip.map((u) => u.handle)),
++        render: stats(skip.map((u) => u.render)),
++        latency: stats(skip.map((u) => u.latency)),
++        chars: stats(skip.map((u) => u.chars)),
++        ...(await compression(payloads)),
++      };
++      await page.context().close();
++    }
++    await new Promise((resolve) => setTimeout(resolve, 500));
++    out.render = await server.stop();
++    results.live = out;
++  } finally {
++    await server.stop().catch(() => "");
++  }
++}
++
++const browser = await chromium.launch({ channel: "chrome", headless: true });
++try {
++  if (what.includes("timeline")) await timeline(browser);
++  if (what.includes("dashboard")) await dashboard(browser);
++  if (what.includes("live")) await live(browser);
++} finally {
++  await browser.close();
++}
++const file = path.join(out, `results-${what.join("-")}.json`);
++fs.writeFileSync(file, JSON.stringify(results, null, 2));
++console.log(JSON.stringify(results, null, 2));
+diff --git a/spikes/browser/src/echarts.ts b/spikes/browser/src/echarts.ts
+new file mode 100644
+index 0000000..1e6786d
+--- /dev/null
++++ b/spikes/browser/src/echarts.ts
+@@ -0,0 +1,506 @@
++// Each plan as an ECharts option, in render's colors. ECharts draws times
++// in UTC here, after each time is shifted by its zone's offset, so labels
++// show the zone's local time whatever the browser's zone is.
++
++import * as echarts from "echarts/core";
++import { CustomChart, LineChart } from "echarts/charts";
++import {
++  DataZoomInsideComponent,
++  DataZoomSliderComponent,
++  GridComponent,
++  LegendComponent,
++  TitleComponent,
++  TooltipComponent,
++} from "echarts/components";
++import { CanvasRenderer } from "echarts/renderers";
++import type { CustomSeriesRenderItem, CustomSeriesRenderItemReturn } from "echarts";
++import type { BarsWeb, Chart, FlamePlan, Key, LinePlan, LineWeb, TimelinePlan, Zone } from "./types.ts";
++
++echarts.use([
++  LineChart,
++  CustomChart,
++  GridComponent,
++  TooltipComponent,
++  DataZoomInsideComponent,
++  DataZoomSliderComponent,
++  LegendComponent,
++  TitleComponent,
++  CanvasRenderer,
++]);
++
++export { echarts };
++
++type Option = echarts.EChartsCoreOption;
++type Rect = { x: number; y: number; width: number; height: number };
++
++const FONT = "Inter";
++
++/** A function adding the zone's offset at each instant. */
++export function shifter(zone: Zone): (t: number) => number {
++  const offsets = zone?.offsets ?? [];
++  const first = offsets[0];
++  if (!first) return (t) => t;
++  return (t) => {
++    let offset = first[1];
++    for (const [from, o] of offsets) {
++      if (t < from) break;
++      offset = o;
++    }
++    return t + offset;
++  };
++}
++
++/** Tick labels by level, close to render's `%b %d` and `%H:%M`. */
++const TIME_LABELS = {
++  year: "{yyyy}",
++  month: "{MMM}",
++  day: "{MMM} {dd}",
++  hour: "{HH}:{mm}",
++  minute: "{HH}:{mm}",
++  second: "{HH}:{mm}:{ss}",
++  millisecond: "{HH}:{mm}:{ss}.{SSS}",
++  none: "{MMM} {dd} {HH}:{mm}",
++};
++
++/** A shifted time, as local time. */
++const when = (t: number) => echarts.time.format(t, "{MMM} {dd} {HH}:{mm}:{ss}", true);
++
++function duration(ms: number): string {
++  const s = Math.round(ms / 1000);
++  if (s < 60) return `${s}s`;
++  const m = Math.floor(s / 60);
++  if (m < 60) return `${m}m ${s % 60}s`;
++  const h = Math.floor(m / 60);
++  if (h < 24) return `${h}h ${m % 60}m`;
++  return `${Math.floor(h / 24)}d ${h % 24}h`;
++}
++
++/** Text that reads on a fill of `color`, as render's `text_on`. */
++function textOn(color: string): string {
++  const n = parseInt(color.slice(1), 16);
++  const luma = 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 0xff) + 0.114 * (n & 0xff);
++  return luma > 140 ? "#1e1e1e" : "#ffffff";
++}
++
++let measure: CanvasRenderingContext2D | null = null;
++function textWidth(text: string): number {
++  measure ??= document.createElement("canvas").getContext("2d");
++  if (!measure) return text.length * 7;
++  measure.font = `12px ${FONT}`;
++  return measure.measureText(text).width;
++}
++
++/** The legend across the top, after its title. */
++function legend(
++  web: { legend: BarsWeb["legend"]; colors: BarsWeb["colors"] },
++  labels: string[],
++  lines = false,
++): Option {
++  const entries = web.legend.entries.filter((e) => labels.includes(e.label));
++  if (entries.length === 0) return { legend: { show: false } };
++  const title = web.legend.title ?? "";
++  const text = { color: web.colors.text, fontFamily: FONT, fontSize: 12 };
++  return {
++    title: { show: title !== "", text: title, left: 0, top: 2, padding: 0, textStyle: { ...text, fontWeight: "normal" } },
++    legend: {
++      top: 0,
++      left: title ? textWidth(title) + 14 : 0,
++      padding: [2, 0],
++      icon: "rect",
++      itemWidth: lines ? 16 : 12,
++      itemHeight: lines ? 2 : 12,
++      itemGap: 18,
++      textStyle: text,
++      inactiveColor: web.colors.grid,
++      data: entries.map((e) => e.label),
++    },
++  };
++}
++
++function base(web: BarsWeb | LineWeb): Option {
++  return {
++    animation: false,
++    useUTC: true,
++    backgroundColor: "transparent",
++    textStyle: { fontFamily: FONT, fontSize: 12, color: web.colors.text },
++  };
++}
++
++function timeAxis(web: BarsWeb | LineWeb, extra: Option): Option {
++  return {
++    type: "time",
++    name: web.axis,
++    nameLocation: "middle",
++    nameGap: 30,
++    nameTextStyle: { fontSize: 12 },
++    axisLabel: {
++      formatter: TIME_LABELS,
++      hideOverlap: true,
++      showMinLabel: false,
++      showMaxLabel: false,
++      color: web.colors.text,
++      fontSize: 12,
++    },
++    axisPointer: { label: { formatter: (p: { value: number }) => when(p.value) } },
++    axisLine: { lineStyle: { color: web.colors.axis } },
++    axisTick: { lineStyle: { color: web.colors.axis } },
++    splitLine: { show: true, lineStyle: { color: web.colors.grid } },
++    ...extra,
++  };
++}
++
++function zoom(axes: number[], web: BarsWeb | LineWeb): Option[] {
++  return [
++    { type: "inside", xAxisIndex: axes, filterMode: "weakFilter" },
++    {
++      type: "slider",
++      xAxisIndex: axes,
++      filterMode: "weakFilter",
++      height: 16,
++      bottom: 6,
++      borderColor: web.colors.grid,
++      textStyle: { color: web.colors.text, fontFamily: FONT },
++      labelFormatter: (v: number) => echarts.time.format(v, "{MMM} {dd} {HH}:{mm}", true),
++    },
++  ];
++}
++
++/** Spans grouped by legend entry, so the legend can hide each; bad ones
++ * last, so they're drawn on top, as render does. */
++function groups<T>(keys: Key[], web: BarsWeb) {
++  const others = web.legend.entries.find((e) => / others$/.test(e.label))?.label ?? "others";
++  const label = (key?: number) => {
++    if (key === undefined) return "";
++    const k = keys[key]!;
++    return k.meaning === "other" ? others : k.value;
++  };
++  const map = new Map<string, { color: string; bad: boolean; data: T[] }>();
++  return {
++    add(key: number | undefined, item: T) {
++      const name = label(key);
++      let group = map.get(name);
++      if (!group) {
++        const color = key === undefined ? web.none : web.keys[key]!;
++        group = { color, bad: key !== undefined && keys[key]!.meaning === "bad", data: [] };
++        map.set(name, group);
++      }
++      group.data.push(item);
++    },
++    list: () => [...map].map(([name, g]) => ({ name, ...g })).sort((a, b) => Number(a.bad) - Number(b.bad)),
++  };
++}
++
++function clip(rect: Rect, coordSys: unknown): Rect | undefined {
++  return echarts.graphic.clipRectByRect(rect, coordSys as Rect) as Rect | undefined;
++}
++
++/** A bar from `[row, start, end, ...]`, at most 28 pixels thick. */
++const bar: CustomSeriesRenderItem = (params, api) => {
++  const row = Number(api.value(0));
++  const from = api.coord([api.value(1), row]);
++  const to = api.coord([api.value(2), row]);
++  const band = (api.size!([0, 1]) as number[])[1]!;
++  const height = Math.max(1, Math.min(band * 0.75, 28));
++  const shape = clip(
++    { x: from[0]!, y: from[1]! - height / 2, width: Math.max(to[0]! - from[0]!, 1), height },
++    params.coordSys,
++  );
++  if (!shape) return null;
++  const style = api.style();
++  return { type: "rect", shape, style: { ...style, opacity: api.value(6) ? 0.55 : 1 } } as CustomSeriesRenderItemReturn;
++};
++
++const tooltip: Option = {
++  confine: true,
++  textStyle: { fontFamily: FONT, fontSize: 12 },
++};
++
++export function timeline(plan: TimelinePlan, web: BarsWeb): Option {
++  const shift = shifter(web.zone);
++  const labels: string[] = [];
++  const firsts: boolean[] = [];
++  const spans = groups<(number | string)[]>(plan.keys, web);
++  for (const lane of plan.lanes) {
++    lane.rows.forEach((row, i) => {
++      const y = labels.length;
++      labels.push(i === 0 ? (lane.name ?? "") : "");
++      firsts.push(i === 0);
++      for (const s of row) {
++        spans.add(s.key, [y, shift(s.start), shift(s.end), lane.name ?? "", s.start, s.end, s.open ? 1 : 0]);
++      }
++    });
++  }
++  const list = spans.list();
++  const left = Math.min(Math.max(...labels.map(textWidth), 0) + 14, 240);
++  const divider = dividers(web.colors.grid);
++  return {
++    ...base(web),
++    ...legend(web, list.map((g) => g.name)),
++    grid: { left, right: 20, top: 34, bottom: 72 },
++    tooltip: {
++      ...tooltip,
++      trigger: "item",
++      formatter: (p: { marker: string; seriesName: string; value: (number | string)[] }) => {
++        const [, a, b, lane, start, end] = p.value as [number, number, number, string, number, number];
++        return `${lane}<br>${p.marker}${p.seriesName}<br>${when(a)} → ${when(b)}<br>${duration(end - start)}`;
++      },
++    },
++    xAxis: timeAxis(web, { min: shift(plan.domain[0]), max: shift(plan.domain[1]) }),
++    yAxis: {
++      type: "category",
++      data: labels.map((_, i) => String(i)),
++      inverse: true,
++      axisLine: { show: false },
++      axisTick: { show: false },
++      axisLabel: {
++        formatter: (_: string, i: number) => labels[i] ?? "",
++        interval: 0,
++        align: "left",
++        margin: left - 4,
++        color: web.colors.text,
++        fontSize: 12,
++      },
++    },
++    dataZoom: zoom([0], web),
++    series: [
++      {
++        type: "custom",
++        name: "lanes",
++        silent: true,
++        data: firsts.flatMap((first, i) => (first && i > 0 ? [[i, shift(plan.domain[0]), shift(plan.domain[1])]] : [])),
++        encode: { x: [1, 2], y: 0 },
++        renderItem: divider,
++        z: 0,
++      },
++      ...list.map((g) => ({
++        type: "custom",
++        name: g.name,
++        color: g.color,
++        data: g.data,
++        encode: { x: [1, 2], y: 0 },
++        renderItem: bar,
++      })),
++    ],
++  };
++}
++
++/** A line across the plot above the row in `[row]`, where a lane starts. */
++function dividers(color: string): CustomSeriesRenderItem {
++  return (params, api) => {
++    const band = (api.size!([0, 1]) as number[])[1]!;
++    const y = Math.round(api.coord([api.value(1), api.value(0)])[1]! - band / 2) + 0.5;
++    const box = params.coordSys as unknown as Rect;
++    return {
++      type: "line",
++      shape: { x1: 0, y1: y, x2: box.x + box.width, y2: y },
++      style: { stroke: color, lineWidth: 1 },
++    } as CustomSeriesRenderItemReturn;
++  };
++}
++
++export function flamechart(plan: FlamePlan, web: BarsWeb): Option {
++  const shift = shifter(web.zone);
++  const spans = groups<(number | string)[]>(plan.keys, web);
++  for (const s of plan.spans) {
++    spans.add(s.key, [s.row, shift(s.start), shift(s.end), s.name, s.start, s.end, s.open ? 1 : 0]);
++  }
++  const shades = plan.bands.flatMap((b) => {
++    const parent = b.parent === undefined ? undefined : plan.spans[b.parent];
++    return parent ? [[b.row, shift(parent.start), shift(parent.end), b.rows]] : [];
++  });
++  const shade: CustomSeriesRenderItem = (params, api) => {
++    const row = Number(api.value(0));
++    const rows = Number(api.value(3));
++    const band = (api.size!([0, 1]) as number[])[1]!;
++    const from = api.coord([api.value(1), row]);
++    const to = api.coord([api.value(2), row + rows - 1]);
++    const shape = clip(
++      { x: from[0]!, y: from[1]! - band / 2 + 1, width: to[0]! - from[0]!, height: to[1]! - from[1]! + band - 2 },
++      params.coordSys,
++    );
++    return (shape ? { type: "rect", shape, style: { fill: web.colors.text, opacity: 0.07 } } : null) as CustomSeriesRenderItemReturn;
++  };
++  const named: CustomSeriesRenderItem = (params, api) => {
++    const row = Number(api.value(0));
++    const from = api.coord([api.value(1), row]);
++    const to = api.coord([api.value(2), row]);
++    const band = (api.size!([0, 1]) as number[])[1]!;
++    const height = Math.max(1, Math.min(band - 6, 34));
++    const shape = clip(
++      { x: from[0]!, y: from[1]! - height / 2, width: Math.max(to[0]! - from[0]!, 1), height },
++      params.coordSys,
++    );
++    if (!shape) return null;
++    const color = api.visual("color") as string;
++    const children: object[] = [{ type: "rect", shape, style: api.style() }];
++    if (shape.width > 24) {
++      children.push({
++        type: "text",
++        silent: true,
++        style: {
++          text: String(api.value(3)),
++          x: shape.x + 6,
++          y: shape.y + shape.height / 2,
++          verticalAlign: "middle",
++          fill: textOn(color),
++          width: shape.width - 10,
++          overflow: "truncate",
++          font: `12px ${FONT}`,
++        },
++      });
++    }
++    return { type: "group", children } as CustomSeriesRenderItemReturn;
++  };
++  const list = spans.list();
++  return {
++    ...base(web),
++    ...legend(web, list.map((g) => g.name)),
++    grid: { left: 8, right: 20, top: web.legend.entries.length ? 34 : 8, bottom: 72 },
++    tooltip: {
++      ...tooltip,
++      trigger: "item",
++      formatter: (p: { marker: string; seriesName: string; value: (number | string)[] }) => {
++        const [, a, b, name, start, end] = p.value as [number, number, number, string, number, number];
++        return `${p.marker}${name}: ${p.seriesName}<br>${when(a)} → ${when(b)}<br>${duration(end - start)}`;
++      },
++    },
++    xAxis: timeAxis(web, { min: shift(plan.domain[0]), max: shift(plan.domain[1]) }),
++    yAxis: {
++      type: "category",
++      data: Array.from({ length: plan.chart_rows }, (_, i) => String(i)),
++      inverse: true,
++      show: false,
++    },
++    dataZoom: zoom([0], web),
++    series: [
++      { type: "custom", name: "bands", silent: true, data: shades, encode: { x: [1, 2], y: 0 }, renderItem: shade, z: 0 },
++      ...list.map((g) => ({
++        type: "custom",
++        name: g.name,
++        color: g.color,
++        data: g.data,
++        encode: { x: [1, 2], y: 0 },
++        renderItem: named,
++        z: 2,
++      })),
++    ],
++  };
++}
++
++type Point = [number, number | null] | { value: [number, number]; symbol: string };
++
++/** A line's runs joined, with a break between each; a run of one point is a dot. */
++function points(line: LinePlan["lines"][number], shift: (t: number) => number): Point[] {
++  const runs = [...line.segments, ...line.dots.map((d) => [d])].sort((a, b) => a[0]![0] - b[0]![0]);
++  const out: Point[] = [];
++  runs.forEach((run, i) => {
++    if (i > 0) out.push([shift(run[0]![0]), null]);
++    if (run.length === 1) {
++      out.push({ value: [shift(run[0]![0]), run[0]![1]], symbol: "circle" });
++    } else {
++      for (const [x, y] of run) out.push([shift(x), y]);
++    }
++  });
++  return out;
++}
++
++/** A line chart `height` pixels tall: a grid for each panel, sharing x. */
++export function linechart(plan: LinePlan, web: LineWeb, height: number): Option {
++  const time = plan.x.kind === "datetime";
++  const shift = time ? shifter(web.zone) : (t: number) => t;
++  const n = Math.max(plan.panels.length, 1);
++  const legendH = web.legend.entries.length ? 30 : 0;
++  const titleH = 24;
++  const gap = 10;
++  const bottom = 74;
++  const panelH = Math.max(40, (height - legendH - bottom - n * titleH - (n - 1) * gap) / n);
++  const panelOf = (m: number) => Math.max(0, plan.panels.findIndex((p) => p.includes(m)));
++  const axes = plan.panels.map((_, i) => i);
++  const last = n - 1;
++  const names = plan.lines.map((l) => l.series ?? plan.y[l.measure]!.column);
++  return {
++    ...base(web),
++    ...legend(web, names, true),
++    grid: plan.panels.map((_, i) => ({
++      left: 64,
++      right: 24,
++      top: legendH + titleH + i * (panelH + titleH + gap),
++      height: panelH,
++    })),
++    tooltip: { ...tooltip, trigger: "axis", axisPointer: { type: "line" } },
++    axisPointer: { link: [{ xAxisIndex: "all" }] },
++    xAxis: axes.map((i) => {
++      const extra: Option = {
++        gridIndex: i,
++        min: "dataMin",
++        max: "dataMax",
++        name: i === last ? web.axis : "",
++      };
++      if (i !== last) Object.assign(extra, { axisLabel: { show: false }, axisTick: { show: false } });
++      if (time) return timeAxis(web, extra);
++      return {
++        ...timeAxis(web, extra),
++        type: "value",
++        axisLabel: { show: i === last, color: web.colors.text },
++        axisPointer: {},
++      };
++    }),
++    yAxis: axes.map((i) => ({
++      type: "value",
++      gridIndex: i,
++      name: web.panels[i] ?? "",
++      nameLocation: "end",
++      nameGap: 8,
++      nameTextStyle: { align: "left", padding: [0, 0, 0, -64], fontSize: 12 },
++      axisLabel: { color: web.colors.text, fontSize: 12 },
++      axisLine: { show: false },
++      splitLine: { lineStyle: { color: web.colors.grid } },
++    })),
++    dataZoom: zoom(axes, web),
++    series: plan.lines.map((l, i) => {
++      const style = web.lines[i]!;
++      return {
++        type: "line",
++        name: names[i],
++        xAxisIndex: panelOf(l.measure),
++        yAxisIndex: panelOf(l.measure),
++        data: points(l, shift),
++        color: style.color,
++        symbol: "none",
++        symbolSize: 4,
++        showSymbol: true,
++        showAllSymbol: true,
++        connectNulls: false,
++        step: plan.steps ? "end" : false,
++        lineStyle: { width: 1.5, type: style.dash ?? "solid" },
++        emphasis: { disabled: true },
++      };
++    }),
++  };
++}
++
++/** How tall a chart likes to be at `width` pixels, before its row stretches it. */
++export function preferredHeight(chart: Chart, width: number): number {
++  switch (chart.plan.chart) {
++    case "timeline":
++      return chart.plan.lanes.reduce((n, l) => n + l.rows.length, 0) * 22 + 140;
++    case "flamechart":
++      return chart.plan.chart_rows * 34 + 120;
++    case "linechart": {
++      const n = chart.plan.panels.length;
++      return Math.max(280, width * 0.4 * (1 + 0.5 * (n - 1)) + 40);
++    }
++  }
++}
++
++/** The option for any chart, at `height` pixels. */
++export function option(chart: Chart, height: number): Option {
++  switch (chart.plan.chart) {
++    case "timeline":
++      return timeline(chart.plan, chart.web as BarsWeb);
++    case "flamechart":
++      return flamechart(chart.plan, chart.web as BarsWeb);
++    case "linechart":
++      return linechart(chart.plan, chart.web as LineWeb, height);
++  }
++}
+diff --git a/spikes/browser/src/index.html b/spikes/browser/src/index.html
+new file mode 100644
+index 0000000..dd74263
+--- /dev/null
++++ b/spikes/browser/src/index.html
+@@ -0,0 +1,29 @@
++<!doctype html>
++<html lang="en">
++<head>
++<meta charset="utf-8">
++<meta name="viewport" content="width=device-width">
++<title>render</title>
++<style>
++@font-face { font-family: Inter; src: url(/inter.ttf); }
++html { color-scheme: light; }
++html[data-theme="dark"] { color-scheme: dark; }
++body { margin: 0; font: 12px Inter, sans-serif; background: #fff; color: #333; }
++html[data-theme="dark"] body { background: #1f1f1f; color: #d0d0d0; }
++/* Two columns when each gets 560 px, as `render spike dashboard` does. */
++main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(560px, 100%), 1fr)); gap: 16px; }
++.cell { min-width: 0; display: flex; flex-direction: column; }
++.chart { flex: 1; min-height: 0; }
++.cell svg { display: block; }
++/* Our SVG names sans-serif; draw it in Inter, which render measured it with. */
++.cell svg text { font-family: Inter, sans-serif; }
++/* Warnings under an ECharts chart, as render draws them under its own. */
++.warnings { margin: 0 0 0 8px; padding: 0; list-style: none; color: #888; }
++.warnings li::before { content: "⚠ "; color: #d4a91b; }
++</style>
++</head>
++<body>
++<main></main>
++<script src="/app.js"></script>
++</body>
++</html>
+diff --git a/spikes/browser/src/page.ts b/spikes/browser/src/page.ts
+new file mode 100644
+index 0000000..d1ad2e7
+--- /dev/null
++++ b/spikes/browser/src/page.ts
+@@ -0,0 +1,223 @@
++// The page `render spike open` serves. `?mode=echarts` draws each plan with
++// ECharts; `?mode=svg` shows render's own SVG, drawn at the width of its
++// box and again when the box changes. `?theme=dark` asks for dark colors.
++// With `--live`, a live chart updates over Server-Sent Events.
++//
++// What it measured is in `window.spike`, for spikes/browser/shoot.ts.
++
++import { echarts, linechart, option, preferredHeight } from "./echarts.ts";
++import type { Chart, LinePlan, LineWeb, Plans } from "./types.ts";
++
++const query = new URLSearchParams(location.search);
++const mode = query.get("mode") === "svg" ? "svg" : "echarts";
++const theme = query.get("theme") === "dark" ? "dark" : "light";
++const LIVE_HEIGHT = 320;
++
++interface Update {
++  seq: number;
++  /** Parsing and drawing, until the page has laid out the update. */
++  handle: number;
++  /** The next frame's rendering on the main thread: from its animation
++   * frame callbacks until a message posted in them arrives. */
++  render: number;
++  /** From `render` starting the update until the page has laid it out. */
++  latency: number;
++  chars: number;
++}
++
++const spike = {
++  mode,
++  theme,
++  ready: false,
++  /** Each chart's first draw, in milliseconds. */
++  draws: [] as { chart: string; width: number; ms: number; server?: string | null }[],
++  live: [] as Update[],
++  /** The last 30 live updates, to see how well they'd compress. */
++  payloads: [] as string[],
++  charts: [] as echarts.ECharts[],
++};
++(window as unknown as { spike: typeof spike }).spike = spike;
++
++const grid = document.querySelector("main")!;
++document.documentElement.dataset.theme = theme;
++document.documentElement.dataset.mode = mode;
++
++function cell(): HTMLElement {
++  const el = document.createElement("div");
++  el.className = "cell";
++  grid.append(el);
++  return el;
++}
++
++/** Calls `f` once things stop changing for 100 ms. */
++function debounce(f: () => void): () => void {
++  let timer: ReturnType<typeof setTimeout> | undefined;
++  return () => {
++    clearTimeout(timer);
++    timer = setTimeout(f, 100);
++  };
++}
++
++// ECharts: each chart in a box at least as tall as it likes, stretched to
++// its row's height.
++function echartsCell(chart: Chart): void {
++  const box = cell();
++  const el = document.createElement("div");
++  el.className = "chart";
++  box.append(el);
++  if (chart.web.warnings.length) {
++    const warnings = document.createElement("ul");
++    warnings.className = "warnings";
++    for (const w of chart.web.warnings) warnings.append(Object.assign(document.createElement("li"), { textContent: w }));
++    box.append(warnings);
++  }
++  el.style.minHeight = `${preferredHeight(chart, box.clientWidth)}px`;
++  const t = performance.now();
++  const instance = echarts.init(el, null, { renderer: "canvas" });
++  instance.setOption(option(chart, el.clientHeight));
++  spike.draws.push({ chart: chart.plan.chart, width: el.clientWidth, ms: performance.now() - t });
++  spike.charts.push(instance);
++  let size = [el.clientWidth, el.clientHeight];
++  new ResizeObserver(() => {
++    if (size[0] === el.clientWidth && size[1] === el.clientHeight) return;
++    size = [el.clientWidth, el.clientHeight];
++    el.style.minHeight = `${preferredHeight(chart, box.clientWidth)}px`;
++    instance.resize();
++    if (chart.plan.chart === "linechart") instance.setOption(option(chart, el.clientHeight));
++  }).observe(el);
++}
++
++// SVG: render draws each chart at its box's width; charts sharing a row are
++// drawn again at the tallest one's height, as `render spike dashboard` does.
++interface SvgCell {
++  index: number;
++  box: HTMLElement;
++  width: number;
++}
++
++async function drawSvg(c: SvgCell, height?: number): Promise<number> {
++  const h = height ? `&h=${Math.ceil(height)}` : "";
++  const t = performance.now();
++  const response = await fetch(`/svg?i=${c.index}&w=${c.width}&theme=${theme}${h}`);
++  const svg = await response.text();
++  c.box.innerHTML = svg;
++  const el = c.box.querySelector("svg")!;
++  el.getBoundingClientRect();
++  if (!height) {
++    spike.draws.push({
++      chart: `svg ${c.index}`,
++      width: c.width,
++      ms: performance.now() - t,
++      server: response.headers.get("server-timing"),
++    });
++  }
++  return Number(el.getAttribute("height"));
++}
++
++async function drawAllSvg(cells: SvgCell[]): Promise<void> {
++  for (const c of cells) c.width = Math.floor(c.box.getBoundingClientRect().width);
++  const heights = await Promise.all(cells.map((c) => drawSvg(c)));
++  const rows = new Map<number, number[]>();
++  cells.forEach((c, i) => rows.set(c.box.offsetTop, [...(rows.get(c.box.offsetTop) ?? []), i]));
++  await Promise.all(
++    [...rows.values()].flatMap((row) => {
++      const tallest = Math.max(...row.map((i) => heights[i]!));
++      return row.filter((i) => heights[i]! < tallest).map((i) => drawSvg(cells[i]!, tallest));
++    }),
++  );
++}
++
++function svgCells(count: number): Promise<void> {
++  const cells: SvgCell[] = Array.from({ length: count }, (_, index) => ({ index, box: cell(), width: 0 }));
++  if (cells.length === 0) return Promise.resolve();
++  let widths = "";
++  const redraw = debounce(() => {
++    const now = cells.map((c) => Math.floor(c.box.getBoundingClientRect().width)).join();
++    if (now !== widths) {
++      widths = now;
++      void drawAllSvg(cells);
++    }
++  });
++  new ResizeObserver(redraw).observe(grid);
++  widths = cells.map((c) => Math.floor(c.box.getBoundingClientRect().width)).join();
++  return drawAllSvg(cells);
++}
++
++// Live: render pushes a plan, or SVG at this box's size, about 10 times a
++// second. Each event's id is its number and when render started it.
++function live(): void {
++  const box = cell();
++  box.classList.add("live");
++  const el = document.createElement("div");
++  el.className = "chart";
++  el.style.height = `${LIVE_HEIGHT}px`;
++  box.append(el);
++  let instance: echarts.ECharts | undefined;
++  if (mode === "echarts") {
++    instance = echarts.init(el, null, { renderer: "canvas" });
++    spike.charts.push(instance);
++    new ResizeObserver(() => instance!.resize()).observe(el);
++  }
++  const draw = (data: string) => {
++    if (instance) {
++      const { plan, web } = JSON.parse(data) as { plan: LinePlan; web: LineWeb };
++      instance.setOption(linechart(plan, web, LIVE_HEIGHT));
++    } else {
++      el.innerHTML = data;
++      el.firstElementChild!.getBoundingClientRect();
++    }
++  };
++  let source: EventSource | undefined;
++  let width = 0;
++  const connect = () => {
++    const w = Math.floor(el.getBoundingClientRect().width);
++    if (w === width) return;
++    width = w;
++    source?.close();
++    const url = `/events?mode=${mode}&w=${w}&h=${LIVE_HEIGHT}&theme=${theme}`;
++    source = new EventSource(url);
++    source.onmessage = (e: MessageEvent<string>) => {
++      const t = performance.now();
++      draw(e.data);
++      const done = performance.now();
++      const [seq, sent] = e.lastEventId.split(" ").map(Number);
++      spike.payloads.push(e.data);
++      if (spike.payloads.length > 30) spike.payloads.shift();
++      requestAnimationFrame(() => {
++        const frame = performance.now();
++        // A message posted now arrives once the browser has rendered the frame.
++        const channel = new MessageChannel();
++        channel.port1.onmessage = () => {
++          spike.live.push({
++            seq: seq!,
++            handle: done - t,
++            render: performance.now() - frame,
++            latency: performance.timeOrigin + done - sent!,
++            chars: e.data.length,
++          });
++        };
++        channel.port2.postMessage(null);
++      });
++    };
++  };
++  if (mode === "svg") new ResizeObserver(debounce(connect)).observe(el);
++  connect();
++}
++
++async function main(): Promise<void> {
++  const plans = (await (await fetch(`/plans.json?theme=${theme}`)).json()) as Plans;
++  await document.fonts.load(`12px Inter`);
++  const background = plans.charts[0]?.web.colors.background;
++  if (background) document.body.style.background = background;
++  if (mode === "echarts") {
++    plans.charts.forEach(echartsCell);
++  } else {
++    await svgCells(plans.charts.length);
++  }
++  if (plans.live) live();
++  spike.ready = true;
++}
++
++main().catch((e: unknown) => {
++  document.body.textContent = String(e);
++});
+diff --git a/spikes/browser/src/types.ts b/spikes/browser/src/types.ts
+new file mode 100644
+index 0000000..d0c73f0
+--- /dev/null
++++ b/spikes/browser/src/types.ts
+@@ -0,0 +1,104 @@
++// The plans `render --plan` prints, as far as the page reads them, and what
++// `render` adds to each for the page (`Plan::web`): colors, legend, titles,
++// and the zone's offsets.
++
++/** The zone times are drawn in: its offsets from UTC in milliseconds, each
++ * `[from, offset]`; `null` for times drawn as written. */
++export type Zone = { name: string; offsets: [number, number][] } | null;
++
++export interface Colors {
++  background: string | null;
++  text: string;
++  grid: string;
++  axis: string;
++  warning: string;
++  sign: string;
++}
++
++export interface Legend {
++  title: string | null;
++  entries: { label: string; color: string; dash?: [number, number] | null }[];
++}
++
++interface Web {
++  colors: Colors;
++  warnings: string[];
++  summary: string;
++  legend: Legend;
++  /** The x axis title, with the zone, as in `started_at → finished_at (PDT/PST)`. */
++  axis: string;
++  zone: Zone;
++}
++
++export interface BarsWeb extends Web {
++  /** A color for each key. */
++  keys: string[];
++  /** The color of spans without a key. */
++  none: string;
++}
++
++export interface LineWeb extends Web {
++  lines: { color: string; dash: [number, number] | null }[];
++  panels: (string | null)[];
++}
++
++export type Meaning = "good" | "bad" | "off" | "unknown" | "other" | { palette: number };
++
++export interface Key {
++  value: string;
++  meaning: Meaning;
++}
++
++export interface Span {
++  start: number;
++  end: number;
++  key?: number;
++  open?: boolean;
++}
++
++export interface TimelinePlan {
++  chart: "timeline";
++  domain: [number, number];
++  lanes: { name: string | null; rows: Span[][] }[];
++  keys: Key[];
++}
++
++export interface FlameSpan extends Span {
++  name: string;
++  row: number;
++  parent?: number;
++}
++
++export interface FlamePlan {
++  chart: "flamechart";
++  domain: [number, number];
++  spans: FlameSpan[];
++  chart_rows: number;
++  bands: { parent?: number; row: number; rows: number }[];
++  keys: Key[];
++}
++
++export interface LinePlan {
++  chart: "linechart";
++  x: { kind: "row" | "number" | "duration" | "datetime"; column?: string };
++  y: { column: string; kind: string }[];
++  panels: number[][];
++  lines: {
++    series: string | null;
++    measure: number;
++    segments: [number, number][][];
++    dots: [number, number][];
++  }[];
++  steps: boolean;
++}
++
++export type Chart =
++  | { plan: TimelinePlan; web: BarsWeb }
++  | { plan: FlamePlan; web: BarsWeb }
++  | { plan: LinePlan; web: LineWeb };
++
++/** What `/plans.json` answers. */
++export interface Plans {
++  live: boolean;
++  charts: Chart[];
++}
+diff --git a/spikes/browser/tsconfig.json b/spikes/browser/tsconfig.json
+new file mode 100644
+index 0000000..65e31c1
+--- /dev/null
++++ b/spikes/browser/tsconfig.json
+@@ -0,0 +1,23 @@
++{
++  // The repo's settings, for this folder's own packages. Node runs the .ts
++  // scripts directly; esbuild bundles src/ for the browser.
++  "include": ["**/*.ts"],
++  "exclude": ["node_modules", "dist"],
++  "compilerOptions": {
++    "noEmit": true,
++    "module": "nodenext",
++    "target": "esnext",
++    "lib": ["esnext", "dom"],
++    "types": ["node"],
++    "erasableSyntaxOnly": true,
++    "rewriteRelativeImportExtensions": true,
++    "noUncheckedIndexedAccess": true,
++    "exactOptionalPropertyTypes": true,
++    "strict": true,
++    "verbatimModuleSyntax": true,
++    "isolatedModules": true,
++    "noUncheckedSideEffectImports": true,
++    "moduleDetection": "force",
++    "skipLibCheck": true
++  }
++}
+diff --git a/src/charts/flamechart/draw.rs b/src/charts/flamechart/draw.rs
+index 2817eb9..919f94d 100644
+--- a/src/charts/flamechart/draw.rs
++++ b/src/charts/flamechart/draw.rs
+@@ -98,3 +98,25 @@ pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Scen
+         style,
+     )
+ }
++
++/// Spike: what a browser page needs besides the plan to draw it in our
++/// colors: a color for each key, the legend and the axis title.
++#[cfg(feature = "browser")]
++pub(crate) fn web(plan: &FlamePlan, theme: crate::draw::Theme) -> serde_json::Value {
++    let meaning = |key: Option<usize>| key.map_or(Meaning::Unknown, |k| plan.keys[k].meaning);
++    let states = theme::states(theme, plan.spans.iter().map(|s| meaning(s.key)));
++    let axis = match &plan.end {
++        End::Column { column } => format!("{} → {column}", plan.start),
++        End::Duration { column } => format!("{} + {column}", plan.start),
++        End::Changes => plan.start.clone(),
++    };
++    crate::charts::web::bars(
++        &plan.keys,
++        &states,
++        meaning(None),
++        plan.color.as_deref(),
++        &axis,
++        plan.zone.as_ref(),
++        plan.domain,
++    )
++}
+diff --git a/src/charts/linechart/draw.rs b/src/charts/linechart/draw.rs
+index dd2cae4..e3d3600 100644
+--- a/src/charts/linechart/draw.rs
++++ b/src/charts/linechart/draw.rs
+@@ -470,3 +470,66 @@ fn step_after(points: &[(f64, f64)]) -> Vec<(f64, f64)> {
+     out.extend(points.last());
+     out
+ }
++
++/// Spike: what a browser page needs besides the plan to draw it in our
++/// colors: each line's color and dashes, the legend, and the titles of the
++/// panels and the x axis.
++#[cfg(feature = "browser")]
++pub(crate) fn web(plan: &LinePlan, theme: crate::draw::Theme) -> serde_json::Value {
++    use crate::kit::svg::hex;
++    use serde_json::json;
++
++    let colors = theme::colors(theme);
++    let mut series: Vec<&str> = Vec::new();
++    for name in plan.lines.iter().filter_map(|l| l.series.as_deref()) {
++        if !series.contains(&name) {
++            series.push(name);
++        }
++    }
++    let dashed = !series.is_empty() && plan.panels.iter().any(|p| p.len() > 1);
++    let lines = theme::lines(
++        theme,
++        if series.is_empty() {
++            plan.y.len()
++        } else {
++            series.len()
++        },
++    );
++    let panel_of = |measure: usize| plan.panels.iter().position(|p| p.contains(&measure));
++    let dash_of = |measure: usize| {
++        let p = &plan.panels[panel_of(measure).unwrap_or(0)];
++        let i = p.iter().position(|&m| m == measure).unwrap_or(0);
++        if dashed {
++            DASHES[i % DASHES.len()]
++        } else {
++            None
++        }
++    };
++    let color_of = |line: &Line| match &line.series {
++        Some(name) => lines.color(series.iter().position(|s| s == name).unwrap_or(0)),
++        None => lines.color(line.measure),
++    };
++    let (title, entries) = legend(plan, &series, &colors, &lines, dashed, &dash_of);
++    let domain = x_domain(plan);
++    let zone = match &plan.x {
++        X::Datetime { zone, .. } => zone.as_ref(),
++        _ => None,
++    };
++    json!({
++        "lines": plan.lines.iter().map(|l| json!({
++            "color": hex(color_of(l)),
++            "dash": dash_of(l.measure).map(|(on, off)| [on, off]),
++        })).collect::<Vec<_>>(),
++        "legend": {
++            "title": title,
++            "entries": entries.iter().map(|e| json!({
++                "label": e.label,
++                "color": hex(e.color),
++                "dash": e.dash.map(|(on, off)| [on, off]),
++            })).collect::<Vec<_>>(),
++        },
++        "panels": plan.panels.iter().map(|p| panel_title(plan, p, series.is_empty())).collect::<Vec<_>>(),
++        "axis": x_title(plan, domain),
++        "zone": crate::charts::web::zone_offsets(zone, domain.0, domain.1),
++    })
++}
+diff --git a/src/charts/mod.rs b/src/charts/mod.rs
+index 9d9c94a..3491f8b 100644
+--- a/src/charts/mod.rs
++++ b/src/charts/mod.rs
+@@ -9,6 +9,8 @@ pub mod common;
+ pub mod flamechart;
+ pub mod linechart;
+ pub mod timeline;
++#[cfg(feature = "browser")]
++mod web;
+ 
+ use serde::Serialize;
+ use serde::de::DeserializeOwned;
+diff --git a/src/charts/timeline/draw.rs b/src/charts/timeline/draw.rs
+index b7a8f5e..38a041e 100644
+--- a/src/charts/timeline/draw.rs
++++ b/src/charts/timeline/draw.rs
+@@ -74,3 +74,26 @@ pub(crate) fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> S
+         style,
+     )
+ }
++
++/// Spike: what a browser page needs besides the plan to draw it in our
++/// colors: a color for each key, the legend and the axis title.
++#[cfg(feature = "browser")]
++pub(crate) fn web(plan: &TimelinePlan, theme: crate::draw::Theme) -> serde_json::Value {
++    let meaning = |key: Option<usize>| key.map_or(Meaning::Palette(0), |k| plan.keys[k].meaning);
++    let spans = || plan.lanes.iter().flat_map(|l| &l.rows).flatten();
++    let states = theme::states(theme, spans().map(|span| meaning(span.key)));
++    let axis = match &plan.end {
++        End::Column { column } => format!("{} → {column}", plan.start),
++        End::Duration { column } => format!("{} + {column}", plan.start),
++        End::Changes => plan.start.clone(),
++    };
++    crate::charts::web::bars(
++        &plan.keys,
++        &states,
++        meaning(None),
++        plan.color.as_deref(),
++        &axis,
++        plan.zone.as_ref(),
++        plan.domain,
++    )
++}
+diff --git a/src/charts/web.rs b/src/charts/web.rs
+new file mode 100644
+index 0000000..2cf60c9
+--- /dev/null
++++ b/src/charts/web.rs
+@@ -0,0 +1,78 @@
++//! Spike: what a browser page needs besides a plan to draw it as `render`
++//! does. Plans hold no colors, so this gives the theme's colors for each
++//! key or line; and pages draw times only in UTC or the browser's zone, so
++//! this gives the plan's zone as offsets to add.
++
++use serde_json::{Value, json};
++
++use super::Plan;
++use crate::draw::{Theme, theme};
++use crate::kit::svg::hex;
++use crate::kit::zone::Zone;
++use crate::plan::Meaning;
++use crate::plan::spans::Key;
++
++impl Plan {
++    /// The colors, legend, titles and zone offsets a page needs to draw
++    /// this plan in `theme`.
++    pub fn web(&self, theme: Theme) -> Value {
++        let mut out = match self {
++            Plan::Linechart(plan) => super::linechart::draw::web(plan, theme),
++            Plan::Timeline(plan) => super::timeline::draw::web(plan, theme),
++            Plan::Flamechart(plan) => super::flamechart::draw::web(plan, theme),
++        };
++        let colors = theme::colors(theme);
++        out["colors"] = json!({
++            "background": colors.background.map(hex),
++            "text": hex(colors.text),
++            "grid": hex(colors.grid),
++            "axis": hex(colors.axis),
++            "warning": hex(colors.warning),
++            "sign": hex(colors.sign),
++        });
++        out["warnings"] = self.warnings().into();
++        out["summary"] = self.summary().into();
++        out
++    }
++}
++
++/// The colors of a timeline's or flame chart's keys, its legend, and its
++/// axis title with the zone.
++pub(crate) fn bars(
++    keys: &[Key],
++    states: &theme::States,
++    none: Meaning,
++    legend_title: Option<&str>,
++    axis: &str,
++    zone: Option<&Zone>,
++    domain: [f64; 2],
++) -> Value {
++    let mut legend: Vec<Value> = keys
++        .iter()
++        .filter(|k| k.meaning != Meaning::Other)
++        .map(|k| json!({ "label": k.value, "color": hex(states.color(k.meaning)) }))
++        .collect();
++    let others = keys.iter().filter(|k| k.meaning == Meaning::Other).count();
++    if others > 0 {
++        legend.push(json!({
++            "label": format!("{others} others"),
++            "color": hex(states.color(Meaning::Other)),
++        }));
++    }
++    json!({
++        "keys": keys.iter().map(|k| hex(states.color(k.meaning))).collect::<Vec<_>>(),
++        "none": hex(states.color(none)),
++        "legend": { "title": legend_title, "entries": legend },
++        "axis": crate::draw::axes::time_title(axis, zone, domain[0], domain[1]),
++        "zone": zone_offsets(zone, domain[0], domain[1]),
++    })
++}
++
++/// A zone's name and its offsets between two instants, or `null` for times
++/// drawn as written.
++pub(crate) fn zone_offsets(zone: Option<&Zone>, low: f64, high: f64) -> Value {
++    match zone {
++        Some(zone) => json!({ "name": zone.name(), "offsets": zone.offsets(low, high) }),
++        None => Value::Null,
++    }
++}
+diff --git a/src/kit/svg/font.rs b/src/kit/svg/font.rs
+index 6a8a77e..1393c34 100644
+--- a/src/kit/svg/font.rs
++++ b/src/kit/svg/font.rs
+@@ -8,7 +8,7 @@ use std::sync::OnceLock;
+ use ab_glyph::{Font as _, FontRef};
+ use resvg::usvg::{Font, FontData, FontKey, FontResolver};
+ 
+-static INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
++pub(super) static INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
+ 
+ /// The family name the canvas writes into the SVG; resvg draws it in Inter.
+ pub(super) const FAMILY: &str = "sans-serif";
+diff --git a/src/kit/svg/mod.rs b/src/kit/svg/mod.rs
+index 391607a..0f4a5a4 100644
+--- a/src/kit/svg/mod.rs
++++ b/src/kit/svg/mod.rs
+@@ -376,6 +376,12 @@ impl Scene {
+     }
+ }
+ 
++/// Spike: the embedded font, for a page to draw text in as we do.
++#[cfg(feature = "browser")]
++pub fn font() -> &'static [u8] {
++    font::INTER
++}
++
+ /// A pixmap as PNG bytes: straight alpha, as tiny-skia's own encoder writes.
+ pub fn encode(pixmap: &resvg::tiny_skia::Pixmap, compression: Compression) -> Vec<u8> {
+     let mut data = Vec::with_capacity(pixmap.data().len());
+@@ -407,7 +413,8 @@ fn num(v: f64) -> String {
+     if s == "-0" { "0".to_owned() } else { s.to_owned() }
+ }
+ 
+-fn hex(RGBColor(r, g, b): RGBColor) -> String {
++/// A color as CSS writes it: `#RRGGBB`.
++pub fn hex(RGBColor(r, g, b): RGBColor) -> String {
+     format!("#{r:02X}{g:02X}{b:02X}")
+ }
+ 
+diff --git a/src/kit/zone.rs b/src/kit/zone.rs
+index 59f80f7..577173e 100644
+--- a/src/kit/zone.rs
++++ b/src/kit/zone.rs
+@@ -202,6 +202,27 @@ impl Zone {
+         }
+         names.join("/")
+     }
++
++    /// Spike: the zone's offsets from UTC between two instants, as
++    /// `[from, offset]` pairs in milliseconds: the offset at `low`, then one
++    /// pair for each change up to `high`. A page that can only draw in UTC
++    /// adds them to show local times.
++    #[cfg(feature = "browser")]
++    pub fn offsets(&self, low: f64, high: f64) -> Vec<[i64; 2]> {
++        let Ok(start) = Timestamp::from_millisecond(low as i64) else {
++            return vec![[low as i64, 0]];
++        };
++        let ms = |seconds: i32| i64::from(seconds) * 1000;
++        let mut out = vec![[low as i64, ms(self.tz.to_offset(start).seconds())]];
++        for change in self.tz.following(start) {
++            let at = change.timestamp().as_millisecond();
++            if at as f64 > high {
++                break;
++            }
++            out.push([at, ms(change.offset().seconds())]);
++        }
++        out
++    }
+ }
+ 
+ impl Default for Zone {
+diff --git a/src/spike.rs b/src/spike.rs
+index 8278e2e..286f06b 100644
+--- a/src/spike.rs
++++ b/src/spike.rs
+@@ -1,7 +1,8 @@
+ //! Spike: hidden commands for the renderer bakeoff. `render spike dashboard`
+ //! draws four plans as one image that reflows with the width, and
+ //! `render spike live` redraws a line chart in place with kitty image ids,
+-//! timing each step of each frame.
++//! timing each step of each frame. With the `browser` feature,
++//! `render spike open` serves the plans to a page in the browser.
+ 
+ use std::io::{self, Write};
+ use std::path::{Path, PathBuf};
+@@ -15,6 +16,9 @@ use render_press::kit::svg::{self, Compression, Scene};
+ use render_press::kit::terminal;
+ use render_press::plan::{Options, Zone};
+ 
++#[cfg(feature = "browser")]
++mod open;
++
+ #[derive(clap::Subcommand)]
+ pub(crate) enum Spike {
+     /// Draw up to four plans from `--plan` in a grid: two columns when
+@@ -44,6 +48,25 @@ pub(crate) enum Spike {
+         #[arg(long)]
+         null: bool,
+     },
++    /// Serve a page on 127.0.0.1 that draws the plans in the browser, with
++    /// ECharts or as our own SVG; with --live, a live chart pushed over
++    /// Server-Sent Events
++    #[cfg(feature = "browser")]
++    Open {
++        /// Add a live chart of synthetic metrics, updated 10 times a second
++        #[arg(long)]
++        live: bool,
++        /// The port to listen on; any free one by default
++        #[arg(long, default_value_t = 0)]
++        port: u16,
++        /// Stop after this many seconds
++        #[arg(long)]
++        seconds: Option<u64>,
++        /// Open the page in the browser, as `render --open` would
++        #[arg(long)]
++        launch: bool,
++        plans: Vec<PathBuf>,
++    },
+ }
+ 
+ pub(crate) fn run(spike: Spike) -> Result<(), String> {
+@@ -56,6 +79,14 @@ pub(crate) fn run(spike: Spike) -> Result<(), String> {
+             rows,
+             null,
+         } => live(fps, frames, cols, rows, null),
++        #[cfg(feature = "browser")]
++        Spike::Open {
++            live,
++            port,
++            seconds,
++            launch,
++            plans,
++        } => open::open(&plans, live, port, seconds, launch),
+     }
+ }
+ 
+@@ -96,7 +127,11 @@ fn terminal_theme() -> Theme {
+ /// gets at least `MIN_CELL`, else one. Charts in a row are drawn twice: once
+ /// to find the tallest, then all at that height, so their axes line up.
+ pub(crate) fn layout(plans: &[Plan], width: f64, theme: Theme) -> Scene {
+-    let columns = if (width - GAP) / 2.0 >= MIN_CELL { 2 } else { 1 };
++    let columns = if (width - GAP) / 2.0 >= MIN_CELL {
++        2
++    } else {
++        1
++    };
+     let cell = ((width - GAP * (columns as f64 - 1.0)) / columns as f64).floor();
+     let style = |height| Style {
+         theme,
+@@ -234,6 +269,22 @@ impl Metrics {
+         }
+         out
+     }
++
++    /// A line chart of the metrics, planned from CSV as `render linechart`
++    /// plans it.
++    fn plan(&self) -> Plan {
++        let table = input::read(self.csv().as_bytes()).expect("synthetic CSV reads");
++        let request = Request::Linechart(linechart::Flags {
++            x: None,
++            y: Vec::new(),
++            by: Vec::new(),
++        });
++        let options = Options {
++            detect_types: true,
++            zone: Zone::local(),
++        };
++        charts::plan(table, &request, options).expect("synthetic data plans")
++    }
+ }
+ 
+ /// Times for one frame, in milliseconds.
+@@ -255,17 +306,7 @@ fn ms(since: Instant) -> f64 {
+ fn frame(metrics: &Metrics, style: &Style) -> (Vec<u8>, Steps) {
+     let mut steps = Steps::default();
+     let t = Instant::now();
+-    let table = input::read(metrics.csv().as_bytes()).expect("synthetic CSV reads");
+-    let request = Request::Linechart(linechart::Flags {
+-        x: None,
+-        y: Vec::new(),
+-        by: Vec::new(),
+-    });
+-    let options = Options {
+-        detect_types: true,
+-        zone: Zone::local(),
+-    };
+-    let plan = charts::plan(table, &request, options).expect("synthetic data plans");
++    let plan = metrics.plan();
+     steps.plan = ms(t);
+     let t = Instant::now();
+     let scene = plan.scene(style);
+diff --git a/src/spike/open.rs b/src/spike/open.rs
+new file mode 100644
+index 0000000..e6a0bcd
+--- /dev/null
++++ b/src/spike/open.rs
+@@ -0,0 +1,301 @@
++//! Spike: `render spike open`, a page served on 127.0.0.1 with only the
++//! standard library. The page draws each plan with ECharts, or shows our own
++//! SVG drawn at the width of its box; with `--live`, `render` pushes a live
++//! chart to it over Server-Sent Events, as a plan or as SVG.
++//!
++//! - `/` and `/app.js`: the page and its code, with ECharts, built by
++//!   `pnpm build` in spikes/browser and embedded gzipped.
++//! - `/inter.ttf`: the embedded font, so the page draws text as we do.
++//! - `/plans.json?theme=light`: the plans, each with its colors, legend,
++//!   titles and zone offsets.
++//! - `/svg?i=0&w=800&h=400&theme=light`: plan `i` as our SVG, `w` CSS pixels
++//!   wide, and `h` tall if given.
++//! - `/events?mode=echarts|svg&w=800&h=320&theme=light&fps=10`: the live
++//!   chart, as a plan or as SVG; `render` prints how long each update took
++//!   when the page goes.
++
++use std::io::{self, BufRead, BufReader, Write};
++use std::net::{TcpListener, TcpStream};
++use std::path::PathBuf;
++use std::sync::Arc;
++use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
++
++use render_press::charts::Plan;
++use render_press::draw::{Height, Style, Theme};
++use render_press::kit::svg;
++use serde_json::json;
++
++use super::{Metrics, ms, read_plan};
++
++static PAGE: &[u8] = include_bytes!(concat!(
++    env!("CARGO_MANIFEST_DIR"),
++    "/spikes/browser/dist/index.html.gz"
++));
++static APP: &[u8] = include_bytes!(concat!(
++    env!("CARGO_MANIFEST_DIR"),
++    "/spikes/browser/dist/app.js.gz"
++));
++
++struct Server {
++    plans: Vec<Plan>,
++    live: bool,
++}
++
++pub(super) fn open(
++    paths: &[PathBuf],
++    live: bool,
++    port: u16,
++    seconds: Option<u64>,
++    launch: bool,
++) -> Result<(), String> {
++    let plans = paths
++        .iter()
++        .map(|p| read_plan(p))
++        .collect::<Result<Vec<_>, _>>()?;
++    if plans.is_empty() && !live {
++        return Err("render spike open: give plans from --plan, or --live".to_owned());
++    }
++    let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| e.to_string())?;
++    let url = format!(
++        "http://{}/",
++        listener.local_addr().map_err(|e| e.to_string())?
++    );
++    println!("{url}?mode=echarts");
++    println!("{url}?mode=svg");
++    io::stdout().flush().map_err(|e| e.to_string())?;
++    if launch {
++        let opener = if cfg!(target_os = "macos") {
++            "open"
++        } else {
++            "xdg-open"
++        };
++        let _ = std::process::Command::new(opener).arg(&url).spawn();
++    }
++    if let Some(seconds) = seconds {
++        std::thread::spawn(move || {
++            std::thread::sleep(Duration::from_secs(seconds));
++            eprintln!("render spike open: stopping after {seconds} s");
++            std::process::exit(0);
++        });
++    }
++    let server = Arc::new(Server { plans, live });
++    for stream in listener.incoming() {
++        let Ok(stream) = stream else { continue };
++        let server = Arc::clone(&server);
++        std::thread::spawn(move || {
++            let _ = handle(&server, stream);
++        });
++    }
++    Ok(())
++}
++
++/// The value of `name` in a query string, as written.
++fn param<'a>(query: &'a str, name: &str) -> Option<&'a str> {
++    query
++        .split('&')
++        .find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))
++}
++
++fn handle(server: &Server, mut stream: TcpStream) -> io::Result<()> {
++    let mut reader = BufReader::new(stream.try_clone()?);
++    let mut request = String::new();
++    reader.read_line(&mut request)?;
++    loop {
++        let mut header = String::new();
++        if reader.read_line(&mut header)? <= 2 {
++            break;
++        }
++    }
++    let target = request.split_whitespace().nth(1).unwrap_or("/");
++    let (path, query) = target.split_once('?').unwrap_or((target, ""));
++    let theme: Theme = param(query, "theme")
++        .and_then(|t| t.parse().ok())
++        .unwrap_or(Theme::Light);
++    let number = |name| param(query, name).and_then(|v| v.parse::<u32>().ok());
++    match path {
++        "/" => send(&mut stream, "text/html; charset=utf-8", true, PAGE, ""),
++        "/app.js" => send(&mut stream, "text/javascript", true, APP, ""),
++        "/inter.ttf" => send(&mut stream, "font/ttf", false, svg::font(), ""),
++        "/plans.json" => {
++            let charts: Vec<_> = server
++                .plans
++                .iter()
++                .map(|plan| json!({ "plan": plan, "web": plan.web(theme) }))
++                .collect();
++            let body = json!({ "live": server.live, "charts": charts }).to_string();
++            send(&mut stream, "application/json", false, body.as_bytes(), "")
++        }
++        "/svg" => {
++            let Some(plan) = number("i").and_then(|i| server.plans.get(i as usize)) else {
++                return send_status(&mut stream, "404 Not Found");
++            };
++            let style = Style {
++                theme,
++                width: number("w").unwrap_or(800).max(100),
++                height: number("h").map_or(Height::Auto, Height::Fill),
++            };
++            let t = Instant::now();
++            let scene = plan.scene(&style);
++            let draw = ms(t);
++            let t = Instant::now();
++            let body = scene.svg();
++            let write = ms(t);
++            let timing = format!("Server-Timing: draw;dur={draw:.2}, svg;dur={write:.2}\r\n");
++            send(
++                &mut stream,
++                "image/svg+xml",
++                false,
++                body.as_bytes(),
++                &timing,
++            )
++        }
++        "/events" if server.live => {
++            let mode = match param(query, "mode") {
++                Some("svg") => Mode::Svg,
++                _ => Mode::Echarts,
++            };
++            let style = Style {
++                theme,
++                width: number("w").unwrap_or(800).max(100),
++                height: Height::Fill(number("h").unwrap_or(320)),
++            };
++            events(stream, mode, style, number("fps").unwrap_or(10))
++        }
++        "/favicon.ico" => send_status(&mut stream, "204 No Content"),
++        _ => send_status(&mut stream, "404 Not Found"),
++    }
++}
++
++fn send(
++    stream: &mut TcpStream,
++    kind: &str,
++    gzipped: bool,
++    body: &[u8],
++    extra: &str,
++) -> io::Result<()> {
++    let encoding = if gzipped {
++        "Content-Encoding: gzip\r\n"
++    } else {
++        ""
++    };
++    write!(
++        stream,
++        "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n{encoding}{extra}Cache-Control: no-store\r\nConnection: close\r\n\r\n",
++        body.len()
++    )?;
++    stream.write_all(body)
++}
++
++fn send_status(stream: &mut TcpStream, status: &str) -> io::Result<()> {
++    write!(
++        stream,
++        "HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
++    )
++}
++
++#[derive(Clone, Copy, PartialEq)]
++enum Mode {
++    /// The plan as JSON, for the page to draw with ECharts.
++    Echarts,
++    /// Our own SVG, drawn at the size the page asked for.
++    Svg,
++}
++
++/// Times for one update, in milliseconds.
++#[derive(Default, Clone, Copy)]
++struct Steps {
++    plan: f64,
++    /// Drawing the scene, for SVG.
++    draw: f64,
++    /// Writing the SVG or the JSON.
++    serialize: f64,
++    write: f64,
++    bytes: usize,
++}
++
++/// Pushes the live chart `fps` times a second until the page goes, each
++/// update an event whose id is its number and the time it started, in
++/// milliseconds since 1970, so the page can time the whole trip.
++fn events(mut stream: TcpStream, mode: Mode, style: Style, fps: u32) -> io::Result<()> {
++    stream.set_nodelay(true)?;
++    stream.write_all(
++        b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\n\r\n",
++    )?;
++    let mut metrics = Metrics::new();
++    let period = Duration::from_secs_f64(1.0 / f64::from(fps.max(1)));
++    let started = Instant::now();
++    let mut all = Vec::new();
++    for n in 0_u32.. {
++        if let Some(wait) = (started + period * n).checked_duration_since(Instant::now()) {
++            std::thread::sleep(wait);
++        }
++        metrics.step();
++        let sent = SystemTime::now()
++            .duration_since(UNIX_EPOCH)
++            .map_or(0.0, |d| d.as_secs_f64() * 1000.0);
++        let mut steps = Steps::default();
++        let t = Instant::now();
++        let plan = metrics.plan();
++        steps.plan = ms(t);
++        let data = match mode {
++            Mode::Svg => {
++                let t = Instant::now();
++                let scene = plan.scene(&style);
++                steps.draw = ms(t);
++                let t = Instant::now();
++                // An event's data is one line here; SVG needs no newlines.
++                let svg = scene.svg().replace('\n', "");
++                steps.serialize = ms(t);
++                svg
++            }
++            Mode::Echarts => {
++                let t = Instant::now();
++                let json = json!({ "plan": plan, "web": plan.web(style.theme) }).to_string();
++                steps.serialize = ms(t);
++                json
++            }
++        };
++        let event = format!("id: {n} {sent:.3}\ndata: {data}\n\n");
++        let t = Instant::now();
++        if stream.write_all(event.as_bytes()).is_err() {
++            break;
++        }
++        steps.write = ms(t);
++        steps.bytes = event.len();
++        all.push(steps);
++    }
++    report(&all, mode, &style, started.elapsed().as_secs_f64());
++    Ok(())
++}
++
++fn report(all: &[Steps], mode: Mode, style: &Style, elapsed: f64) {
++    if all.is_empty() {
++        return;
++    }
++    let quantiles = |f: fn(&Steps) -> f64| {
++        let mut v: Vec<f64> = all.iter().map(f).collect();
++        v.sort_by(f64::total_cmp);
++        (v[v.len() / 2], v[v.len() * 95 / 100])
++    };
++    let mut out = format!(
++        "live {} at {} css px: {} updates in {elapsed:.1} s\n",
++        if mode == Mode::Svg { "svg" } else { "echarts" },
++        style.width,
++        all.len()
++    );
++    for (name, f) in [
++        ("plan", (|s: &Steps| s.plan) as fn(&Steps) -> f64),
++        ("draw", |s| s.draw),
++        ("serialize", |s| s.serialize),
++        ("write", |s| s.write),
++        ("total", |s| s.plan + s.draw + s.serialize + s.write),
++    ] {
++        let (median, p95) = quantiles(f);
++        out.push_str(&format!(
++            "  {name:<9} median {median:6.2} ms  p95 {p95:6.2} ms\n"
++        ));
++    }
++    let (bytes, _) = quantiles(|s| s.bytes as f64);
++    out.push_str(&format!("  bytes     median {:.1} KB\n", bytes / 1024.0));
++    eprint!("{out}");
++}
+diff --git a/tsconfig.json b/tsconfig.json
+index 7815ffc..aeb5b5f 100644
+--- a/tsconfig.json
++++ b/tsconfig.json
+@@ -1,9 +1,10 @@
+ {
+   // Visit https://aka.ms/tsconfig to read more about this file
+   // One config for every .ts file in the repo, except research spikes, which
+-  // are a record and don't need to keep working.
++  // are a record and don't need to keep working, and the bakeoff's spikes/,
++  // whose folders have packages and settings of their own.
+   "include": ["**/*.ts"],
+-  "exclude": ["node_modules", "target", "docs/research"],
++  "exclude": ["node_modules", "target", "docs/research", "spikes"],
+   "compilerOptions": {
+     // Node runs the .ts files directly, so tsc only type-checks.
+     "noEmit": true,
+-- 
+2.56.1
+
+
+From e83ff9ce9080e8afa1158cbef2b54569ccb94c7d Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 13:51:18 -0800
+Subject: [PATCH 2/5] Spike: write plans for the page as --plan does, which
+ saves 50 KB
+
+Also time the page's draws over reloads, check the zone shift against
+browsers in other zones, and measure how well live updates compress.
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+---
+ spikes/browser/shoot.ts       | 22 ++++++++++++++++++++--
+ spikes/browser/src/echarts.ts | 12 ++++++++----
+ src/spike/open.rs             | 23 +++++++++++++++--------
+ 3 files changed, 43 insertions(+), 14 deletions(-)
+
+diff --git a/spikes/browser/shoot.ts b/spikes/browser/shoot.ts
+index ad20e72..8398db4 100644
+--- a/spikes/browser/shoot.ts
++++ b/spikes/browser/shoot.ts
+@@ -169,13 +169,31 @@ async function timeline(browser: Browser) {
+         out["zoom after drag"] = await zoom();
+         await shot(page, "timeline-echarts-pan.png");
+         // Browsers in other zones draw the same times.
+-        const reference = await (await open(browser, `${server.url}?mode=echarts`, 800)).screenshot();
++        const image = (p: Page) => p.evaluate(() => (window as any).spike.charts[0].getDataURL({ pixelRatio: 2 }));
++        const home = await open(browser, `${server.url}?mode=echarts`, 800);
++        const reference = await image(home);
++        await home.context().close();
+         for (const zone of ["Asia/Tokyo", "UTC"]) {
+           const other = await open(browser, `${server.url}?mode=echarts`, 800, zone);
+           out[`labels, ${zone}`] = await labels(other);
+-          out[`same pixels in ${zone}`] = Buffer.compare(reference, await other.screenshot()) === 0;
++          out[`same pixels in ${zone}`] = reference === (await image(other));
++          await shot(other, `timeline-echarts-${zone.replace("/", "-")}.png`);
+           await other.context().close();
+         }
++        const unshifted = await open(browser, `${server.url}?mode=echarts&zone=browser`, 800, "Asia/Tokyo");
++        out["labels, Asia/Tokyo, unshifted"] = await labels(unshifted);
++        await shot(unshifted, "timeline-echarts-Asia-Tokyo-unshifted.png");
++        await unshifted.context().close();
++        // Nightly runs start at 03:00 UTC: 20:00 in PDT, then 19:00 in PST.
++        out["nightly runs, UTC → shown"] = await page.evaluate(() => {
++          const option = (window as any).spike.charts[0].getOption();
++          const runs = option.series
++            .flatMap((s: any) => s.data)
++            .filter((d: any[]) => d[3] === "nightly")
++            .sort((a: number[], b: number[]) => a[4]! - b[4]!);
++          const iso = (t: number) => new Date(t).toISOString().slice(5, 16).replace("T", " ");
++          return [runs[25], runs[35]].map((d: number[]) => `${iso(d[4]!)} → ${iso(d[1]!)}`);
++        });
+       }
+       await page.context().close();
+     }
+diff --git a/spikes/browser/src/echarts.ts b/spikes/browser/src/echarts.ts
+index 1e6786d..bb0b855 100644
+--- a/spikes/browser/src/echarts.ts
++++ b/spikes/browser/src/echarts.ts
+@@ -35,11 +35,15 @@ type Rect = { x: number; y: number; width: number; height: number };
+ 
+ const FONT = "Inter";
+ 
++/** `?zone=browser` draws in the browser's zone, without shifting, as
++ * ECharts does by default, to compare. */
++const UTC = new URLSearchParams(globalThis.location?.search).get("zone") !== "browser";
++
+ /** A function adding the zone's offset at each instant. */
+ export function shifter(zone: Zone): (t: number) => number {
+   const offsets = zone?.offsets ?? [];
+   const first = offsets[0];
+-  if (!first) return (t) => t;
++  if (!first || !UTC) return (t) => t;
+   return (t) => {
+     let offset = first[1];
+     for (const [from, o] of offsets) {
+@@ -63,7 +67,7 @@ const TIME_LABELS = {
+ };
+ 
+ /** A shifted time, as local time. */
+-const when = (t: number) => echarts.time.format(t, "{MMM} {dd} {HH}:{mm}:{ss}", true);
++const when = (t: number) => echarts.time.format(t, "{MMM} {dd} {HH}:{mm}:{ss}", UTC);
+ 
+ function duration(ms: number): string {
+   const s = Math.round(ms / 1000);
+@@ -120,7 +124,7 @@ function legend(
+ function base(web: BarsWeb | LineWeb): Option {
+   return {
+     animation: false,
+-    useUTC: true,
++    useUTC: UTC,
+     backgroundColor: "transparent",
+     textStyle: { fontFamily: FONT, fontSize: 12, color: web.colors.text },
+   };
+@@ -160,7 +164,7 @@ function zoom(axes: number[], web: BarsWeb | LineWeb): Option[] {
+       bottom: 6,
+       borderColor: web.colors.grid,
+       textStyle: { color: web.colors.text, fontFamily: FONT },
+-      labelFormatter: (v: number) => echarts.time.format(v, "{MMM} {dd} {HH}:{mm}", true),
++      labelFormatter: (v: number) => echarts.time.format(v, "{MMM} {dd} {HH}:{mm}", UTC),
+     },
+   ];
+ }
+diff --git a/src/spike/open.rs b/src/spike/open.rs
+index e6a0bcd..4e91022 100644
+--- a/src/spike/open.rs
++++ b/src/spike/open.rs
+@@ -23,7 +23,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+ use render_press::charts::Plan;
+ use render_press::draw::{Height, Style, Theme};
+ use render_press::kit::svg;
+-use serde_json::json;
+ 
+ use super::{Metrics, ms, read_plan};
+ 
+@@ -117,12 +116,12 @@ fn handle(server: &Server, mut stream: TcpStream) -> io::Result<()> {
+         "/app.js" => send(&mut stream, "text/javascript", true, APP, ""),
+         "/inter.ttf" => send(&mut stream, "font/ttf", false, svg::font(), ""),
+         "/plans.json" => {
+-            let charts: Vec<_> = server
+-                .plans
+-                .iter()
+-                .map(|plan| json!({ "plan": plan, "web": plan.web(theme) }))
+-                .collect();
+-            let body = json!({ "live": server.live, "charts": charts }).to_string();
++            let charts: Vec<_> = server.plans.iter().map(|p| chart(p, theme)).collect();
++            let body = format!(
++                r#"{{"live":{},"charts":[{}]}}"#,
++                server.live,
++                charts.join(",")
++            );
+             send(&mut stream, "application/json", false, body.as_bytes(), "")
+         }
+         "/svg" => {
+@@ -166,6 +165,14 @@ fn handle(server: &Server, mut stream: TcpStream) -> io::Result<()> {
+     }
+ }
+ 
++/// A plan and what the page needs to draw it, as JSON. The plan is written as
++/// `--plan` writes it, which keeps the program smaller than going through
++/// `serde_json::Value`.
++fn chart(plan: &Plan, theme: Theme) -> String {
++    let plan_json = serde_json::to_string(plan).expect("plans serialize");
++    format!(r#"{{"plan":{plan_json},"web":{}}}"#, plan.web(theme))
++}
++
+ fn send(
+     stream: &mut TcpStream,
+     kind: &str,
+@@ -250,7 +257,7 @@ fn events(mut stream: TcpStream, mode: Mode, style: Style, fps: u32) -> io::Resu
+             }
+             Mode::Echarts => {
+                 let t = Instant::now();
+-                let json = json!({ "plan": plan, "web": plan.web(style.theme) }).to_string();
++                let json = chart(&plan, style.theme);
+                 steps.serialize = ms(t);
+                 json
+             }
+-- 
+2.56.1
+
+
+From 39aef18171a64f1d5c4914fb54dc4ff5df4d67b3 Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 13:52:18 -0800
+Subject: [PATCH 3/5] Spike: test the zone offsets the page shifts times by
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+---
+ src/kit/zone.rs | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/src/kit/zone.rs b/src/kit/zone.rs
+index 577173e..7d5744f 100644
+--- a/src/kit/zone.rs
++++ b/src/kit/zone.rs
+@@ -334,4 +334,18 @@ mod tests {
+         assert_eq!(sao_paulo.abbreviations(summer, next_summer), "UTC-03");
+         assert_eq!(Zone::utc().abbreviations(summer, next_summer), "UTC");
+     }
++
++    #[cfg(feature = "browser")]
++    #[test]
++    fn offsets_change_where_the_zone_does() {
++        let ms = |s: &str| micros(s) / 1000;
++        let la = Zone::named(LA).unwrap();
++        let (low, high) = (ms("2026-10-01T00:00:00Z"), ms("2026-12-01T00:00:00Z"));
++        let hour = 3_600_000;
++        assert_eq!(
++            la.offsets(low as f64, high as f64),
++            [[low, -7 * hour], [ms("2026-11-01T09:00:00Z"), -8 * hour]]
++        );
++        assert_eq!(Zone::utc().offsets(low as f64, high as f64), [[low, 0]]);
++    }
+ }
+-- 
+2.56.1
+
+
+From f6a6788898466ff25bd67f8a2b48354249c7db22 Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 13:56:28 -0800
+Subject: [PATCH 4/5] Spike: screenshot dark themes and a narrower live chart,
+ and time page loads
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+---
+ spikes/browser/shoot.ts    | 10 ++++++++++
+ spikes/browser/src/page.ts |  3 +++
+ 2 files changed, 13 insertions(+)
+
+diff --git a/spikes/browser/shoot.ts b/spikes/browser/shoot.ts
+index 8398db4..0d8324b 100644
+--- a/spikes/browser/shoot.ts
++++ b/spikes/browser/shoot.ts
+@@ -213,6 +213,7 @@ async function dashboard(browser: Browser) {
+         const page = await open(browser, `${server.url}?mode=${mode}`, width);
+         await shot(page, `dashboard-${mode}-${width}.png`);
+         out[`${mode} ${width} draws`] = await page.evaluate(() => (window as any).spike.draws);
++        out[`${mode} ${width} ready after`] = await page.evaluate(() => (window as any).spike.readyAt);
+         if (mode === "echarts" && width === 1600) {
+           // Hover over the users chart.
+           const box = await page.locator(".cell").nth(1).boundingBox();
+@@ -229,6 +230,9 @@ async function dashboard(browser: Browser) {
+         }
+         await page.context().close();
+       }
++      const dark = await open(browser, `${server.url}?mode=${mode}&theme=dark`, 1600);
++      await shot(dark, `dashboard-${mode}-1600-dark.png`);
++      await dark.context().close();
+     }
+     results.dashboard = out;
+   } finally {
+@@ -284,6 +288,12 @@ async function live(browser: Browser) {
+         chars: stats(skip.map((u) => u.chars)),
+         ...(await compression(payloads)),
+       };
++      if (mode === "svg") {
++        // Narrower: the page reconnects, and render draws at the new width.
++        await page.setViewportSize({ width: 600, height: 900 });
++        await page.waitForTimeout(1500);
++        await shot(page, "live-svg-600.png");
++      }
+       await page.context().close();
+     }
+     await new Promise((resolve) => setTimeout(resolve, 500));
+diff --git a/spikes/browser/src/page.ts b/spikes/browser/src/page.ts
+index d1ad2e7..02b7ed6 100644
+--- a/spikes/browser/src/page.ts
++++ b/spikes/browser/src/page.ts
+@@ -29,6 +29,8 @@ const spike = {
+   mode,
+   theme,
+   ready: false,
++  /** Milliseconds from navigation until every chart was drawn. */
++  readyAt: 0,
+   /** Each chart's first draw, in milliseconds. */
+   draws: [] as { chart: string; width: number; ms: number; server?: string | null }[],
+   live: [] as Update[],
+@@ -215,6 +217,7 @@ async function main(): Promise<void> {
+     await svgCells(plans.charts.length);
+   }
+   if (plans.live) live();
++  spike.readyAt = performance.now();
+   spike.ready = true;
+ }
+ 
+-- 
+2.56.1
+
+
+From ca48437c1f45932cf11ccf9830f52b78d7184e58 Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 14:02:40 -0800
+Subject: [PATCH 5/5] Spike: fixes from review: escape tooltips, one x extent,
+ drop stale SVG
+
+Draw each chart once at its final width, clamp the sizes the page may ask
+for, and floor the start of the zone offsets.
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+---
+ spikes/browser/src/echarts.ts | 17 +++++++++++++----
+ spikes/browser/src/page.ts    | 31 +++++++++++++++++++------------
+ src/kit/zone.rs               |  7 ++++---
+ src/spike/open.rs             | 11 +++++++----
+ 4 files changed, 43 insertions(+), 23 deletions(-)
+
+diff --git a/spikes/browser/src/echarts.ts b/spikes/browser/src/echarts.ts
+index bb0b855..490c399 100644
+--- a/spikes/browser/src/echarts.ts
++++ b/spikes/browser/src/echarts.ts
+@@ -69,6 +69,11 @@ const TIME_LABELS = {
+ /** A shifted time, as local time. */
+ const when = (t: number) => echarts.time.format(t, "{MMM} {dd} {HH}:{mm}:{ss}", UTC);
+ 
++/** Text from the data, safe in a tooltip, which ECharts sets as HTML. */
++function html(text: string): string {
++  return text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
++}
++
+ function duration(ms: number): string {
+   const s = Math.round(ms / 1000);
+   if (s < 60) return `${s}s`;
+@@ -246,7 +251,7 @@ export function timeline(plan: TimelinePlan, web: BarsWeb): Option {
+       trigger: "item",
+       formatter: (p: { marker: string; seriesName: string; value: (number | string)[] }) => {
+         const [, a, b, lane, start, end] = p.value as [number, number, number, string, number, number];
+-        return `${lane}<br>${p.marker}${p.seriesName}<br>${when(a)} → ${when(b)}<br>${duration(end - start)}`;
++        return `${html(lane)}<br>${p.marker}${html(p.seriesName)}<br>${when(a)} → ${when(b)}<br>${duration(end - start)}`;
+       },
+     },
+     xAxis: timeAxis(web, { min: shift(plan.domain[0]), max: shift(plan.domain[1]) }),
+@@ -365,7 +370,7 @@ export function flamechart(plan: FlamePlan, web: BarsWeb): Option {
+       trigger: "item",
+       formatter: (p: { marker: string; seriesName: string; value: (number | string)[] }) => {
+         const [, a, b, name, start, end] = p.value as [number, number, number, string, number, number];
+-        return `${p.marker}${name}: ${p.seriesName}<br>${when(a)} → ${when(b)}<br>${duration(end - start)}`;
++        return `${p.marker}${html(name)}: ${html(p.seriesName)}<br>${when(a)} → ${when(b)}<br>${duration(end - start)}`;
+       },
+     },
+     xAxis: timeAxis(web, { min: shift(plan.domain[0]), max: shift(plan.domain[1]) }),
+@@ -422,6 +427,10 @@ export function linechart(plan: LinePlan, web: LineWeb, height: number): Option
+   const axes = plan.panels.map((_, i) => i);
+   const last = n - 1;
+   const names = plan.lines.map((l) => l.series ?? plan.y[l.measure]!.column);
++  // One extent for every panel, so their x axes line up.
++  const xs = plan.lines.flatMap((l) => [...l.segments.flat(), ...l.dots].map((p) => shift(p[0])));
++  const low = xs.reduce((a, b) => Math.min(a, b), Infinity);
++  const high = xs.reduce((a, b) => Math.max(a, b), -Infinity);
+   return {
+     ...base(web),
+     ...legend(web, names, true),
+@@ -436,8 +445,8 @@ export function linechart(plan: LinePlan, web: LineWeb, height: number): Option
+     xAxis: axes.map((i) => {
+       const extra: Option = {
+         gridIndex: i,
+-        min: "dataMin",
+-        max: "dataMax",
++        min: low,
++        max: high,
+         name: i === last ? web.axis : "",
+       };
+       if (i !== last) Object.assign(extra, { axisLabel: { show: false }, axisTick: { show: false } });
+diff --git a/spikes/browser/src/page.ts b/spikes/browser/src/page.ts
+index 02b7ed6..e853de6 100644
+--- a/spikes/browser/src/page.ts
++++ b/spikes/browser/src/page.ts
+@@ -62,8 +62,7 @@ function debounce(f: () => void): () => void {
+ 
+ // ECharts: each chart in a box at least as tall as it likes, stretched to
+ // its row's height.
+-function echartsCell(chart: Chart): void {
+-  const box = cell();
++function echartsCell(box: HTMLElement, chart: Chart): void {
+   const el = document.createElement("div");
+   el.className = "chart";
+   box.append(el);
+@@ -97,11 +96,15 @@ interface SvgCell {
+   width: number;
+ }
+ 
+-async function drawSvg(c: SvgCell, height?: number): Promise<number> {
++/** Each redraw's number, so a slower answer to an older one is dropped. */
++let generation = 0;
++
++async function drawSvg(c: SvgCell, drawing: number, height?: number): Promise<number> {
+   const h = height ? `&h=${Math.ceil(height)}` : "";
+   const t = performance.now();
+   const response = await fetch(`/svg?i=${c.index}&w=${c.width}&theme=${theme}${h}`);
+   const svg = await response.text();
++  if (drawing !== generation) return 0;
+   c.box.innerHTML = svg;
+   const el = c.box.querySelector("svg")!;
+   el.getBoundingClientRect();
+@@ -117,20 +120,22 @@ async function drawSvg(c: SvgCell, height?: number): Promise<number> {
+ }
+ 
+ async function drawAllSvg(cells: SvgCell[]): Promise<void> {
++  const drawing = ++generation;
+   for (const c of cells) c.width = Math.floor(c.box.getBoundingClientRect().width);
+-  const heights = await Promise.all(cells.map((c) => drawSvg(c)));
++  const heights = await Promise.all(cells.map((c) => drawSvg(c, drawing)));
++  if (drawing !== generation) return;
+   const rows = new Map<number, number[]>();
+   cells.forEach((c, i) => rows.set(c.box.offsetTop, [...(rows.get(c.box.offsetTop) ?? []), i]));
+   await Promise.all(
+     [...rows.values()].flatMap((row) => {
+       const tallest = Math.max(...row.map((i) => heights[i]!));
+-      return row.filter((i) => heights[i]! < tallest).map((i) => drawSvg(cells[i]!, tallest));
++      return row.filter((i) => heights[i]! < tallest).map((i) => drawSvg(cells[i]!, drawing, tallest));
+     }),
+   );
+ }
+ 
+-function svgCells(count: number): Promise<void> {
+-  const cells: SvgCell[] = Array.from({ length: count }, (_, index) => ({ index, box: cell(), width: 0 }));
++function svgCells(boxes: HTMLElement[]): Promise<void> {
++  const cells: SvgCell[] = boxes.map((box, index) => ({ index, box, width: 0 }));
+   if (cells.length === 0) return Promise.resolve();
+   let widths = "";
+   const redraw = debounce(() => {
+@@ -147,8 +152,7 @@ function svgCells(count: number): Promise<void> {
+ 
+ // Live: render pushes a plan, or SVG at this box's size, about 10 times a
+ // second. Each event's id is its number and when render started it.
+-function live(): void {
+-  const box = cell();
++function live(box: HTMLElement): void {
+   box.classList.add("live");
+   const el = document.createElement("div");
+   el.className = "chart";
+@@ -211,12 +215,15 @@ async function main(): Promise<void> {
+   await document.fonts.load(`12px Inter`);
+   const background = plans.charts[0]?.web.colors.background;
+   if (background) document.body.style.background = background;
++  // Every box first, so each chart is first drawn at its final width.
++  const boxes = plans.charts.map(() => cell());
++  const liveBox = plans.live ? cell() : undefined;
+   if (mode === "echarts") {
+-    plans.charts.forEach(echartsCell);
++    plans.charts.forEach((chart, i) => echartsCell(boxes[i]!, chart));
+   } else {
+-    await svgCells(plans.charts.length);
++    await svgCells(boxes);
+   }
+-  if (plans.live) live();
++  if (liveBox) live(liveBox);
+   spike.readyAt = performance.now();
+   spike.ready = true;
+ }
+diff --git a/src/kit/zone.rs b/src/kit/zone.rs
+index 7d5744f..a8d871a 100644
+--- a/src/kit/zone.rs
++++ b/src/kit/zone.rs
+@@ -209,11 +209,12 @@ impl Zone {
+     /// adds them to show local times.
+     #[cfg(feature = "browser")]
+     pub fn offsets(&self, low: f64, high: f64) -> Vec<[i64; 2]> {
+-        let Ok(start) = Timestamp::from_millisecond(low as i64) else {
+-            return vec![[low as i64, 0]];
++        let low = low.floor() as i64;
++        let Ok(start) = Timestamp::from_millisecond(low) else {
++            return vec![[low, 0]];
+         };
+         let ms = |seconds: i32| i64::from(seconds) * 1000;
+-        let mut out = vec![[low as i64, ms(self.tz.to_offset(start).seconds())]];
++        let mut out = vec![[low, ms(self.tz.to_offset(start).seconds())]];
+         for change in self.tz.following(start) {
+             let at = change.timestamp().as_millisecond();
+             if at as f64 > high {
+diff --git a/src/spike/open.rs b/src/spike/open.rs
+index 4e91022..0f8f3e8 100644
+--- a/src/spike/open.rs
++++ b/src/spike/open.rs
+@@ -35,6 +35,9 @@ static APP: &[u8] = include_bytes!(concat!(
+     "/spikes/browser/dist/app.js.gz"
+ ));
+ 
++/// The widest and tallest the page may ask for a chart, in CSS pixels.
++const MAX_SIZE: u32 = 8000;
++
+ struct Server {
+     plans: Vec<Plan>,
+     live: bool,
+@@ -130,8 +133,8 @@ fn handle(server: &Server, mut stream: TcpStream) -> io::Result<()> {
+             };
+             let style = Style {
+                 theme,
+-                width: number("w").unwrap_or(800).max(100),
+-                height: number("h").map_or(Height::Auto, Height::Fill),
++                width: number("w").unwrap_or(800).clamp(100, MAX_SIZE),
++                height: number("h").map_or(Height::Auto, |h| Height::Fill(h.min(MAX_SIZE))),
+             };
+             let t = Instant::now();
+             let scene = plan.scene(&style);
+@@ -155,8 +158,8 @@ fn handle(server: &Server, mut stream: TcpStream) -> io::Result<()> {
+             };
+             let style = Style {
+                 theme,
+-                width: number("w").unwrap_or(800).max(100),
+-                height: Height::Fill(number("h").unwrap_or(320)),
++                width: number("w").unwrap_or(800).clamp(100, MAX_SIZE),
++                height: Height::Fill(number("h").unwrap_or(320).min(MAX_SIZE)),
+             };
+             events(stream, mode, style, number("fps").unwrap_or(10))
+         }
+-- 
+2.56.1
+

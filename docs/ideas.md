@@ -87,12 +87,8 @@ Add ideas freely, and remove them once they're built or no longer wanted.
 
 ## Research to try
 
-- **Bevy or wgpu:** can a GPU renderer draw readable charts fast without a
-  window, and share a scene with an interactive window?
-- **Typst:** fast, crisp PNG, SVG and PDF charts without a JavaScript engine?
 - **DuckDB:** reduce millions of rows, or turn state changes into intervals,
   before the data reaches Nushell?
-- **A running browser view:** keep one page open and push each new chart or
-  update to it?
-- **Terminal text labels over image marks:** sharper labels where VS Code blurs
-  images?
+
+Bevy or wgpu, Typst, a running browser view, and terminal text labels over
+image marks were tried in the [renderer research](./research/2026-12-19-renderers/README.md).

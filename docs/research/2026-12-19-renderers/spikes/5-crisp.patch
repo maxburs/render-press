@@ -1,0 +1,2237 @@
+From 37efd30adf08c46802cff2e9478f4f4157cb944a Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 13:33:59 -0800
+Subject: [PATCH 1/5] Spike: ask for the cell size, and lay bars out on cells
+ when asked
+
+Style gains cells: with them, bars.rs and the warnings measure text in
+cells and put it on whole cells. Default drawing is unchanged.
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+---
+ src/charts/linechart/draw.rs |   5 +-
+ src/draw/axes.rs             |  11 ++--
+ src/draw/bars.rs             |  97 ++++++++++++++++++-----------
+ src/draw/grid.rs             |  56 +++++++++++++++++
+ src/draw/mod.rs              |  13 ++++
+ src/draw/warnings.rs         |  42 ++++++++-----
+ src/kit/terminal/mod.rs      |  46 +++++++++++++-
+ src/kit/terminal/query.rs    | 117 +++++++++++++++++++++++++++++++----
+ src/run.rs                   |   2 +
+ src/spike.rs                 |   2 +
+ tests/draw.rs                |   2 +
+ 11 files changed, 321 insertions(+), 72 deletions(-)
+ create mode 100644 src/draw/grid.rs
+
+diff --git a/src/charts/linechart/draw.rs b/src/charts/linechart/draw.rs
+index dd2cae4..9458378 100644
+--- a/src/charts/linechart/draw.rs
++++ b/src/charts/linechart/draw.rs
+@@ -5,6 +5,7 @@ use crate::kit::svg::RGBColor;
+ 
+ use super::plan::{Line, LinePlan, X};
+ use crate::draw::axes::{self, Linear};
++use crate::draw::grid::Grid;
+ use crate::draw::theme::{self, Colors, Lines};
+ use crate::draw::warnings::Warnings;
+ use crate::draw::{Height, Style};
+@@ -99,7 +100,7 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+         .map(|t| if t.is_some() { TITLE } else { PAD })
+         .sum();
+     let x_axis_h = TICK + 2.0 * ROW + 2.0;
+-    let warnings = Warnings::new(warnings, width);
++    let warnings = Warnings::new(warnings, width, Grid::of(style));
+     let chrome = PAD / 2.0 + legend_h + titles_h + GAP * (n - 1.0) + x_axis_h;
+     let natural = (width * 0.4 * (1.0 + 0.5 * (n - 1.0))).max(chrome + 60.0 * n);
+     let room = |h: u32| f64::from(h) - warnings.height();
+@@ -457,7 +458,7 @@ fn fit_ticks(plan: &LinePlan, x: Linear) -> Vec<(f64, String)> {
+         X::Datetime { format, .. } => font::width(&calendar.label(low as i64, format), FONT),
+         _ => font::width(&axes::format_number(high, 1.0), FONT),
+     };
+-    axes::fit_ticks(&x, sample, FONT, make)
++    axes::fit_ticks(&x, sample, |l| font::width(l, FONT), make)
+ }
+ 
+ /// Points for a step-after line: each value holds until the next point.
+diff --git a/src/draw/axes.rs b/src/draw/axes.rs
+index 39aa17b..79d0c8b 100644
+--- a/src/draw/axes.rs
++++ b/src/draw/axes.rs
+@@ -4,7 +4,6 @@
+ use jiff::civil::{Date, Weekday};
+ use jiff::tz::AmbiguousOffset;
+ 
+-use crate::kit::svg::font;
+ use crate::plan::Zone;
+ 
+ /// Maps values from a domain onto pixels.
+@@ -26,13 +25,13 @@ impl Linear {
+     }
+ }
+ 
+-/// As many ticks along `x` as fit without their labels at `size` touching,
+-/// starting from enough for labels about `sample` wide. `make` gives about
+-/// `count` ticks.
++/// As many ticks along `x` as fit without their labels, `width` wide,
++/// touching, starting from enough for labels about `sample` wide. `make`
++/// gives about `count` ticks.
+ pub(crate) fn fit_ticks(
+     x: &Linear,
+     sample: f64,
+-    size: f64,
++    width: impl Fn(&str) -> f64,
+     make: impl Fn(usize) -> Vec<(f64, String)>,
+ ) -> Vec<(f64, String)> {
+     let length = (x.range.1 - x.range.0).abs();
+@@ -41,7 +40,7 @@ pub(crate) fn fit_ticks(
+         let ticks = make(count);
+         let fits = ticks.windows(2).all(|w| {
+             let room = x.map(w[1].0) - x.map(w[0].0);
+-            room >= (font::width(&w[0].1, size) + font::width(&w[1].1, size)) / 2.0 + 12.0
++            room >= (width(&w[0].1) + width(&w[1].1)) / 2.0 + 12.0
+         });
+         if fits || count <= 2 {
+             return ticks;
+diff --git a/src/draw/bars.rs b/src/draw/bars.rs
+index 26124dd..f97357a 100644
+--- a/src/draw/bars.rs
++++ b/src/draw/bars.rs
+@@ -6,10 +6,10 @@
+ use crate::kit::svg::RGBColor;
+ 
+ use super::axes::{self, Linear};
++use super::grid::Grid;
+ use super::theme;
+ use super::warnings::Warnings;
+ use super::{Height, Style};
+-use crate::kit::svg::font;
+ use crate::kit::svg::{self as canvas, Anchor, Canvas, Scene};
+ use crate::plan::Zone;
+ 
+@@ -90,21 +90,31 @@ pub(crate) struct Bar<'a> {
+ 
+ pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
+     let colors = theme::colors(style.theme);
++    // Spike: on cells, every text sits on whole cells: rows of text are rows
++    // of cells, groups have no gap between them, and the width is whole cells
++    let grid = Grid::of(style);
+     let width = f64::from(style.width.max(240));
++    let width = grid
++        .cells()
++        .map_or(width, |c| (width / c.width).round() * c.width);
++    let line = grid.line(ROW);
++    let pad = grid.snap(PAD);
++    let tick = grid.pick(TICK, 0.0);
+     let rows = chart.groups.iter().map(|g| g.rows).sum::<usize>().max(1);
+-    let gaps = chart.groups.len().saturating_sub(1) as f64 * GAP;
++    let gaps = chart.groups.len().saturating_sub(1) as f64 * grid.pick(GAP, 0.0);
+ 
+     let title = chart.legend_title.filter(|_| !chart.legend.is_empty());
+-    let legend = place_legend(title, &chart.legend, width);
++    let legend = place_legend(title, &chart.legend, width, grid);
+     let legend_rows = legend.iter().map(|(_, row)| row + 1).max().unwrap_or(0);
+     let legend_h = if legend_rows > 0 {
+-        legend_rows as f64 * ROW + 4.0
++        legend_rows as f64 * line + grid.pick(4.0, line)
+     } else {
+         0.0
+     };
+-    let x_axis_h = TICK + 2.0 * ROW + 2.0;
+-    let warnings = Warnings::new(chart.warnings, width);
+-    let top = PAD / 2.0 + legend_h + PAD;
++    let x_axis_h = grid.pick(TICK + 2.0 * ROW + 2.0, 2.0 * line);
++    let warnings = Warnings::new(chart.warnings, width, grid);
++    let legend_top = grid.pick(PAD / 2.0, 0.0);
++    let top = legend_top + legend_h + grid.pick(PAD, 0.0);
+     let chrome = top + gaps + x_axis_h;
+     let natural = ((width * 0.4 - chrome) / rows as f64).clamp(ROOMY_ROW, MAX_ROW);
+     let room = |h: u32| (f64::from(h) - chrome - warnings.height()) / rows as f64;
+@@ -119,12 +129,14 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
+         MIN_BARE_ROW
+     };
+     let row_h = row_h.max(min_row).floor();
++    // Spike: a row of bars is a row of cells, so its label sits on it
++    let row_h = grid.cells().map_or(row_h, |c| c.height);
+     let bottom = top + gaps + row_h * rows as f64;
+     let height = (bottom + x_axis_h + warnings.height()).ceil();
+     let mut row_top = Vec::with_capacity(rows);
+     for (g, group) in chart.groups.iter().enumerate() {
+         for _ in 0..group.rows {
+-            row_top.push(top + row_top.len() as f64 * row_h + g as f64 * GAP);
++            row_top.push(top + row_top.len() as f64 * row_h + g as f64 * grid.pick(GAP, 0.0));
+         }
+     }
+     let bar_h = (row_h * 0.75).round();
+@@ -135,18 +147,18 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
+         .iter()
+         .map(|g| {
+             let room = (width * LABEL_SHARE).floor();
+-            g.label.as_deref().map(|l| shorten(l, room, FONT))
++            g.label.as_deref().map(|l| shorten(l, room, FONT, grid))
+         })
+         .collect();
+     let label_w = labels
+         .iter()
+         .flatten()
+-        .map(|l| font::width(l, FONT))
++        .map(|l| grid.width(l, FONT))
+         .fold(0.0, f64::max);
+     let left = if label_w > 0.0 {
+-        (PAD + label_w + 10.0).ceil()
++        grid.snap_up((pad + label_w + 10.0).ceil())
+     } else {
+-        PAD
++        pad
+     };
+ 
+     let (low, mut high) = chart.domain;
+@@ -162,7 +174,7 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
+         0.0
+     };
+     let calendar = chart.zone.cloned().unwrap_or_default();
+-    let sample = font::width(&calendar.label(low as i64, chart.format), FONT);
++    let sample = grid.width(&calendar.label(low as i64, chart.format), FONT);
+     let mut right = width - PAD;
+     let mut x = Linear {
+         domain: (low, high),
+@@ -172,11 +184,11 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
+     // Leave room for the last tick label, which is centered on its tick.
+     for _ in 0..2 {
+         x.range = (left, right - fade);
+-        ticks = axes::fit_ticks(&x, sample, FONT, |count| {
++        ticks = axes::fit_ticks(&x, sample, |l| grid.width(l, FONT), |count| {
+             axes::time_ticks(low, high, chart.format, count, &calendar)
+         });
+         let overflow = ticks.last().map_or(0.0, |(v, l)| {
+-            x.map(*v) + font::width(l, FONT) / 2.0 - (width - 2.0)
++            grid.centered(x.map(*v), l, FONT).1 - (width - grid.pick(2.0, 0.0))
+         });
+         if overflow <= 0.0 {
+             break;
+@@ -184,8 +196,8 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
+         right = (right - overflow).floor();
+     }
+     ticks.retain(|(v, l)| {
+-        let half = font::width(l, FONT) / 2.0;
+-        x.map(*v) - half >= 0.0 && x.map(*v) + half <= width
++        let (start, end) = grid.centered(x.map(*v), l, FONT);
++        start >= 0.0 && end <= width + 1e-6
+     });
+ 
+     canvas::scene(width as u32, height as u32, |c| {
+@@ -195,16 +207,17 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
+         let mut items = legend.iter();
+         if let Some(title) = title {
+             let (at, row) = items.next().expect("the title has a place");
+-            let y = PAD / 2.0 + ROW * (*row as f64 + 0.5);
++            let y = legend_top + line * (*row as f64 + 0.5);
+             c.text(title, (*at, y), Anchor::Left, FONT, colors.text);
+         }
++        let (swatch, after) = swatch(grid);
+         for ((label, color), (at, row)) in chart.legend.iter().zip(items) {
+-            let y = PAD / 2.0 + ROW * (*row as f64 + 0.5);
++            let y = legend_top + line * (*row as f64 + 0.5);
+             let half = SWATCH / 2.0;
+-            c.rect((*at, y - half), (at + SWATCH, y + half), *color);
++            c.rect((*at, y - half), (at + swatch, y + half), *color);
+             c.text(
+                 label,
+-                (at + SWATCH + 5.0, y),
++                (at + after, y),
+                 Anchor::Left,
+                 FONT,
+                 colors.text,
+@@ -230,13 +243,13 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
+         let mut first = 0;
+         for (g, (group, label)) in chart.groups.iter().zip(&labels).enumerate() {
+             if g > 0 {
+-                let y = row_top[first] - GAP / 2.0;
++                let y = row_top[first] - grid.pick(GAP, 0.0) / 2.0;
+                 c.line((PAD, y), (right, y), colors.grid, 1.0);
+             }
+             if let (Some(label), Some(y)) = (label, row_top.get(first)) {
+                 c.text(
+                     label,
+-                    (PAD, y + row_h / 2.0),
++                    (pad, y + row_h / 2.0),
+                     Anchor::Left,
+                     FONT,
+                     colors.text,
+@@ -264,8 +277,11 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
+         for bar in &chart.bars {
+             let Some(label) = bar.label else { continue };
+             let ((x0, y0), (x1, y1)) = place(bar);
+-            if bar_h >= BAR_FONT && font::width(label, BAR_FONT) + 8.0 <= x1 - x0 {
+-                let at = (x0 + 4.0, (y0 + y1) / 2.0);
++            // Spike: on cells, a label starts on the first whole cell in its bar
++            let start = grid.snap_up(x0 + grid.pick(4.0, 1.0));
++            let tall = grid.cells().is_some() || bar_h >= BAR_FONT;
++            if tall && start + grid.width(label, BAR_FONT) + grid.pick(4.0, 1.0) <= x1 {
++                let at = (start, (y0 + y1) / 2.0);
+                 c.text(label, at, Anchor::Left, BAR_FONT, theme::text_on(bar.color));
+             }
+         }
+@@ -274,9 +290,9 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
+         for (v, label) in &ticks {
+             let at = x.map(*v);
+             c.line((at, bottom), (at, bottom + 4.0), colors.axis, 1.0);
+-            c.text(label, (at, bottom + TICK), Anchor::Top, FONT, colors.text);
++            c.text(label, (at, bottom + tick), Anchor::Top, FONT, colors.text);
+         }
+-        let center = ((left + right) / 2.0, bottom + TICK + ROW);
++        let center = ((left + right) / 2.0, bottom + tick + line);
+         let title = axes::time_title(&chart.axis_title, chart.zone, x.domain.0, x.domain.1);
+         c.text(&title, center, Anchor::Top, FONT, colors.text);
+         warnings.draw(c, bottom + x_axis_h, &colors);
+@@ -293,10 +309,16 @@ fn fade_out(c: &mut Canvas, from: (f64, f64), to: (f64, f64), color: RGBColor) {
+     }
+ }
+ 
++/// How wide a legend's swatch is, and how far its text is from its left.
++fn swatch(grid: Grid) -> (f64, f64) {
++    let after = grid.cells().map_or(SWATCH + 5.0, |c| 2.0 * c.width);
++    (SWATCH.min(after - 3.0), after)
++}
++
+ /// `text`, with its middle left out for `…` if it's wider than `room`, so
+ /// both ends of names like `binary_sensor.problem_1` stay.
+-fn shorten(text: &str, room: f64, size: f64) -> String {
+-    if font::width(text, size) <= room {
++fn shorten(text: &str, room: f64, size: f64, grid: Grid) -> String {
++    if grid.width(text, size) <= room {
+         return text.to_owned();
+     }
+     let chars: Vec<char> = text.chars().collect();
+@@ -308,7 +330,7 @@ fn shorten(text: &str, room: f64, size: f64) -> String {
+             .chain(&['…'])
+             .chain(&chars[chars.len() - tail..])
+             .collect();
+-        if font::width(&short, size) <= room {
++        if grid.width(&short, size) <= room {
+             return short;
+         }
+     }
+@@ -321,21 +343,24 @@ fn place_legend(
+     title: Option<&str>,
+     entries: &[(String, RGBColor)],
+     width: f64,
++    grid: Grid,
+ ) -> Vec<(f64, usize)> {
+     let mut out = Vec::new();
+-    let (mut at, mut row) = (PAD, 0);
++    let pad = grid.snap(PAD);
++    let (mut at, mut row) = (pad, 0);
+     if let Some(title) = title {
+         out.push((at, row));
+-        at += font::width(title, FONT) + 12.0;
++        at = grid.snap_up(at + grid.width(title, FONT) + 12.0);
+     }
++    let (_, after) = swatch(grid);
+     for (label, _) in entries {
+-        let w = SWATCH + 5.0 + font::width(label, FONT);
+-        if at + w > width - PAD && at > PAD {
+-            at = PAD;
++        let w = after + grid.width(label, FONT);
++        if at + w > width - PAD && at > pad {
++            at = pad;
+             row += 1;
+         }
+         out.push((at, row));
+-        at += w + 14.0;
++        at = grid.snap_up(at + w + 14.0);
+     }
+     out
+ }
+diff --git a/src/draw/grid.rs b/src/draw/grid.rs
+new file mode 100644
+index 0000000..5ecde42
+--- /dev/null
++++ b/src/draw/grid.rs
+@@ -0,0 +1,56 @@
++//! Spike: where text may go. Drawn for an image, text goes anywhere and is
++//! measured in the embedded font. Drawn for a terminal's cells, each text is
++//! written later as terminal text, so it's measured in cells and put on
++//! whole cells, and the chart's margins come from those widths.
++
++use super::{Cells, Style};
++use crate::kit::svg::font;
++use crate::kit::terminal::text_width;
++
++#[derive(Debug, Clone, Copy)]
++pub(crate) struct Grid(Option<Cells>);
++
++impl Grid {
++    pub(crate) fn of(style: &Style) -> Grid {
++        Grid(style.cells)
++    }
++
++    pub(crate) fn cells(&self) -> Option<Cells> {
++        self.0
++    }
++
++    /// The width of `text` at `size`: in the embedded font, or in cells.
++    pub(crate) fn width(&self, text: &str, size: f64) -> f64 {
++        match self.0 {
++            Some(cells) => text_width(text) as f64 * cells.width,
++            None => font::width(text, size),
++        }
++    }
++
++    /// `x` on the nearest cell's left edge, or as it is.
++    pub(crate) fn snap(&self, x: f64) -> f64 {
++        self.0.map_or(x, |c| (x / c.width).round() * c.width)
++    }
++
++    /// `x` on the first cell's left edge at or after it, or as it is.
++    pub(crate) fn snap_up(&self, x: f64) -> f64 {
++        self.0.map_or(x, |c| (x / c.width - 1e-6).ceil() * c.width)
++    }
++
++    /// The height of a line of text: `height`, or a row of cells.
++    pub(crate) fn line(&self, height: f64) -> f64 {
++        self.0.map_or(height, |c| c.height)
++    }
++
++    /// `image` drawn for an image, `cells` for cells.
++    pub(crate) fn pick(&self, image: f64, cells: f64) -> f64 {
++        if self.0.is_some() { cells } else { image }
++    }
++
++    /// The left and right ends of `label` centered on `at`.
++    pub(crate) fn centered(&self, at: f64, label: &str, size: f64) -> (f64, f64) {
++        let w = self.width(label, size);
++        let start = self.snap(at - w / 2.0);
++        (start, start + w)
++    }
++}
+diff --git a/src/draw/mod.rs b/src/draw/mod.rs
+index 29c4f8f..b4ea0d9 100644
+--- a/src/draw/mod.rs
++++ b/src/draw/mod.rs
+@@ -6,6 +6,7 @@
+ 
+ pub(crate) mod axes;
+ pub(crate) mod bars;
++pub(crate) mod grid;
+ pub(crate) mod theme;
+ pub(crate) mod warnings;
+ 
+@@ -49,6 +50,17 @@ pub struct Style {
+     /// on high-density screens.
+     pub width: u32,
+     pub height: Height,
++    /// Spike: draw for a terminal's cells, with each text measured in cells
++    /// and put on whole cells, to be written as terminal text over an image
++    /// of the rest. `None` draws text in the image, as usual.
++    pub cells: Option<Cells>,
++}
++
++/// Spike: a terminal's cell, in CSS pixels.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct Cells {
++    pub width: f64,
++    pub height: f64,
+ }
+ 
+ /// How tall to draw a chart, in CSS pixels. A chart that can't fit its axes
+@@ -71,6 +83,7 @@ impl Style {
+             theme: Theme::Light,
+             width: 800,
+             height: Height::Auto,
++            cells: None,
+         }
+     }
+ }
+diff --git a/src/draw/warnings.rs b/src/draw/warnings.rs
+index bbe1acd..71ff032 100644
+--- a/src/draw/warnings.rs
++++ b/src/draw/warnings.rs
+@@ -2,8 +2,8 @@
+ //! warning sign, so a saved or pasted chart still says where it differs from
+ //! its data. Every chart kind draws them the same way.
+ 
++use super::grid::Grid;
+ use super::theme::Colors;
+-use crate::kit::svg::font;
+ use crate::kit::svg::{Anchor, Canvas};
+ 
+ const FONT: f64 = 11.0;
+@@ -23,22 +23,36 @@ pub(crate) struct Warnings {
+     lines: Vec<(bool, String)>,
+     /// Where the text starts, after the sign.
+     indent: f64,
++    /// Spike: where the sign goes, the height of a line, and the space
++    /// above and below, which differ on terminal cells.
++    pad: f64,
++    line: f64,
++    above: f64,
++    below: f64,
+ }
+ 
+ impl Warnings {
+-    pub(crate) fn new(warnings: &[String], width: f64) -> Warnings {
+-        let indent = PAD + font::width(&format!("{SIGN} "), FONT);
++    pub(crate) fn new(warnings: &[String], width: f64, grid: Grid) -> Warnings {
++        let pad = grid.snap(PAD);
++        let indent = grid.snap_up(pad + grid.width(&format!("{SIGN} "), FONT));
+         let room = width - indent - PAD;
+         let lines = warnings
+             .iter()
+             .flat_map(|w| {
+-                wrap(w, room)
++                wrap(w, room, grid)
+                     .into_iter()
+                     .enumerate()
+                     .map(|(i, line)| (i == 0, line))
+             })
+             .collect();
+-        Warnings { lines, indent }
++        Warnings {
++            lines,
++            indent,
++            pad,
++            line: grid.line(LINE),
++            above: grid.pick(ABOVE, 0.0),
++            below: grid.pick(PAD, 0.0),
++        }
+     }
+ 
+     /// The height the warnings add under the chart: none without any.
+@@ -46,16 +60,16 @@ impl Warnings {
+         if self.lines.is_empty() {
+             0.0
+         } else {
+-            ABOVE + self.lines.len() as f64 * LINE + PAD
++            self.above + self.lines.len() as f64 * self.line + self.below
+         }
+     }
+ 
+     /// Draws the warnings from `top`, the bottom of the axis title.
+     pub(crate) fn draw(&self, c: &mut Canvas, top: f64, colors: &Colors) {
+         for (i, (first, line)) in self.lines.iter().enumerate() {
+-            let y = top + ABOVE + LINE * (i as f64 + 0.5);
++            let y = top + self.above + self.line * (i as f64 + 0.5);
+             if *first {
+-                c.text(SIGN, (PAD, y), Anchor::Left, FONT, colors.sign);
++                c.text(SIGN, (self.pad, y), Anchor::Left, FONT, colors.sign);
+             }
+             c.text(line, (self.indent, y), Anchor::Left, FONT, colors.warning);
+         }
+@@ -64,35 +78,35 @@ impl Warnings {
+ 
+ /// `text` in lines no wider than `room`, broken between words, at most
+ /// `MAX_LINES` of them, the last ending in `…` if there's more.
+-fn wrap(text: &str, room: f64) -> Vec<String> {
++fn wrap(text: &str, room: f64, grid: Grid) -> Vec<String> {
+     let mut lines: Vec<String> = Vec::new();
+     let mut words = text.split(' ').peekable();
+     while let Some(word) = words.next() {
+         let mut line = word.to_owned();
+         while let Some(next) = words.peek() {
+             let longer = format!("{line} {next}");
+-            if font::width(&longer, FONT) > room && lines.len() + 1 < MAX_LINES {
++            if grid.width(&longer, FONT) > room && lines.len() + 1 < MAX_LINES {
+                 break;
+             }
+             line = longer;
+             words.next();
+         }
+-        lines.push(cut(&line, room));
++        lines.push(cut(&line, room, grid));
+     }
+     lines
+ }
+ 
+ /// `text`, with its end left out for `…` if it's wider than `room`, and
+ /// any separator left dangling before the `…` dropped too.
+-fn cut(text: &str, room: f64) -> String {
+-    if font::width(text, FONT) <= room {
++fn cut(text: &str, room: f64, grid: Grid) -> String {
++    if grid.width(text, FONT) <= room {
+         return text.to_owned();
+     }
+     let chars: Vec<char> = text.chars().collect();
+     for keep in (0..chars.len()).rev() {
+         let kept: String = chars[..keep].iter().collect();
+         let short = kept.trim_end_matches([' ', ',', '·', ';', ':']).to_owned() + "…";
+-        if font::width(&short, FONT) <= room {
++        if grid.width(&short, FONT) <= room {
+             return short;
+         }
+     }
+diff --git a/src/kit/terminal/mod.rs b/src/kit/terminal/mod.rs
+index 50225be..3cf643d 100644
+--- a/src/kit/terminal/mod.rs
++++ b/src/kit/terminal/mod.rs
+@@ -11,7 +11,7 @@ use base64::Engine;
+ mod query;
+ 
+ #[cfg(unix)]
+-pub use query::ask;
++pub use query::{ask, ask_cells};
+ 
+ /// Asks only on Unix.
+ #[cfg(not(unix))]
+@@ -19,6 +19,48 @@ pub fn ask() -> Outcome {
+     Outcome::Skipped
+ }
+ 
++#[cfg(not(unix))]
++pub fn ask_cells() -> Outcome {
++    Outcome::Skipped
++}
++
++/// The size of a terminal cell, in the terminal's CSS pixels or points.
++#[derive(Debug, Clone, Copy, PartialEq)]
++pub struct CellSize {
++    pub width: f64,
++    pub height: f64,
++    /// Device pixels per CSS pixel or point; `None` when only `CSI 16 t`
++    /// answered, which doesn't say.
++    pub scale: Option<f64>,
++}
++
++/// How many cells `text` takes in a terminal: one a character, two for
++/// wide ones such as CJK and emoji, none for combining marks. Spike: a
++/// short table instead of the unicode-width crate; ambiguous characters,
++/// such as `→` and `…`, count as one, as xterm.js and iTerm2 do by default.
++pub fn text_width(text: &str) -> usize {
++    text.chars()
++        .map(|c| match u32::from(c) {
++            0x0300..=0x036F | 0x200B..=0x200F | 0xFE00..=0xFE0F => 0,
++            0x1100..=0x115F
++            | 0x2E80..=0x303E
++            | 0x3041..=0x33FF
++            | 0x3400..=0x4DBF
++            | 0x4E00..=0x9FFF
++            | 0xA000..=0xA4CF
++            | 0xAC00..=0xD7A3
++            | 0xF900..=0xFAFF
++            | 0xFE30..=0xFE4F
++            | 0xFF00..=0xFF60
++            | 0xFFE0..=0xFFE6
++            | 0x1F300..=0x1F64F
++            | 0x1F900..=0x1F9FF
++            | 0x20000..=0x3FFFD => 2,
++            _ => 1,
++        })
++        .sum()
++}
++
+ pub type Rgb = [u8; 3];
+ 
+ /// What the terminal said when [`ask`]ed.
+@@ -32,6 +74,8 @@ pub struct Answers {
+     pub kitty: bool,
+     /// Whether it answered DA1, asked last, so it won't answer anything else.
+     pub finished: bool,
++    /// Spike: the cell size, when asked for with [`ask_cells`].
++    pub cell: Option<CellSize>,
+ }
+ 
+ #[derive(Debug, Clone, PartialEq)]
+diff --git a/src/kit/terminal/query.rs b/src/kit/terminal/query.rs
+index 0a6a9f0..10ee3d3 100644
+--- a/src/kit/terminal/query.rs
++++ b/src/kit/terminal/query.rs
+@@ -17,6 +17,15 @@ use super::{Answers, Outcome, Rgb};
+ /// terminal, the program is its foreground job, and keys typed meanwhile can
+ /// be put back. Waits at most 1 second.
+ pub fn ask() -> Outcome {
++    ask_with(&queries(false))
++}
++
++/// Spike: as [`ask`], and asks for the cell size too.
++pub fn ask_cells() -> Outcome {
++    ask_with(&queries(true))
++}
++
++fn ask_with(queries: &[u8]) -> Outcome {
+     if !allowed() {
+         return Outcome::Skipped;
+     }
+@@ -28,7 +37,7 @@ pub fn ask() -> Outcome {
+     else {
+         return Outcome::Skipped;
+     };
+-    match exchange(&tty, Duration::from_secs(1)) {
++    match exchange_with(&tty, Duration::from_secs(1), queries) {
+         Ok(Exchange::Answered { answers, keys }) => {
+             put_back(&tty, &keys);
+             Outcome::Answered(answers)
+@@ -60,9 +69,14 @@ enum Exchange {
+     },
+ }
+ 
++#[cfg(test)]
++fn exchange(tty: &File, timeout: Duration) -> io::Result<Exchange> {
++    exchange_with(tty, timeout, &queries(false))
++}
++
+ /// Sends the queries and reads the replies in raw mode, restoring the
+ /// terminal's settings on every path out.
+-fn exchange(tty: &File, timeout: Duration) -> io::Result<Exchange> {
++fn exchange_with(tty: &File, timeout: Duration, queries: &[u8]) -> io::Result<Exchange> {
+     let saved = termios::tcgetattr(tty)?;
+     // Something else, maybe another render asking, has the terminal in raw mode
+     if !saved.local_modes.contains(LocalModes::ICANON) {
+@@ -97,7 +111,7 @@ fn exchange(tty: &File, timeout: Duration) -> io::Result<Exchange> {
+         return Ok(Exchange::Busy);
+     }
+     let mut out = tty;
+-    out.write_all(&queries())?;
++    out.write_all(queries)?;
+     let start = Instant::now();
+     let mut replies = Replies::default();
+     let mut chunk = [0; 1024];
+@@ -144,13 +158,19 @@ fn put_back(tty: &File, keys: &[u8]) {
+     }
+ }
+ 
+-/// The foreground, background, the 16 ANSI colors, kitty images, then DA1.
+-fn queries() -> Vec<u8> {
++/// The foreground, background, the 16 ANSI colors, kitty images, the cell
++/// size if `cells`, then DA1.
++fn queries(cells: bool) -> Vec<u8> {
+     let mut q = String::from("\x1b]10;?\x1b\\\x1b]11;?\x1b\\");
+     for i in 0..16 {
+         q.push_str(&format!("\x1b]4;{i};?\x1b\\"));
+     }
+     q.push_str("\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\");
++    if cells {
++        // iTerm2 and xterm.js give the exact size and the scale; `16 t`
++        // gives whole pixels, in points or device pixels by version
++        q.push_str("\x1b]1337;ReportCellSize\x1b\\\x1b[16t");
++    }
+     q.push_str("\x1b[c");
+     q.into_bytes()
+ }
+@@ -207,6 +227,7 @@ enum Reply {
+     /// Whether the kitty reply has the query's id.
+     Kitty(bool),
+     Attributes,
++    Cell(super::CellSize),
+ }
+ 
+ impl Answers {
+@@ -221,6 +242,12 @@ impl Answers {
+             }
+             Reply::Kitty(ours) => self.kitty |= ours,
+             Reply::Attributes => self.finished = true,
++            // ReportCellSize is exact, so it wins over `16 t`
++            Reply::Cell(cell) => {
++                if self.cell.is_none_or(|old| old.scale.is_none()) {
++                    self.cell = Some(cell);
++                }
++            }
+         }
+     }
+ }
+@@ -239,7 +266,7 @@ fn next(buf: &[u8]) -> Token {
+         [ESC] => Token::Incomplete,
+         [ESC, b']', ..] => osc(buf),
+         [ESC, b'_', ..] => apc(buf),
+-        [ESC, b'[', ..] => da1(buf),
++        [ESC, b'[', ..] => csi(buf),
+         _ => Token::Key,
+     }
+ }
+@@ -247,7 +274,7 @@ fn next(buf: &[u8]) -> Token {
+ /// `ESC ] 10;color`, `ESC ] 11;color` or `ESC ] 4;N;color`, ended by BEL or ST.
+ fn osc(buf: &[u8]) -> Token {
+     let rest = &buf[2..];
+-    let ours: [&[u8]; 3] = [b"10;", b"11;", b"4;"];
++    let ours: [&[u8]; 4] = [b"10;", b"11;", b"4;", b"1337;"];
+     if !ours
+         .iter()
+         .any(|p| rest.starts_with(p) || p.starts_with(rest))
+@@ -269,6 +296,11 @@ fn osc(buf: &[u8]) -> Token {
+         .map(|(i, spec)| (i.parse(), spec))
+     {
+         Reply::Ansi(i, color(spec))
++    } else if let Some(cell) = text
++        .strip_prefix("1337;ReportCellSize=")
++        .and_then(report_cell_size)
++    {
++        Reply::Cell(cell)
+     } else {
+         return Token::Key;
+     };
+@@ -292,13 +324,60 @@ fn apc(buf: &[u8]) -> Token {
+     }
+ }
+ 
++/// `height;width;scale`, in points, from `OSC 1337;ReportCellSize`.
++fn report_cell_size(spec: &str) -> Option<super::CellSize> {
++    let mut fields = spec.split(';').map(|f| f.parse::<f64>().ok());
++    let height = fields.next()??;
++    let width = fields.next()??;
++    let scale = fields.next().flatten();
++    (width > 0.0 && height > 0.0).then_some(super::CellSize {
++        width,
++        height,
++        scale,
++    })
++}
++
++/// DA1, or `ESC [ 6;height;width t`, the reply to `16 t`.
++fn csi(buf: &[u8]) -> Token {
++    match buf.get(2) {
++        None => Token::Incomplete,
++        Some(b'?') => da1(buf),
++        Some(b'6') => cell_pixels(buf),
++        Some(_) => Token::Key,
++    }
++}
++
++fn cell_pixels(buf: &[u8]) -> Token {
++    for (i, &b) in buf.iter().enumerate().skip(3).take(32) {
++        match b {
++            b'0'..=b'9' | b';' => {}
++            b't' => {
++                let text = std::str::from_utf8(&buf[2..i]).expect("checked digits");
++                let fields: Vec<f64> = text.split(';').filter_map(|f| f.parse().ok()).collect();
++                return match fields[..] {
++                    [6.0, height, width] if height > 0.0 && width > 0.0 => Token::Reply(
++                        Reply::Cell(super::CellSize {
++                            width,
++                            height,
++                            scale: None,
++                        }),
++                        i + 1,
++                    ),
++                    _ => Token::Key,
++                };
++            }
++            _ => return Token::Key,
++        }
++    }
++    if buf.len() > 35 {
++        Token::Key
++    } else {
++        Token::Incomplete
++    }
++}
++
+ /// `ESC [ ? 62;4c`, the DA1 reply.
+ fn da1(buf: &[u8]) -> Token {
+-    match buf.get(2) {
+-        None => return Token::Incomplete,
+-        Some(b'?') => {}
+-        Some(_) => return Token::Key,
+-    }
+     for (i, &b) in buf.iter().enumerate().skip(3).take(MAX_REPLY) {
+         match b {
+             b'0'..=b'9' | b';' => {}
+@@ -440,6 +519,18 @@ mod tests {
+         assert_eq!(keys, b"\x1b]10;rgb:ffff/ff");
+     }
+ 
++    #[test]
++    fn cell_sizes_are_read_from_either_reply() {
++        let (answers, keys) =
++            read_all(b"\x1b[6;14;7t\x1b]1337;ReportCellSize=14.000;7.220;2.000\x1b\\\x1b[?62c");
++        let cell = answers.cell.unwrap();
++        assert_eq!((cell.width, cell.height, cell.scale), (7.22, 14.0, Some(2.0)));
++        assert_eq!(keys, b"");
++        let (answers, _) = read_all(b"\x1b[6;17;8t\x1b[?62c");
++        let cell = answers.cell.unwrap();
++        assert_eq!((cell.width, cell.height, cell.scale), (8.0, 17.0, None));
++    }
++
+     #[test]
+     fn colors_come_in_several_forms() {
+         assert_eq!(color("rgb:f/8/0"), Some([255, 136, 0]));
+@@ -476,7 +567,7 @@ mod tests {
+                 let n = (&master).read(&mut chunk).unwrap();
+                 seen.extend_from_slice(&chunk[..n]);
+             }
+-            assert_eq!(seen, queries());
++            assert_eq!(seen, queries(false));
+             (&master).write_all(&reply).unwrap();
+             master
+         })
+diff --git a/src/run.rs b/src/run.rs
+index 9c4e605..ef5d250 100644
+--- a/src/run.rs
++++ b/src/run.rs
+@@ -80,6 +80,7 @@ pub(crate) fn draw(
+         theme: theme.unwrap_or(Theme::Light),
+         width: width.unwrap_or(800),
+         height: fill(height).unwrap_or(Height::Auto),
++        cells: None,
+     };
+     match to {
+         DrawTo::Terminal => show(&plan, theme, height),
+@@ -126,6 +127,7 @@ fn show(plan: &Plan, theme: Option<Theme>, rows: Option<u16>) -> Result<(), Stri
+         theme: theme.or(terminal_theme).unwrap_or(Theme::Dark),
+         width: fit.width,
+         height: fill(rows).unwrap_or(fit.max_height.map_or(Height::Auto, Height::AtMost)),
++        cells: None,
+     };
+     let png = plan.png_with(&style, render_press::kit::svg::Compression::Fast);
+     terminal::show(&png, &fit, &mut io::stdout().lock()).map_err(|e| format!("render: {e}"))
+diff --git a/src/spike.rs b/src/spike.rs
+index 8278e2e..a2c1a42 100644
+--- a/src/spike.rs
++++ b/src/spike.rs
+@@ -102,6 +102,7 @@ pub(crate) fn layout(plans: &[Plan], width: f64, theme: Theme) -> Scene {
+         theme,
+         width: cell as u32,
+         height,
++        cells: None,
+     };
+     let mut out = Scene {
+         width,
+@@ -322,6 +323,7 @@ fn live(fps: u32, frames: u32, cols: Option<u16>, rows: u16, null: bool) -> Resu
+         theme,
+         width: u32::from(columns) * 8,
+         height: Height::Fill(u32::from(rows) * terminal::PIXELS_PER_ROW),
++        cells: None,
+     };
+     let mut stdout = io::stdout().lock();
+     if !null {
+diff --git a/tests/draw.rs b/tests/draw.rs
+index 131e90d..92a40d5 100644
+--- a/tests/draw.rs
++++ b/tests/draw.rs
+@@ -72,6 +72,7 @@ fn dark(max_height: u32) -> Style {
+         theme: Theme::Dark,
+         width: 800,
+         height: Height::AtMost(max_height),
++        cells: None,
+     }
+ }
+ 
+@@ -473,6 +474,7 @@ fn terminal(background: &str, foreground: &str, ansi: [&str; 16]) -> Style {
+         }),
+         width: 800,
+         height: Height::Auto,
++        cells: None,
+     }
+ }
+ 
+-- 
+2.56.1
+
+
+From e1a656980523ad99c3c4000f293c07c14978e4b0 Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 13:40:58 -0800
+Subject: [PATCH 2/5] Spike: render spike crisp writes text as terminal text
+ over the marks
+
+Text is written first, then the marks are placed as one kitty image with
+z=-1 and C=1, sized to whole cells. --images-off draws bars as block
+characters instead.
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+---
+ src/draw/bars.rs   |   7 +-
+ src/kit/svg/mod.rs |  24 +++
+ src/spike.rs       |   9 +-
+ src/spike/crisp.rs | 479 +++++++++++++++++++++++++++++++++++++++++++++
+ 4 files changed, 516 insertions(+), 3 deletions(-)
+ create mode 100644 src/spike/crisp.rs
+
+diff --git a/src/draw/bars.rs b/src/draw/bars.rs
+index f97357a..2cd30d8 100644
+--- a/src/draw/bars.rs
++++ b/src/draw/bars.rs
+@@ -277,10 +277,13 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
+         for bar in &chart.bars {
+             let Some(label) = bar.label else { continue };
+             let ((x0, y0), (x1, y1)) = place(bar);
+-            // Spike: on cells, a label starts on the first whole cell in its bar
++            // Spike: on cells, a label starts on the first whole cell in its
++            // bar, and leaves a cell after it, so labels side by side don't run
++            // together
+             let start = grid.snap_up(x0 + grid.pick(4.0, 1.0));
++            let after = grid.cells().map_or(4.0, |c| c.width);
+             let tall = grid.cells().is_some() || bar_h >= BAR_FONT;
+-            if tall && start + grid.width(label, BAR_FONT) + grid.pick(4.0, 1.0) <= x1 {
++            if tall && start + grid.width(label, BAR_FONT) + after <= x1 {
+                 let at = (start, (y0 + y1) / 2.0);
+                 c.text(label, at, Anchor::Left, BAR_FONT, theme::text_on(bar.color));
+             }
+diff --git a/src/kit/svg/mod.rs b/src/kit/svg/mod.rs
+index 391607a..2f10a8c 100644
+--- a/src/kit/svg/mod.rs
++++ b/src/kit/svg/mod.rs
+@@ -374,6 +374,30 @@ impl Scene {
+         );
+         pixmap
+     }
++
++    /// Spike: the scene drawn into exactly `width` by `height` pixels,
++    /// stretched to fit, so it fills whole terminal cells.
++    pub fn pixels_at(&self, width: u32, height: u32) -> resvg::tiny_skia::Pixmap {
++        let resolvers = resvg::usvg::Resolvers {
++            font: &font::Embedded,
++            ..Default::default()
++        };
++        let tree =
++            resvg::usvg::Tree::from_str(&self.svg(), &resvg::usvg::Options::default(), &resolvers)
++                .expect("we write valid SVG");
++        let mut pixmap =
++            resvg::tiny_skia::Pixmap::new(width, height).expect("the chart has a size");
++        let (sx, sy) = (
++            width as f32 / self.width as f32,
++            height as f32 / self.height as f32,
++        );
++        resvg::render(
++            &tree,
++            resvg::tiny_skia::Transform::from_scale(sx, sy),
++            &mut pixmap.as_mut(),
++        );
++        pixmap
++    }
+ }
+ 
+ /// A pixmap as PNG bytes: straight alpha, as tiny-skia's own encoder writes.
+diff --git a/src/spike.rs b/src/spike.rs
+index a2c1a42..a0a433b 100644
+--- a/src/spike.rs
++++ b/src/spike.rs
+@@ -1,7 +1,10 @@
+ //! Spike: hidden commands for the renderer bakeoff. `render spike dashboard`
+ //! draws four plans as one image that reflows with the width, and
+ //! `render spike live` redraws a line chart in place with kitty image ids,
+-//! timing each step of each frame.
++//! timing each step of each frame. `render spike crisp` writes a chart's
++//! text as terminal text over an image of its marks.
++
++mod crisp;
+ 
+ use std::io::{self, Write};
+ use std::path::{Path, PathBuf};
+@@ -44,6 +47,9 @@ pub(crate) enum Spike {
+         #[arg(long)]
+         null: bool,
+     },
++    /// Draw a plan with its text as terminal text, over an image of its
++    /// bars, lines and grid, laid out on the terminal's cells
++    Crisp(crisp::Args),
+ }
+ 
+ pub(crate) fn run(spike: Spike) -> Result<(), String> {
+@@ -56,6 +62,7 @@ pub(crate) fn run(spike: Spike) -> Result<(), String> {
+             rows,
+             null,
+         } => live(fps, frames, cols, rows, null),
++        Spike::Crisp(args) => crisp::run(args),
+     }
+ }
+ 
+diff --git a/src/spike/crisp.rs b/src/spike/crisp.rs
+new file mode 100644
+index 0000000..c127175
+--- /dev/null
++++ b/src/spike/crisp.rs
+@@ -0,0 +1,479 @@
++//! Spike: `render spike crisp` draws a plan with its text written as
++//! terminal text and its marks (bars, lines, grid, swatches) as one kitty
++//! image under the text, so labels are as sharp as the terminal's own text,
++//! even in VS Code, which blurs images. The chart is laid out on the
++//! terminal's cells (`Style::cells`), so every text lands on a whole cell.
++//!
++//! The text is written first, then the image is placed with `z=-1`: in
++//! xterm.js, text written after an image erases the image in its cells.
++//! With `--images-off`, bars are drawn as block characters instead.
++
++use std::io::{self, Write};
++use std::path::PathBuf;
++use std::time::Instant;
++
++use base64::Engine;
++use render_press::draw::{Cells, Height, Style, TerminalColors, Theme};
++use render_press::kit::svg::{self, Anchor, Compression, RGBColor, Scene, Shape};
++use render_press::kit::terminal::{self, CellSize, text_width};
++
++#[derive(clap::Args)]
++pub(crate) struct Args {
++    /// Terminal columns to fill; the terminal's width by default
++    #[arg(long)]
++    cols: Option<u16>,
++    /// Draw the bars as block characters instead of an image
++    #[arg(long)]
++    images_off: bool,
++    /// The cell size, `WIDTHxHEIGHT@SCALE` in CSS pixels, instead of asking
++    /// the terminal: VS Code's is 7.22x14@2 at font size 12
++    #[arg(long)]
++    cell: Option<String>,
++    /// dark or light, instead of asking the terminal for its colors
++    #[arg(long)]
++    theme: Option<Theme>,
++    plan: PathBuf,
++}
++
++/// A cell size when the terminal doesn't say: the 8 by 16 CSS pixels
++/// `render` assumes inline.
++const FALLBACK: CellSize = CellSize {
++    width: 8.0,
++    height: 16.0,
++    scale: Some(2.0),
++};
++
++pub(crate) fn run(args: Args) -> Result<(), String> {
++    let plan = super::read_plan(&args.plan)?;
++    let env = terminal::Env::current();
++    let asked = if args.cell.is_some() && args.theme.is_some() {
++        None
++    } else {
++        match terminal::ask_cells() {
++            terminal::Outcome::Answered(a) => Some(a),
++            terminal::Outcome::Interrupted => std::process::exit(130),
++            terminal::Outcome::Skipped => None,
++        }
++    };
++    let (cell, source) = match (&args.cell, asked.as_ref().and_then(|a| a.cell)) {
++        (Some(spec), _) => (parse_cell(spec)?, "--cell"),
++        (None, Some(cell)) if cell.scale.is_some() => (cell, "ReportCellSize"),
++        // `16 t` doesn't give the scale: guess 2, as on a Retina screen
++        (None, Some(cell)) => (
++            CellSize {
++                scale: Some(2.0),
++                ..cell
++            },
++            "CSI 16 t",
++        ),
++        (None, None) => (FALLBACK, "fallback"),
++    };
++    let scale = cell.scale.unwrap_or(2.0);
++    let terminal_colors = asked.as_ref().and_then(|a| {
++        Some(TerminalColors {
++            foreground: a.foreground?,
++            background: a.background?,
++            ansi: a.ansi,
++        })
++    });
++    let theme = args
++        .theme
++        .or(terminal_colors.map(Theme::Terminal))
++        .unwrap_or(Theme::Dark);
++    let columns = args
++        .cols
++        .or(env.size.map(|(c, _)| c))
++        .unwrap_or(100)
++        .max(30);
++    // Leave room for the prompt, as `render` does
++    let height = match env.size {
++        Some((_, rows)) if rows > 4 && env.stdout_is_terminal => {
++            Height::AtMost((f64::from(rows - 4) * cell.height) as u32)
++        }
++        _ => Height::Auto,
++    };
++    let style = Style {
++        theme,
++        width: (f64::from(columns) * cell.width) as u32,
++        height,
++        cells: Some(Cells {
++            width: cell.width,
++            height: cell.height,
++        }),
++    };
++
++    let started = Instant::now();
++    let scene = plan.scene(&style);
++    let drawn = started.elapsed();
++    let rows = (scene.height / cell.height - 1e-6).ceil().max(1.0) as usize;
++    let cols = usize::from(columns);
++    let (texts, marks, worst) = split(scene, cell);
++    let foreground = terminal_colors.map(|t| t.foreground);
++    let mut grid = Grid::new(cols, rows);
++    if args.images_off {
++        let background = match theme {
++            Theme::Terminal(t) => Some(t.background),
++            Theme::Light => Some([0xff, 0xff, 0xff]),
++            Theme::Dark => None,
++        };
++        grid.blocks(&marks, cell, background);
++    }
++    for text in &texts {
++        grid.text(text);
++    }
++
++    let mut out = Vec::new();
++    out.extend_from_slice(b"\x1b[?2026h");
++    grid.write(&mut out, foreground, !args.images_off);
++    let mut image_bytes = 0;
++    let t = Instant::now();
++    if !args.images_off {
++        let width = (cols as f64 * cell.width * scale).round() as u32;
++        let height = (rows as f64 * cell.height * scale).round() as u32;
++        let marks = Scene {
++            width: cols as f64 * cell.width,
++            height: rows as f64 * cell.height,
++            shapes: marks,
++        };
++        let png = svg::encode(&marks.pixels_at(width, height), Compression::Fast);
++        image_bytes = png.len();
++        write!(out, "\x1b[{rows}A").expect("writes to memory");
++        place(&png, cols, rows, &mut out);
++        write!(out, "\x1b[{rows}B").expect("writes to memory");
++    }
++    let imaged = t.elapsed();
++    out.extend_from_slice(b"\x1b[?2026l");
++    let mut stdout = io::stdout().lock();
++    stdout
++        .write_all(&out)
++        .and_then(|()| stdout.flush())
++        .map_err(|e| e.to_string())?;
++    if std::env::var_os("RENDER_CRISP_STATS").is_some() {
++        eprintln!(
++            "crisp: {cols}x{rows} cells of {}x{} css px, scale {scale} ({source}); {} texts, \
++             worst snap {worst:.2} px; draw {:.1} ms, image {:.1} ms ({} KB PNG), {} KB written",
++            cell.width,
++            cell.height,
++            texts.len(),
++            drawn.as_secs_f64() * 1000.0,
++            imaged.as_secs_f64() * 1000.0,
++            image_bytes / 1024,
++            out.len() / 1024,
++        );
++    }
++    Ok(())
++}
++
++/// `7.22x14@2`, or `8x16` with a scale of 2.
++fn parse_cell(spec: &str) -> Result<CellSize, String> {
++    let bad = || format!("--cell {spec}: use WIDTHxHEIGHT@SCALE, such as 7.22x14@2");
++    let (size, scale) = spec.split_once('@').unwrap_or((spec, "2"));
++    let (w, h) = size.split_once('x').ok_or_else(bad)?;
++    let num = |s: &str| s.parse::<f64>().ok().filter(|v| *v > 0.0).ok_or_else(bad);
++    Ok(CellSize {
++        width: num(w)?,
++        height: num(h)?,
++        scale: Some(num(scale)?),
++    })
++}
++
++/// A text on a cell.
++struct Placed {
++    row: usize,
++    col: usize,
++    text: String,
++    color: RGBColor,
++}
++
++/// The scene's texts, on cells, and its other shapes; and the furthest a
++/// text was from a whole cell, in CSS pixels, which is 0 when the chart
++/// laid itself out on cells. Texts centered on a point, such as tick
++/// labels, go to the nearest cell, so they don't count across.
++fn split(scene: Scene, cell: CellSize) -> (Vec<Placed>, Vec<Shape>, f64) {
++    let mut texts = Vec::new();
++    let mut marks = Vec::new();
++    let mut worst: f64 = 0.0;
++    for shape in scene.shapes {
++        let Shape::Text {
++            text,
++            at: (x, y),
++            anchor,
++            color,
++            ..
++        } = shape
++        else {
++            marks.push(shape);
++            continue;
++        };
++        let n = text_width(&text) as f64;
++        let (col, row) = match anchor {
++            Anchor::Left => (x / cell.width, y / cell.height - 0.5),
++            Anchor::Right => (x / cell.width - n, y / cell.height - 0.5),
++            Anchor::Top => (x / cell.width - n / 2.0, y / cell.height),
++        };
++        let (c, r) = (col.round(), row.round());
++        if anchor != Anchor::Top {
++            worst = worst.max((col - c).abs() * cell.width);
++        }
++        worst = worst.max((row - r).abs() * cell.height);
++        texts.push(Placed {
++            row: r.max(0.0) as usize,
++            col: c.max(0.0) as usize,
++            text,
++            color,
++        });
++    }
++    (texts, marks, worst)
++}
++
++/// What a cell shows.
++#[derive(Clone, Copy, Default, PartialEq)]
++enum Glyph {
++    #[default]
++    Empty,
++    Char(char),
++    /// The right half of a wide character.
++    Covered,
++}
++
++#[derive(Clone, Copy, Default)]
++struct Cell {
++    glyph: Glyph,
++    fg: Option<[u8; 3]>,
++    bg: Option<[u8; 3]>,
++    reverse: bool,
++}
++
++struct Grid {
++    cols: usize,
++    cells: Vec<Vec<Cell>>,
++}
++
++/// Left blocks, from one eighth of a cell to all of it.
++const EIGHTHS: [char; 8] = ['▏', '▎', '▍', '▌', '▋', '▊', '▉', '█'];
++
++impl Grid {
++    fn new(cols: usize, rows: usize) -> Grid {
++        Grid {
++            cols,
++            cells: vec![vec![Cell::default(); cols]; rows],
++        }
++    }
++
++    /// Writes `text` from its cell, cut off at the grid's edge. A cell under
++    /// a block keeps the block's color as its background.
++    fn text(&mut self, text: &Placed) {
++        let Some(row) = self.cells.get_mut(text.row) else {
++            return;
++        };
++        let mut col = text.col;
++        for c in text.text.chars() {
++            let w = text_width(c.encode_utf8(&mut [0; 4]));
++            if w == 0 {
++                continue;
++            }
++            if col + w > self.cols {
++                break;
++            }
++            let cell = &mut row[col];
++            if cell.glyph != Glyph::Empty {
++                cell.bg = if cell.reverse { cell.fg } else { cell.bg.or(cell.fg) };
++            }
++            cell.glyph = Glyph::Char(c);
++            cell.fg = Some(rgb(text.color));
++            cell.reverse = false;
++            if w == 2 {
++                row[col + 1] = Cell {
++                    glyph: Glyph::Covered,
++                    ..Cell::default()
++                };
++            }
++            col += w;
++        }
++    }
++
++    /// Draws the rectangles among `marks` as block characters, to an eighth
++    /// of a cell across and a whole cell down. Lines and paths are left out.
++    fn blocks(&mut self, marks: &[Shape], cell: CellSize, background: Option<[u8; 3]>) {
++        let rows = self.cells.len();
++        let mut eighths = vec![vec![[None::<[u8; 3]>; 8]; self.cols]; rows];
++        for shape in marks {
++            let Shape::Rect {
++                from,
++                to,
++                color,
++                opacity,
++            } = shape
++            else {
++                continue;
++            };
++            // Shading and the faintest steps of a fade would cover the text
++            let color = match (*opacity, background) {
++                (o, _) if o >= 0.99 => rgb(*color),
++                (o, Some(bg)) if o >= 0.25 => blend(rgb(*color), bg, o),
++                _ => continue,
++            };
++            let (x0, x1) = (from.0.min(to.0), from.0.max(to.0));
++            let (y0, y1) = (from.1.min(to.1), from.1.max(to.1));
++            for (r, row) in eighths.iter_mut().enumerate() {
++                let top = r as f64 * cell.height;
++                let covered = y1.min(top + cell.height) - y0.max(top);
++                if covered < 0.4 * cell.height {
++                    continue;
++                }
++                let first = (x0 / cell.width).floor().max(0.0) as usize;
++                let last = ((x1 / cell.width).ceil() as usize).min(self.cols);
++                for (c, slots) in row.iter_mut().enumerate().take(last).skip(first) {
++                    let left = c as f64 * cell.width;
++                    let a = (((x0 - left) / cell.width * 8.0).round()).clamp(0.0, 8.0) as usize;
++                    let b = (((x1 - left) / cell.width * 8.0).round()).clamp(0.0, 8.0) as usize;
++                    // A sliver still shows, as an eighth
++                    let b = if b <= a && x1 > x0 { (a + 1).min(8) } else { b };
++                    let a = a.min(b.saturating_sub(1));
++                    for slot in &mut slots[a..b] {
++                        *slot = Some(color);
++                    }
++                }
++            }
++        }
++        for (r, row) in eighths.iter().enumerate() {
++            for (c, slots) in row.iter().enumerate() {
++                if let Some(block) = block(slots) {
++                    self.cells[r][c] = block;
++                }
++            }
++        }
++    }
++
++    /// The grid as text: each row, then a new line. With `skip`, empty
++    /// cells are skipped over instead of written as spaces, so nothing is
++    /// written in them. Colors equal to `foreground` use the default.
++    fn write(&self, out: &mut Vec<u8>, foreground: Option<[u8; 3]>, skip: bool) {
++        for row in &self.cells {
++            let end = row
++                .iter()
++                .rposition(|c| c.glyph != Glyph::Empty)
++                .map_or(0, |i| i + 1);
++            let mut pen = Cell::default();
++            let mut gap = 0;
++            for cell in &row[..end] {
++                let glyph = match cell.glyph {
++                    Glyph::Empty => {
++                        gap += 1;
++                        continue;
++                    }
++                    Glyph::Covered => continue,
++                    Glyph::Char(c) => c,
++                };
++                if gap > 0 {
++                    if skip {
++                        write!(out, "\x1b[{gap}C").expect("writes to memory");
++                    } else {
++                        if pen.bg.is_some() || pen.reverse {
++                            out.extend_from_slice(b"\x1b[0m");
++                            pen = Cell::default();
++                        }
++                        out.extend(std::iter::repeat_n(b' ', gap));
++                    }
++                    gap = 0;
++                }
++                let fg = cell.fg.filter(|c| Some(*c) != foreground);
++                if fg != pen.fg {
++                    match fg {
++                        Some([r, g, b]) => write!(out, "\x1b[38;2;{r};{g};{b}m"),
++                        None => write!(out, "\x1b[39m"),
++                    }
++                    .expect("writes to memory");
++                }
++                if cell.bg != pen.bg {
++                    match cell.bg {
++                        Some([r, g, b]) => write!(out, "\x1b[48;2;{r};{g};{b}m"),
++                        None => write!(out, "\x1b[49m"),
++                    }
++                    .expect("writes to memory");
++                }
++                if cell.reverse != pen.reverse {
++                    out.extend_from_slice(if cell.reverse { b"\x1b[7m" } else { b"\x1b[27m" });
++                }
++                pen = Cell { fg, ..*cell };
++                write!(out, "{glyph}").expect("writes to memory");
++            }
++            out.extend_from_slice(b"\x1b[0m\r\n");
++        }
++    }
++}
++
++/// A cell's eighths as one block character: the color on its left as the
++/// foreground, and the color on its right as the background, or in
++/// reverse video when only the right is colored.
++fn block(slots: &[Option<[u8; 3]>; 8]) -> Option<Cell> {
++    if slots.iter().all(Option::is_none) {
++        return None;
++    }
++    let left = slots[0];
++    let split = slots.iter().position(|s| *s != left).unwrap_or(8);
++    let right = slots[7];
++    let char_for = |n: usize| EIGHTHS[n.clamp(1, 8) - 1];
++    Some(match (left, right) {
++        (Some(l), _) if split == 8 => Cell {
++            glyph: Glyph::Char('█'),
++            fg: Some(l),
++            ..Cell::default()
++        },
++        (Some(l), r) => Cell {
++            glyph: Glyph::Char(char_for(split)),
++            fg: Some(l),
++            bg: r,
++            reverse: false,
++        },
++        (None, Some(r)) => Cell {
++            glyph: Glyph::Char(char_for(split)),
++            fg: Some(r),
++            bg: None,
++            reverse: true,
++        },
++        // Color only in the middle: show it as a thin bar
++        (None, None) => {
++            let color = slots.iter().flatten().next().copied();
++            Cell {
++                glyph: Glyph::Char(char_for(split.max(1))),
++                fg: color,
++                ..Cell::default()
++            }
++        }
++    })
++}
++
++/// The kitty escapes that place `png` at the cursor, `cols` by `rows`
++/// cells, under the text (`z=-1`), without moving the cursor (`C=1`).
++fn place(png: &[u8], cols: usize, rows: usize, out: &mut Vec<u8>) {
++    let data = base64::engine::general_purpose::STANDARD.encode(png);
++    let chunks: Vec<&[u8]> = data.as_bytes().chunks(4096).collect();
++    for (i, chunk) in chunks.iter().enumerate() {
++        let more = u8::from(i + 1 < chunks.len());
++        if i == 0 {
++            write!(
++                out,
++                "\x1b_Ga=T,f=100,q=2,C=1,z=-1,c={cols},r={rows},m={more};"
++            )
++        } else {
++            write!(out, "\x1b_Gq=2,m={more};")
++        }
++        .expect("writes to memory");
++        out.extend_from_slice(chunk);
++        out.extend_from_slice(b"\x1b\\");
++    }
++}
++
++fn rgb(RGBColor(r, g, b): RGBColor) -> [u8; 3] {
++    [r, g, b]
++}
++
++fn blend(color: [u8; 3], background: [u8; 3], opacity: f64) -> [u8; 3] {
++    let mix = |c: u8, b: u8| (f64::from(c) * opacity + f64::from(b) * (1.0 - opacity)).round() as u8;
++    [
++        mix(color[0], background[0]),
++        mix(color[1], background[1]),
++        mix(color[2], background[2]),
++    ]
++}
+-- 
+2.56.1
+
+
+From 49b0f1ca6f593da69062fe98afa90989968b8cf4 Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 13:43:16 -0800
+Subject: [PATCH 3/5] Spike: lay line charts out on cells, with y ticks on the
+ middles of rows
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+---
+ src/charts/linechart/draw.rs | 121 ++++++++++++++++++++++++-----------
+ 1 file changed, 82 insertions(+), 39 deletions(-)
+
+diff --git a/src/charts/linechart/draw.rs b/src/charts/linechart/draw.rs
+index 9458378..d38d23a 100644
+--- a/src/charts/linechart/draw.rs
++++ b/src/charts/linechart/draw.rs
+@@ -9,7 +9,6 @@ use crate::draw::grid::Grid;
+ use crate::draw::theme::{self, Colors, Lines};
+ use crate::draw::warnings::Warnings;
+ use crate::draw::{Height, Style};
+-use crate::kit::svg::font;
+ use crate::kit::svg::{self as canvas, Anchor, Canvas, Scene};
+ use crate::plan::{Kind, Zone};
+ 
+@@ -45,7 +44,17 @@ struct Panel {
+ 
+ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene {
+     let colors = theme::colors(style.theme);
++    // Spike: on cells, every text sits on whole cells, and each panel's y
++    // ticks on the middles of rows, so their labels sit level with them
++    let grid = Grid::of(style);
+     let width = f64::from(style.width.max(240));
++    let width = grid
++        .cells()
++        .map_or(width, |c| (width / c.width).round() * c.width);
++    let line = grid.line(ROW);
++    let half = line / 2.0;
++    let pad = grid.snap(PAD);
++    let tick = grid.cells().map_or(TICK, |c| c.width);
+     let mut series: Vec<&str> = Vec::new();
+     for name in plan.lines.iter().filter_map(|l| l.series.as_deref()) {
+         if !series.contains(&name) {
+@@ -77,7 +86,7 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+     };
+ 
+     let (title, entries) = legend(plan, &series, &colors, &lines, dashed, &dash_of);
+-    let legend_rows = place_legend(title.as_deref(), &entries, width);
++    let legend_rows = place_legend(title.as_deref(), &entries, width, grid);
+     let rows = legend_rows
+         .iter()
+         .map(|(_, row)| row + 1)
+@@ -91,17 +100,22 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+         .collect();
+     let n = plan.panels.len().max(1) as f64;
+     let legend_h = if rows > 0 {
+-        rows as f64 * ROW + 4.0
++        rows as f64 * line + grid.pick(4.0, line)
+     } else {
+         0.0
+     };
++    let title_h = grid.pick(TITLE, line);
+     let titles_h: f64 = titles
+         .iter()
+-        .map(|t| if t.is_some() { TITLE } else { PAD })
++        .map(|t| if t.is_some() { title_h } else { grid.pick(PAD, 0.0) })
+         .sum();
+-    let x_axis_h = TICK + 2.0 * ROW + 2.0;
+-    let warnings = Warnings::new(warnings, width, Grid::of(style));
+-    let chrome = PAD / 2.0 + legend_h + titles_h + GAP * (n - 1.0) + x_axis_h;
++    // On cells, half a row above each panel and half below, for the labels
++    // of its top and bottom ticks
++    let gap = grid.pick(GAP, line);
++    let x_axis_h = grid.pick(TICK + 2.0 * ROW + 2.0, 2.0 * line);
++    let warnings = Warnings::new(warnings, width, grid);
++    let legend_top = grid.pick(PAD / 2.0, 0.0);
++    let chrome = legend_top + legend_h + titles_h + gap * (n - 1.0) + grid.pick(0.0, line) + x_axis_h;
+     let natural = (width * 0.4 * (1.0 + 0.5 * (n - 1.0))).max(chrome + 60.0 * n);
+     let room = |h: u32| f64::from(h) - warnings.height();
+     let height = match style.height {
+@@ -119,14 +133,18 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+     .ceil();
+ 
+     // Panels top to bottom, with their y scales.
+-    let mut top = PAD / 2.0 + legend_h;
++    let mut top = legend_top + legend_h + grid.pick(0.0, half);
+     let mut panels = Vec::new();
+     for (members, title) in plan.panels.iter().zip(titles) {
+-        top += if title.is_some() { TITLE } else { PAD };
+-        let range = (top + plot_h, top);
++        top += if title.is_some() { title_h } else { grid.pick(PAD, 0.0) };
++        let mut range = (top + plot_h, top);
+         let bool_panel = members.iter().all(|&m| plan.y[m].kind == Kind::Bool);
+         let (y, ticks) = if bool_panel {
+             let ticks = vec![(0.0, "false".to_owned()), (1.0, "true".to_owned())];
++            if let Some(cells) = grid.cells() {
++                let rows = (plot_h / cells.height).floor().max(1.0);
++                range = (top + rows * cells.height, top);
++            }
+             (
+                 Linear {
+                     domain: (0.0, 1.0),
+@@ -143,15 +161,21 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+                     .map(|p| p[1])
+             };
+             let (low, high) = values().fold((0.0f64, 0.0f64), |(lo, hi), v| (lo.min(v), hi.max(v)));
+-            let mut count = ((plot_h / 36.0) as usize).max(2);
++            let mut count = ((plot_h / grid.pick(36.0, 2.0 * line)) as usize).max(2);
+             if values().all(|v| v.fract() == 0.0) {
+                 count = count.min((high - low).max(1.0) as usize);
+             }
+             let (d0, d1, step) = axes::y_domain(low, high, count);
+-            let ticks = axes::number_ticks(d0, d1, step)
++            let ticks: Vec<(f64, String)> = axes::number_ticks(d0, d1, step)
+                 .into_iter()
+                 .map(|v| (v, axes::format_number(v, step)))
+                 .collect();
++            // Spike: on cells, the panel is as many rows between ticks as fit
++            if let Some(cells) = grid.cells() {
++                let spans = ticks.len().max(2) as f64 - 1.0;
++                let rows = (plot_h / (spans * cells.height)).floor().max(1.0);
++                range = (top + spans * rows * cells.height, top);
++            }
+             (
+                 Linear {
+                     domain: (d0, d1),
+@@ -160,17 +184,23 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+                 ticks,
+             )
+         };
++        top = range.0 + gap;
+         panels.push(Panel { title, y, ticks });
+-        top += plot_h + GAP;
+     }
+-    let bottom = top - GAP;
++    let bottom = top - gap;
++    // Where the x tick labels start: on cells, the next row's top
++    let labels_top = bottom + grid.pick(TICK, half);
++    let height = match grid.cells() {
++        Some(_) => labels_top + 2.0 * line + warnings.height(),
++        None => height,
++    };
+ 
+     let label_w = panels
+         .iter()
+         .flat_map(|p| &p.ticks)
+-        .map(|(_, l)| font::width(l, FONT))
++        .map(|(_, l)| grid.width(l, FONT))
+         .fold(0.0, f64::max);
+-    let left = (PAD + label_w + TICK).ceil();
++    let left = grid.snap_up((pad + label_w + tick).ceil());
+     let domain = x_domain(plan);
+     let mut right = width - PAD;
+     let mut x_ticks = Vec::new();
+@@ -184,9 +214,9 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+             domain,
+             range: (left, right),
+         };
+-        x_ticks = fit_ticks(plan, x);
++        x_ticks = fit_ticks(plan, x, grid);
+         let overflow = x_ticks.last().map_or(0.0, |(v, l)| {
+-            x.map(*v) + font::width(l, FONT) / 2.0 - (width - 2.0)
++            grid.centered(x.map(*v), l, FONT).1 - (width - grid.pick(2.0, 0.0))
+         });
+         if overflow <= 0.0 {
+             break;
+@@ -194,9 +224,10 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+         right = (right - overflow).floor();
+     }
+     x_ticks.retain(|(v, l)| {
+-        let half = font::width(l, FONT) / 2.0;
+-        x.map(*v) - half >= 0.0 && x.map(*v) + half <= width
++        let (start, end) = grid.centered(x.map(*v), l, FONT);
++        start >= 0.0 && end <= width + 1e-6
+     });
++    let after = swatch_text(grid);
+ 
+     canvas::scene(width as u32, height as u32, |c| {
+         if let Some(background) = colors.background {
+@@ -206,11 +237,11 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+             .iter()
+             .zip(legend_rows.iter().skip(usize::from(title.is_some())))
+         {
+-            let y = PAD / 2.0 + ROW * (*row as f64 + 0.5);
++            let y = legend_top + line * (*row as f64 + 0.5);
+             swatch(c, (*at, y), entry.color, entry.dash);
+             c.text(
+                 &entry.label,
+-                (at + SWATCH + 5.0, y),
++                (at + after, y),
+                 Anchor::Left,
+                 FONT,
+                 colors.text,
+@@ -219,7 +250,7 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+         if let Some(title) = &title {
+             c.text(
+                 title,
+-                (PAD, PAD / 2.0 + ROW / 2.0),
++                (pad, legend_top + line / 2.0),
+                 Anchor::Left,
+                 FONT,
+                 colors.text,
+@@ -240,7 +271,7 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+             for (v, label) in &panel.ticks {
+                 c.text(
+                     label,
+-                    (left - TICK, panel.y.map(*v)),
++                    (left - tick, panel.y.map(*v)),
+                     Anchor::Right,
+                     FONT,
+                     colors.text,
+@@ -249,7 +280,7 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+             if let Some(title) = &panel.title {
+                 c.text(
+                     title,
+-                    (PAD, high - TITLE + ROW / 2.0),
++                    (pad, high - grid.pick(TITLE - ROW / 2.0, line)),
+                     Anchor::Left,
+                     FONT,
+                     colors.text,
+@@ -283,9 +314,9 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+         for (v, label) in &x_ticks {
+             let at = x.map(*v);
+             c.line((at, bottom), (at, bottom + 4.0), colors.axis, 1.0);
+-            c.text(label, (at, bottom + TICK), Anchor::Top, FONT, colors.text);
++            c.text(label, (at, labels_top), Anchor::Top, FONT, colors.text);
+         }
+-        let center = ((left + right) / 2.0, bottom + TICK + ROW);
++        let center = ((left + right) / 2.0, labels_top + line);
+         c.text(
+             &x_title(plan, x.domain),
+             center,
+@@ -293,7 +324,7 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+             FONT,
+             colors.text,
+         );
+-        warnings.draw(c, bottom + x_axis_h, &colors);
++        warnings.draw(c, labels_top + grid.pick(x_axis_h - TICK, 2.0 * line), &colors);
+     })
+ }
+ 
+@@ -348,25 +379,37 @@ fn legend(
+ 
+ /// Where each legend item goes: its left end and its row. The title, if
+ /// any, comes first.
+-fn place_legend(title: Option<&str>, entries: &[Entry], width: f64) -> Vec<(f64, usize)> {
++fn place_legend(
++    title: Option<&str>,
++    entries: &[Entry],
++    width: f64,
++    grid: Grid,
++) -> Vec<(f64, usize)> {
+     let mut out = Vec::new();
+-    let (mut at, mut row) = (PAD, 0);
++    let pad = grid.snap(PAD);
++    let (mut at, mut row) = (pad, 0);
+     if let Some(title) = title {
+         out.push((at, row));
+-        at += font::width(title, FONT) + 12.0;
++        at = grid.snap_up(at + grid.width(title, FONT) + 12.0);
+     }
++    let after = swatch_text(grid);
+     for entry in entries {
+-        let w = SWATCH + 5.0 + font::width(&entry.label, FONT);
+-        if at + w > width - PAD && at > PAD {
+-            at = PAD;
++        let w = after + grid.width(&entry.label, FONT);
++        if at + w > width - PAD && at > pad {
++            at = pad;
+             row += 1;
+         }
+         out.push((at, row));
+-        at += w + 14.0;
++        at = grid.snap_up(at + w + 14.0);
+     }
+     out
+ }
+ 
++/// How far a legend entry's text is from its left end.
++fn swatch_text(grid: Grid) -> f64 {
++    grid.snap_up(SWATCH + grid.pick(5.0, 3.0))
++}
++
+ fn swatch(c: &mut Canvas, (x, y): (f64, f64), color: RGBColor, dash: Option<(f64, f64)>) {
+     let points = [(x, y), (x + SWATCH, y)];
+     match dash {
+@@ -428,7 +471,7 @@ fn x_domain(plan: &LinePlan) -> (f64, f64) {
+ }
+ 
+ /// As many x ticks as fit without their labels touching.
+-fn fit_ticks(plan: &LinePlan, x: Linear) -> Vec<(f64, String)> {
++fn fit_ticks(plan: &LinePlan, x: Linear, grid: Grid) -> Vec<(f64, String)> {
+     let (low, high) = x.domain;
+     let whole = plan
+         .lines
+@@ -455,10 +498,10 @@ fn fit_ticks(plan: &LinePlan, x: Linear) -> Vec<(f64, String)> {
+         }
+     };
+     let sample = match &plan.x {
+-        X::Datetime { format, .. } => font::width(&calendar.label(low as i64, format), FONT),
+-        _ => font::width(&axes::format_number(high, 1.0), FONT),
++        X::Datetime { format, .. } => grid.width(&calendar.label(low as i64, format), FONT),
++        _ => grid.width(&axes::format_number(high, 1.0), FONT),
+     };
+-    axes::fit_ticks(&x, sample, |l| font::width(l, FONT), make)
++    axes::fit_ticks(&x, sample, |l| grid.width(l, FONT), make)
+ }
+ 
+ /// Points for a step-after line: each value holds until the next point.
+-- 
+2.56.1
+
+
+From 73c770af4f7ba3002dc605e6458dc7b1157d63c3 Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 13:44:23 -0800
+Subject: [PATCH 4/5] Spike: time crisp against one image with render spike
+ crisp --bench
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+---
+ src/spike/crisp.rs | 158 ++++++++++++++++++++++++++++++++++++---------
+ 1 file changed, 126 insertions(+), 32 deletions(-)
+
+diff --git a/src/spike/crisp.rs b/src/spike/crisp.rs
+index c127175..a6ffaa0 100644
+--- a/src/spike/crisp.rs
++++ b/src/spike/crisp.rs
+@@ -10,9 +10,10 @@
+ 
+ use std::io::{self, Write};
+ use std::path::PathBuf;
+-use std::time::Instant;
++use std::time::{Duration, Instant};
+ 
+ use base64::Engine;
++use render_press::charts::Plan;
+ use render_press::draw::{Cells, Height, Style, TerminalColors, Theme};
+ use render_press::kit::svg::{self, Anchor, Compression, RGBColor, Scene, Shape};
+ use render_press::kit::terminal::{self, CellSize, text_width};
+@@ -32,6 +33,10 @@ pub(crate) struct Args {
+     /// dark or light, instead of asking the terminal for its colors
+     #[arg(long)]
+     theme: Option<Theme>,
++    /// Draw this many times, crisp and as one image as today, without
++    /// writing, and print the median times
++    #[arg(long)]
++    bench: Option<usize>,
+     plan: PathBuf,
+ }
+ 
+@@ -102,32 +107,103 @@ pub(crate) fn run(args: Args) -> Result<(), String> {
+         }),
+     };
+ 
++    let foreground = terminal_colors.map(|t| t.foreground);
++    let background = match theme {
++        Theme::Terminal(t) => Some(t.background),
++        Theme::Light => Some([0xff, 0xff, 0xff]),
++        Theme::Dark => None,
++    };
++    let cols = usize::from(columns);
++    let draw = || {
++        let colors = Colors {
++            foreground,
++            background,
++        };
++        frame(&plan, &style, cell, cols, args.images_off, colors)
++    };
++    if let Some(runs) = args.bench {
++        bench(runs, draw, || {
++            // Today's inline drawing: 8 CSS pixels a column, text in the image
++            let style = Style {
++                width: u32::from(columns) * 8,
++                cells: None,
++                ..style
++            };
++            let t = Instant::now();
++            let scene = plan.scene(&style);
++            let drawn = t.elapsed();
++            let t = Instant::now();
++            let png = svg::encode(&scene.pixels(), Compression::Fast);
++            (drawn, t.elapsed(), png.len().div_ceil(3) * 4)
++        });
++        return Ok(());
++    }
++    let frame = draw();
++    let mut stdout = io::stdout().lock();
++    stdout
++        .write_all(&frame.out)
++        .and_then(|()| stdout.flush())
++        .map_err(|e| e.to_string())?;
++    if std::env::var_os("RENDER_CRISP_STATS").is_some() {
++        eprintln!(
++            "crisp: {cols}x{} cells of {}x{} css px, scale {scale} ({source}); {} texts, \
++             worst snap {:.2} px; draw {:.1} ms, image {:.1} ms ({} KB PNG), {} KB written",
++            frame.rows,
++            cell.width,
++            cell.height,
++            frame.texts,
++            frame.worst,
++            frame.drawn.as_secs_f64() * 1000.0,
++            frame.imaged.as_secs_f64() * 1000.0,
++            frame.image_bytes / 1024,
++            frame.out.len() / 1024,
++        );
++    }
++    Ok(())
++}
++
++/// The terminal's default colors, where known.
++#[derive(Clone, Copy)]
++struct Colors {
++    foreground: Option<[u8; 3]>,
++    background: Option<[u8; 3]>,
++}
++
++/// A chart ready to write, and what it took.
++struct Frame {
++    out: Vec<u8>,
++    rows: usize,
++    texts: usize,
++    worst: f64,
++    drawn: Duration,
++    /// Rasterizing and encoding the marks.
++    imaged: Duration,
++    image_bytes: usize,
++}
++
++/// The escapes that draw `plan` as text over an image of its marks, or as
++/// text alone with `images_off`, from the cursor, leaving the cursor on
++/// the line below.
++fn frame(plan: &Plan, style: &Style, cell: CellSize, cols: usize, images_off: bool, colors: Colors) -> Frame {
+     let started = Instant::now();
+-    let scene = plan.scene(&style);
++    let scene = plan.scene(style);
+     let drawn = started.elapsed();
+     let rows = (scene.height / cell.height - 1e-6).ceil().max(1.0) as usize;
+-    let cols = usize::from(columns);
+     let (texts, marks, worst) = split(scene, cell);
+-    let foreground = terminal_colors.map(|t| t.foreground);
+     let mut grid = Grid::new(cols, rows);
+-    if args.images_off {
+-        let background = match theme {
+-            Theme::Terminal(t) => Some(t.background),
+-            Theme::Light => Some([0xff, 0xff, 0xff]),
+-            Theme::Dark => None,
+-        };
+-        grid.blocks(&marks, cell, background);
++    if images_off {
++        grid.blocks(&marks, cell, colors.background);
+     }
+     for text in &texts {
+         grid.text(text);
+     }
+-
+     let mut out = Vec::new();
+     out.extend_from_slice(b"\x1b[?2026h");
+-    grid.write(&mut out, foreground, !args.images_off);
++    grid.write(&mut out, colors.foreground, !images_off);
+     let mut image_bytes = 0;
+     let t = Instant::now();
+-    if !args.images_off {
++    if !images_off {
++        let scale = cell.scale.unwrap_or(2.0);
+         let width = (cols as f64 * cell.width * scale).round() as u32;
+         let height = (rows as f64 * cell.height * scale).round() as u32;
+         let marks = Scene {
+@@ -143,25 +219,43 @@ pub(crate) fn run(args: Args) -> Result<(), String> {
+     }
+     let imaged = t.elapsed();
+     out.extend_from_slice(b"\x1b[?2026l");
+-    let mut stdout = io::stdout().lock();
+-    stdout
+-        .write_all(&out)
+-        .and_then(|()| stdout.flush())
+-        .map_err(|e| e.to_string())?;
+-    if std::env::var_os("RENDER_CRISP_STATS").is_some() {
+-        eprintln!(
+-            "crisp: {cols}x{rows} cells of {}x{} css px, scale {scale} ({source}); {} texts, \
+-             worst snap {worst:.2} px; draw {:.1} ms, image {:.1} ms ({} KB PNG), {} KB written",
+-            cell.width,
+-            cell.height,
+-            texts.len(),
+-            drawn.as_secs_f64() * 1000.0,
+-            imaged.as_secs_f64() * 1000.0,
+-            image_bytes / 1024,
+-            out.len() / 1024,
+-        );
++    Frame {
++        out,
++        rows,
++        texts: texts.len(),
++        worst,
++        drawn,
++        imaged,
++        image_bytes,
+     }
+-    Ok(())
++}
++
++/// Draws `runs` times each way, crisp and as today's single image, and
++/// prints the median time of each step and the bytes written.
++fn bench(
++    runs: usize,
++    crisp: impl Fn() -> Frame,
++    image: impl Fn() -> (Duration, Duration, usize),
++) {
++    let median = |mut v: Vec<f64>| {
++        v.sort_by(f64::total_cmp);
++        v[v.len() / 2]
++    };
++    let ms = |d: Duration| d.as_secs_f64() * 1000.0;
++    let frames: Vec<Frame> = (0..runs.max(1)).map(|_| crisp()).collect();
++    let images: Vec<_> = (0..runs.max(1)).map(|_| image()).collect();
++    eprintln!(
++        "crisp: draw {:.2} ms, marks image {:.2} ms, {} KB written",
++        median(frames.iter().map(|f| ms(f.drawn)).collect()),
++        median(frames.iter().map(|f| ms(f.imaged)).collect()),
++        frames[0].out.len() / 1024
++    );
++    eprintln!(
++        "image: draw {:.2} ms, whole image {:.2} ms, {} KB written",
++        median(images.iter().map(|i| ms(i.0)).collect()),
++        median(images.iter().map(|i| ms(i.1)).collect()),
++        images[0].2 / 1024
++    );
+ }
+ 
+ /// `7.22x14@2`, or `8x16` with a scale of 2.
+-- 
+2.56.1
+
+
+From e0b07e0d396a7661771397a0d077e25bbb196f7c Mon Sep 17 00:00:00 2001
+From: Maxwell Burson <maxwellburson@gmail.com>
+Date: Sun, 20 Dec 2026 13:46:43 -0800
+Subject: [PATCH 5/5] Spike: format the crisp spike's files
+
+Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>
+---
+ src/charts/linechart/draw.rs | 23 +++++++++++++++++++----
+ src/draw/bars.rs             | 17 +++++++----------
+ src/kit/terminal/query.rs    |  5 ++++-
+ src/spike/crisp.rs           | 30 +++++++++++++++++++++---------
+ 4 files changed, 51 insertions(+), 24 deletions(-)
+
+diff --git a/src/charts/linechart/draw.rs b/src/charts/linechart/draw.rs
+index d38d23a..bdec77a 100644
+--- a/src/charts/linechart/draw.rs
++++ b/src/charts/linechart/draw.rs
+@@ -107,7 +107,13 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+     let title_h = grid.pick(TITLE, line);
+     let titles_h: f64 = titles
+         .iter()
+-        .map(|t| if t.is_some() { title_h } else { grid.pick(PAD, 0.0) })
++        .map(|t| {
++            if t.is_some() {
++                title_h
++            } else {
++                grid.pick(PAD, 0.0)
++            }
++        })
+         .sum();
+     // On cells, half a row above each panel and half below, for the labels
+     // of its top and bottom ticks
+@@ -115,7 +121,8 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+     let x_axis_h = grid.pick(TICK + 2.0 * ROW + 2.0, 2.0 * line);
+     let warnings = Warnings::new(warnings, width, grid);
+     let legend_top = grid.pick(PAD / 2.0, 0.0);
+-    let chrome = legend_top + legend_h + titles_h + gap * (n - 1.0) + grid.pick(0.0, line) + x_axis_h;
++    let chrome =
++        legend_top + legend_h + titles_h + gap * (n - 1.0) + grid.pick(0.0, line) + x_axis_h;
+     let natural = (width * 0.4 * (1.0 + 0.5 * (n - 1.0))).max(chrome + 60.0 * n);
+     let room = |h: u32| f64::from(h) - warnings.height();
+     let height = match style.height {
+@@ -136,7 +143,11 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+     let mut top = legend_top + legend_h + grid.pick(0.0, half);
+     let mut panels = Vec::new();
+     for (members, title) in plan.panels.iter().zip(titles) {
+-        top += if title.is_some() { title_h } else { grid.pick(PAD, 0.0) };
++        top += if title.is_some() {
++            title_h
++        } else {
++            grid.pick(PAD, 0.0)
++        };
+         let mut range = (top + plot_h, top);
+         let bool_panel = members.iter().all(|&m| plan.y[m].kind == Kind::Bool);
+         let (y, ticks) = if bool_panel {
+@@ -324,7 +335,11 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
+             FONT,
+             colors.text,
+         );
+-        warnings.draw(c, labels_top + grid.pick(x_axis_h - TICK, 2.0 * line), &colors);
++        warnings.draw(
++            c,
++            labels_top + grid.pick(x_axis_h - TICK, 2.0 * line),
++            &colors,
++        );
+     })
+ }
+ 
+diff --git a/src/draw/bars.rs b/src/draw/bars.rs
+index 2cd30d8..8f09047 100644
+--- a/src/draw/bars.rs
++++ b/src/draw/bars.rs
+@@ -184,9 +184,12 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
+     // Leave room for the last tick label, which is centered on its tick.
+     for _ in 0..2 {
+         x.range = (left, right - fade);
+-        ticks = axes::fit_ticks(&x, sample, |l| grid.width(l, FONT), |count| {
+-            axes::time_ticks(low, high, chart.format, count, &calendar)
+-        });
++        ticks = axes::fit_ticks(
++            &x,
++            sample,
++            |l| grid.width(l, FONT),
++            |count| axes::time_ticks(low, high, chart.format, count, &calendar),
++        );
+         let overflow = ticks.last().map_or(0.0, |(v, l)| {
+             grid.centered(x.map(*v), l, FONT).1 - (width - grid.pick(2.0, 0.0))
+         });
+@@ -215,13 +218,7 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
+             let y = legend_top + line * (*row as f64 + 0.5);
+             let half = SWATCH / 2.0;
+             c.rect((*at, y - half), (at + swatch, y + half), *color);
+-            c.text(
+-                label,
+-                (at + after, y),
+-                Anchor::Left,
+-                FONT,
+-                colors.text,
+-            );
++            c.text(label, (at + after, y), Anchor::Left, FONT, colors.text);
+         }
+ 
+         for shade in &chart.shades {
+diff --git a/src/kit/terminal/query.rs b/src/kit/terminal/query.rs
+index 10ee3d3..5edcc12 100644
+--- a/src/kit/terminal/query.rs
++++ b/src/kit/terminal/query.rs
+@@ -524,7 +524,10 @@ mod tests {
+         let (answers, keys) =
+             read_all(b"\x1b[6;14;7t\x1b]1337;ReportCellSize=14.000;7.220;2.000\x1b\\\x1b[?62c");
+         let cell = answers.cell.unwrap();
+-        assert_eq!((cell.width, cell.height, cell.scale), (7.22, 14.0, Some(2.0)));
++        assert_eq!(
++            (cell.width, cell.height, cell.scale),
++            (7.22, 14.0, Some(2.0))
++        );
+         assert_eq!(keys, b"");
+         let (answers, _) = read_all(b"\x1b[6;17;8t\x1b[?62c");
+         let cell = answers.cell.unwrap();
+diff --git a/src/spike/crisp.rs b/src/spike/crisp.rs
+index a6ffaa0..80132a9 100644
+--- a/src/spike/crisp.rs
++++ b/src/spike/crisp.rs
+@@ -184,7 +184,14 @@ struct Frame {
+ /// The escapes that draw `plan` as text over an image of its marks, or as
+ /// text alone with `images_off`, from the cursor, leaving the cursor on
+ /// the line below.
+-fn frame(plan: &Plan, style: &Style, cell: CellSize, cols: usize, images_off: bool, colors: Colors) -> Frame {
++fn frame(
++    plan: &Plan,
++    style: &Style,
++    cell: CellSize,
++    cols: usize,
++    images_off: bool,
++    colors: Colors,
++) -> Frame {
+     let started = Instant::now();
+     let scene = plan.scene(style);
+     let drawn = started.elapsed();
+@@ -232,11 +239,7 @@ fn frame(plan: &Plan, style: &Style, cell: CellSize, cols: usize, images_off: bo
+ 
+ /// Draws `runs` times each way, crisp and as today's single image, and
+ /// prints the median time of each step and the bytes written.
+-fn bench(
+-    runs: usize,
+-    crisp: impl Fn() -> Frame,
+-    image: impl Fn() -> (Duration, Duration, usize),
+-) {
++fn bench(runs: usize, crisp: impl Fn() -> Frame, image: impl Fn() -> (Duration, Duration, usize)) {
+     let median = |mut v: Vec<f64>| {
+         v.sort_by(f64::total_cmp);
+         v[v.len() / 2]
+@@ -371,7 +374,11 @@ impl Grid {
+             }
+             let cell = &mut row[col];
+             if cell.glyph != Glyph::Empty {
+-                cell.bg = if cell.reverse { cell.fg } else { cell.bg.or(cell.fg) };
++                cell.bg = if cell.reverse {
++                    cell.fg
++                } else {
++                    cell.bg.or(cell.fg)
++                };
+             }
+             cell.glyph = Glyph::Char(c);
+             cell.fg = Some(rgb(text.color));
+@@ -487,7 +494,11 @@ impl Grid {
+                     .expect("writes to memory");
+                 }
+                 if cell.reverse != pen.reverse {
+-                    out.extend_from_slice(if cell.reverse { b"\x1b[7m" } else { b"\x1b[27m" });
++                    out.extend_from_slice(if cell.reverse {
++                        b"\x1b[7m"
++                    } else {
++                        b"\x1b[27m"
++                    });
+                 }
+                 pen = Cell { fg, ..*cell };
+                 write!(out, "{glyph}").expect("writes to memory");
+@@ -564,7 +575,8 @@ fn rgb(RGBColor(r, g, b): RGBColor) -> [u8; 3] {
+ }
+ 
+ fn blend(color: [u8; 3], background: [u8; 3], opacity: f64) -> [u8; 3] {
+-    let mix = |c: u8, b: u8| (f64::from(c) * opacity + f64::from(b) * (1.0 - opacity)).round() as u8;
++    let mix =
++        |c: u8, b: u8| (f64::from(c) * opacity + f64::from(b) * (1.0 - opacity)).round() as u8;
+     [
+         mix(color[0], background[0]),
+         mix(color[1], background[1]),
+-- 
+2.56.1
+
