@@ -9,15 +9,15 @@ use std::collections::{BTreeSet, BinaryHeap, HashMap};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::kinds::{self, Caveats, Kind, Typed, label};
-use super::names;
-use super::spans::{
+use crate::kit::table::Table;
+use crate::plan::names;
+use crate::plan::spans::{
     self, End, Ends, GivenTimes, Key, LISTED_COLORS, Meaning, PALETTE, almost_warning, natural_cmp,
     why_ignored,
 };
-use super::times::{local_warning, time_format, zone_name, zone_warning};
-use super::{Error, Options, Zone};
-use crate::input::Table;
+use crate::plan::times::{local_warning, time_format, zone_name, zone_warning};
+use crate::plan::typed::{self, Caveats, Kind, Typed, label};
+use crate::plan::{Error, Options, Zone};
 
 /// The most rows drawn. A flame chart grows taller, rather than leaving
 /// levels out, up to this; past it, deeper levels are left out to fit, then
@@ -217,15 +217,15 @@ fn is_zero(n: &usize) -> bool {
 }
 
 /// The columns the user gave for each role.
-pub(super) struct Flags<'a> {
-    pub(super) start: Option<&'a str>,
-    pub(super) end: Option<&'a str>,
-    pub(super) duration: Option<&'a str>,
-    pub(super) name: Option<&'a str>,
-    pub(super) color: Option<&'a str>,
-    pub(super) id: Option<&'a str>,
-    pub(super) parent: Option<&'a str>,
-    pub(super) path: Option<&'a str>,
+pub(crate) struct Flags<'a> {
+    pub(crate) start: Option<&'a str>,
+    pub(crate) end: Option<&'a str>,
+    pub(crate) duration: Option<&'a str>,
+    pub(crate) name: Option<&'a str>,
+    pub(crate) color: Option<&'a str>,
+    pub(crate) id: Option<&'a str>,
+    pub(crate) parent: Option<&'a str>,
+    pub(crate) path: Option<&'a str>,
 }
 
 struct Roles {
@@ -256,11 +256,11 @@ struct Node {
     added: bool,
 }
 
-pub(super) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<FlamePlan, Error> {
+pub(crate) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<FlamePlan, Error> {
     let mut cols: Vec<Typed> = table
         .columns
         .iter()
-        .map(|c| kinds::detect(c, options))
+        .map(|c| typed::detect(c, options))
         .collect();
     let roles = choose(&cols, flags)?;
     roles
@@ -270,7 +270,7 @@ pub(super) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<Fl
     let calendar = zone.clone().unwrap_or_default();
     let text = |i: usize, r: usize| {
         let cell = &table.columns[i].cells[r];
-        (!kinds::is_empty(cell)).then(|| label(cell))
+        (!typed::is_empty(cell)).then(|| label(cell))
     };
     let mut notes = Notes::default();
 
@@ -312,7 +312,7 @@ pub(super) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<Fl
     };
     for node in &mut nodes {
         if node.name.is_empty() {
-            node.name = kinds::NO_VALUE.to_owned();
+            node.name = typed::NO_VALUE.to_owned();
         }
     }
     for node in nodes.iter_mut().take(table.rows) {
@@ -550,7 +550,7 @@ fn link_paths(nodes: &mut Vec<Node>, cells: &[Value], notes: &mut Notes) -> Opti
         .map(|cell| match cell {
             Value::Array(items) => items
                 .iter()
-                .filter(|v| !kinds::is_empty(v))
+                .filter(|v| !typed::is_empty(v))
                 .map(label)
                 .collect(),
             Value::String(s) => s
@@ -944,7 +944,7 @@ fn choose(cols: &[Typed], flags: &Flags) -> Result<Roles, Error> {
     let fail = |message: String| Error {
         chart: "flamechart",
         message,
-        help: Some(kinds::columns_help(cols)),
+        help: Some(typed::columns_help(cols)),
     };
     let find = |name: &str| {
         cols.iter()
@@ -1154,7 +1154,7 @@ impl FlamePlan {
     }
 
     /// The plan without its spans, in plain strings and numbers.
-    pub(super) fn explain(&self) -> Value {
+    pub(crate) fn explain(&self) -> Value {
         let join = |items: Vec<String>| items.join(", ");
         let mut out = Map::new();
         out.insert("chart".into(), json!("flamechart"));
@@ -1278,7 +1278,7 @@ impl FlamePlan {
         depth.into_iter().max().unwrap_or(0)
     }
 
-    pub(super) fn summary(&self) -> String {
+    pub(crate) fn summary(&self) -> String {
         let mut parts = vec![format!("start={}", self.start)];
         match &self.end {
             End::Column { column } => parts.push(format!("end={column}")),
@@ -1303,7 +1303,7 @@ impl FlamePlan {
         parts.join(", ")
     }
 
-    pub(super) fn info(&self) -> Vec<String> {
+    pub(crate) fn info(&self) -> Vec<String> {
         let mut info = Vec::new();
         let ignored = self.ignored();
         if !ignored.is_empty() {
@@ -1321,7 +1321,7 @@ impl FlamePlan {
         info
     }
 
-    pub(super) fn warnings(&self) -> Vec<String> {
+    pub(crate) fn warnings(&self) -> Vec<String> {
         let mut warnings = self.input_warnings.clone();
         warnings.extend(zone_warning(self.zone.as_ref()));
         for c in &self.columns {

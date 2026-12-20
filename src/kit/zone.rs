@@ -229,7 +229,7 @@ mod tests {
     const LA: &str = "America/Los_Angeles";
 
     fn micros(s: &str) -> i64 {
-        crate::plan::kinds::parse_datetime(s).unwrap().0
+        crate::plan::typed::parse_datetime(s).unwrap().0
     }
 
     #[test]

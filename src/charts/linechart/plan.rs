@@ -6,12 +6,12 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::kinds::{self, Caveats, Kind, Typed, label};
-use super::names;
-use super::times::{DAY_MS, local_warning, time_format, zone_name, zone_warning};
-use super::units::Unit;
-use super::{Error, Options, Zone};
-use crate::input::Table;
+use crate::kit::table::Table;
+use crate::plan::names;
+use crate::plan::times::{DAY_MS, local_warning, time_format, zone_name, zone_warning};
+use crate::plan::typed::{self, Caveats, Kind, Typed, label};
+use crate::plan::units::Unit;
+use crate::plan::{Error, Options, Zone};
 
 /// The most lines drawn: series times measures.
 const MAX_LINES: usize = 10;
@@ -142,7 +142,7 @@ impl Line {
     }
 }
 
-pub(super) fn plan(
+pub(crate) fn plan(
     table: &Table,
     x: Option<&str>,
     y: &[String],
@@ -152,7 +152,7 @@ pub(super) fn plan(
     let cols: Vec<Typed> = table
         .columns
         .iter()
-        .map(|c| kinds::detect(c, options))
+        .map(|c| typed::detect(c, options))
         .collect();
     let mut roles = choose(table, &cols, x, y, by)?;
     let y_left_out = keep_measures(&mut roles.y, &cols);
@@ -418,7 +418,7 @@ fn choose(
     let fail = |message: String| Error {
         chart: "linechart",
         message,
-        help: Some(kinds::columns_help(cols)),
+        help: Some(typed::columns_help(cols)),
     };
     let find = |name: &str| {
         cols.iter()
@@ -718,7 +718,7 @@ impl LinePlan {
     }
 
     /// The plan without its points, in plain strings and numbers.
-    pub(super) fn explain(&self) -> Value {
+    pub(crate) fn explain(&self) -> Value {
         let join = |items: Vec<String>| items.join(", ");
         let mut out = Map::new();
         out.insert("chart".into(), json!("linechart"));
@@ -810,7 +810,7 @@ impl LinePlan {
         Value::Object(out)
     }
 
-    pub(super) fn summary(&self) -> String {
+    pub(crate) fn summary(&self) -> String {
         let mut parts = vec![
             format!("x={}", self.x_name()),
             format!("y={}", self.y_names(",")),
@@ -823,7 +823,7 @@ impl LinePlan {
         parts.join(", ")
     }
 
-    pub(super) fn info(&self) -> Vec<String> {
+    pub(crate) fn info(&self) -> Vec<String> {
         let names: Vec<&str> = (self.ignored().into_iter())
             .filter(|(_, why)| ![NOT_NEEDED, OVER_LIMIT].contains(why))
             .map(|(c, _)| c)
@@ -834,7 +834,7 @@ impl LinePlan {
         vec![format!("ignored: {}", names.join(", "))]
     }
 
-    pub(super) fn warnings(&self) -> Vec<String> {
+    pub(crate) fn warnings(&self) -> Vec<String> {
         let list = |items: &[String]| {
             let mut names: Vec<&str> = items.iter().take(5).map(String::as_str).collect();
             if items.len() > 5 {

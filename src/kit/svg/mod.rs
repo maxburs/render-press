@@ -3,17 +3,19 @@
 //! and smooth curves, and the SVG's width and height are set back to CSS
 //! pixels; its viewBox keeps the drawing's size.
 
+pub(crate) mod font;
+
 use plotters::prelude::{DrawingBackend, IntoFont, SVGBackend};
 use plotters::style::text_anchor::{HPos, Pos, VPos};
 use plotters::style::{Color, RGBColor, ShapeStyle, TextStyle};
 
-use super::font::FAMILY;
+use font::FAMILY;
 
 const SCALE: f64 = 2.0;
 
 /// Where a text's position is on the text.
 #[derive(Debug, Clone, Copy)]
-pub(super) enum Anchor {
+pub(crate) enum Anchor {
     /// The left end, centered vertically.
     Left,
     /// The right end, centered vertically.
@@ -22,12 +24,12 @@ pub(super) enum Anchor {
     Top,
 }
 
-pub(super) struct Canvas<'a> {
+pub(crate) struct Canvas<'a> {
     backend: SVGBackend<'a>,
 }
 
 /// An SVG `width` by `height` CSS pixels, painted by `paint`.
-pub(super) fn svg(width: u32, height: u32, paint: impl FnOnce(&mut Canvas)) -> String {
+pub(crate) fn svg(width: u32, height: u32, paint: impl FnOnce(&mut Canvas)) -> String {
     let mut out = String::new();
     {
         let size = (width * SCALE as u32, height * SCALE as u32);
@@ -68,12 +70,12 @@ fn stroke(color: RGBColor, width: f64) -> ShapeStyle {
 }
 
 impl Canvas<'_> {
-    pub(super) fn rect(&mut self, from: (f64, f64), to: (f64, f64), color: RGBColor) {
+    pub(crate) fn rect(&mut self, from: (f64, f64), to: (f64, f64), color: RGBColor) {
         self.faded_rect(from, to, color, 1.0);
     }
 
     /// A rectangle you can see through: `opacity` 0 is clear and 1 solid.
-    pub(super) fn faded_rect(
+    pub(crate) fn faded_rect(
         &mut self,
         from: (f64, f64),
         to: (f64, f64),
@@ -90,7 +92,7 @@ impl Canvas<'_> {
             .expect("drawing to a string can't fail");
     }
 
-    pub(super) fn line(&mut self, from: (f64, f64), to: (f64, f64), color: RGBColor, width: f64) {
+    pub(crate) fn line(&mut self, from: (f64, f64), to: (f64, f64), color: RGBColor, width: f64) {
         self.backend
             .draw_line(
                 (px(from.0), px(from.1)),
@@ -101,7 +103,7 @@ impl Canvas<'_> {
     }
 
     /// A polyline, without the points that wouldn't change how it looks.
-    pub(super) fn path(&mut self, points: &[(f64, f64)], color: RGBColor, width: f64) {
+    pub(crate) fn path(&mut self, points: &[(f64, f64)], color: RGBColor, width: f64) {
         let points = thin(points.iter().map(|&(x, y)| (px(x), px(y))));
         self.backend
             .draw_path(points, &stroke(color, width))
@@ -109,7 +111,7 @@ impl Canvas<'_> {
     }
 
     /// A polyline drawn as dashes `on` long, `off` apart.
-    pub(super) fn dashed(
+    pub(crate) fn dashed(
         &mut self,
         points: &[(f64, f64)],
         (on, off): (f64, f64),
@@ -121,7 +123,7 @@ impl Canvas<'_> {
         }
     }
 
-    pub(super) fn dot(&mut self, at: (f64, f64), radius: f64, color: RGBColor) {
+    pub(crate) fn dot(&mut self, at: (f64, f64), radius: f64, color: RGBColor) {
         let style = ShapeStyle {
             color: color.to_rgba(),
             filled: true,
@@ -137,7 +139,7 @@ impl Canvas<'_> {
             .expect("drawing to a string can't fail");
     }
 
-    pub(super) fn text(
+    pub(crate) fn text(
         &mut self,
         text: &str,
         at: (f64, f64),

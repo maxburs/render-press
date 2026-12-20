@@ -8,29 +8,25 @@
 //! value and pass it back to be drawn. Its warnings come from what it holds,
 //! so they go wherever it goes and are drawn with it.
 
-mod flamechart;
-mod kinds;
-mod linechart;
-mod names;
-mod spans;
-mod timeline;
-mod times;
-mod units;
-mod zone;
+pub(crate) mod names;
+pub(crate) mod spans;
+pub(crate) mod times;
+pub(crate) mod typed;
+pub(crate) mod units;
 
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::input::Table;
+use crate::charts::{flamechart, linechart, timeline};
+use crate::kit::table::Table;
 
+pub use crate::kit::zone::Zone;
 pub use flamechart::FlamePlan;
-pub(crate) use kinds::Kind;
 pub use linechart::LinePlan;
-pub(crate) use linechart::{Line, X};
 pub(crate) use spans::{End, Meaning};
 pub use timeline::TimelinePlan;
-pub use zone::Zone;
+pub(crate) use typed::Kind;
 
 /// The chart to draw, with any roles the user set by hand.
 #[derive(Debug, Clone, PartialEq)]
@@ -181,7 +177,7 @@ pub fn plan(table: &Table, request: &Request, options: Options) -> Result<Plan, 
     }
     match request {
         Request::Linechart { x, y, by } => {
-            linechart::plan(table, x.as_deref(), y, by, &options).map(Plan::Linechart)
+            linechart::plan::plan(table, x.as_deref(), y, by, &options).map(Plan::Linechart)
         }
         Request::Timeline {
             start,
@@ -190,14 +186,14 @@ pub fn plan(table: &Table, request: &Request, options: Options) -> Result<Plan, 
             by,
             color,
         } => {
-            let flags = timeline::Flags {
+            let flags = timeline::plan::Flags {
                 start: start.as_deref(),
                 end: end.as_deref(),
                 duration: duration.as_deref(),
                 by,
                 color: color.as_deref(),
             };
-            timeline::plan(table, &flags, &options).map(Plan::Timeline)
+            timeline::plan::plan(table, &flags, &options).map(Plan::Timeline)
         }
         Request::Flamechart {
             start,
@@ -209,7 +205,7 @@ pub fn plan(table: &Table, request: &Request, options: Options) -> Result<Plan, 
             parent,
             path,
         } => {
-            let flags = flamechart::Flags {
+            let flags = flamechart::plan::Flags {
                 start: start.as_deref(),
                 end: end.as_deref(),
                 duration: duration.as_deref(),
@@ -219,7 +215,7 @@ pub fn plan(table: &Table, request: &Request, options: Options) -> Result<Plan, 
                 parent: parent.as_deref(),
                 path: path.as_deref(),
             };
-            flamechart::plan(table, &flags, &options).map(Plan::Flamechart)
+            flamechart::plan::plan(table, &flags, &options).map(Plan::Flamechart)
         }
     }
 }

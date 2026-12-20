@@ -2,9 +2,9 @@
 //! warning sign, so a saved or pasted chart still says where it differs from
 //! its data. Every chart kind draws them the same way.
 
-use super::canvas::{Anchor, Canvas};
-use super::font;
 use super::theme::Colors;
+use crate::kit::svg::font;
+use crate::kit::svg::{Anchor, Canvas};
 
 const FONT: f64 = 11.0;
 /// The height of a line of warning text.
@@ -18,7 +18,7 @@ const SIGN: &str = "⚠";
 const MAX_LINES: usize = 2;
 
 /// Warnings wrapped to a chart's width.
-pub(super) struct Warnings {
+pub(crate) struct Warnings {
     /// Each line, and whether it starts a warning and so gets the sign.
     lines: Vec<(bool, String)>,
     /// Where the text starts, after the sign.
@@ -26,7 +26,7 @@ pub(super) struct Warnings {
 }
 
 impl Warnings {
-    pub(super) fn new(warnings: &[String], width: f64) -> Warnings {
+    pub(crate) fn new(warnings: &[String], width: f64) -> Warnings {
         let indent = PAD + font::width(&format!("{SIGN} "), FONT);
         let room = width - indent - PAD;
         let lines = warnings
@@ -42,7 +42,7 @@ impl Warnings {
     }
 
     /// The height the warnings add under the chart: none without any.
-    pub(super) fn height(&self) -> f64 {
+    pub(crate) fn height(&self) -> f64 {
         if self.lines.is_empty() {
             0.0
         } else {
@@ -51,7 +51,7 @@ impl Warnings {
     }
 
     /// Draws the warnings from `top`, the bottom of the axis title.
-    pub(super) fn draw(&self, c: &mut Canvas, top: f64, colors: &Colors) {
+    pub(crate) fn draw(&self, c: &mut Canvas, top: f64, colors: &Colors) {
         for (i, (first, line)) in self.lines.iter().enumerate() {
             let y = top + ABOVE + LINE * (i as f64 + 0.5);
             if *first {

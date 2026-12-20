@@ -6,15 +6,15 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::kinds::{Caveats, Kind, Typed};
 use super::names;
+use super::typed::{Caveats, Kind, Typed};
 use super::{Error, Zone};
 
 /// Values without a fixed meaning that get colors of their own, longest
 /// first; the rest share one color.
-pub(super) const PALETTE: usize = 7;
+pub(crate) const PALETTE: usize = 7;
 /// The most colors `--explain` lists.
-pub(super) const LISTED_COLORS: usize = 20;
+pub(crate) const LISTED_COLORS: usize = 20;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -49,7 +49,7 @@ pub(crate) enum Meaning {
 }
 
 impl Meaning {
-    pub(super) fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Meaning::Good => "good",
             Meaning::Off => "off",
@@ -62,7 +62,7 @@ impl Meaning {
 }
 
 /// The fixed meaning of a common state, if it has one.
-pub(super) fn meaning_of(value: &str) -> Option<Meaning> {
+pub(crate) fn meaning_of(value: &str) -> Option<Meaning> {
     let value = value.trim().to_ascii_lowercase().replace([' ', '-'], "_");
     Some(match value.as_str() {
         "on" | "ok" | "okay" | "success" | "succeeded" | "successful" | "pass" | "passed"
@@ -80,7 +80,7 @@ pub(super) fn meaning_of(value: &str) -> Option<Meaning> {
 /// Orders the color values by their total time, longest first, and gives
 /// each a meaning. `totals` maps an index into `values` to its total.
 /// Returns the keys, and where each value's index went.
-pub(super) fn order_keys(
+pub(crate) fn order_keys(
     totals: &HashMap<usize, f64>,
     values: &[String],
 ) -> (Vec<Key>, HashMap<usize, usize>) {
@@ -114,7 +114,7 @@ pub(super) fn order_keys(
 
 /// Compares names with their runs of digits as numbers, so `switch_2`
 /// comes before `switch_10`.
-pub(super) fn natural_cmp(a: &str, b: &str) -> Ordering {
+pub(crate) fn natural_cmp(a: &str, b: &str) -> Ordering {
     let (mut a, mut b) = (a, b);
     loop {
         let digits = |s: &str| s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
@@ -146,7 +146,7 @@ pub(super) fn natural_cmp(a: &str, b: &str) -> Ordering {
 
 /// How each span ends.
 #[derive(Debug, Clone, Copy)]
-pub(super) enum Ends {
+pub(crate) enum Ends {
     Column(usize),
     /// A duration column, and the nanoseconds in its unit.
     Duration(usize, f64),
@@ -154,7 +154,7 @@ pub(super) enum Ends {
 }
 
 impl Ends {
-    pub(super) fn column(self) -> Option<usize> {
+    pub(crate) fn column(self) -> Option<usize> {
         match self {
             Ends::Column(i) | Ends::Duration(i, _) => Some(i),
             Ends::Changes => None,
@@ -162,7 +162,7 @@ impl Ends {
     }
 
     /// Row `r`'s end in milliseconds, for a span starting at `start`.
-    pub(super) fn at(self, cols: &[Typed], r: usize, start: f64) -> Option<f64> {
+    pub(crate) fn at(self, cols: &[Typed], r: usize, start: f64) -> Option<f64> {
         match self {
             Ends::Column(i) => cols[i].values[r].map(|v| v / 1000.0),
             Ends::Duration(i, unit) => cols[i].values[r].map(|d| start + d * unit / 1e6),
@@ -170,7 +170,7 @@ impl Ends {
         }
     }
 
-    pub(super) fn end(self, cols: &[Typed]) -> End {
+    pub(crate) fn end(self, cols: &[Typed]) -> End {
         match self {
             Ends::Column(i) => End::Column {
                 column: cols[i].name.clone(),
@@ -184,13 +184,13 @@ impl Ends {
 
     /// Whether times are shown as written: the start, and an end column if
     /// there is one, have no offsets.
-    pub(super) fn naive(self, cols: &[Typed], start: usize) -> bool {
+    pub(crate) fn naive(self, cols: &[Typed], start: usize) -> bool {
         cols[start].naive && !matches!(self, Ends::Column(i) if !cols[i].naive)
     }
 
     /// When only one of the start and end columns has offsets, reads the
     /// other's times as local times in `zone`, so both hold instants.
-    pub(super) fn match_offsets(self, cols: &mut [Typed], start: usize, zone: &Zone) {
+    pub(crate) fn match_offsets(self, cols: &mut [Typed], start: usize, zone: &Zone) {
         let Ends::Column(end) = self else { return };
         if cols[start].naive == cols[end].naive {
             return;
@@ -205,21 +205,21 @@ impl Ends {
 
     /// The zone a chart's times are shown in, or `None` to show them as
     /// written.
-    pub(super) fn zone(self, cols: &[Typed], start: usize, zone: &Zone) -> Option<Zone> {
+    pub(crate) fn zone(self, cols: &[Typed], start: usize, zone: &Zone) -> Option<Zone> {
         (!self.naive(cols, start)).then(|| zone.clone())
     }
 }
 
 /// The time columns the user gave, checked.
-pub(super) struct GivenTimes {
-    pub(super) start: Option<usize>,
-    pub(super) end: Option<usize>,
+pub(crate) struct GivenTimes {
+    pub(crate) start: Option<usize>,
+    pub(crate) end: Option<usize>,
     /// The column, and the nanoseconds in its unit.
-    pub(super) duration: Option<(usize, f64)>,
+    pub(crate) duration: Option<(usize, f64)>,
 }
 
 /// `a datetime column`, `an empty column`: what a column holds, for errors.
-pub(super) fn a_kind(c: &Typed) -> String {
+pub(crate) fn a_kind(c: &Typed) -> String {
     match c.kind {
         Kind::Empty => "an empty column".to_owned(),
         k => format!("a {} column", k.name()),
@@ -228,7 +228,7 @@ pub(super) fn a_kind(c: &Typed) -> String {
 
 /// Checks the time columns given: a start and an end are datetimes, and a
 /// duration is a duration, or a number with a unit in its name.
-pub(super) fn check_times(
+pub(crate) fn check_times(
     cols: &[Typed],
     start: Option<usize>,
     end: Option<usize>,
@@ -281,7 +281,7 @@ pub(super) fn check_times(
 /// An interval needs an end named like one, or a duration. Otherwise the
 /// rows are state changes, as with Home Assistant's last_changed and
 /// last_updated, where neither is an end.
-pub(super) fn choose_times(
+pub(crate) fn choose_times(
     cols: &[Typed],
     given: &GivenTimes,
     free: impl Fn(usize) -> bool,
@@ -343,7 +343,7 @@ pub(super) fn choose_times(
 }
 
 /// Why a column no role took was left out.
-pub(super) fn why_ignored(c: &Typed) -> &'static str {
+pub(crate) fn why_ignored(c: &Typed) -> &'static str {
     if names::is_id(&c.name) && c.kind != Kind::String {
         return "named like an ID";
     }
@@ -358,7 +358,7 @@ pub(super) fn why_ignored(c: &Typed) -> &'static str {
 
 /// Whether a column kept as text by a few words could have been a time or
 /// a duration, and so is worth a warning.
-pub(super) fn almost_warning(column: &str, caveats: &Caveats) -> Option<String> {
+pub(crate) fn almost_warning(column: &str, caveats: &Caveats) -> Option<String> {
     let almost = caveats.almost.as_ref()?;
     (almost.kind == Kind::Datetime || names::duration_unit(column).is_some())
         .then(|| almost.warning(column))

@@ -2,12 +2,12 @@
 //! the row below its parent, with the bands of rows under a span whose
 //! children overlap shaded under it, so each band reads as its own.
 
-use super::Style;
-use super::bars::{self, Bar, Bars, Group, Shade};
-use super::theme;
+use crate::draw::Style;
+use crate::draw::bars::{self, Bar, Bars, Group, Shade};
+use crate::draw::theme;
 use crate::plan::{End, FlamePlan, Meaning};
 
-pub(super) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> String {
+pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> String {
     let meaning = |key: Option<usize>| key.map_or(Meaning::Unknown, |k| plan.keys[k].meaning);
     let states = theme::states(style.theme, plan.spans.iter().map(|s| meaning(s.key)));
     let tops: Vec<Group> = plan

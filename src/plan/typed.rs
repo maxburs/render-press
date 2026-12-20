@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{Options, Zone, names};
-use crate::input::Column;
+use crate::kit::table::Column;
 
 /// The most words an [`Almost`] lists.
 const WORDS_LISTED: usize = 3;

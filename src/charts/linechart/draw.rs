@@ -3,13 +3,14 @@
 
 use plotters::style::RGBColor;
 
-use super::canvas::{self, Anchor, Canvas};
-use super::font;
-use super::scale::{self, Linear};
-use super::theme::{self, Colors, Lines};
-use super::warnings::Warnings;
-use super::{Height, Style};
-use crate::plan::{Kind, Line, LinePlan, X, Zone};
+use super::plan::{Line, LinePlan, X};
+use crate::draw::axes::{self, Linear};
+use crate::draw::theme::{self, Colors, Lines};
+use crate::draw::warnings::Warnings;
+use crate::draw::{Height, Style};
+use crate::kit::svg::font;
+use crate::kit::svg::{self as canvas, Anchor, Canvas};
+use crate::plan::{Kind, Zone};
 
 /// Text size in CSS pixels.
 const FONT: f64 = 12.0;
@@ -41,7 +42,7 @@ struct Panel {
     ticks: Vec<(f64, String)>,
 }
 
-pub(super) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> String {
+pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> String {
     let colors = theme::colors(style.theme);
     let width = f64::from(style.width.max(240));
     let mut series: Vec<&str> = Vec::new();
@@ -145,10 +146,10 @@ pub(super) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Strin
             if values().all(|v| v.fract() == 0.0) {
                 count = count.min((high - low).max(1.0) as usize);
             }
-            let (d0, d1, step) = scale::y_domain(low, high, count);
-            let ticks = scale::number_ticks(d0, d1, step)
+            let (d0, d1, step) = axes::y_domain(low, high, count);
+            let ticks = axes::number_ticks(d0, d1, step)
                 .into_iter()
-                .map(|v| (v, scale::format_number(v, step)))
+                .map(|v| (v, axes::format_number(v, step)))
                 .collect();
             (
                 Linear {
@@ -399,7 +400,7 @@ fn x_title(plan: &LinePlan, (low, high): (f64, f64)) -> String {
         X::Row => "row".to_owned(),
         X::Number { column } => column.clone(),
         X::Duration { column, unit } => format!("{column} ({})", unit.name()),
-        X::Datetime { column, zone, .. } => scale::time_title(column, zone.as_ref(), low, high),
+        X::Datetime { column, zone, .. } => axes::time_title(column, zone.as_ref(), low, high),
     }
 }
 
@@ -439,24 +440,24 @@ fn fit_ticks(plan: &LinePlan, x: Linear) -> Vec<(f64, String)> {
     };
     let make = |count: usize| -> Vec<(f64, String)> {
         match &plan.x {
-            X::Datetime { format, .. } => scale::time_ticks(low, high, format, count, &calendar),
+            X::Datetime { format, .. } => axes::time_ticks(low, high, format, count, &calendar),
             _ => {
-                let mut step = scale::nice_step(high - low, count);
+                let mut step = axes::nice_step(high - low, count);
                 if whole {
                     step = step.max(1.0);
                 }
-                scale::number_ticks(low, high, step)
+                axes::number_ticks(low, high, step)
                     .into_iter()
-                    .map(|v| (v, scale::format_number(v, step)))
+                    .map(|v| (v, axes::format_number(v, step)))
                     .collect()
             }
         }
     };
     let sample = match &plan.x {
         X::Datetime { format, .. } => font::width(&calendar.label(low as i64, format), FONT),
-        _ => font::width(&scale::format_number(high, 1.0), FONT),
+        _ => font::width(&axes::format_number(high, 1.0), FONT),
     };
-    scale::fit_ticks(&x, sample, FONT, make)
+    axes::fit_ticks(&x, sample, FONT, make)
 }
 
 /// Points for a step-after line: each value holds until the next point.

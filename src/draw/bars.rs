@@ -5,12 +5,12 @@
 
 use plotters::style::RGBColor;
 
-use super::canvas::{self, Anchor, Canvas};
-use super::font;
-use super::scale::{self, Linear};
+use super::axes::{self, Linear};
 use super::theme;
 use super::warnings::Warnings;
 use super::{Height, Style};
+use crate::kit::svg::font;
+use crate::kit::svg::{self as canvas, Anchor, Canvas};
 use crate::plan::Zone;
 
 /// Text size in CSS pixels.
@@ -41,54 +41,54 @@ const LABEL_SHARE: f64 = 0.3;
 /// The opacity of the text color that shades a band of rows.
 const SHADE: f64 = 0.07;
 
-pub(super) struct Bars<'a> {
+pub(crate) struct Bars<'a> {
     /// Groups of rows, top to bottom, each labeled on its first row.
-    pub(super) groups: Vec<Group>,
+    pub(crate) groups: Vec<Group>,
     /// Drawn in order, so later bars cover earlier ones.
-    pub(super) bars: Vec<Bar<'a>>,
+    pub(crate) bars: Vec<Bar<'a>>,
     /// The first and last time in milliseconds, where open bars end.
-    pub(super) domain: (f64, f64),
+    pub(crate) domain: (f64, f64),
     /// The strftime format of the tick labels.
-    pub(super) format: &'a str,
+    pub(crate) format: &'a str,
     /// The zone times are shown in, or `None` to show them as written.
-    pub(super) zone: Option<&'a Zone>,
-    pub(super) axis_title: String,
-    pub(super) legend_title: Option<&'a str>,
-    pub(super) legend: Vec<(String, RGBColor)>,
+    pub(crate) zone: Option<&'a Zone>,
+    pub(crate) axis_title: String,
+    pub(crate) legend_title: Option<&'a str>,
+    pub(crate) legend: Vec<(String, RGBColor)>,
     /// Leave a pixel between bars that touch, so back-to-back runs read as
     /// separate runs. States that follow each other don't need it.
-    pub(super) separate: bool,
+    pub(crate) separate: bool,
     /// Shaded behind the bars, to show which rows go together.
-    pub(super) shades: Vec<Shade>,
+    pub(crate) shades: Vec<Shade>,
     /// Drawn under the axis title.
-    pub(super) warnings: &'a [String],
+    pub(crate) warnings: &'a [String],
 }
 
 /// A shaded box behind `rows` rows from `row`, from `start` to `end`.
-pub(super) struct Shade {
-    pub(super) row: usize,
-    pub(super) rows: usize,
-    pub(super) start: f64,
-    pub(super) end: f64,
+pub(crate) struct Shade {
+    pub(crate) row: usize,
+    pub(crate) rows: usize,
+    pub(crate) start: f64,
+    pub(crate) end: f64,
 }
 
-pub(super) struct Group {
-    pub(super) label: Option<String>,
-    pub(super) rows: usize,
+pub(crate) struct Group {
+    pub(crate) label: Option<String>,
+    pub(crate) rows: usize,
 }
 
-pub(super) struct Bar<'a> {
+pub(crate) struct Bar<'a> {
     /// Counting every group's rows from the top.
-    pub(super) row: usize,
-    pub(super) start: f64,
-    pub(super) end: f64,
-    pub(super) color: RGBColor,
-    pub(super) label: Option<&'a str>,
+    pub(crate) row: usize,
+    pub(crate) start: f64,
+    pub(crate) end: f64,
+    pub(crate) color: RGBColor,
+    pub(crate) label: Option<&'a str>,
     /// Still going at the end of the data: it fades out past it.
-    pub(super) open: bool,
+    pub(crate) open: bool,
 }
 
-pub(super) fn draw(chart: &Bars, style: &Style) -> String {
+pub(crate) fn draw(chart: &Bars, style: &Style) -> String {
     let colors = theme::colors(style.theme);
     let width = f64::from(style.width.max(240));
     let rows = chart.groups.iter().map(|g| g.rows).sum::<usize>().max(1);
@@ -172,8 +172,8 @@ pub(super) fn draw(chart: &Bars, style: &Style) -> String {
     // Leave room for the last tick label, which is centered on its tick.
     for _ in 0..2 {
         x.range = (left, right - fade);
-        ticks = scale::fit_ticks(&x, sample, FONT, |count| {
-            scale::time_ticks(low, high, chart.format, count, &calendar)
+        ticks = axes::fit_ticks(&x, sample, FONT, |count| {
+            axes::time_ticks(low, high, chart.format, count, &calendar)
         });
         let overflow = ticks.last().map_or(0.0, |(v, l)| {
             x.map(*v) + font::width(l, FONT) / 2.0 - (width - 2.0)
@@ -277,7 +277,7 @@ pub(super) fn draw(chart: &Bars, style: &Style) -> String {
             c.text(label, (at, bottom + TICK), Anchor::Top, FONT, colors.text);
         }
         let center = ((left + right) / 2.0, bottom + TICK + ROW);
-        let title = scale::time_title(&chart.axis_title, chart.zone, x.domain.0, x.domain.1);
+        let title = axes::time_title(&chart.axis_title, chart.zone, x.domain.0, x.domain.1);
         c.text(&title, center, Anchor::Top, FONT, colors.text);
         warnings.draw(c, bottom + x_axis_h, &colors);
     })

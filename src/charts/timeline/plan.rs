@@ -8,14 +8,14 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::kinds::{self, Caveats, Kind, Typed, label};
-use super::names;
-use super::spans::{
+use crate::kit::table::Table;
+use crate::plan::names;
+use crate::plan::spans::{
     self, End, Ends, Key, LISTED_COLORS, Meaning, PALETTE, almost_warning, natural_cmp, why_ignored,
 };
-use super::times::{local_warning, time_format, zone_name, zone_warning};
-use super::{Error, Options, Zone};
-use crate::input::Table;
+use crate::plan::times::{local_warning, time_format, zone_name, zone_warning};
+use crate::plan::typed::{self, Caveats, Kind, Typed, label};
+use crate::plan::{Error, Options, Zone};
 
 /// The most rows drawn, counting the extra rows of lanes whose spans
 /// overlap, so the chart stays readable in a terminal 30 rows tall.
@@ -107,11 +107,11 @@ struct Raw {
     value: Option<usize>,
 }
 
-pub(super) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<TimelinePlan, Error> {
+pub(crate) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<TimelinePlan, Error> {
     let mut cols: Vec<Typed> = table
         .columns
         .iter()
-        .map(|c| kinds::detect(c, options))
+        .map(|c| typed::detect(c, options))
         .collect();
     let roles = choose(table, &cols, flags)?;
     roles
@@ -360,12 +360,12 @@ fn assign_keys(lanes: &mut [Lane], values: &[String]) -> Vec<Key> {
 
 /// The columns the user gave for each role.
 #[derive(Debug, Clone, Default)]
-pub(super) struct Flags<'a> {
-    pub(super) start: Option<&'a str>,
-    pub(super) end: Option<&'a str>,
-    pub(super) duration: Option<&'a str>,
-    pub(super) by: &'a [String],
-    pub(super) color: Option<&'a str>,
+pub(crate) struct Flags<'a> {
+    pub(crate) start: Option<&'a str>,
+    pub(crate) end: Option<&'a str>,
+    pub(crate) duration: Option<&'a str>,
+    pub(crate) by: &'a [String],
+    pub(crate) color: Option<&'a str>,
 }
 
 struct Roles {
@@ -379,7 +379,7 @@ fn choose(table: &Table, cols: &[Typed], flags: &Flags) -> Result<Roles, Error> 
     let fail = |message: String| Error {
         chart: "timeline",
         message,
-        help: Some(kinds::columns_help(cols)),
+        help: Some(typed::columns_help(cols)),
     };
     let find = |name: &str| {
         cols.iter()
@@ -437,10 +437,10 @@ fn choose(table: &Table, cols: &[Typed], flags: &Flags) -> Result<Roles, Error> 
     let used = |i: usize| i == start || Some(i) == end_col || given.contains(&i);
     let repeats = |i: usize| {
         let cells = &table.columns[i].cells;
-        let present = cells.iter().filter(|c| !kinds::is_empty(c)).count();
+        let present = cells.iter().filter(|c| !typed::is_empty(c)).count();
         let distinct: HashSet<String> = cells
             .iter()
-            .filter(|c| !kinds::is_empty(c))
+            .filter(|c| !typed::is_empty(c))
             .map(label)
             .collect();
         present > 1 && distinct.len() < present
@@ -534,7 +534,7 @@ impl TimelinePlan {
     }
 
     /// The plan without its spans, in plain strings and numbers.
-    pub(super) fn explain(&self) -> Value {
+    pub(crate) fn explain(&self) -> Value {
         let join = |items: Vec<String>| items.join(", ");
         let mut out = Map::new();
         out.insert("chart".into(), json!("timeline"));
@@ -620,7 +620,7 @@ impl TimelinePlan {
         Value::Object(out)
     }
 
-    pub(super) fn summary(&self) -> String {
+    pub(crate) fn summary(&self) -> String {
         let mut parts = vec![format!("start={}", self.start)];
         match &self.end {
             End::Column { column } => parts.push(format!("end={column}")),
@@ -638,7 +638,7 @@ impl TimelinePlan {
         parts.join(", ")
     }
 
-    pub(super) fn info(&self) -> Vec<String> {
+    pub(crate) fn info(&self) -> Vec<String> {
         let mut info = Vec::new();
         let ignored = self.ignored();
         if !ignored.is_empty() {
@@ -648,7 +648,7 @@ impl TimelinePlan {
         let numbers = self
             .keys
             .iter()
-            .filter(|k| kinds::parse_number(&k.value).is_some())
+            .filter(|k| typed::parse_number(&k.value).is_some())
             .count();
         if self.others() > 0 && numbers * 2 > self.keys.len() {
             let color = self.color.as_deref().unwrap_or_default();
@@ -667,7 +667,7 @@ impl TimelinePlan {
             .count()
     }
 
-    pub(super) fn warnings(&self) -> Vec<String> {
+    pub(crate) fn warnings(&self) -> Vec<String> {
         let mut notes = self.input_warnings.clone();
         notes.extend(zone_warning(self.zone.as_ref()));
         for c in &self.columns {

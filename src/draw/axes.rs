@@ -4,18 +4,18 @@
 use jiff::civil::{Date, Weekday};
 use jiff::tz::AmbiguousOffset;
 
-use super::font;
+use crate::kit::svg::font;
 use crate::plan::Zone;
 
 /// Maps values from a domain onto pixels.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Linear {
-    pub(super) domain: (f64, f64),
-    pub(super) range: (f64, f64),
+pub(crate) struct Linear {
+    pub(crate) domain: (f64, f64),
+    pub(crate) range: (f64, f64),
 }
 
 impl Linear {
-    pub(super) fn map(&self, v: f64) -> f64 {
+    pub(crate) fn map(&self, v: f64) -> f64 {
         let (d0, d1) = self.domain;
         let (r0, r1) = self.range;
         if d1 == d0 {
@@ -29,7 +29,7 @@ impl Linear {
 /// As many ticks along `x` as fit without their labels at `size` touching,
 /// starting from enough for labels about `sample` wide. `make` gives about
 /// `count` ticks.
-pub(super) fn fit_ticks(
+pub(crate) fn fit_ticks(
     x: &Linear,
     sample: f64,
     size: f64,
@@ -52,7 +52,7 @@ pub(super) fn fit_ticks(
 
 /// The round step, 1, 2 or 5 times a power of ten, that cuts `span` into at
 /// most `count` parts.
-pub(super) fn nice_step(span: f64, count: usize) -> f64 {
+pub(crate) fn nice_step(span: f64, count: usize) -> f64 {
     let raw = span / count.max(1) as f64;
     let power = 10f64.powf(raw.log10().floor());
     [1.0, 2.0, 5.0, 10.0]
@@ -64,7 +64,7 @@ pub(super) fn nice_step(span: f64, count: usize) -> f64 {
 
 /// A y domain from zero to past the values, widened to whole steps, and
 /// its step.
-pub(super) fn y_domain(low: f64, high: f64, count: usize) -> (f64, f64, f64) {
+pub(crate) fn y_domain(low: f64, high: f64, count: usize) -> (f64, f64, f64) {
     let (low, high) = (low.min(0.0), high.max(0.0));
     if low == high {
         return (0.0, 1.0, nice_step(1.0, count));
@@ -78,14 +78,14 @@ pub(super) fn y_domain(low: f64, high: f64, count: usize) -> (f64, f64, f64) {
 }
 
 /// The multiples of `step` from `low` to `high`.
-pub(super) fn number_ticks(low: f64, high: f64, step: f64) -> Vec<f64> {
+pub(crate) fn number_ticks(low: f64, high: f64, step: f64) -> Vec<f64> {
     let first = (low / step - 1e-9).ceil() as i64;
     let last = (high / step + 1e-9).floor() as i64;
     (first..=last).map(|k| k as f64 * step).collect()
 }
 
 /// A number with thousands separators and as many decimals as `step` needs.
-pub(super) fn format_number(v: f64, step: f64) -> String {
+pub(crate) fn format_number(v: f64, step: f64) -> String {
     let decimals = if step >= 1.0 {
         0
     } else {
@@ -176,7 +176,7 @@ fn spacings(format: &str) -> Vec<Every> {
 /// Ticks at calendar boundaries in `zone` between two times in
 /// milliseconds, about `count` of them if the format allows, labeled with
 /// `format`.
-pub(super) fn time_ticks(
+pub(crate) fn time_ticks(
     low: f64,
     high: f64,
     format: &str,
@@ -199,7 +199,7 @@ pub(super) fn time_ticks(
 
 /// A time axis title with the zone its times are shown in, as in
 /// `started_at (PDT/PST)`, or as it is for times shown as written.
-pub(super) fn time_title(title: &str, zone: Option<&Zone>, low: f64, high: f64) -> String {
+pub(crate) fn time_title(title: &str, zone: Option<&Zone>, low: f64, high: f64) -> String {
     match zone {
         Some(zone) => format!("{title} ({})", zone.abbreviations(low, high)),
         None => title.to_owned(),

@@ -7,12 +7,12 @@ use std::sync::{Once, OnceLock};
 use ab_glyph::{Font as _, FontRef};
 use resvg::usvg::{Font, FontData, FontKey, FontResolver};
 
-static INTER: &[u8] = include_bytes!("../../assets/fonts/Inter-Regular.ttf");
+static INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
 
 /// The family name charts use; plotters registers Inter under it.
-pub(super) const FAMILY: &str = "sans-serif";
+pub(crate) const FAMILY: &str = "sans-serif";
 
-pub(super) fn register() {
+pub(crate) fn register() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         plotters::style::register_font(FAMILY, plotters::style::FontStyle::Normal, INTER)
@@ -22,7 +22,7 @@ pub(super) fn register() {
 
 /// The width of `text` at a font size of `size`. plotters' own estimate
 /// doesn't match the size it writes into the SVG, so charts measure here.
-pub(super) fn width(text: &str, size: f64) -> f64 {
+pub(crate) fn width(text: &str, size: f64) -> f64 {
     static FONT: OnceLock<FontRef<'static>> = OnceLock::new();
     let font =
         FONT.get_or_init(|| FontRef::try_from_slice(INTER).expect("the embedded font is valid"));
@@ -41,7 +41,7 @@ pub(super) fn width(text: &str, size: f64) -> f64 {
 }
 
 /// Gives resvg Inter for every text element.
-pub(super) struct Embedded;
+pub(crate) struct Embedded;
 
 impl FontResolver for Embedded {
     fn select_font(&self, _: &Font) -> Option<FontKey> {

@@ -4,8 +4,8 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 use render_press::draw::{self, Height, Style, TerminalColors, Theme};
+use render_press::kit::{table as input, terminal};
 use render_press::plan::{self, Options, Plan, Request, Zone};
-use render_press::{input, terminal};
 
 /// Draw a chart of a table inline in the terminal, picking the columns by itself
 #[derive(Parser)]

@@ -2,18 +2,15 @@
 //! SVG with resvg. Text is measured and drawn with the same embedded font,
 //! so charts look the same on every machine.
 
-mod bars;
-mod canvas;
-mod flamechart;
-mod font;
-mod linechart;
-mod scale;
-mod theme;
-mod timeline;
-mod warnings;
+pub(crate) mod axes;
+pub(crate) mod bars;
+pub(crate) mod theme;
+pub(crate) mod warnings;
 
 use std::str::FromStr;
 
+use crate::charts::{flamechart, linechart, timeline};
+use crate::kit::svg::font;
 use crate::plan::Plan;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,9 +81,9 @@ pub fn svg(plan: &Plan, style: &Style) -> String {
     font::register();
     let warnings = plan.warnings();
     match plan {
-        Plan::Linechart(plan) => linechart::draw(plan, &warnings, style),
-        Plan::Timeline(plan) => timeline::draw(plan, &warnings, style),
-        Plan::Flamechart(plan) => flamechart::draw(plan, &warnings, style),
+        Plan::Linechart(plan) => linechart::draw::draw(plan, &warnings, style),
+        Plan::Timeline(plan) => timeline::draw::draw(plan, &warnings, style),
+        Plan::Flamechart(plan) => flamechart::draw::draw(plan, &warnings, style),
     }
 }
 

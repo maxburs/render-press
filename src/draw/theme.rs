@@ -11,22 +11,22 @@ use crate::plan::Meaning;
 
 type Rgb = [u8; 3];
 
-pub(super) struct Colors {
+pub(crate) struct Colors {
     /// `None` leaves the background transparent.
-    pub(super) background: Option<RGBColor>,
-    pub(super) text: RGBColor,
-    pub(super) grid: RGBColor,
-    pub(super) axis: RGBColor,
+    pub(crate) background: Option<RGBColor>,
+    pub(crate) text: RGBColor,
+    pub(crate) grid: RGBColor,
+    pub(crate) axis: RGBColor,
     /// Warnings under the chart, and the sign before each.
-    pub(super) warning: RGBColor,
-    pub(super) sign: RGBColor,
+    pub(crate) warning: RGBColor,
+    pub(crate) sign: RGBColor,
 }
 
 const AMBER: Rgb = [0xd4, 0xa9, 0x1b];
 /// States past those with colors of their own.
 const OTHER: Rgb = [0x8b, 0x9b, 0xb0];
 
-pub(super) fn colors(theme: Theme) -> Colors {
+pub(crate) fn colors(theme: Theme) -> Colors {
     match theme {
         Theme::Dark => Colors {
             background: None,
@@ -83,17 +83,17 @@ const STATE_HUES: [usize; 4] = [BLUE, YELLOW, CYAN, MAGENTA];
 const TABLEAU_STATES: [usize; 7] = [0, 1, 3, 5, 6, 7, 8];
 
 /// The colors of a chart's lines, in turn.
-pub(super) struct Lines(Vec<RGBColor>);
+pub(crate) struct Lines(Vec<RGBColor>);
 
 impl Lines {
-    pub(super) fn color(&self, index: usize) -> RGBColor {
+    pub(crate) fn color(&self, index: usize) -> RGBColor {
         self.0[index % self.0.len()]
     }
 }
 
 /// Colors for `count` lines: one for each series, or each measure if there
 /// are no series.
-pub(super) fn lines(theme: Theme, count: usize) -> Lines {
+pub(crate) fn lines(theme: Theme, count: usize) -> Lines {
     let Theme::Terminal(t) = theme else {
         return Lines(TABLEAU.map(rgb).to_vec());
     };
@@ -105,7 +105,7 @@ pub(super) fn lines(theme: Theme, count: usize) -> Lines {
 }
 
 /// The colors of states in a timeline or flame chart.
-pub(super) struct States {
+pub(crate) struct States {
     good: RGBColor,
     bad: RGBColor,
     off: RGBColor,
@@ -116,7 +116,7 @@ pub(super) struct States {
 }
 
 impl States {
-    pub(super) fn color(&self, meaning: Meaning) -> RGBColor {
+    pub(crate) fn color(&self, meaning: Meaning) -> RGBColor {
         match meaning {
             Meaning::Good => self.good,
             Meaning::Bad => self.bad,
@@ -129,7 +129,7 @@ impl States {
 }
 
 /// Colors for the states a chart draws.
-pub(super) fn states(theme: Theme, used: impl IntoIterator<Item = Meaning>) -> States {
+pub(crate) fn states(theme: Theme, used: impl IntoIterator<Item = Meaning>) -> States {
     let tableau = |adjust: &dyn Fn(Rgb) -> Rgb| {
         (
             adjust(TABLEAU[4]),
@@ -183,7 +183,7 @@ pub(super) fn states(theme: Theme, used: impl IntoIterator<Item = Meaning>) -> S
 }
 
 /// Text that reads on a fill of `color`.
-pub(super) fn text_on(color: RGBColor) -> RGBColor {
+pub(crate) fn text_on(color: RGBColor) -> RGBColor {
     let RGBColor(r, g, b) = color;
     let luma = 0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b);
     if luma > 140.0 {
