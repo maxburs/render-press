@@ -12,6 +12,7 @@ features we might build and the problems we know about.
 
 | RFC | Status | Summary |
 |---|---|---|
+| [Organizing the source by chart](rfc/2026-12-19-source-layout/README.md) | Proposed | Give each chart a folder with its flags, planning and drawing behind one trait and one list of charts; keep shared planning and drawing by stage, run type detection once, and move generic code to `kit/`. |
 | [Asking the terminal for its colors](rfc/2026-12-19-terminal-queries/README.md) | Accepted | Before drawing inline, ask the terminal for its colors and whether it shows kitty images; draw in its colors, guard keys typed meanwhile, and say how to turn on images in VS Code. |
 | [Local time zones](rfc/2026-12-18-local-time-zones/README.md) | Accepted | Draw times that have an offset in the local time zone, from `TZ` or the system, instead of UTC, moving from chrono to jiff; ticks, date labels and daily grids follow local time across daylight saving changes. |
 | [render-press v0.1](rfc/2026-12-13-first-release/README.md) | Accepted | Build v0.1 as one Rust program, `render`, that picks columns and draws line charts, timelines and flame charts with plotters, with a small Nushell module; publish to registries after v0.1. |
