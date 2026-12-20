@@ -1,0 +1,450 @@
+---
+source: tests/unchanged.rs
+expression: out
+---
+=== render --help
+exit: 0
+--- stdout
+Draw a chart of a table inline in the terminal, picking the columns by itself
+
+Usage: render <COMMAND>
+
+Commands:
+  linechart   Draw lines over time, or over any sorted measure
+  timeline    Draw spans of time in lanes: intervals, or state changes that last until the next
+  flamechart  Draw nested spans of time, each on the row below its parent, such as a pipeline's steps
+  init        Print the module that adds the `render` commands to a shell
+  help        Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help
+          Print help (see a summary with '-h')
+
+  -V, --version
+          Print version
+
+render reads a table: CSV with a header row, a JSON array of records, or JSON
+Lines, from a file or stdin. Text that reads as numbers, bools or ISO 8601
+dates is read as them. One other value in a column, such as unavailable, keeps
+the whole column as text, though empty cells don't. It picks the columns
+itself, so shape the table first, by selecting, renaming or filtering columns,
+and use flags only when it picks wrong. `render <COMMAND> --help` says how each
+chart picks.
+
+Times with an offset, such as Z or -07:00, are drawn in the local time zone:
+the one TZ names, else the system's. The axis shows the zone, such as PDT/PST;
+set TZ=UTC for UTC. Times without an offset are drawn as written, unless a
+column or span mixes them with times that have one: then they're read as
+local time.
+
+It draws inline in iTerm2, kitty and VS Code's terminal, as wide as the
+terminal and no taller than it. It asks the terminal for its colors and
+whether it shows images, and draws in dark colors if it gets no colors;
+--theme dark or light draws in fixed colors instead, and RENDER_NO_QUERIES=1
+stops it asking. --height sets its height in terminal rows, though timelines
+and flame charts stop short once their bars are as thick as they get.
+Elsewhere, or when stdout isn't a terminal, as in a script or a coding agent,
+it says why on stderr and exits with 1: use --out to write a file, or
+--explain to see the columns it picked. It does the same when the terminal
+answers without saying it shows images, as VS Code's does until
+terminal.integrated.enableImages is on. It warns on stderr and under the
+chart when it leaves data out, such as CSV fields past the header, or when
+the data could mislead, such as a few words keeping a column as text or times
+with no offset read as local time.
+
+Examples:
+  render linechart daily-users.csv
+  render timeline --out runs.png < ci-runs.json
+  render flamechart --explain run-steps.json
+--- stderr
+
+=== render -h
+exit: 0
+--- stdout
+Draw a chart of a table inline in the terminal, picking the columns by itself
+
+Usage: render <COMMAND>
+
+Commands:
+  linechart   Draw lines over time, or over any sorted measure
+  timeline    Draw spans of time in lanes: intervals, or state changes that last until the next
+  flamechart  Draw nested spans of time, each on the row below its parent, such as a pipeline's steps
+  init        Print the module that adds the `render` commands to a shell
+  help        Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help     Print help (see more with '--help')
+  -V, --version  Print version
+--- stderr
+
+=== render linechart --help
+exit: 0
+--- stdout
+Draw lines over time, or over any sorted measure
+
+Usage: render linechart [OPTIONS] [FILE]
+
+Arguments:
+  [FILE]
+          A CSV, JSON or JSON Lines file; without one, reads stdin
+
+Options:
+      --x <X>
+          Column for the x axis
+
+      --y <Y>
+          Columns to plot, separated by commas
+
+      --by <BY>
+          Columns that split the rows into one line per value, separated by commas
+
+      --explain
+          Print the chosen columns as JSON instead of drawing
+
+      --out <OUT>
+          Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
+
+      --theme <THEME>
+          dark or light [default: the terminal's colors inline, light for --out]
+
+      --height <ROWS>
+          Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
+
+      --no-detect-types
+          Keep text columns as text, instead of reading numbers and dates in them
+
+      --verbose
+          Also print info on stderr, such as the columns ignored; warnings are always printed
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+How it picks columns, unless flags name them:
+  --x   the first datetime, preferring names like time, date or *_at; else a
+        number or duration already sorted in the input, if another measure is
+        left for y; else the row number
+  --y   every number, duration and file size left, except columns named like
+        IDs (id, uuid, *_id); bools, drawn as steps, only if there's nothing
+        else
+  --by  text columns whose values repeat, each kept if it splits the rows
+        further: one line for each value
+
+It draws at most 10 lines, counting each measure in each series. When it
+leaves some out, it keeps those with the largest totals if they're counts,
+durations or sizes, else the first. A wide table, with a column for each
+series, works as it is. Measures whose units or ranges differ get their own
+panels, which share the x axis. Irregular times, as from sensors that report
+on change, are drawn as steps.
+
+Examples:
+  render linechart daily-users.csv
+  render linechart --y active_users --by platform daily-users.csv
+  render linechart --out users.png daily-users.csv
+--- stderr
+
+=== render linechart -h
+exit: 0
+--- stdout
+Draw lines over time, or over any sorted measure
+
+Usage: render linechart [OPTIONS] [FILE]
+
+Arguments:
+  [FILE]  A CSV, JSON or JSON Lines file; without one, reads stdin
+
+Options:
+      --x <X>            Column for the x axis
+      --y <Y>            Columns to plot, separated by commas
+      --by <BY>          Columns that split the rows into one line per value, separated by commas
+      --explain          Print the chosen columns as JSON instead of drawing
+      --out <OUT>        Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
+      --theme <THEME>    dark or light [default: the terminal's colors inline, light for --out]
+      --height <ROWS>    Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
+      --no-detect-types  Keep text columns as text, instead of reading numbers and dates in them
+      --verbose          Also print info on stderr, such as the columns ignored; warnings are always printed
+  -h, --help             Print help (see more with '--help')
+--- stderr
+
+=== render timeline --help
+exit: 0
+--- stdout
+Draw spans of time in lanes: intervals, or state changes that last until the next
+
+Usage: render timeline [OPTIONS] [FILE]
+
+Arguments:
+  [FILE]
+          A CSV, JSON or JSON Lines file; without one, reads stdin
+
+Options:
+      --start <START>
+          Column for when each span starts
+
+      --end <END>
+          Column for when each span ends
+
+      --duration <DURATION>
+          Column for how long each span lasts, instead of --end
+
+      --by <BY>
+          Columns that split the spans into one lane per value, separated by commas
+
+      --color <COLOR>
+          Column that colors the spans, such as a state or result
+
+      --explain
+          Print the chosen columns as JSON instead of drawing
+
+      --out <OUT>
+          Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
+
+      --theme <THEME>
+          dark or light [default: the terminal's colors inline, light for --out]
+
+      --height <ROWS>
+          Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
+
+      --no-detect-types
+          Keep text columns as text, instead of reading numbers and dates in them
+
+      --verbose
+          Also print info on stderr, such as the columns ignored; warnings are always printed
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+Rows are intervals when they have an end: --end or --duration, a datetime
+named like an end (end, finished_at, completed_at, until), or a duration
+column, such as a number named took_ms. Otherwise they're state changes, as in
+Home Assistant history: each state lasts until its lane's next change, and the
+last one runs to the end of the data.
+
+How it picks columns, unless flags name them:
+  --start  a datetime named like a start (started_at, created_at), or for
+           state changes, like a change (last_changed); else the first
+           datetime
+  --by     a text column whose values repeat and that isn't named like a
+           state, such as entity_id or stage: one lane for each value
+  --color  a column named like a state (state, status, result, conclusion),
+           else another text column that tells a lane's rows apart
+
+Common states have fixed colors: on, ok and success are green; off, idle and
+skipped are gray; unavailable, error and failed are red. It draws at most 24
+rows of lanes, counting the extra rows that overlapping spans take.
+
+Examples:
+  render timeline ci-runs.json
+  render timeline --by branch --out runs.png ci-runs.json
+--- stderr
+
+=== render timeline -h
+exit: 0
+--- stdout
+Draw spans of time in lanes: intervals, or state changes that last until the next
+
+Usage: render timeline [OPTIONS] [FILE]
+
+Arguments:
+  [FILE]  A CSV, JSON or JSON Lines file; without one, reads stdin
+
+Options:
+      --start <START>        Column for when each span starts
+      --end <END>            Column for when each span ends
+      --duration <DURATION>  Column for how long each span lasts, instead of --end
+      --by <BY>              Columns that split the spans into one lane per value, separated by commas
+      --color <COLOR>        Column that colors the spans, such as a state or result
+      --explain              Print the chosen columns as JSON instead of drawing
+      --out <OUT>            Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
+      --theme <THEME>        dark or light [default: the terminal's colors inline, light for --out]
+      --height <ROWS>        Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
+      --no-detect-types      Keep text columns as text, instead of reading numbers and dates in them
+      --verbose              Also print info on stderr, such as the columns ignored; warnings are always printed
+  -h, --help                 Print help (see more with '--help')
+--- stderr
+
+=== render flamechart --help
+exit: 0
+--- stdout
+Draw nested spans of time, each on the row below its parent, such as a pipeline's steps
+
+Usage: render flamechart [OPTIONS] [FILE]
+
+Arguments:
+  [FILE]
+          A CSV, JSON or JSON Lines file; without one, reads stdin
+
+Options:
+      --start <START>
+          Column for when each span starts
+
+      --end <END>
+          Column for when each span ends
+
+      --duration <DURATION>
+          Column for how long each span lasts, instead of --end
+
+      --name <NAME>
+          Column that names the spans
+
+      --color <COLOR>
+          Column that colors the spans [default: a state such as result, else the name]
+
+      --id <ID>
+          Column that identifies each span, for --parent
+
+      --parent <PARENT>
+          Column with the id of each span's parent
+
+      --path <PATH>
+          Column with each span's path from the root: a list, or text split on / or ;
+
+      --explain
+          Print the chosen columns as JSON instead of drawing
+
+      --out <OUT>
+          Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
+
+      --theme <THEME>
+          dark or light [default: the terminal's colors inline, light for --out]
+
+      --height <ROWS>
+          Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
+
+      --no-detect-types
+          Keep text columns as text, instead of reading numbers and dates in them
+
+      --verbose
+          Also print info on stderr, such as the columns ignored; warnings are always printed
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+Each span is drawn on the row below its parent. Siblings that overlap in time,
+such as parallel jobs, each get a band of rows. It draws at most 64 rows, and
+leaves out the deepest levels past that.
+
+How it picks columns, unless flags name them:
+  --parent  a column named like a parent (parent_id, parentId, parent,
+  --id      parent_span_id), and the id it points into (id, span_id)
+  --path    without those, a column named like a path (path, stack, frames):
+            a list, or text split on ; or /
+  --start   a datetime named like a start, else the first datetime
+  --end     a datetime named like an end, else a duration column
+  --name    a text column named like a name (name, task, step, operation),
+            else the text column with the most values
+  --color   a column named like a state (result, status), else the name
+
+Examples:
+  render flamechart run-steps.json
+  render flamechart --explain run-steps.json
+--- stderr
+
+=== render flamechart -h
+exit: 0
+--- stdout
+Draw nested spans of time, each on the row below its parent, such as a pipeline's steps
+
+Usage: render flamechart [OPTIONS] [FILE]
+
+Arguments:
+  [FILE]  A CSV, JSON or JSON Lines file; without one, reads stdin
+
+Options:
+      --start <START>        Column for when each span starts
+      --end <END>            Column for when each span ends
+      --duration <DURATION>  Column for how long each span lasts, instead of --end
+      --name <NAME>          Column that names the spans
+      --color <COLOR>        Column that colors the spans [default: a state such as result, else the name]
+      --id <ID>              Column that identifies each span, for --parent
+      --parent <PARENT>      Column with the id of each span's parent
+      --path <PATH>          Column with each span's path from the root: a list, or text split on / or ;
+      --explain              Print the chosen columns as JSON instead of drawing
+      --out <OUT>            Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
+      --theme <THEME>        dark or light [default: the terminal's colors inline, light for --out]
+      --height <ROWS>        Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
+      --no-detect-types      Keep text columns as text, instead of reading numbers and dates in them
+      --verbose              Also print info on stderr, such as the columns ignored; warnings are always printed
+  -h, --help                 Print help (see more with '--help')
+--- stderr
+
+=== render draw --help
+exit: 0
+--- stdout
+Draw a plan from `--plan` on stdin: inline, or as PNG or SVG bytes
+
+Usage: render draw [OPTIONS]
+
+Options:
+      --to <TO>          [default: terminal] [possible values: terminal, png, svg]
+      --theme <THEME>    
+      --width <WIDTH>    Width in CSS pixels, for png and svg
+      --height <HEIGHT>  
+  -h, --help             Print help
+--- stderr
+
+=== render draw -h
+exit: 0
+--- stdout
+Draw a plan from `--plan` on stdin: inline, or as PNG or SVG bytes
+
+Usage: render draw [OPTIONS]
+
+Options:
+      --to <TO>          [default: terminal] [possible values: terminal, png, svg]
+      --theme <THEME>    
+      --width <WIDTH>    Width in CSS pixels, for png and svg
+      --height <HEIGHT>  
+  -h, --help             Print help
+--- stderr
+
+=== render init --help
+exit: 0
+--- stdout
+Print the module that adds the `render` commands to a shell
+
+Usage: render init <SHELL>
+
+Arguments:
+  <SHELL>
+          [possible values: nu]
+
+Options:
+  -h, --help
+          Print help (see a summary with '-h')
+
+For Nushell, save the module each time Nushell starts, so it always matches the
+program, and load it from Nushell's autoload folder. Add this to config.nu
+(open it with `config nu`), after anything that puts render on PATH, then
+start a new Nushell:
+
+  mkdir ($nu.default-config-dir | path join scripts render)
+  render init nu | save -f ($nu.default-config-dir | path join scripts render mod.nu)
+  mkdir ($nu.data-dir | path join vendor autoload)
+  'use render *' | save -f ($nu.data-dir | path join vendor autoload render.nu)
+
+Nushell loads the autoload folder after config.nu, so this works from the first
+start. The scripts folder is where `use` looks by default, so your own modules
+and scripts can `use render *` too, even when run with `nu script.nu`, which
+doesn't autoload. Write `use render *`, not `use render`, so its commands keep
+their names. A command or script that ends with a chart draws it, as at the
+prompt; in a loop or a list, use `render show`. To test a command without
+drawing, read its chart's summary field, or pass --explain to the render
+command it calls.
+
+Without the module, render in Nushell runs this program instead, and Nushell
+pipes tables to it drawn as text, which it can't read.
+--- stderr
+
+=== render init -h
+exit: 0
+--- stdout
+Print the module that adds the `render` commands to a shell
+
+Usage: render init <SHELL>
+
+Arguments:
+  <SHELL>  [possible values: nu]
+
+Options:
+  -h, --help  Print help (see more with '--help')
+--- stderr

@@ -1,0 +1,15 @@
+---
+source: tests/unchanged.rs
+expression: out
+---
+exit: 1
+--- stdout
+--- stderr
+render flamechart: nothing to draw: no end or duration column; use --end or --duration
+help: columns: entity_id (string), state (number), state_class (string), unit_of_measurement (string), device_class (string), friendly_name (string), last_changed (datetime), last_updated (datetime)
+=== --explain
+exit: 1
+--- stdout
+--- stderr
+render flamechart: nothing to draw: no end or duration column; use --end or --duration
+help: columns: entity_id (string), state (number), state_class (string), unit_of_measurement (string), device_class (string), friendly_name (string), last_changed (datetime), last_updated (datetime)

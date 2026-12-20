@@ -1,0 +1,358 @@
+---
+source: tests/unchanged.rs
+expression: out
+---
+exit: 0
+--- stdout
+{
+  "summary": "start=started_at, end=finished_at, by=type, color=result, 36 rows",
+  "warnings": ["left out 3 rows with no started_at"],
+  "info": ["ignored: id, parent_id, name"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 36,
+    "start": "started_at",
+    "end": {
+      "kind": "column",
+      "column": "finished_at"
+    },
+    "by": ["type"],
+    "color": "result",
+    "columns": [
+      {
+        "column": "id",
+        "kind": "number",
+        "converted": false,
+        "use": {
+          "ignored": "named like an ID"
+        }
+      },
+      {
+        "column": "parent_id",
+        "kind": "number",
+        "converted": false,
+        "use": {
+          "ignored": "named like an ID"
+        }
+      },
+      {
+        "column": "type",
+        "kind": "string",
+        "converted": false,
+        "use": "by"
+      },
+      {
+        "column": "name",
+        "kind": "string",
+        "converted": false,
+        "use": {
+          "ignored": "not needed"
+        }
+      },
+      {
+        "column": "started_at",
+        "kind": "datetime",
+        "converted": true,
+        "use": "start"
+      },
+      {
+        "column": "finished_at",
+        "kind": "datetime",
+        "converted": true,
+        "use": "end"
+      },
+      {
+        "column": "result",
+        "kind": "string",
+        "converted": false,
+        "use": "color"
+      }
+    ],
+    "zone": {
+      "name": "America/Los_Angeles"
+    },
+    "format": "%H:%M",
+    "domain": [1794819600000.0,1794821075000.0],
+    "lanes": [
+      {
+        "name": "job",
+        "rows": [
+          [
+            {
+              "start": 1794819620000.0,
+              "end": 1794820017000.0,
+              "key": 0
+            },
+            {
+              "start": 1794820394000.0,
+              "end": 1794820809000.0,
+              "key": 0
+            },
+            {
+              "start": 1794820825000.0,
+              "end": 1794821070000.0,
+              "key": 1
+            }
+          ],
+          [
+            {
+              "start": 1794819655000.0,
+              "end": 1794820177000.0,
+              "key": 0
+            },
+            {
+              "start": 1794820398000.0,
+              "end": 1794820573000.0,
+              "key": 0
+            }
+          ],
+          [
+            {
+              "start": 1794819685000.0,
+              "end": 1794820376000.0,
+              "key": 0
+            }
+          ]
+        ]
+      },
+      {
+        "name": "run",
+        "rows": [
+          [
+            {
+              "start": 1794819600000.0,
+              "end": 1794821075000.0,
+              "key": 1
+            }
+          ]
+        ]
+      },
+      {
+        "name": "stage",
+        "rows": [
+          [
+            {
+              "start": 1794819615000.0,
+              "end": 1794820376000.0,
+              "key": 0
+            },
+            {
+              "start": 1794820386000.0,
+              "end": 1794820809000.0,
+              "key": 0
+            },
+            {
+              "start": 1794820819000.0,
+              "end": 1794821070000.0,
+              "key": 1
+            }
+          ]
+        ]
+      },
+      {
+        "name": "task",
+        "rows": [
+          [
+            {
+              "start": 1794819620000.0,
+              "end": 1794819632000.0,
+              "key": 0
+            },
+            {
+              "start": 1794819632000.0,
+              "end": 1794819680000.0,
+              "key": 0
+            },
+            {
+              "start": 1794819680000.0,
+              "end": 1794819870000.0,
+              "key": 0
+            },
+            {
+              "start": 1794819870000.0,
+              "end": 1794819995000.0,
+              "key": 0
+            },
+            {
+              "start": 1794819995000.0,
+              "end": 1794820017000.0,
+              "key": 0
+            },
+            {
+              "start": 1794820152000.0,
+              "end": 1794820177000.0,
+              "key": 0
+            },
+            {
+              "start": 1794820345000.0,
+              "end": 1794820376000.0,
+              "key": 0
+            },
+            {
+              "start": 1794820394000.0,
+              "end": 1794820439000.0,
+              "key": 0
+            },
+            {
+              "start": 1794820439000.0,
+              "end": 1794820799000.0,
+              "key": 0
+            },
+            {
+              "start": 1794820799000.0,
+              "end": 1794820809000.0,
+              "key": 0
+            },
+            {
+              "start": 1794820825000.0,
+              "end": 1794820845000.0,
+              "key": 0
+            },
+            {
+              "start": 1794820845000.0,
+              "end": 1794820995000.0,
+              "key": 0
+            },
+            {
+              "start": 1794820995000.0,
+              "end": 1794821070000.0,
+              "key": 1
+            }
+          ],
+          [
+            {
+              "start": 1794819655000.0,
+              "end": 1794819670000.0,
+              "key": 0
+            },
+            {
+              "start": 1794819670000.0,
+              "end": 1794819750000.0,
+              "key": 0
+            },
+            {
+              "start": 1794819750000.0,
+              "end": 1794819992000.0,
+              "key": 0
+            },
+            {
+              "start": 1794819992000.0,
+              "end": 1794820152000.0,
+              "key": 0
+            },
+            {
+              "start": 1794820165000.0,
+              "end": 1794820345000.0,
+              "key": 0
+            },
+            {
+              "start": 1794820398000.0,
+              "end": 1794820468000.0,
+              "key": 0
+            },
+            {
+              "start": 1794820468000.0,
+              "end": 1794820573000.0,
+              "key": 0
+            }
+          ],
+          [
+            {
+              "start": 1794819685000.0,
+              "end": 1794819715000.0,
+              "key": 0
+            },
+            {
+              "start": 1794819715000.0,
+              "end": 1794819835000.0,
+              "key": 0
+            },
+            {
+              "start": 1794819835000.0,
+              "end": 1794820165000.0,
+              "key": 0
+            }
+          ]
+        ]
+      }
+    ],
+    "keys": [
+      {
+        "value": "succeeded",
+        "meaning": "good"
+      },
+      {
+        "value": "failed",
+        "meaning": "bad"
+      }
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 3,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+=== --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 36,
+  "drawn_as": "intervals",
+  "start": "started_at",
+  "end": "finished_at",
+  "by": "type",
+  "color": "result",
+  "time_zone": "America/Los_Angeles",
+  "time_labels": "%H:%M",
+  "types": "id: number, parent_id: number, type: string, name: string, started_at: datetime, finished_at: datetime, result: string",
+  "converted": "started_at, finished_at",
+  "ignored": "id (named like an ID), parent_id (named like an ID), name (not needed)",
+  "lanes": [
+    {
+      "lane": "job",
+      "rows": 3,
+      "spans": 6,
+      "open": 0
+    },
+    {
+      "lane": "run",
+      "rows": 1,
+      "spans": 1,
+      "open": 0
+    },
+    {
+      "lane": "stage",
+      "rows": 1,
+      "spans": 3,
+      "open": 0
+    },
+    {
+      "lane": "task",
+      "rows": 3,
+      "spans": 23,
+      "open": 0
+    }
+  ],
+  "colors": [
+    {
+      "value": "succeeded",
+      "meaning": "good",
+      "spans": 29
+    },
+    {
+      "value": "failed",
+      "meaning": "bad",
+      "spans": 4
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 3,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": ["left out 3 rows with no started_at"],
+  "info": ["ignored: id, parent_id, name"]
+}
+--- stderr

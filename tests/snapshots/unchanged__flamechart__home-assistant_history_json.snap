@@ -1,0 +1,13 @@
+---
+source: tests/unchanged.rs
+expression: out
+---
+exit: 1
+--- stdout
+--- stderr
+render flamechart: expected a list of records, but item 0 is a list
+=== --explain
+exit: 1
+--- stdout
+--- stderr
+render flamechart: expected a list of records, but item 0 is a list

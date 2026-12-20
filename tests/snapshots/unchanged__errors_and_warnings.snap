@@ -1,0 +1,614 @@
+---
+source: tests/unchanged.rs
+expression: out
+---
+=== render linechart --x nope synthetic/daily-users.csv
+exit: 1
+--- stdout
+--- stderr
+render linechart: no column named 'nope'
+help: columns: date (datetime), platform (string), release (number), active_users (number)
+
+=== render linechart --y nope synthetic/daily-users.csv
+exit: 1
+--- stdout
+--- stderr
+render linechart: no column named 'nope'
+help: columns: date (datetime), platform (string), release (number), active_users (number)
+
+=== render linechart --by nope synthetic/daily-users.csv
+exit: 1
+--- stdout
+--- stderr
+render linechart: no column named 'nope'
+help: columns: date (datetime), platform (string), release (number), active_users (number)
+
+=== render linechart --x platform synthetic/daily-users.csv
+exit: 1
+--- stdout
+--- stderr
+render linechart: --x platform is a string column, not a datetime, number or duration
+help: columns: date (datetime), platform (string), release (number), active_users (number)
+
+=== render linechart --y platform synthetic/daily-users.csv
+exit: 1
+--- stdout
+--- stderr
+render linechart: --y platform is a string column, not a number, duration, file size or bool
+help: columns: date (datetime), platform (string), release (number), active_users (number)
+
+=== render linechart --y active_users,active_users synthetic/daily-users.csv
+exit: 1
+--- stdout
+--- stderr
+render linechart: 'active_users' is given twice
+help: columns: date (datetime), platform (string), release (number), active_users (number)
+
+=== render linechart --out chart.txt synthetic/daily-users.csv
+exit: 1
+--- stdout
+--- stderr
+render linechart: --out must end in .png, .svg or .md
+
+=== render linechart --verbose --out chart.svg synthetic/ci-runs.json
+exit: 0
+--- stdout
+wrote chart.svg (linechart: x=started_at, y=duration_s, by=pipeline · branch · result · trigger, 1363 rows)
+--- stderr
+render linechart: ignored: run_id, finished_at
+render linechart: warning: left out 23 lines: build · feature/search · succeeded · pull_request, build · fix/retry-timeouts · succeeded · pull_request, nightly · main · succeeded · manual, test · docs/readme · succeeded · pull_request, test · feature/search · failed · pull_request, …
+
+=== render linechart --no-detect-types --explain synthetic/daily-users.csv
+exit: 1
+--- stdout
+--- stderr
+render linechart: nothing to plot: no number, duration or file-size column; use --y
+help: columns: date (string), platform (string), release (string), active_users (string)
+
+=== render linechart --explain < "date,v\n2026-01-01,1,extra\n2026-01-02,2\n2026-01-03,3,4,5\n"
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "date",
+  "y": "v",
+  "by": "",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "",
+  "types": "date: datetime, v: number",
+  "converted": "date, v",
+  "ignored": "",
+  "panels": "v",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "v",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": ["left out fields past the 2 header columns in 2 rows, first on line 2"],
+  "info": []
+}
+--- stderr
+
+=== render linechart --explain < "time,v\n2026-11-01T00:30:00-07:00,1\n2026-11-01 02:30:00,2\n"
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 2,
+  "x": "time",
+  "y": "v",
+  "by": "",
+  "x_kind": "datetime",
+  "time_zone": "America/Los_Angeles",
+  "time_labels": "%H:%M",
+  "units": "",
+  "types": "time: datetime, v: number",
+  "converted": "time, v",
+  "ignored": "",
+  "panels": "v",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "v",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": ["time has 1 value with no offset, read as America/Los_Angeles time"],
+  "info": []
+}
+--- stderr
+
+=== render linechart --explain
+exit: 1
+--- stdout
+--- stderr
+render linechart: no input: pass a file, or pipe a table in
+
+=== render linechart --explain < "[1, 2]"
+exit: 1
+--- stdout
+--- stderr
+render linechart: expected a list of records, but item 0 is a number
+
+=== render linechart --explain < "{\"a\": 1"
+exit: 1
+--- stdout
+--- stderr
+render linechart: the input isn't valid JSON or JSON Lines: EOF while parsing an object at line 1 column 7
+
+=== render linechart --explain < "�"
+exit: 1
+--- stdout
+--- stderr
+render linechart: the input isn't UTF-8 text
+
+=== render linechart --explain < "╭───┬───╮\n│ # │ a │\n"
+exit: 1
+--- stdout
+--- stderr
+render linechart: the input looks like a table drawn as text, not CSV or JSON
+help: in Nushell, load the render module so tables are passed as data (see `render init --help`)
+
+=== render linechart --explain < "{\"render-press\": \"table\", \"rows\": []}"
+exit: 1
+--- stdout
+--- stderr
+render linechart: the typed table is malformed
+
+=== render linechart --explain < "name\nweb\n"
+exit: 1
+--- stdout
+--- stderr
+render linechart: nothing to plot: no number, duration or file-size column; use --y
+help: columns: name (string)
+
+=== render linechart --explain < "date,users\n"
+exit: 1
+--- stdout
+--- stderr
+render linechart: nothing to draw: the table has no rows
+
+=== render timeline --explain < "[]"
+exit: 1
+--- stdout
+--- stderr
+render timeline: nothing to draw: the table has no rows
+
+=== render TZ=America/Los_Angels linechart --explain < "time,v\n2026-11-01T00:30:00-07:00,1\n2026-11-01 02:30:00,2\n"
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 2,
+  "x": "time",
+  "y": "v",
+  "by": "",
+  "x_kind": "datetime",
+  "time_zone": "UTC",
+  "time_labels": "%H:%M",
+  "units": "",
+  "types": "time: datetime, v: number",
+  "converted": "time, v",
+  "ignored": "",
+  "panels": "v",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "v",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": ["TZ=America/Los_Angels isn't a known time zone; times are drawn in UTC","time has 1 value with no offset, read as UTC time"],
+  "info": []
+}
+--- stderr
+
+=== render linechart --out chart.svg synthetic/ci-runs.json
+exit: 0
+--- stdout
+wrote chart.svg (linechart: x=started_at, y=duration_s, by=pipeline · branch · result · trigger, 1363 rows)
+--- stderr
+render linechart: warning: left out 23 lines: build · feature/search · succeeded · pull_request, build · fix/retry-timeouts · succeeded · pull_request, nightly · main · succeeded · manual, test · docs/readme · succeeded · pull_request, test · feature/search · failed · pull_request, …
+
+=== render timeline derived/ha-states.json
+exit: 1
+--- stdout
+--- stderr
+render: didn't draw a timeline (start=last_changed, by=entity_id, color=state, 270 rows): output isn't a terminal. Use --out chart.png or --out chart.md to write a file, or --explain.
+
+=== render flamechart --id id --parent id synthetic/run-steps.json
+exit: 1
+--- stdout
+--- stderr
+render flamechart: 'id' is given twice
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+
+=== render flamechart --id a --explain < "[{\"a\": [1], \"n\": 2, \"start\": \"2026-01-01T00:00:00Z\", \"end\": \"2026-01-01T00:00:01Z\"}]"
+exit: 1
+--- stdout
+--- stderr
+render flamechart: --id a is a nested column, not an id
+help: columns: a (nested), n (number), start (datetime), end (datetime)
+
+=== render linechart < "date,v\n2026-01-01,1\n"
+exit: 1
+--- stdout
+--- stderr
+render: didn't draw a linechart (x=date, y=v, 1 row): output isn't a terminal. Use --out chart.png or --out chart.md to write a file, or --explain.
+
+=== render timeline --start nope synthetic/run-steps.json
+exit: 1
+--- stdout
+--- stderr
+render timeline: no column named 'nope'
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+
+=== render timeline --end nope synthetic/run-steps.json
+exit: 1
+--- stdout
+--- stderr
+render timeline: no column named 'nope'
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+
+=== render timeline --duration nope synthetic/run-steps.json
+exit: 1
+--- stdout
+--- stderr
+render timeline: no column named 'nope'
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+
+=== render timeline --by nope synthetic/run-steps.json
+exit: 1
+--- stdout
+--- stderr
+render timeline: no column named 'nope'
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+
+=== render timeline --color nope synthetic/run-steps.json
+exit: 1
+--- stdout
+--- stderr
+render timeline: no column named 'nope'
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+
+=== render timeline --start name synthetic/run-steps.json
+exit: 1
+--- stdout
+--- stderr
+render timeline: --start name is a string column, not a datetime
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+
+=== render timeline --duration name synthetic/run-steps.json
+exit: 1
+--- stdout
+--- stderr
+render timeline: --duration name is a string column, not a duration or number
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+
+=== render timeline --start started_at --end started_at synthetic/run-steps.json
+exit: 1
+--- stdout
+--- stderr
+render timeline: 'started_at' is given twice
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+
+=== render timeline --end finished_at --duration x synthetic/run-steps.json
+exit: 2
+--- stdout
+--- stderr
+error: the argument '--end <END>' cannot be used with '--duration <DURATION>'
+
+Usage: render timeline --end <END> <FILE>
+
+For more information, try '--help'.
+
+=== render timeline --by a --explain < "[{\"a\": [1], \"n\": 2, \"start\": \"2026-01-01T00:00:00Z\", \"end\": \"2026-01-01T00:00:01Z\"}]"
+exit: 1
+--- stdout
+--- stderr
+render timeline: --by a is a nested column, not a label
+help: columns: a (nested), n (number), start (datetime), end (datetime)
+
+=== render timeline --duration n --explain < "[{\"a\": [1], \"n\": 2, \"start\": \"2026-01-01T00:00:00Z\", \"end\": \"2026-01-01T00:00:01Z\"}]"
+exit: 1
+--- stdout
+--- stderr
+render timeline: --duration n is a number with no unit in its name; name it like n_s, or make it a duration
+help: columns: a (nested), n (number), start (datetime), end (datetime)
+
+=== render timeline --explain < "start,end,state\n2026-01-01T00:00:01Z,2026-01-01T00:00:00Z,on\n"
+exit: 1
+--- stdout
+--- stderr
+render timeline: nothing to draw: every row ends before it starts
+
+=== render timeline --explain < "name\nweb\n"
+exit: 1
+--- stdout
+--- stderr
+render timeline: nothing to draw: no datetime column for the start; use --start
+help: columns: name (string)
+
+=== render timeline --explain < "t\n2026-01-01T00:00:00Z\n"
+exit: 1
+--- stdout
+--- stderr
+render timeline: nothing to draw: no column of states; use --color, or --end or --duration for intervals
+help: columns: t (datetime)
+
+=== render timeline --explain < "time,v\n2026-11-01T00:30:00-07:00,1\n2026-11-01 02:30:00,2\n"
+exit: 1
+--- stdout
+--- stderr
+render timeline: nothing to draw: no column of states; use --color, or --end or --duration for intervals
+help: columns: time (datetime), v (number)
+
+=== render timeline --verbose --out chart.svg derived/ha-sensors.json
+exit: 0
+--- stdout
+wrote chart.svg (timeline: start=last_changed, by=entity_id, color=state, 1331 rows)
+--- stderr
+render timeline: ignored: state_class, unit_of_measurement, device_class, friendly_name, last_updated
+render timeline: most state values are numbers: try render linechart
+render timeline: warning: state has 644 values; the 636 after the 7 longest share one color
+
+=== render flamechart --start nope synthetic/run-steps.json
+exit: 1
+--- stdout
+--- stderr
+render flamechart: no column named 'nope'
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+
+=== render flamechart --end nope synthetic/run-steps.json
+exit: 1
+--- stdout
+--- stderr
+render flamechart: no column named 'nope'
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+
+=== render flamechart --duration nope synthetic/run-steps.json
+exit: 1
+--- stdout
+--- stderr
+render flamechart: no column named 'nope'
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+
+=== render flamechart --name nope synthetic/run-steps.json
+exit: 1
+--- stdout
+--- stderr
+render flamechart: no column named 'nope'
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+
+=== render flamechart --color nope synthetic/run-steps.json
+exit: 1
+--- stdout
+--- stderr
+render flamechart: no column named 'nope'
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+
+=== render flamechart --id nope synthetic/run-steps.json
+exit: 1
+--- stdout
+--- stderr
+render flamechart: no column named 'nope'
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+
+=== render flamechart --parent nope synthetic/run-steps.json
+exit: 1
+--- stdout
+--- stderr
+render flamechart: no column named 'nope'
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+
+=== render flamechart --path nope synthetic/run-steps.json
+exit: 1
+--- stdout
+--- stderr
+render flamechart: no column named 'nope'
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+
+=== render flamechart --path started_at synthetic/run-steps.json
+exit: 1
+--- stdout
+--- stderr
+render flamechart: --path started_at is a datetime column, not a list or text
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+
+=== render flamechart --id id --explain synthetic/run-steps.json
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 36,
+  "start": "started_at",
+  "end": "finished_at",
+  "name": "name",
+  "id": "id",
+  "parent": "parent_id",
+  "color": "result",
+  "time_zone": "America/Los_Angeles",
+  "time_labels": "%H:%M",
+  "types": "id: number, parent_id: number, type: string, name: string, started_at: datetime, finished_at: datetime, result: string",
+  "converted": "started_at, finished_at",
+  "ignored": "type (not needed)",
+  "spans": 33,
+  "added": 0,
+  "roots": 1,
+  "levels": 4,
+  "chart_rows": 8,
+  "parallel": [
+    {
+      "span": "Build",
+      "bands": 3
+    },
+    {
+      "span": "Test",
+      "bands": 2
+    }
+  ],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "succeeded",
+      "meaning": "good",
+      "spans": 29
+    },
+    {
+      "value": "failed",
+      "meaning": "bad",
+      "spans": 4
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 3,
+  "warnings": ["left out 3 spans with no started_at: Docs, build, publish"],
+  "info": ["ignored: type"]
+}
+--- stderr
+
+=== render flamechart --parent parent_id --explain synthetic/run-steps.json
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 36,
+  "start": "started_at",
+  "end": "finished_at",
+  "name": "name",
+  "id": "id",
+  "parent": "parent_id",
+  "color": "result",
+  "time_zone": "America/Los_Angeles",
+  "time_labels": "%H:%M",
+  "types": "id: number, parent_id: number, type: string, name: string, started_at: datetime, finished_at: datetime, result: string",
+  "converted": "started_at, finished_at",
+  "ignored": "type (not needed)",
+  "spans": 33,
+  "added": 0,
+  "roots": 1,
+  "levels": 4,
+  "chart_rows": 8,
+  "parallel": [
+    {
+      "span": "Build",
+      "bands": 3
+    },
+    {
+      "span": "Test",
+      "bands": 2
+    }
+  ],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "succeeded",
+      "meaning": "good",
+      "spans": 29
+    },
+    {
+      "value": "failed",
+      "meaning": "bad",
+      "spans": 4
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 3,
+  "warnings": ["left out 3 spans with no started_at: Docs, build, publish"],
+  "info": ["ignored: type"]
+}
+--- stderr
+
+=== render flamechart --path name --parent parent_id synthetic/run-steps.json
+exit: 2
+--- stdout
+--- stderr
+error: the argument '--path <PATH>' cannot be used with '--parent <PARENT>'
+
+Usage: render flamechart --path <PATH> <FILE>
+
+For more information, try '--help'.
+
+=== render flamechart --name a --explain < "[{\"a\": [1], \"n\": 2, \"start\": \"2026-01-01T00:00:00Z\", \"end\": \"2026-01-01T00:00:01Z\"}]"
+exit: 1
+--- stdout
+--- stderr
+render flamechart: --name a is a nested column, not a label
+help: columns: a (nested), n (number), start (datetime), end (datetime)
+
+=== render flamechart --id key --explain < "key,up,start,end\n1,,2026-01-01T00:00:00Z,2026-01-01T00:01:00Z\n"
+exit: 1
+--- stdout
+--- stderr
+render flamechart: no parent column for --id key; use --parent
+help: columns: key (number), up (empty), start (datetime), end (datetime)
+
+=== render flamechart --parent up --explain < "key,up,start,end\n1,,2026-01-01T00:00:00Z,2026-01-01T00:01:00Z\n"
+exit: 1
+--- stdout
+--- stderr
+render flamechart: no id column for --parent up; use --id
+help: columns: key (number), up (empty), start (datetime), end (datetime)
+
+=== render flamechart --explain < "name,start,end\na,2026-01-01T00:00:00Z,2026-01-01T00:01:00Z\n"
+exit: 1
+--- stdout
+--- stderr
+render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline
+help: columns: name (string), start (datetime), end (datetime)
+
+=== render flamechart --explain < "path,start\na;b,2026-01-01T00:00:00Z\n"
+exit: 1
+--- stdout
+--- stderr
+render flamechart: nothing to draw: no end or duration column; use --end or --duration
+help: columns: path (string), start (datetime)
+
+=== render flamechart --explain < "path,n\na;b,1\n"
+exit: 1
+--- stdout
+--- stderr
+render flamechart: nothing to draw: no datetime column for the start; use --start
+help: columns: path (string), n (number)
+
+=== render flamechart --verbose --out chart.svg synthetic/run-steps.json
+exit: 0
+--- stdout
+wrote chart.svg (flamechart: start=started_at, end=finished_at, name=name, id=id, parent=parent_id, color=result, 36 rows)
+--- stderr
+render flamechart: ignored: type
+render flamechart: warning: left out 3 spans with no started_at: Docs, build, publish
+
+=== render draw --to svg < "{}"
+exit: 1
+--- stdout
+--- stderr
+render draw: not a plan: missing field `chart` at line 1 column 2

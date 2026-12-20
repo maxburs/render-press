@@ -1,0 +1,15 @@
+---
+source: tests/unchanged.rs
+expression: out
+---
+exit: 1
+--- stdout
+--- stderr
+render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline
+help: columns: day (datetime), pipeline (string), success_rate (number), median_s (number)
+=== --explain
+exit: 1
+--- stdout
+--- stderr
+render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline
+help: columns: day (datetime), pipeline (string), success_rate (number), median_s (number)

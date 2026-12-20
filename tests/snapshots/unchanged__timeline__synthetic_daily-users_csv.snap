@@ -1,0 +1,122 @@
+---
+source: tests/unchanged.rs
+expression: out
+---
+exit: 0
+--- stdout
+{
+  "summary": "start=date, color=platform, 355 rows",
+  "warnings": [],
+  "info": ["ignored: release, active_users"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 355,
+    "start": "date",
+    "end": {
+      "kind": "changes"
+    },
+    "by": [],
+    "color": "platform",
+    "columns": [
+      {
+        "column": "date",
+        "kind": "datetime",
+        "converted": true,
+        "use": "start"
+      },
+      {
+        "column": "platform",
+        "kind": "string",
+        "converted": false,
+        "use": "color"
+      },
+      {
+        "column": "release",
+        "kind": "number",
+        "converted": true,
+        "use": {
+          "ignored": "not needed"
+        }
+      },
+      {
+        "column": "active_users",
+        "kind": "number",
+        "converted": true,
+        "use": {
+          "ignored": "not needed"
+        }
+      }
+    ],
+    "zone": null,
+    "format": "%b %d",
+    "domain": [1788220800000.0,1795910400000.0],
+    "lanes": [
+      {
+        "name": null,
+        "rows": [
+          [
+            {
+              "start": 1788220800000.0,
+              "end": 1795910400000.0,
+              "key": 0,
+              "open": true
+            }
+          ]
+        ]
+      }
+    ],
+    "keys": [
+      {
+        "value": "web",
+        "meaning": {
+          "palette": 0
+        }
+      }
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+=== --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 355,
+  "drawn_as": "state changes",
+  "start": "date",
+  "end": "the lane's next change",
+  "by": "",
+  "color": "platform",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "types": "date: datetime, platform: string, release: number, active_users: number",
+  "converted": "date, release, active_users",
+  "ignored": "release (not needed), active_users (not needed)",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 1,
+      "spans": 1,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "web",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 1,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: release, active_users"]
+}
+--- stderr
