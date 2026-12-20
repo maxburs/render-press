@@ -7,7 +7,7 @@ choices.
 
 **Status:** v0.1 works. It's a Rust program that draws line charts,
 timelines and flame charts from Nushell and bash, inline or to a file. Its
-source is being reorganized so each chart has a folder of its own, as an
+source is organized so each chart has a folder of its own, as an
 [RFC](docs/rfc/2026-12-19-source-layout/README.md) decided. Next is using it
 on real tasks; what comes after that is open, and the
 [ideas](docs/ideas.md) list some options. The decisions and the research

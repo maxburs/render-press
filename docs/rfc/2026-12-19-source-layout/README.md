@@ -347,3 +347,24 @@ Max accepted this on 2026-12-19, as proposed. He was unsure about the
 `charts!` macro, as he doesn't know Rust macros well, but chose to try it.
 Once it's built, he gets a walkthrough of the macro, and it's changed, or
 replaced by hand-written enums, if it isn't worth what it costs to read.
+
+### What was built differently
+
+- **Each chart's `Role` implements a trait.** `ColumnUse` is generic over
+  a `report::Role` trait. Each role says whether its column was ignored, and
+  why, and whether it's a time, which the shared warnings need.
+- **Each chart passes its own rule for columns kept as text.**
+  `report::column_warnings` takes that rule as a function: a line chart
+  warns about every such column, while timelines and flame charts warn only
+  about those they might have used.
+- **The macro makes less than proposed.** It makes `Request`, `Command`,
+  `Plan` and `charts::plan`, but of `Plan`'s methods only `chart` and `svg`.
+  To keep the macro short, `summary`, `warnings`, `info` and `explain` are
+  written out by hand, through a method that gives the plan as a
+  `&dyn Report`, and so is `png`, which calls `svg`. `Command::split` gives
+  `run.rs` the `Request` and the shared flags.
+- **The shared flags have no doc comment,** since clap would show it as
+  each chart's description, in place of the chart's own.
+- **The flame chart's name rules** went into
+  `charts/flamechart/plan/columns.rs`, the one file that uses them, with
+  their test.

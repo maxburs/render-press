@@ -101,6 +101,10 @@ The Nushell module, also `render`, doesn't pick columns or draw:
 
 ### 3. Modules
 
+> **Note:** After v0.1, the [source layout RFC](../2026-12-19-source-layout/README.md)
+> reorganized `src/` around the charts, each with a folder of its own. The
+> layout below is the one planned for v0.1.
+
 ```
 Cargo.toml        the render-press package; [[bin]] names the program render
 src/

@@ -16,7 +16,7 @@ Max asks you to.
 | `docs/research/YYYY-MM-DD-slug/` | One investigation: `README.md` with the findings, and optionally `prompt.md` (the questions asked), `reports/` (detailed sources) and `spikes/` (prototypes and experiments). |
 | `docs/rfc/YYYY-MM-DD-slug/` | One proposal: `README.md` beginning with a `**Status:**` line. |
 | `tools/` | Development tools that are kept working, such as the rendering checks. |
-| `Cargo.toml`, `src/` | The `render` program, in Rust. |
+| `Cargo.toml`, `src/` | The `render` program, in Rust: one folder per chart in `src/charts/`, shared planning and drawing in `src/plan/` and `src/draw/`, and code not specific to render-press in `src/kit/`. `src/lib.rs` has the overview. |
 | `render/` | The Nushell module, embedded in the program. |
 | `skills/render-press/` | The agent skill that tells coding agents when to use `render`. Details belong in `render --help`; keep the skill matching it. |
 | `tests/` | Tests of the program and the module, and their fixtures. |
