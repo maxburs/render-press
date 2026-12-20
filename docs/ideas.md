@@ -79,6 +79,13 @@ Add ideas freely, and remove them once they're built or no longer wanted.
   folder in Homebrew's `share/nushell`, so the prompt needs no setup. Your own
   modules and scripts would still need the module on `$NU_LIB_DIRS`. Nix
   profiles aren't searched unless `XDG_DATA_DIRS` includes them.
+- A smaller program, with link-time optimization and one codegen unit in the
+  release profile: typically 10–20% less code, not measured here, for slower
+  release builds. `render` is 7.0 MB, 3.8 MB of it code. Stripping the
+  symbol table would save 1.4 MB, and aborting on panic most of the 0.6 MB
+  of unwinding tables, but both lose the function names in a panic's
+  backtrace, and aborting skips the cleanup that takes the terminal out of
+  raw mode.
 
 ## Development aids
 
