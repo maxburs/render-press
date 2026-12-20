@@ -10,12 +10,12 @@ state
 <text x="126" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
 off
 </text>
-<rect x="186" y="16" width="20" height="20" opacity="1" fill="#59A14F" stroke="none"/>
-<text x="216" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
+<rect x="185" y="16" width="20" height="20" opacity="1" fill="#59A14F" stroke="none"/>
+<text x="215" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
 on
 </text>
-<rect x="273" y="16" width="20" height="20" opacity="1" fill="#E15759" stroke="none"/>
-<text x="303" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
+<rect x="272" y="16" width="20" height="20" opacity="1" fill="#E15759" stroke="none"/>
+<text x="302" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
 unavailable
 </text>
 <line opacity="1" stroke="#3A3A3A" stroke-width="2" x1="508" y1="68" x2="508" y2="188"/>

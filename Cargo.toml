@@ -17,17 +17,22 @@ name = "render"
 path = "src/main.rs"
 
 [dependencies]
-ab_glyph = "0.2.33"
 anyhow = "1.0.105"
 base64 = "0.23.1"
 clap = { version = "4.6.10", features = ["derive"] }
 csv = "1.4.0"
+# harfrust and unicode-bidi, below, measure text as resvg's usvg shapes it to
+# draw it, so keep them at usvg's versions: they're before 1.0 and usvg pins
+# them, so other versions would build second copies that might shape it
+# differently.
+harfrust = "0.16.2"
 jiff = "1.1.1"
 plotters = { version = "0.3.7", default-features = false, features = ["svg_backend", "all_series", "all_elements"] }
 resvg = { version = "0.51.0", default-features = false, features = ["text"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 terminal_size = "0.4.4"
+unicode-bidi = "0.3.18"
 
 [dev-dependencies]
 insta = { version = "1.49.0", features = ["json"] }
