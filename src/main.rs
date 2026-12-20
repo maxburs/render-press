@@ -4,7 +4,8 @@ use std::process::ExitCode;
 
 use clap::{Args, Parser, Subcommand};
 use render_press::draw::{self, Height, Style, TerminalColors, Theme};
-use render_press::kit::{table as input, terminal};
+use render_press::input;
+use render_press::kit::terminal;
 use render_press::plan::{self, Options, Plan, Request, Zone};
 
 /// Draw a chart of a table inline in the terminal, picking the columns by itself
@@ -402,10 +403,14 @@ fn show(plan: &Plan, theme: Option<Theme>, rows: Option<u16>) -> Result<(), Stri
         )
     };
     let fit = terminal::fit(&env).map_err(didnt_draw)?;
-    let answers = match terminal::ask() {
-        terminal::Outcome::Answered(answers) => Some(answers),
-        terminal::Outcome::Skipped => None,
-        terminal::Outcome::Interrupted => std::process::exit(130),
+    let answers = if queries_off() {
+        None
+    } else {
+        match terminal::ask() {
+            terminal::Outcome::Answered(answers) => Some(answers),
+            terminal::Outcome::Skipped => None,
+            terminal::Outcome::Interrupted => std::process::exit(130),
+        }
     };
     if let Some(answers) = &answers {
         terminal::images_on(&env, answers).map_err(didnt_draw)?;
@@ -424,6 +429,11 @@ fn show(plan: &Plan, theme: Option<Theme>, rows: Option<u16>) -> Result<(), Stri
     };
     let png = draw::png(plan, &style);
     terminal::show(&png, &fit, &mut io::stdout().lock()).map_err(|e| format!("render: {e}"))
+}
+
+/// `RENDER_NO_QUERIES=1` stops `render` asking the terminal for its colors.
+fn queries_off() -> bool {
+    std::env::var_os("RENDER_NO_QUERIES").is_some_and(|v| !v.is_empty() && v != "0")
 }
 
 fn save(plan: &Plan, out: &Path, theme: Option<Theme>, rows: Option<u16>) -> Result<(), String> {

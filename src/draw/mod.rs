@@ -10,7 +10,6 @@ pub(crate) mod warnings;
 use std::str::FromStr;
 
 use crate::charts::{flamechart, linechart, timeline};
-use crate::kit::svg::font;
 use crate::plan::Plan;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,7 +77,6 @@ impl Style {
 }
 
 pub fn svg(plan: &Plan, style: &Style) -> String {
-    font::register();
     let warnings = plan.warnings();
     match plan {
         Plan::Linechart(plan) => linechart::draw::draw(plan, &warnings, style),
@@ -89,24 +87,5 @@ pub fn svg(plan: &Plan, style: &Style) -> String {
 
 /// The chart as PNG bytes, drawn at twice the style's size.
 pub fn png(plan: &Plan, style: &Style) -> Vec<u8> {
-    let svg = svg(plan, style);
-    let resolvers = resvg::usvg::Resolvers {
-        font: &font::Embedded,
-        ..Default::default()
-    };
-    let tree = resvg::usvg::Tree::from_str(&svg, &resvg::usvg::Options::default(), &resolvers)
-        .expect("plotters writes valid SVG");
-    let size = tree
-        .size()
-        .to_int_size()
-        .scale_by(2.0)
-        .expect("the chart has a size");
-    let mut pixmap =
-        resvg::tiny_skia::Pixmap::new(size.width(), size.height()).expect("the chart has a size");
-    resvg::render(
-        &tree,
-        resvg::tiny_skia::Transform::from_scale(2.0, 2.0),
-        &mut pixmap.as_mut(),
-    );
-    pixmap.encode_png().expect("a pixmap encodes as PNG")
+    crate::kit::svg::png(&svg(plan, style))
 }

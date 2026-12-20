@@ -228,8 +228,16 @@ mod tests {
 
     const LA: &str = "America/Los_Angeles";
 
+    /// Microseconds since the epoch, reading a time without an offset as UTC.
     fn micros(s: &str) -> i64 {
-        crate::plan::typed::parse_datetime(s).unwrap().0
+        let at = s.parse::<Timestamp>().unwrap_or_else(|_| {
+            let wall: DateTime = s.parse().unwrap();
+            TimeZone::UTC
+                .to_ambiguous_timestamp(wall)
+                .compatible()
+                .unwrap()
+        });
+        at.as_microsecond()
     }
 
     #[test]

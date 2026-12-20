@@ -1,7 +1,7 @@
 //! Line chart plans: what `render linechart` picks for each fixture, and the
 //! rules behind it on tiny tables.
 
-use render_press::kit::table as input;
+use render_press::input;
 use render_press::plan::{self, Error, Options, Plan, Request, Zone};
 use serde_json::{Value, json};
 

@@ -5,9 +5,10 @@ the dev shell (`nix develop`).
 
 ## check.nu
 
-Runs the checks in CI's Test job, in order: formatting, spelling, clippy, the
-Rust tests, the Nushell tests and the TypeScript check. It stops at the first
-failure and exits 1; warm runs take under 10 seconds.
+Runs the checks in CI's Test job, in order: formatting, spelling, clippy, that
+`src/kit` uses nothing else in render-press, the Rust tests, the Nushell tests
+and the TypeScript check. It stops at the first failure and exits 1; warm runs
+take under 10 seconds.
 
 ```sh
 nix develop -c nu tools/check.nu

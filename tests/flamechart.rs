@@ -2,7 +2,7 @@
 //! fixture, how spans are laid out in rows and bands, and what it does with
 //! data that doesn't nest cleanly.
 
-use render_press::kit::table as input;
+use render_press::input;
 use render_press::plan::{self, Error, Options, Plan, Request};
 use serde_json::{Value, json};
 

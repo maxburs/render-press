@@ -1,6 +1,6 @@
 //! The embedded font: Inter, under the SIL Open Font License (see
-//! assets/fonts/Inter-LICENSE.txt). Charts measure text with it, and resvg
-//! draws text with it, never scanning the system's fonts.
+//! assets/fonts/Inter-LICENSE.txt). Text is measured with it, and plotters and
+//! resvg draw text with it, never scanning the system's fonts.
 
 use std::sync::{Once, OnceLock};
 
@@ -9,10 +9,10 @@ use resvg::usvg::{Font, FontData, FontKey, FontResolver};
 
 static INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
 
-/// The family name charts use; plotters registers Inter under it.
-pub(crate) const FAMILY: &str = "sans-serif";
+/// The family name the canvas uses; plotters registers Inter under it.
+pub(super) const FAMILY: &str = "sans-serif";
 
-pub(crate) fn register() {
+pub(super) fn register() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         plotters::style::register_font(FAMILY, plotters::style::FontStyle::Normal, INTER)
@@ -21,7 +21,7 @@ pub(crate) fn register() {
 }
 
 /// The width of `text` at a font size of `size`. plotters' own estimate
-/// doesn't match the size it writes into the SVG, so charts measure here.
+/// doesn't match the size it writes into the SVG, so measure here.
 pub(crate) fn width(text: &str, size: f64) -> f64 {
     static FONT: OnceLock<FontRef<'static>> = OnceLock::new();
     let font =
@@ -41,7 +41,7 @@ pub(crate) fn width(text: &str, size: f64) -> f64 {
 }
 
 /// Gives resvg Inter for every text element.
-pub(crate) struct Embedded;
+pub(super) struct Embedded;
 
 impl FontResolver for Embedded {
     fn select_font(&self, _: &Font) -> Option<FontKey> {

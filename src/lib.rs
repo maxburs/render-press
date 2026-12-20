@@ -6,5 +6,6 @@
 
 mod charts;
 pub mod draw;
+pub mod input;
 pub mod kit;
 pub mod plan;

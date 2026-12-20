@@ -2,7 +2,7 @@
 //! line or span the plan keeps is actually drawn.
 
 use render_press::draw::{self, Height, Style, TerminalColors, Theme};
-use render_press::kit::table as input;
+use render_press::input;
 use render_press::plan::{self, Options, Plan, Request, Zone};
 use serde_json::Value;
 

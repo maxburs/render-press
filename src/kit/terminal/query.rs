@@ -13,9 +13,9 @@ use rustix::termios::{self, InputModes, LocalModes, OptionalActions, SpecialCode
 
 use super::{Answers, Outcome, Rgb};
 
-/// Asks the terminal `render` was started in, when it's safe to: stdout is
-/// that terminal, `render` is its foreground job, `RENDER_NO_QUERIES` isn't
-/// set, and keys typed meanwhile can be put back. Waits at most 1 second.
+/// Asks the controlling terminal, when it's safe to: stdout is that
+/// terminal, the program is its foreground job, and keys typed meanwhile can
+/// be put back. Waits at most 1 second.
 pub fn ask() -> Outcome {
     if !allowed() {
         return Outcome::Skipped;
@@ -39,12 +39,11 @@ pub fn ask() -> Outcome {
 }
 
 fn allowed() -> bool {
-    let off = std::env::var_os("RENDER_NO_QUERIES").is_some_and(|v| !v.is_empty() && v != "0");
     // Linux 6.2 and later can turn off TIOCSTI, which puts keys back
     let no_put_back = cfg!(target_os = "linux")
         && std::fs::read_to_string("/proc/sys/dev/tty/legacy_tiocsti")
             .is_ok_and(|s| s.trim() == "0");
-    if off || no_put_back || !cfg!(any(target_os = "macos", target_os = "linux")) {
+    if no_put_back || !cfg!(any(target_os = "macos", target_os = "linux")) {
         return false;
     }
     // Fails unless stdout is the controlling terminal

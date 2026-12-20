@@ -1,33 +1,31 @@
-//! Reads a table from CSV, a JSON array of records, JSON Lines, or the typed
-//! JSON the Nushell module sends.
+//! Reads a table from CSV, a JSON array of records, or JSON Lines.
 
 use std::fmt;
 
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 /// A table, column by column. Every column has a cell for every row, and a
-/// missing value is `Value::Null`. Cells from CSV are all strings; `plan`
-/// detects their types.
+/// missing value is `Value::Null`. Cells from CSV are all strings.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Table {
     pub columns: Vec<Column>,
     pub rows: usize,
     /// What reading the input left out, such as CSV fields past the
-    /// header's columns, for the chart's warnings.
+    /// header's columns.
     pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Column {
     pub name: String,
-    /// The Nushell type the module declared, such as `duration` or
+    /// The type the source declared, if any, such as `duration` or
     /// `filesize`, which plain JSON can't tell from a number.
     pub declared: Option<String>,
     pub cells: Vec<Value>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Error(String);
+pub struct Error(pub String);
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -37,14 +35,9 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// The key that marks the module's typed JSON:
-/// `{"render-press": "table", "columns": [{"name", "type"}], "rows": [{…}]}`.
-pub const TYPED_MARKER: &str = "render-press";
-
 /// Reads a table, telling the format from the first character: `[` is a
-/// JSON array of records, `{` is JSON Lines or the module's typed JSON, a
-/// box-drawing character is a table Nushell drew as text, and anything else
-/// is CSV with a header row.
+/// JSON array of records, `{` is JSON Lines, and anything else is CSV with a
+/// header row.
 pub fn read(bytes: &[u8]) -> Result<Table, Error> {
     let text =
         std::str::from_utf8(bytes).map_err(|_| Error("the input isn't UTF-8 text".into()))?;
@@ -56,66 +49,20 @@ pub fn read(bytes: &[u8]) -> Result<Table, Error> {
                 .map_err(|e| Error(format!("the input isn't valid JSON: {e}")))?;
             from_records(values)
         }
-        Some('{') => from_objects(text),
-        // Nushell pipes a table to a program as it would print it.
-        Some('\u{2500}'..='\u{257f}') => Err(Error(
-            "the input looks like a table drawn as text, not CSV or JSON\n\
-             help: in Nushell, load the render module so tables are passed as \
-             data (see `render init --help`)"
-                .into(),
-        )),
+        Some('{') => {
+            let values = serde_json::Deserializer::from_str(text)
+                .into_iter::<Value>()
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| Error(format!("the input isn't valid JSON or JSON Lines: {e}")))?;
+            from_records(values)
+        }
         Some(_) => from_csv(text),
     }
 }
 
-fn from_objects(text: &str) -> Result<Table, Error> {
-    let values = serde_json::Deserializer::from_str(text)
-        .into_iter::<Value>()
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| Error(format!("the input isn't valid JSON or JSON Lines: {e}")))?;
-    if let [Value::Object(object)] = values.as_slice()
-        && object.get(TYPED_MARKER).and_then(Value::as_str) == Some("table")
-    {
-        return from_typed(object);
-    }
-    from_records(values)
-}
-
-fn from_typed(object: &Map<String, Value>) -> Result<Table, Error> {
-    let bad = || Error("the typed table is malformed".into());
-    let rows = object
-        .get("rows")
-        .and_then(Value::as_array)
-        .ok_or_else(bad)?;
-    let mut table = from_records(rows.clone())?;
-    for declared in object
-        .get("columns")
-        .and_then(Value::as_array)
-        .ok_or_else(bad)?
-    {
-        let name = declared
-            .get("name")
-            .and_then(Value::as_str)
-            .ok_or_else(bad)?;
-        let kind = declared
-            .get("type")
-            .and_then(Value::as_str)
-            .ok_or_else(bad)?;
-        match table.columns.iter_mut().find(|c| c.name == name) {
-            Some(column) => column.declared = Some(kind.to_owned()),
-            None => table.columns.push(Column {
-                name: name.to_owned(),
-                declared: Some(kind.to_owned()),
-                cells: vec![Value::Null; table.rows],
-            }),
-        }
-    }
-    Ok(table)
-}
-
 /// Columns come in the order they're first seen, so a column that only later
 /// records have still gets a place.
-fn from_records(values: Vec<Value>) -> Result<Table, Error> {
+pub fn from_records(values: Vec<Value>) -> Result<Table, Error> {
     let rows = values.len();
     let mut columns: Vec<Column> = Vec::new();
     for (row, value) in values.into_iter().enumerate() {
@@ -261,18 +208,6 @@ mod tests {
     }
 
     #[test]
-    fn typed_json_keeps_declared_types() {
-        let input = json!({
-            "render-press": "table",
-            "columns": [{"name": "took", "type": "duration"}, {"name": "empty", "type": "nothing"}],
-            "rows": [{"took": 60_000_000_000_i64}],
-        });
-        let table = read(input.to_string().as_bytes()).unwrap();
-        assert_eq!(table.columns[0].declared.as_deref(), Some("duration"));
-        assert_eq!(cells(&table, "empty"), vec![Value::Null]);
-    }
-
-    #[test]
     fn a_list_of_numbers_is_an_error() {
         assert!(
             read(b"[1, 2]")
@@ -280,14 +215,5 @@ mod tests {
                 .to_string()
                 .contains("item 0 is a number")
         );
-    }
-
-    #[test]
-    fn a_table_nushell_drew_as_text_points_to_the_module() {
-        let error = read("╭───┬───╮\n│ # │ a │\n".as_bytes())
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("drawn as text"));
-        assert!(error.contains("render init --help"));
     }
 }

@@ -1,7 +1,8 @@
 //! Drawing in CSS pixels on plotters' SVG backend. The backend only takes
 //! whole numbers, so the canvas draws at twice the size, for 1.5-pixel lines
 //! and smooth curves, and the SVG's width and height are set back to CSS
-//! pixels; its viewBox keeps the drawing's size.
+//! pixels; its viewBox keeps the drawing's size. Text is drawn in the
+//! embedded font, here and in [`png`], so it looks the same on every machine.
 
 pub(crate) mod font;
 
@@ -30,6 +31,7 @@ pub(crate) struct Canvas<'a> {
 
 /// An SVG `width` by `height` CSS pixels, painted by `paint`.
 pub(crate) fn svg(width: u32, height: u32, paint: impl FnOnce(&mut Canvas)) -> String {
+    font::register();
     let mut out = String::new();
     {
         let size = (width * SCALE as u32, height * SCALE as u32);
@@ -244,4 +246,27 @@ fn dashes(points: &[(f64, f64)], on: f64, off: f64) -> Vec<Vec<(f64, f64)>> {
         out.push(dash);
     }
     out
+}
+
+/// An SVG as PNG bytes, drawn at twice its size.
+pub(crate) fn png(svg: &str) -> Vec<u8> {
+    let resolvers = resvg::usvg::Resolvers {
+        font: &font::Embedded,
+        ..Default::default()
+    };
+    let tree = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default(), &resolvers)
+        .expect("plotters writes valid SVG");
+    let size = tree
+        .size()
+        .to_int_size()
+        .scale_by(2.0)
+        .expect("the chart has a size");
+    let mut pixmap =
+        resvg::tiny_skia::Pixmap::new(size.width(), size.height()).expect("the chart has a size");
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::from_scale(2.0, 2.0),
+        &mut pixmap.as_mut(),
+    );
+    pixmap.encode_png().expect("a pixmap encodes as PNG")
 }
