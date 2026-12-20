@@ -22,6 +22,7 @@ features we might build and the problems we know about.
 
 | Research | Summary |
 |---|---|
+| [Libraries for kit/](research/2026-12-19-kit-libraries/README.md) | Whether crates could replace the generic code in `src/kit/`: terminal images and queries, color math, the SVG canvas, table reading and time zones. None is worth adding; the unused font setup and unkerned text measuring turned up on the way. |
 | [Organizing agent sessions](research/2026-12-19-agent-sessions/README.md) | How render-press's long agent session went: why it compacted so often, what was lost, which subagents worked, where Max fell behind, what the tools and other developers offer, and a recommendation with an experiment. |
 | [Querying the terminal](research/2026-12-18-terminal-queries/README.md) | Asking iTerm2 and xterm.js for their colors and kitty support: reply times, keys typed during a query and how to keep them, `poll()` on macOS, and how readable each terminal's palette is for lines. |
 | [Building and publishing v0.1](research/2026-12-13-building-and-publishing/README.md) | Vega-Lite in Node timed against vl-convert, publishing to each registry from Rust or Node, how other tools ship Nushell setup, plotters' maintenance, and reviews of the module layout. |
