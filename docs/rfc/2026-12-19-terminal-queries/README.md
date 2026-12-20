@@ -306,7 +306,12 @@ Built as proposed, except:
   program, or another `render`, is reading keys one at a time.
 - On macOS, turning canonical mode back on sets `PENDIN`, so unread keys
   typed before `render` started, already echoed once, are echoed again on the
-  line where the next program reads them.
+  line where the next program reads them. So `render` also looks for waiting
+  keys before switching to raw mode, and leaves the terminal alone if a
+  finished line is waiting: only an unfinished line, which only raw mode
+  counts, is echoed again. It skips that first look while `PENDIN` is set:
+  then counting the waiting keys echoes them again on macOS, while switching
+  to raw mode clears `PENDIN` without echoing.
 - In the Nushell module, `to png` and `to svg` also use the chart's
   `--theme` unless given their own, as `render show` does.
 - [`tools/term-harness/src/live.ts`](../../../tools/README.md#term-harness)
@@ -326,10 +331,12 @@ script typed while `render` ran, 15 arrived during the queries and were put
 back, and all 58 were read intact afterwards. `RENDER_NO_QUERIES=1` and
 `--theme light` drew in fixed colors. Asking added a median of 39 ms to a
 small chart: 52 ms against 13 ms, and 8–56 ms over 10 pairs of runs of the
-release build. Two problems showed up, listed in
-[ideas](../../ideas.md#known-problems): on AC power, a chart's colors look a
-little different from the same colors in iTerm2's text, and lines typed during
-a loop of charts are echoed again and again.
+release build. Two problems showed up. On AC power, a chart's colors look a
+little different from the same colors in iTerm2's text, as
+[ideas](../../ideas.md#known-problems) describes. And 4 lines typed during a
+loop of 20 charts were echoed 10 to 14 times in all, until `render` looked for
+waiting keys before switching to raw mode, as above: after that, 4 times, as
+with `RENDER_NO_QUERIES=1`.
 
 kitty, VS Code itself, SSH and Linux are still untested. If another program
 kills `render` with a signal during the wait, the terminal is left in raw mode.

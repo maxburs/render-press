@@ -21,12 +21,6 @@ Add ideas freely, and remove them once they're built or no longer wanted.
   On a MacBook's P3 screen, Max's red `#be5c5d` showed as `#b16160` in a chart.
   On battery they matched, probably because iTerm2 turns its GPU renderer off
   there unless set otherwise.
-- On macOS, lines typed during a loop of inline charts are echoed again and
-  again: four lines typed during a loop of 20 charts were echoed 10 to 14 times
-  in all, instead of 4. A `render` that finds keys waiting still switches the
-  terminal to raw mode and back, and switching back makes macOS echo the
-  waiting keys again. Checking for waiting keys before switching would avoid
-  most of it: before raw mode, macOS counts only finished lines as waiting.
 
 ## Chart types
 

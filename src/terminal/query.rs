@@ -69,6 +69,13 @@ fn exchange(tty: &File, timeout: Duration) -> io::Result<Exchange> {
     if !saved.local_modes.contains(LocalModes::ICANON) {
         return Ok(Exchange::Busy);
     }
+    // Whole lines typed ahead show already. Leaving the terminal alone keeps
+    // macOS from echoing them again, as it does when canonical mode comes back.
+    // While PENDIN is set, though, counting the keys on macOS echoes them
+    // again, while switching to raw mode clears PENDIN without echoing.
+    if !saved.local_modes.contains(LocalModes::PENDIN) && keys_waiting(tty) {
+        return Ok(Exchange::Busy);
+    }
     let mut raw = saved.clone();
     // Ctrl-C arrives as a byte, and keys arrive as typed, so they can be put back
     raw.local_modes
@@ -86,7 +93,8 @@ fn exchange(tty: &File, timeout: Duration) -> io::Result<Exchange> {
     termios::tcsetattr(tty, OptionalActions::Now, &raw)?;
     let _restore = Restore { tty, saved: &saved };
 
-    if rustix::io::ioctl_fionread(tty).map_or(true, |waiting| waiting > 0) {
+    // Raw mode counts an unfinished line too
+    if keys_waiting(tty) {
         return Ok(Exchange::Busy);
     }
     let mut out = tty;
@@ -122,6 +130,12 @@ impl Drop for Restore<'_> {
     fn drop(&mut self) {
         let _ = termios::tcsetattr(self.tty, OptionalActions::Now, self.saved);
     }
+}
+
+/// Whether keys are waiting to be read, true too if it can't tell. In
+/// canonical mode, only finished lines count.
+fn keys_waiting(tty: &File) -> bool {
+    rustix::io::ioctl_fionread(tty).map_or(true, |waiting| waiting > 0)
 }
 
 fn put_back(tty: &File, keys: &[u8]) {
@@ -519,8 +533,16 @@ mod tests {
         let mut echo = [0; 2];
         (&master).read_exact(&mut echo).unwrap();
         assert_eq!(&echo, b"ls");
-        assert!(matches!(exchange(&tty, LONG).unwrap(), Exchange::Busy));
+        // As in a loop of charts
+        for _ in 0..3 {
+            assert!(matches!(exchange(&tty, LONG).unwrap(), Exchange::Busy));
+        }
         assert_eq!(settings(&tty), before);
+        // Not echoed again: what the tty writes next comes straight after
+        (&tty).write_all(b"|").unwrap();
+        let mut next = [0; 1];
+        (&master).read_exact(&mut next).unwrap();
+        assert_eq!(&next, b"|");
         let mut raw = termios::tcgetattr(&tty).unwrap();
         raw.local_modes.remove(LocalModes::ICANON);
         raw.special_codes[SpecialCodeIndex::VMIN] = 0;
@@ -529,6 +551,33 @@ mod tests {
         let mut typed = [0; 8];
         let n = (&tty).read(&mut typed).unwrap();
         assert_eq!(&typed[..n], b"ls");
+    }
+
+    #[test]
+    fn a_whole_line_typed_ahead_leaves_the_terminal_alone() {
+        let (master, tty) = pty();
+        // A chart just before, as in a loop, which on macOS leaves PENDIN set
+        assert!(matches!(
+            exchange(&tty, Duration::ZERO).unwrap(),
+            Exchange::Answered { .. }
+        ));
+        (&master).write_all(b"ls\r").unwrap();
+        let (mut seen, mut byte) = (Vec::new(), [0; 1]);
+        while !seen.ends_with(b"ls\r\n") {
+            (&master).read_exact(&mut byte).unwrap();
+            seen.push(byte[0]);
+        }
+        assert!(matches!(exchange(&tty, LONG).unwrap(), Exchange::Busy));
+        // Turning canonical mode back on would set PENDIN on macOS, which
+        // echoes the line again
+        let settings = termios::tcgetattr(&tty).unwrap();
+        assert!(!settings.local_modes.contains(LocalModes::PENDIN));
+        (&tty).write_all(b"|").unwrap();
+        (&master).read_exact(&mut byte).unwrap();
+        assert_eq!(&byte, b"|");
+        let mut typed = [0; 8];
+        let n = (&tty).read(&mut typed).unwrap();
+        assert_eq!(&typed[..n], b"ls\n");
     }
 
     #[test]
