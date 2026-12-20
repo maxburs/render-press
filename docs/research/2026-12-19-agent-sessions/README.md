@@ -49,9 +49,10 @@ Opus 5.5 as the main model.
 
 **Later, 2026-12-19:** the lost tier is a known bug,
 [microsoft/vscode#354323](https://github.com/microsoft/vscode/issues/354323).
-The turn that resumed this session compacted at once, and a comment on the
-issue reports that choosing the 1M window again in the model picker doesn't
-bring it back. So once the loss is noticed, the workaround is a fresh session.
+The turn that resumed this session compacted at once, and the model picker
+still showed 1M days later. A comment on the issue reports that choosing the 1M
+window again doesn't bring it back. So once the loss is noticed, the workaround
+is a fresh session.
 
 ## What went wrong
 
