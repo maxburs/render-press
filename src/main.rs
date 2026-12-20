@@ -360,7 +360,7 @@ fn chart(request: Request, common: Common) -> Result<(), String> {
         detect_types: !common.no_detect_types,
         zone: Zone::local(),
     };
-    let plan = plan::plan(&table, &request, options).map_err(|e| e.to_string())?;
+    let plan = plan::plan(table, &request, options).map_err(|e| e.to_string())?;
     if common.plan {
         // The plan is a string, so Nushell passes it to `render draw` as it is
         let made = serde_json::json!({

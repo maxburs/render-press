@@ -54,7 +54,7 @@ main;watch;poll,2026-01-01T00:00:04Z,
 
 fn plan_request(bytes: &[u8], request: &Request) -> Plan {
     let table = input::read(bytes).unwrap();
-    plan::plan(&table, request, Options::default()).unwrap()
+    plan::plan(table, request, Options::default()).unwrap()
 }
 
 fn read(path: &str) -> Vec<u8> {
@@ -447,7 +447,7 @@ fn time_axes_name_the_zone_they_show() {
         zone: Zone::named("America/Los_Angeles").unwrap(),
         ..Options::default()
     };
-    let plan = plan::plan(&table, &request, options).unwrap();
+    let plan = plan::plan(table, &request, options).unwrap();
     assert!(draw::svg(&plan, &Style::saved()).contains("\nday (PDT/PST)\n</text>"));
 }
 

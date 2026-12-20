@@ -8,7 +8,9 @@
 //! value and pass it back to be drawn. Its warnings come from what it holds,
 //! so they go wherever it goes and are drawn with it.
 
+pub(crate) mod columns;
 pub(crate) mod names;
+pub(crate) mod report;
 pub(crate) mod spans;
 pub(crate) mod times;
 pub(crate) mod typed;
@@ -167,7 +169,7 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-pub fn plan(table: &Table, request: &Request, options: Options) -> Result<Plan, Error> {
+pub fn plan(table: Table, request: &Request, options: Options) -> Result<Plan, Error> {
     if table.rows == 0 {
         return Err(Error {
             chart: request.chart(),
@@ -175,9 +177,10 @@ pub fn plan(table: &Table, request: &Request, options: Options) -> Result<Plan, 
             help: None,
         });
     }
+    let table = typed::detect_table(table, &options);
     match request {
         Request::Linechart { x, y, by } => {
-            linechart::plan::plan(table, x.as_deref(), y, by, &options).map(Plan::Linechart)
+            linechart::plan::plan(table, x.as_deref(), y, by).map(Plan::Linechart)
         }
         Request::Timeline {
             start,
@@ -193,7 +196,7 @@ pub fn plan(table: &Table, request: &Request, options: Options) -> Result<Plan, 
                 by,
                 color: color.as_deref(),
             };
-            timeline::plan::plan(table, &flags, &options).map(Plan::Timeline)
+            timeline::plan::plan(table, &flags).map(Plan::Timeline)
         }
         Request::Flamechart {
             start,
@@ -215,7 +218,7 @@ pub fn plan(table: &Table, request: &Request, options: Options) -> Result<Plan, 
                 parent: parent.as_deref(),
                 path: path.as_deref(),
             };
-            flamechart::plan::plan(table, &flags, &options).map(Plan::Flamechart)
+            flamechart::plan::plan(table, &flags).map(Plan::Flamechart)
         }
     }
 }

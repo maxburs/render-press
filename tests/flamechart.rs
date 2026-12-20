@@ -17,7 +17,7 @@ fn read(path: &str) -> input::Table {
 
 fn run_steps() -> Plan {
     let table = read("synthetic/run-steps.json");
-    plan::plan(&table, &flamechart(""), Options::default()).unwrap()
+    plan::plan(table, &flamechart(""), Options::default()).unwrap()
 }
 
 /// `n` copies of the pipeline run at the same time, as when runs overlap,
@@ -42,7 +42,7 @@ fn overlapping_runs(n: u64) -> Plan {
         }
     }
     let table = input::read(&serde_json::to_vec(&rows).unwrap()).unwrap();
-    plan::plan(&table, &flamechart(""), Options::default()).unwrap()
+    plan::plan(table, &flamechart(""), Options::default()).unwrap()
 }
 
 /// A flame chart request from flags as typed: `--name step --path stack`.
@@ -68,7 +68,7 @@ fn flamechart(flags: &str) -> Request {
 
 fn plan_text(text: &str, flags: &str) -> Result<Plan, Error> {
     let table = input::read(text.as_bytes()).unwrap();
-    plan::plan(&table, &flamechart(flags), Options::default())
+    plan::plan(table, &flamechart(flags), Options::default())
 }
 
 /// A time `hours` after midnight on 2026-01-01, or empty for `-`.

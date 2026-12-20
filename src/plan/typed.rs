@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{Options, Zone, names};
-use crate::kit::table::Column;
+use crate::kit::table::{Column, Table};
 
 /// The most words an [`Almost`] lists.
 const WORDS_LISTED: usize = 3;
@@ -48,9 +48,9 @@ impl Kind {
     }
 }
 
-/// A column after type detection.
+/// A column after type detection, with its cells as read.
 #[derive(Debug, Clone)]
-pub(crate) struct Typed {
+pub(crate) struct TypedColumn {
     pub(crate) name: String,
     pub(crate) kind: Kind,
     /// Read from text by type detection.
@@ -69,9 +69,11 @@ pub(crate) struct Typed {
     /// Cells that aren't empty.
     pub(crate) present: usize,
     pub(crate) caveats: Caveats,
+    /// The cells as read, for labels, ids and lists.
+    pub(crate) cells: Vec<Value>,
 }
 
-impl Typed {
+impl TypedColumn {
     /// Every row's value of a string column is different.
     pub(crate) fn unique(&self) -> bool {
         self.distinct == self.present
@@ -245,7 +247,7 @@ fn almost(cells: &[Value], present: usize, mixed: bool) -> Option<Almost> {
 
 /// The help for an error about columns: each column and its kind, and how
 /// to clean any kept as text by a few words.
-pub(crate) fn columns_help(cols: &[Typed]) -> String {
+pub(crate) fn columns_help(cols: &[TypedColumn]) -> String {
     let columns: Vec<String> = cols
         .iter()
         .map(|c| format!("{} ({})", c.name, c.kind.name()))
@@ -283,10 +285,35 @@ pub(crate) fn is_empty(cell: &Value) -> bool {
     }
 }
 
-pub(crate) fn detect(column: &Column, options: &Options) -> Typed {
+/// A table after type detection, which charts are planned from.
+#[derive(Debug, Clone)]
+pub(crate) struct TypedTable {
+    pub(crate) rows: usize,
+    /// The zone to show times in, and to read times without an offset in.
+    pub(crate) zone: Zone,
+    /// What reading the input left out.
+    pub(crate) warnings: Vec<String>,
+    pub(crate) columns: Vec<TypedColumn>,
+}
+
+/// Detects the type of each of the table's columns, keeping their cells.
+pub(crate) fn detect_table(table: Table, options: &Options) -> TypedTable {
+    TypedTable {
+        rows: table.rows,
+        zone: options.zone.clone(),
+        warnings: table.warnings,
+        columns: table
+            .columns
+            .into_iter()
+            .map(|c| detect(c, options))
+            .collect(),
+    }
+}
+
+fn detect(column: Column, options: &Options) -> TypedColumn {
     let present = column.cells.iter().filter(|c| !is_empty(c)).count();
-    let mut typed = Typed {
-        name: column.name.clone(),
+    let mut typed = TypedColumn {
+        name: column.name,
         kind: Kind::Empty,
         converted: false,
         naive: false,
@@ -295,8 +322,10 @@ pub(crate) fn detect(column: &Column, options: &Options) -> Typed {
         distinct: 0,
         present,
         caveats: Caveats::default(),
+        cells: Vec::new(),
     };
     if present == 0 {
+        typed.cells = column.cells;
         return typed;
     }
     let declared = column.declared.as_deref().and_then(declared_kind);
@@ -326,6 +355,7 @@ pub(crate) fn detect(column: &Column, options: &Options) -> Typed {
             .collect();
         typed.distinct = distinct.len();
     }
+    typed.cells = column.cells;
     typed
 }
 
@@ -349,7 +379,7 @@ fn declared_kind(declared: &str) -> Option<Kind> {
     }
 }
 
-fn infer(typed: &mut Typed, cells: &[Value], options: &Options) {
+fn infer(typed: &mut TypedColumn, cells: &[Value], options: &Options) {
     let (mut numbers, mut bools, mut strings, mut nested) = (false, false, false, false);
     for cell in cells.iter().filter(|c| !is_empty(c)) {
         match cell {
@@ -398,7 +428,7 @@ fn infer(typed: &mut Typed, cells: &[Value], options: &Options) {
 
 /// Reads datetimes. In a column where some have an offset, those without
 /// are local times in `zone`.
-fn set_datetimes(typed: &mut Typed, cells: &[Value], zone: &Zone) {
+fn set_datetimes(typed: &mut TypedColumn, cells: &[Value], zone: &Zone) {
     let parsed: Vec<Option<(i64, bool)>> = cells
         .iter()
         .map(|cell| parse_datetime(cell.as_str()?))

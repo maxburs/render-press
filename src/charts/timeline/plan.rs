@@ -8,14 +8,14 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::kit::table::Table;
-use crate::plan::names;
+use crate::plan::columns::Columns;
+use crate::plan::report::{self, ColumnUse};
 use crate::plan::spans::{
     self, End, Ends, Key, LISTED_COLORS, Meaning, PALETTE, almost_warning, natural_cmp, why_ignored,
 };
-use crate::plan::times::{local_warning, time_format, zone_name, zone_warning};
-use crate::plan::typed::{self, Caveats, Kind, Typed, label};
-use crate::plan::{Error, Options, Zone};
+use crate::plan::times::{time_format, zone_name};
+use crate::plan::typed::{self, Kind, TypedColumn, TypedTable, label};
+use crate::plan::{Error, Zone, names};
 
 /// The most rows drawn, counting the extra rows of lanes whose spans
 /// overlap, so the chart stays readable in a terminal 30 rows tall.
@@ -30,7 +30,7 @@ pub struct TimelinePlan {
     pub(crate) end: End,
     pub(crate) by: Vec<String>,
     pub(crate) color: Option<String>,
-    pub(crate) columns: Vec<ColumnUse>,
+    pub(crate) columns: Vec<ColumnUse<Role>>,
     /// The zone times are shown in, or `None` to show them as written.
     /// Times are milliseconds since 1970 in UTC, or with no zone, as
     /// written.
@@ -77,18 +77,6 @@ pub(crate) struct Span {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub(crate) struct ColumnUse {
-    pub(crate) column: String,
-    pub(crate) kind: Kind,
-    /// Read from text by type detection.
-    pub(crate) converted: bool,
-    #[serde(rename = "use")]
-    pub(crate) role: Role,
-    #[serde(default, skip_serializing_if = "Caveats::is_empty")]
-    pub(crate) caveats: Caveats,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Role {
     Start,
@@ -99,6 +87,19 @@ pub(crate) enum Role {
     Ignored(String),
 }
 
+impl report::Role for Role {
+    fn ignored(&self) -> Option<&str> {
+        match self {
+            Role::Ignored(why) => Some(why),
+            _ => None,
+        }
+    }
+
+    fn is_time(&self) -> bool {
+        matches!(self, Role::Start | Role::End)
+    }
+}
+
 /// A row before it's laid out: its color value is an index into the
 /// values seen, and an interval's missing end is `None`.
 struct Raw {
@@ -107,17 +108,11 @@ struct Raw {
     value: Option<usize>,
 }
 
-pub(crate) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<TimelinePlan, Error> {
-    let mut cols: Vec<Typed> = table
-        .columns
-        .iter()
-        .map(|c| typed::detect(c, options))
-        .collect();
-    let roles = choose(table, &cols, flags)?;
-    roles
-        .end
-        .match_offsets(&mut cols, roles.start, &options.zone);
-    let zone = roles.end.zone(&cols, roles.start, &options.zone);
+pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Error> {
+    let mut cols = table.columns;
+    let roles = choose(table.rows, &cols, flags)?;
+    roles.end.match_offsets(&mut cols, roles.start, &table.zone);
+    let zone = roles.end.zone(&cols, roles.start, &table.zone);
     let calendar = zone.clone().unwrap_or_default();
     let ms = |i: usize, r: usize| cols[i].values[r].map(|v| v / 1000.0);
 
@@ -138,7 +133,7 @@ pub(crate) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<Ti
             continue;
         }
         let value = roles.color.map(|i| {
-            let value = label(&table.columns[i].cells[r]);
+            let value = label(&cols[i].cells[r]);
             let next = values.len();
             *value_index.entry(value).or_insert_with_key(|value| {
                 values.push(value.clone());
@@ -146,11 +141,7 @@ pub(crate) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<Ti
             })
         });
         let name = (!roles.by.is_empty()).then(|| {
-            let parts: Vec<String> = roles
-                .by
-                .iter()
-                .map(|&i| label(&table.columns[i].cells[r]))
-                .collect();
+            let parts: Vec<String> = roles.by.iter().map(|&i| label(&cols[i].cells[r])).collect();
             parts.join(" · ")
         });
         let next = lane_names.len();
@@ -227,11 +218,8 @@ pub(crate) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<Ti
     let columns = cols
         .iter()
         .enumerate()
-        .map(|(i, c)| ColumnUse {
-            column: c.name.clone(),
-            kind: c.kind,
-            converted: c.converted,
-            role: if i == roles.start {
+        .map(|(i, c)| {
+            let role = if i == roles.start {
                 Role::Start
             } else if Some(i) == end_col {
                 match roles.end {
@@ -244,8 +232,8 @@ pub(crate) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<Ti
                 Role::Color
             } else {
                 Role::Ignored(why_ignored(c).to_owned())
-            },
-            caveats: c.caveats.clone(),
+            };
+            ColumnUse::new(c, role)
         })
         .collect();
     Ok(TimelinePlan {
@@ -264,7 +252,7 @@ pub(crate) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<Ti
         crowded,
         rows_without_start,
         rows_ending_before_start,
-        input_warnings: table.warnings.clone(),
+        input_warnings: table.warnings,
     })
 }
 
@@ -375,38 +363,23 @@ struct Roles {
     color: Option<usize>,
 }
 
-fn choose(table: &Table, cols: &[Typed], flags: &Flags) -> Result<Roles, Error> {
-    let fail = |message: String| Error {
-        chart: "timeline",
-        message,
-        help: Some(typed::columns_help(cols)),
-    };
-    let find = |name: &str| {
-        cols.iter()
-            .position(|c| c.name == name)
-            .ok_or_else(|| fail(format!("no column named '{name}'")))
-    };
-    let start_given = flags.start.map(find).transpose()?;
-    let end_given = flags.end.map(find).transpose()?;
-    let duration_given = flags.duration.map(find).transpose()?;
-    let by_given = flags
-        .by
-        .iter()
-        .map(|n| find(n))
-        .collect::<Result<Vec<_>, _>>()?;
-    let color_given = flags.color.map(find).transpose()?;
+fn choose(rows: usize, cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Error> {
+    let columns = Columns::new("timeline", cols);
+    let fail = |message: String| columns.fail(message);
+    let start_given = columns.find_given(flags.start)?;
+    let end_given = columns.find_given(flags.end)?;
+    let duration_given = columns.find_given(flags.duration)?;
+    let by_given = columns.find_all(flags.by)?;
+    let color_given = columns.find_given(flags.color)?;
     if end_given.is_some() && duration_given.is_some() {
         return Err(fail("give --end or --duration, not both".to_owned()));
     }
-    let mut given: Vec<usize> = [start_given, end_given, duration_given, color_given]
+    let given: Vec<usize> = [start_given, end_given, duration_given, color_given]
         .into_iter()
         .flatten()
         .chain(by_given.iter().copied())
         .collect();
-    given.sort_unstable();
-    if let Some(w) = given.windows(2).find(|w| w[0] == w[1]) {
-        return Err(fail(format!("'{}' is given twice", cols[w[0]].name)));
-    }
+    columns.given_once(given.iter().copied())?;
 
     let times = spans::check_times(cols, start_given, end_given, duration_given, &fail)?;
     let kind = |i: usize| cols[i].kind;
@@ -436,7 +409,7 @@ fn choose(table: &Table, cols: &[Typed], flags: &Flags) -> Result<Roles, Error> 
     // Lanes and colors come from the columns left, whose values repeat.
     let used = |i: usize| i == start || Some(i) == end_col || given.contains(&i);
     let repeats = |i: usize| {
-        let cells = &table.columns[i].cells;
+        let cells = &cols[i].cells;
         let present = cells.iter().filter(|c| !typed::is_empty(c)).count();
         let distinct: HashSet<String> = cells
             .iter()
@@ -471,13 +444,13 @@ fn choose(table: &Table, cols: &[Typed], flags: &Flags) -> Result<Roles, Error> 
     };
     // Another label or bool that tells apart the rows of each lane.
     let other = |by: &[usize]| {
-        let lanes = groups(table, by, None);
+        let lanes = groups(rows, cols, by, None);
         labels
             .iter()
             .copied()
             .chain(all().filter(|&i| !used(i) && kind(i) == Kind::Bool && repeats(i)))
             .filter(|i| !by.contains(i))
-            .find(|&i| groups(table, by, Some(i)) > lanes.max(1))
+            .find(|&i| groups(rows, cols, by, Some(i)) > lanes.max(1))
     };
 
     let mut color = color_given.or_else(|| state().filter(|i| !by_given.contains(i)));
@@ -506,12 +479,12 @@ fn choose(table: &Table, cols: &[Typed], flags: &Flags) -> Result<Roles, Error> 
 
 /// How many groups the rows fall into by the `by` columns' values, and by
 /// `extra`'s too.
-fn groups(table: &Table, by: &[usize], extra: Option<usize>) -> usize {
-    let keys: HashSet<Vec<String>> = (0..table.rows)
+fn groups(rows: usize, cols: &[TypedColumn], by: &[usize], extra: Option<usize>) -> usize {
+    let keys: HashSet<Vec<String>> = (0..rows)
         .map(|r| {
             by.iter()
                 .chain(&extra)
-                .map(|&i| label(&table.columns[i].cells[r]))
+                .map(|&i| label(&cols[i].cells[r]))
                 .collect()
         })
         .collect();
@@ -523,19 +496,8 @@ impl TimelinePlan {
         self.lanes.iter().flat_map(|l| &l.rows).flatten()
     }
 
-    fn ignored(&self) -> Vec<(&str, &str)> {
-        self.columns
-            .iter()
-            .filter_map(|c| match &c.role {
-                Role::Ignored(why) => Some((c.column.as_str(), why.as_str())),
-                _ => None,
-            })
-            .collect()
-    }
-
     /// The plan without its spans, in plain strings and numbers.
     pub(crate) fn explain(&self) -> Value {
-        let join = |items: Vec<String>| items.join(", ");
         let mut out = Map::new();
         out.insert("chart".into(), json!("timeline"));
         out.insert("rows".into(), json!(self.rows));
@@ -558,23 +520,7 @@ impl TimelinePlan {
         );
         out.insert("time_zone".into(), json!(zone_name(self.zone.as_ref())));
         out.insert("time_labels".into(), json!(self.format));
-        let types = self
-            .columns
-            .iter()
-            .map(|c| format!("{}: {}", c.column, c.kind.name()));
-        out.insert("types".into(), json!(join(types.collect())));
-        let converted = self.columns.iter().filter(|c| c.converted);
-        out.insert(
-            "converted".into(),
-            json!(join(converted.map(|c| c.column.clone()).collect())),
-        );
-        let ignored = self.ignored().into_iter();
-        out.insert(
-            "ignored".into(),
-            json!(join(
-                ignored.map(|(c, why)| format!("{c} ({why})")).collect()
-            )),
-        );
+        report::explain_columns(&mut out, &self.columns);
         let lanes: Vec<Value> = self
             .lanes
             .iter()
@@ -639,12 +585,9 @@ impl TimelinePlan {
     }
 
     pub(crate) fn info(&self) -> Vec<String> {
-        let mut info = Vec::new();
-        let ignored = self.ignored();
-        if !ignored.is_empty() {
-            let names: Vec<&str> = ignored.iter().map(|(c, _)| *c).collect();
-            info.push(format!("ignored: {}", names.join(", ")));
-        }
+        let mut info: Vec<String> = report::ignored_info(&self.columns, &[])
+            .into_iter()
+            .collect();
         let numbers = self
             .keys
             .iter()
@@ -668,18 +611,12 @@ impl TimelinePlan {
     }
 
     pub(crate) fn warnings(&self) -> Vec<String> {
-        let mut notes = self.input_warnings.clone();
-        notes.extend(zone_warning(self.zone.as_ref()));
-        for c in &self.columns {
-            if matches!(c.role, Role::Start | Role::End) {
-                notes.extend(local_warning(
-                    &c.column,
-                    c.caveats.local,
-                    self.zone.as_ref(),
-                ));
-            }
-            notes.extend(almost_warning(&c.column, &c.caveats));
-        }
+        let mut notes = report::column_warnings(
+            &self.input_warnings,
+            self.zone.as_ref(),
+            &self.columns,
+            almost_warning,
+        );
         if !self.left_out.is_empty() {
             let mut names: Vec<&str> = self.left_out.iter().take(5).map(String::as_str).collect();
             if self.left_out.len() > 5 {

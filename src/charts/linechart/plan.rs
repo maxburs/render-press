@@ -6,12 +6,12 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::kit::table::Table;
-use crate::plan::names;
-use crate::plan::times::{DAY_MS, local_warning, time_format, zone_name, zone_warning};
-use crate::plan::typed::{self, Caveats, Kind, Typed, label};
+use crate::plan::columns::Columns;
+use crate::plan::report::{self, ColumnUse};
+use crate::plan::times::{DAY_MS, time_format, zone_name};
+use crate::plan::typed::{Kind, TypedColumn, TypedTable, label};
 use crate::plan::units::Unit;
-use crate::plan::{Error, Options, Zone};
+use crate::plan::{Error, Zone, names};
 
 /// The most lines drawn: series times measures.
 const MAX_LINES: usize = 10;
@@ -27,7 +27,7 @@ pub struct LinePlan {
     pub(crate) x: X,
     pub(crate) y: Vec<Measure>,
     pub(crate) by: Vec<String>,
-    pub(crate) columns: Vec<ColumnUse>,
+    pub(crate) columns: Vec<ColumnUse<Role>>,
     /// Stacked panels sharing the x axis, top first, each holding the
     /// indexes into `y` of the measures that share its y axis.
     pub(crate) panels: Vec<Vec<usize>>,
@@ -88,24 +88,25 @@ pub(crate) struct Measure {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub(crate) struct ColumnUse {
-    pub(crate) column: String,
-    pub(crate) kind: Kind,
-    /// Read from text by type detection.
-    pub(crate) converted: bool,
-    #[serde(rename = "use")]
-    pub(crate) role: Role,
-    #[serde(default, skip_serializing_if = "Caveats::is_empty")]
-    pub(crate) caveats: Caveats,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Role {
     X,
     Y,
     By,
     Ignored(String),
+}
+
+impl report::Role for Role {
+    fn ignored(&self) -> Option<&str> {
+        match self {
+            Role::Ignored(why) => Some(why),
+            _ => None,
+        }
+    }
+
+    fn is_time(&self) -> bool {
+        *self == Role::X
+    }
 }
 
 /// Whether datetime x values are evenly spaced.
@@ -143,19 +144,14 @@ impl Line {
 }
 
 pub(crate) fn plan(
-    table: &Table,
+    table: TypedTable,
     x: Option<&str>,
     y: &[String],
     by: &[String],
-    options: &Options,
 ) -> Result<LinePlan, Error> {
-    let cols: Vec<Typed> = table
-        .columns
-        .iter()
-        .map(|c| typed::detect(c, options))
-        .collect();
-    let mut roles = choose(table, &cols, x, y, by)?;
-    let y_left_out = keep_measures(&mut roles.y, &cols);
+    let cols = &table.columns;
+    let mut roles = choose(table.rows, cols, x, y, by)?;
+    let y_left_out = keep_measures(&mut roles.y, cols);
     let x_col = roles.x.map(|i| &cols[i]);
     let x_kind = x_col.map(|c| c.kind);
 
@@ -181,7 +177,7 @@ pub(crate) fn plan(
         let name = roles
             .by
             .iter()
-            .map(|&i| label(&table.columns[i].cells[row]))
+            .map(|&i| label(&cols[i].cells[row]))
             .collect::<Vec<_>>()
             .join(" · ");
         let next = series_names.len();
@@ -232,11 +228,11 @@ pub(crate) fn plan(
             unit: None,
         })
         .collect();
-    let panels = axis_groups(&roles.y, &cols, &drawn, &mut measures);
+    let panels = axis_groups(&roles.y, cols, &drawn, &mut measures);
 
     let zone = x_col
         .filter(|c| c.kind == Kind::Datetime && !c.naive)
-        .map(|_| options.zone.clone());
+        .map(|_| table.zone.clone());
     let calendar = zone.clone().unwrap_or_default();
     let mut local_grid = false;
     let spacing = match x_col {
@@ -342,11 +338,8 @@ pub(crate) fn plan(
     let columns = cols
         .iter()
         .enumerate()
-        .map(|(i, c)| ColumnUse {
-            column: c.name.clone(),
-            kind: c.kind,
-            converted: c.converted,
-            role: if roles.x == Some(i) {
+        .map(|(i, c)| {
+            let role = if roles.x == Some(i) {
                 Role::X
             } else if roles.y.contains(&i) {
                 Role::Y
@@ -356,8 +349,8 @@ pub(crate) fn plan(
                 Role::Ignored(OVER_LIMIT.to_owned())
             } else {
                 Role::Ignored(why_ignored(c, &roles).to_owned())
-            },
-            caveats: c.caveats.clone(),
+            };
+            ColumnUse::new(c, role)
         })
         .collect();
     Ok(LinePlan {
@@ -373,7 +366,7 @@ pub(crate) fn plan(
         y_left_out,
         spacing,
         steps,
-        input_warnings: table.warnings.clone(),
+        input_warnings: table.warnings,
     })
 }
 
@@ -387,14 +380,14 @@ struct Roles {
 
 /// Whether a measure's values add up to a total that ranks it: durations,
 /// file sizes and counts.
-fn adds_up(c: &Typed) -> bool {
+fn adds_up(c: &TypedColumn) -> bool {
     matches!(c.kind, Kind::Duration | Kind::Filesize)
         || (c.kind == Kind::Number && c.integers && c.values.iter().flatten().all(|v| *v >= 0.0))
 }
 
 /// Keeps at most MAX_LINES measures, in column order: the largest by total
 /// when they all add up, otherwise the first. Returns the names of the rest.
-fn keep_measures(y: &mut Vec<usize>, cols: &[Typed]) -> Vec<String> {
+fn keep_measures(y: &mut Vec<usize>, cols: &[TypedColumn]) -> Vec<String> {
     if y.len() <= MAX_LINES {
         return Vec::new();
     }
@@ -409,35 +402,18 @@ fn keep_measures(y: &mut Vec<usize>, cols: &[Typed]) -> Vec<String> {
 }
 
 fn choose(
-    table: &Table,
-    cols: &[Typed],
+    rows: usize,
+    cols: &[TypedColumn],
     x: Option<&str>,
     y: &[String],
     by: &[String],
 ) -> Result<Roles, Error> {
-    let fail = |message: String| Error {
-        chart: "linechart",
-        message,
-        help: Some(typed::columns_help(cols)),
-    };
-    let find = |name: &str| {
-        cols.iter()
-            .position(|c| c.name == name)
-            .ok_or_else(|| fail(format!("no column named '{name}'")))
-    };
-    let x_given = x.map(find).transpose()?;
-    let y_given = y.iter().map(|n| find(n)).collect::<Result<Vec<_>, _>>()?;
-    let by_given = by.iter().map(|n| find(n)).collect::<Result<Vec<_>, _>>()?;
-    let mut given: Vec<usize> = x_given
-        .iter()
-        .chain(&y_given)
-        .chain(&by_given)
-        .copied()
-        .collect();
-    given.sort_unstable();
-    if let Some(w) = given.windows(2).find(|w| w[0] == w[1]) {
-        return Err(fail(format!("'{}' is given twice", cols[w[0]].name)));
-    }
+    let columns = Columns::new("linechart", cols);
+    let fail = |message: String| columns.fail(message);
+    let x_given = columns.find_given(x)?;
+    let y_given = columns.find_all(y)?;
+    let by_given = columns.find_all(by)?;
+    columns.given_once(x_given.iter().chain(&y_given).chain(&by_given).copied())?;
     let kind = |i: usize| cols[i].kind;
     let a_kind = |i: usize| match kind(i) {
         Kind::Empty => "an empty column".to_owned(),
@@ -519,7 +495,7 @@ fn choose(
     // by: repeating strings, each kept only if it splits the rows further.
     let by = if by_given.is_empty() {
         let mut kept = Vec::new();
-        let mut groups = vec![0; table.rows];
+        let mut groups = vec![0; rows];
         let mut count = 1;
         for i in all().filter(|&i| {
             kind(i) == Kind::String
@@ -528,7 +504,7 @@ fn choose(
                 && cols[i].distinct > 1
                 && !cols[i].unique()
         }) {
-            let (split, n) = split_groups(&groups, &table.columns[i].cells);
+            let (split, n) = split_groups(&groups, &cols[i].cells);
             if n > count {
                 kept.push(i);
                 groups = split;
@@ -568,7 +544,7 @@ fn split_groups(groups: &[usize], cells: &[Value]) -> (Vec<usize>, usize) {
 /// sets each duration's and file size's unit from its group's largest value.
 fn axis_groups(
     y: &[usize],
-    cols: &[Typed],
+    cols: &[TypedColumn],
     drawn: &[usize],
     measures: &mut [Measure],
 ) -> Vec<Vec<usize>> {
@@ -681,7 +657,7 @@ const NOT_NEEDED: &str = "not needed";
 /// `--verbose` doesn't print them again.
 const OVER_LIMIT: &str = "over the line limit";
 
-fn why_ignored(c: &Typed, roles: &Roles) -> &'static str {
+fn why_ignored(c: &TypedColumn, roles: &Roles) -> &'static str {
     if names::is_id(&c.name) && c.kind != Kind::String {
         return "named like an ID";
     }
@@ -705,16 +681,6 @@ impl LinePlan {
     fn y_names(&self, sep: &str) -> String {
         let names: Vec<&str> = self.y.iter().map(|m| m.column.as_str()).collect();
         names.join(sep)
-    }
-
-    fn ignored(&self) -> Vec<(&str, &str)> {
-        self.columns
-            .iter()
-            .filter_map(|c| match &c.role {
-                Role::Ignored(why) => Some((c.column.as_str(), why.as_str())),
-                _ => None,
-            })
-            .collect()
     }
 
     /// The plan without its points, in plain strings and numbers.
@@ -749,23 +715,7 @@ impl LinePlan {
             "units".into(),
             json!(join(x_unit.into_iter().chain(units).collect())),
         );
-        let types = self
-            .columns
-            .iter()
-            .map(|c| format!("{}: {}", c.column, c.kind.name()));
-        out.insert("types".into(), json!(join(types.collect())));
-        let converted = self.columns.iter().filter(|c| c.converted);
-        out.insert(
-            "converted".into(),
-            json!(join(converted.map(|c| c.column.clone()).collect())),
-        );
-        let ignored = self.ignored().into_iter();
-        out.insert(
-            "ignored".into(),
-            json!(join(
-                ignored.map(|(c, why)| format!("{c} ({why})")).collect()
-            )),
-        );
+        report::explain_columns(&mut out, &self.columns);
         let panels: Vec<String> = self
             .panels
             .iter()
@@ -824,14 +774,9 @@ impl LinePlan {
     }
 
     pub(crate) fn info(&self) -> Vec<String> {
-        let names: Vec<&str> = (self.ignored().into_iter())
-            .filter(|(_, why)| ![NOT_NEEDED, OVER_LIMIT].contains(why))
-            .map(|(c, _)| c)
-            .collect();
-        if names.is_empty() {
-            return Vec::new();
-        }
-        vec![format!("ignored: {}", names.join(", "))]
+        report::ignored_info(&self.columns, &[NOT_NEEDED, OVER_LIMIT])
+            .into_iter()
+            .collect()
     }
 
     pub(crate) fn warnings(&self) -> Vec<String> {
@@ -842,19 +787,15 @@ impl LinePlan {
             }
             names.join(", ")
         };
-        let mut notes = self.input_warnings.clone();
-        if let X::Datetime { zone, .. } = &self.x {
-            notes.extend(zone_warning(zone.as_ref()));
-        }
-        for c in &self.columns {
-            if let (Role::X, X::Datetime { zone, .. }) = (&c.role, &self.x) {
-                notes.extend(local_warning(&c.column, c.caveats.local, zone.as_ref()));
-            }
-            // A column of numbers or times kept as text is never x or y.
-            if let Some(almost) = &c.caveats.almost {
-                notes.push(almost.warning(&c.column));
-            }
-        }
+        let zone = match &self.x {
+            X::Datetime { zone, .. } => zone.as_ref(),
+            _ => None,
+        };
+        // A column of numbers or times kept as text is never x or y.
+        let mut notes =
+            report::column_warnings(&self.input_warnings, zone, &self.columns, |column, c| {
+                Some(c.almost.as_ref()?.warning(column))
+            });
         if !self.y_left_out.is_empty() {
             let n = self.y_left_out.len();
             let s = if n == 1 { "" } else { "s" };

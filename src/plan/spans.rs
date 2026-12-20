@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use super::names;
-use super::typed::{Caveats, Kind, Typed};
+use super::typed::{Caveats, Kind, TypedColumn};
 use super::{Error, Zone};
 
 /// Values without a fixed meaning that get colors of their own, longest
@@ -162,7 +162,7 @@ impl Ends {
     }
 
     /// Row `r`'s end in milliseconds, for a span starting at `start`.
-    pub(crate) fn at(self, cols: &[Typed], r: usize, start: f64) -> Option<f64> {
+    pub(crate) fn at(self, cols: &[TypedColumn], r: usize, start: f64) -> Option<f64> {
         match self {
             Ends::Column(i) => cols[i].values[r].map(|v| v / 1000.0),
             Ends::Duration(i, unit) => cols[i].values[r].map(|d| start + d * unit / 1e6),
@@ -170,7 +170,7 @@ impl Ends {
         }
     }
 
-    pub(crate) fn end(self, cols: &[Typed]) -> End {
+    pub(crate) fn end(self, cols: &[TypedColumn]) -> End {
         match self {
             Ends::Column(i) => End::Column {
                 column: cols[i].name.clone(),
@@ -184,13 +184,13 @@ impl Ends {
 
     /// Whether times are shown as written: the start, and an end column if
     /// there is one, have no offsets.
-    pub(crate) fn naive(self, cols: &[Typed], start: usize) -> bool {
+    pub(crate) fn naive(self, cols: &[TypedColumn], start: usize) -> bool {
         cols[start].naive && !matches!(self, Ends::Column(i) if !cols[i].naive)
     }
 
     /// When only one of the start and end columns has offsets, reads the
     /// other's times as local times in `zone`, so both hold instants.
-    pub(crate) fn match_offsets(self, cols: &mut [Typed], start: usize, zone: &Zone) {
+    pub(crate) fn match_offsets(self, cols: &mut [TypedColumn], start: usize, zone: &Zone) {
         let Ends::Column(end) = self else { return };
         if cols[start].naive == cols[end].naive {
             return;
@@ -205,7 +205,7 @@ impl Ends {
 
     /// The zone a chart's times are shown in, or `None` to show them as
     /// written.
-    pub(crate) fn zone(self, cols: &[Typed], start: usize, zone: &Zone) -> Option<Zone> {
+    pub(crate) fn zone(self, cols: &[TypedColumn], start: usize, zone: &Zone) -> Option<Zone> {
         (!self.naive(cols, start)).then(|| zone.clone())
     }
 }
@@ -219,7 +219,7 @@ pub(crate) struct GivenTimes {
 }
 
 /// `a datetime column`, `an empty column`: what a column holds, for errors.
-pub(crate) fn a_kind(c: &Typed) -> String {
+pub(crate) fn a_kind(c: &TypedColumn) -> String {
     match c.kind {
         Kind::Empty => "an empty column".to_owned(),
         k => format!("a {} column", k.name()),
@@ -229,7 +229,7 @@ pub(crate) fn a_kind(c: &Typed) -> String {
 /// Checks the time columns given: a start and an end are datetimes, and a
 /// duration is a duration, or a number with a unit in its name.
 pub(crate) fn check_times(
-    cols: &[Typed],
+    cols: &[TypedColumn],
     start: Option<usize>,
     end: Option<usize>,
     duration: Option<usize>,
@@ -282,7 +282,7 @@ pub(crate) fn check_times(
 /// rows are state changes, as with Home Assistant's last_changed and
 /// last_updated, where neither is an end.
 pub(crate) fn choose_times(
-    cols: &[Typed],
+    cols: &[TypedColumn],
     given: &GivenTimes,
     free: impl Fn(usize) -> bool,
 ) -> (Option<usize>, Ends) {
@@ -343,7 +343,7 @@ pub(crate) fn choose_times(
 }
 
 /// Why a column no role took was left out.
-pub(crate) fn why_ignored(c: &Typed) -> &'static str {
+pub(crate) fn why_ignored(c: &TypedColumn) -> &'static str {
     if names::is_id(&c.name) && c.kind != Kind::String {
         return "named like an ID";
     }

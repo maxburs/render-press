@@ -9,15 +9,15 @@ use std::collections::{BTreeSet, BinaryHeap, HashMap};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::kit::table::Table;
-use crate::plan::names;
+use crate::plan::columns::Columns;
+use crate::plan::report::{self, ColumnUse};
 use crate::plan::spans::{
     self, End, Ends, GivenTimes, Key, LISTED_COLORS, Meaning, PALETTE, almost_warning, natural_cmp,
     why_ignored,
 };
-use crate::plan::times::{local_warning, time_format, zone_name, zone_warning};
-use crate::plan::typed::{self, Caveats, Kind, Typed, label};
-use crate::plan::{Error, Options, Zone};
+use crate::plan::times::{time_format, zone_name};
+use crate::plan::typed::{self, Kind, TypedColumn, TypedTable, label};
+use crate::plan::{Error, Zone, names};
 
 /// The most rows drawn. A flame chart grows taller, rather than leaving
 /// levels out, up to this; past it, deeper levels are left out to fit, then
@@ -39,7 +39,7 @@ pub struct FlamePlan {
     pub(crate) nest: Nest,
     /// The column of states, or `None` to color spans by name.
     pub(crate) color: Option<String>,
-    pub(crate) columns: Vec<ColumnUse>,
+    pub(crate) columns: Vec<ColumnUse<Role>>,
     /// The zone times are shown in, or `None` to show them as written.
     /// Times are milliseconds since 1970 in UTC, or with no zone, as
     /// written.
@@ -113,18 +113,6 @@ pub(crate) struct Band {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub(crate) struct ColumnUse {
-    pub(crate) column: String,
-    pub(crate) kind: Kind,
-    /// Read from text by type detection.
-    pub(crate) converted: bool,
-    #[serde(rename = "use")]
-    pub(crate) role: Role,
-    #[serde(default, skip_serializing_if = "Caveats::is_empty")]
-    pub(crate) caveats: Caveats,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Role {
     Start,
@@ -136,6 +124,19 @@ pub(crate) enum Role {
     Path,
     Color,
     Ignored(String),
+}
+
+impl report::Role for Role {
+    fn ignored(&self) -> Option<&str> {
+        match self {
+            Role::Ignored(why) => Some(why),
+            _ => None,
+        }
+    }
+
+    fn is_time(&self) -> bool {
+        matches!(self, Role::Start | Role::End)
+    }
 }
 
 /// How many spans something happened to, and the first few names.
@@ -256,20 +257,14 @@ struct Node {
     added: bool,
 }
 
-pub(crate) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<FlamePlan, Error> {
-    let mut cols: Vec<Typed> = table
-        .columns
-        .iter()
-        .map(|c| typed::detect(c, options))
-        .collect();
+pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error> {
+    let mut cols = table.columns;
     let roles = choose(&cols, flags)?;
-    roles
-        .end
-        .match_offsets(&mut cols, roles.start, &options.zone);
-    let zone = roles.end.zone(&cols, roles.start, &options.zone);
+    roles.end.match_offsets(&mut cols, roles.start, &table.zone);
+    let zone = roles.end.zone(&cols, roles.start, &table.zone);
     let calendar = zone.clone().unwrap_or_default();
     let text = |i: usize, r: usize| {
-        let cell = &table.columns[i].cells[r];
+        let cell = &cols[i].cells[r];
         (!typed::is_empty(cell)).then(|| label(cell))
     };
     let mut notes = Notes::default();
@@ -281,7 +276,7 @@ pub(crate) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<Fl
             let start = cols[roles.start].values[r].map(|v| v / 1000.0);
             let end = start.and_then(|start| roles.end.at(&cols, r, start));
             let value = roles.color.map(|i| {
-                let value = label(&table.columns[i].cells[r]);
+                let value = label(&cols[i].cells[r]);
                 let next = values.len();
                 *value_index.entry(value).or_insert_with_key(|value| {
                     values.push(value.clone());
@@ -308,7 +303,7 @@ pub(crate) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<Fl
             link_ids(&mut nodes, &ids, &parents, &mut notes);
             None
         }
-        Nesting::Path(i) => link_paths(&mut nodes, &table.columns[i].cells, &mut notes),
+        Nesting::Path(i) => link_paths(&mut nodes, &cols[i].cells, &mut notes),
     };
     for node in &mut nodes {
         if node.name.is_empty() {
@@ -457,11 +452,8 @@ pub(crate) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<Fl
     let columns = cols
         .iter()
         .enumerate()
-        .map(|(i, c)| ColumnUse {
-            column: c.name.clone(),
-            kind: c.kind,
-            converted: c.converted,
-            role: if i == roles.start {
+        .map(|(i, c)| {
+            let role = if i == roles.start {
                 Role::Start
             } else if Some(i) == end_col {
                 match roles.end {
@@ -476,8 +468,8 @@ pub(crate) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<Fl
                 Role::Color
             } else {
                 Role::Ignored(why_ignored(c).to_owned())
-            },
-            caveats: c.caveats.clone(),
+            };
+            ColumnUse::new(c, role)
         })
         .collect();
     Ok(FlamePlan {
@@ -496,7 +488,7 @@ pub(crate) fn plan(table: &Table, flags: &Flags, options: &Options) -> Result<Fl
         bands,
         keys: keys_of.0,
         notes: Box::new(notes),
-        input_warnings: table.warnings.clone(),
+        input_warnings: table.warnings,
     })
 }
 
@@ -940,25 +932,17 @@ fn color_keys(
     (keys, key)
 }
 
-fn choose(cols: &[Typed], flags: &Flags) -> Result<Roles, Error> {
-    let fail = |message: String| Error {
-        chart: "flamechart",
-        message,
-        help: Some(typed::columns_help(cols)),
-    };
-    let find = |name: &str| {
-        cols.iter()
-            .position(|c| c.name == name)
-            .ok_or_else(|| fail(format!("no column named '{name}'")))
-    };
-    let start_given = flags.start.map(find).transpose()?;
-    let end_given = flags.end.map(find).transpose()?;
-    let duration_given = flags.duration.map(find).transpose()?;
-    let name_given = flags.name.map(find).transpose()?;
-    let color_given = flags.color.map(find).transpose()?;
-    let id_given = flags.id.map(find).transpose()?;
-    let parent_given = flags.parent.map(find).transpose()?;
-    let path_given = flags.path.map(find).transpose()?;
+fn choose(cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Error> {
+    let columns = Columns::new("flamechart", cols);
+    let fail = |message: String| columns.fail(message);
+    let start_given = columns.find_given(flags.start)?;
+    let end_given = columns.find_given(flags.end)?;
+    let duration_given = columns.find_given(flags.duration)?;
+    let name_given = columns.find_given(flags.name)?;
+    let color_given = columns.find_given(flags.color)?;
+    let id_given = columns.find_given(flags.id)?;
+    let parent_given = columns.find_given(flags.parent)?;
+    let path_given = columns.find_given(flags.path)?;
     if end_given.is_some() && duration_given.is_some() {
         return Err(fail("give --end or --duration, not both".to_owned()));
     }
@@ -968,7 +952,7 @@ fn choose(cols: &[Typed], flags: &Flags) -> Result<Roles, Error> {
         ));
     }
     // Colors can come from any column, such as the name's.
-    let mut given: Vec<usize> = [
+    let given: Vec<usize> = [
         start_given,
         end_given,
         duration_given,
@@ -980,10 +964,7 @@ fn choose(cols: &[Typed], flags: &Flags) -> Result<Roles, Error> {
     .into_iter()
     .flatten()
     .collect();
-    given.sort_unstable();
-    if let Some(w) = given.windows(2).find(|w| w[0] == w[1]) {
-        return Err(fail(format!("'{}' is given twice", cols[w[0]].name)));
-    }
+    columns.given_once(given.iter().copied())?;
 
     let times = spans::check_times(cols, start_given, end_given, duration_given, &fail)?;
     let kind = |i: usize| cols[i].kind;
@@ -1123,7 +1104,7 @@ fn choose(cols: &[Typed], flags: &Flags) -> Result<Roles, Error> {
 /// The start and the end, which flame charts need: spans aren't state
 /// changes.
 fn choose_times(
-    cols: &[Typed],
+    cols: &[TypedColumn],
     times: &GivenTimes,
     given: &[usize],
     fail: &dyn Fn(String) -> Error,
@@ -1143,19 +1124,8 @@ fn choose_times(
 }
 
 impl FlamePlan {
-    fn ignored(&self) -> Vec<(&str, &str)> {
-        self.columns
-            .iter()
-            .filter_map(|c| match &c.role {
-                Role::Ignored(why) => Some((c.column.as_str(), why.as_str())),
-                _ => None,
-            })
-            .collect()
-    }
-
     /// The plan without its spans, in plain strings and numbers.
     pub(crate) fn explain(&self) -> Value {
-        let join = |items: Vec<String>| items.join(", ");
         let mut out = Map::new();
         out.insert("chart".into(), json!("flamechart"));
         out.insert("rows".into(), json!(self.rows));
@@ -1187,23 +1157,7 @@ impl FlamePlan {
         out.insert("color".into(), json!(color));
         out.insert("time_zone".into(), json!(zone_name(self.zone.as_ref())));
         out.insert("time_labels".into(), json!(self.format));
-        let types = self
-            .columns
-            .iter()
-            .map(|c| format!("{}: {}", c.column, c.kind.name()));
-        out.insert("types".into(), json!(join(types.collect())));
-        let converted = self.columns.iter().filter(|c| c.converted);
-        out.insert(
-            "converted".into(),
-            json!(join(converted.map(|c| c.column.clone()).collect())),
-        );
-        let ignored = self.ignored().into_iter();
-        out.insert(
-            "ignored".into(),
-            json!(join(
-                ignored.map(|(c, why)| format!("{c} ({why})")).collect()
-            )),
-        );
+        report::explain_columns(&mut out, &self.columns);
         out.insert("spans".into(), json!(self.spans.len()));
         let added = self.spans.iter().filter(|s| s.added).count();
         out.insert("added".into(), json!(added));
@@ -1304,12 +1258,9 @@ impl FlamePlan {
     }
 
     pub(crate) fn info(&self) -> Vec<String> {
-        let mut info = Vec::new();
-        let ignored = self.ignored();
-        if !ignored.is_empty() {
-            let names: Vec<&str> = ignored.iter().map(|(c, _)| *c).collect();
-            info.push(format!("ignored: {}", names.join(", ")));
-        }
+        let mut info: Vec<String> = report::ignored_info(&self.columns, &[])
+            .into_iter()
+            .collect();
         let l = &self.notes.added;
         if !l.is_empty() {
             info.push(format!(
@@ -1322,18 +1273,12 @@ impl FlamePlan {
     }
 
     pub(crate) fn warnings(&self) -> Vec<String> {
-        let mut warnings = self.input_warnings.clone();
-        warnings.extend(zone_warning(self.zone.as_ref()));
-        for c in &self.columns {
-            if matches!(c.role, Role::Start | Role::End) {
-                warnings.extend(local_warning(
-                    &c.column,
-                    c.caveats.local,
-                    self.zone.as_ref(),
-                ));
-            }
-            warnings.extend(almost_warning(&c.column, &c.caveats));
-        }
+        let mut warnings = report::column_warnings(
+            &self.input_warnings,
+            self.zone.as_ref(),
+            &self.columns,
+            almost_warning,
+        );
         let n = &self.notes;
         let (id, parent, path) = match &self.nest {
             Nest::Ids { id, parent } => (id.as_str(), parent.as_str(), ""),

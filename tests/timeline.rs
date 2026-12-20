@@ -15,7 +15,7 @@ fn read(path: &str) -> input::Table {
 }
 
 fn fixture(path: &str) -> Plan {
-    plan::plan(&read(path), &timeline(""), Options::default()).unwrap()
+    plan::plan(read(path), &timeline(""), Options::default()).unwrap()
 }
 
 /// A timeline request from flags as typed: `--by host --color state`.
@@ -40,7 +40,7 @@ fn timeline(flags: &str) -> Request {
 
 fn plan_text(text: &str, flags: &str) -> Result<Plan, Error> {
     let table = input::read(text.as_bytes()).unwrap();
-    plan::plan(&table, &timeline(flags), Options::default())
+    plan::plan(table, &timeline(flags), Options::default())
 }
 
 /// The plan of a CSV or JSON table with every column picked automatically.
@@ -445,7 +445,7 @@ fn spans_keep_their_real_length_when_clocks_go_back() {
         zone: Zone::named("America/Los_Angeles").unwrap(),
         ..Options::default()
     };
-    let plan = plan::plan(&table, &timeline(""), options).unwrap();
+    let plan = plan::plan(table, &timeline(""), options).unwrap();
     assert_eq!(spans(&plan), [": 0-3"]);
     assert_eq!(plan.explain()["time_zone"], "America/Los_Angeles");
     assert_eq!(
