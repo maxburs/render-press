@@ -11,8 +11,8 @@ red
 <text x="246" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
 blue
 </text>
-<polyline fill="none" opacity="1" stroke="#D0D0D0" stroke-width="4" points="323,26 355,26 "/>
-<text x="365" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
+<polyline fill="none" opacity="1" stroke="#D0D0D0" stroke-width="4" points="322,26 354,26 "/>
+<text x="364" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#D0D0D0">
 open
 </text>
 <polyline fill="none" opacity="1" stroke="#D0D0D0" stroke-width="4" points="450,26 462,26 "/>

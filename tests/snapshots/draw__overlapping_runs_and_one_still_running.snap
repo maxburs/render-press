@@ -1,7 +1,6 @@
 ---
 source: tests/draw.rs
-assertion_line: 334
-expression: "draw::svg(&plan, &Style::saved())"
+expression: "plan.svg(&Style::saved())"
 ---
 <svg width="800" height="165" stroke-linejoin="round" viewBox="0 0 1600 330" xmlns="http://www.w3.org/2000/svg">
 <rect x="0" y="0" width="1600" height="330" opacity="1" fill="#FFFFFF" stroke="none"/>
@@ -16,8 +15,8 @@ succeeded
 <text x="317" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
 failed
 </text>
-<rect x="408" y="16" width="20" height="20" opacity="1" fill="#DCDCDC" stroke="none"/>
-<text x="438" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
+<rect x="407" y="16" width="20" height="20" opacity="1" fill="#DCDCDC" stroke="none"/>
+<text x="437" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
 (none)
 </text>
 <line opacity="1" stroke="#E6E6E6" stroke-width="2" x1="114" y1="68" x2="114" y2="244"/>
