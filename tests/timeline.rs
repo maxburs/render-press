@@ -1,8 +1,9 @@
 //! Timeline plans: what `render timeline` picks for each fixture, and the
 //! rules behind it on tiny tables.
 
+use render_press::charts::{self, Plan, Request, timeline};
 use render_press::input;
-use render_press::plan::{self, Error, Options, Plan, Request, Zone};
+use render_press::plan::{Error, Options, Zone};
 use serde_json::{Value, json};
 
 fn read(path: &str) -> input::Table {
@@ -15,7 +16,7 @@ fn read(path: &str) -> input::Table {
 }
 
 fn fixture(path: &str) -> Plan {
-    plan::plan(read(path), &timeline(""), Options::default()).unwrap()
+    charts::plan(read(path), &timeline(""), Options::default()).unwrap()
 }
 
 /// A timeline request from flags as typed: `--by host --color state`.
@@ -27,7 +28,7 @@ fn timeline(flags: &str) -> Request {
             .position(|w| *w == format!("--{name}"))
             .map(|i| words[i + 1].to_owned())
     };
-    Request::Timeline {
+    Request::Timeline(timeline::Flags {
         start: flag("start"),
         end: flag("end"),
         duration: flag("duration"),
@@ -35,12 +36,12 @@ fn timeline(flags: &str) -> Request {
             .map(|by| by.split(',').map(str::to_owned).collect())
             .unwrap_or_default(),
         color: flag("color"),
-    }
+    })
 }
 
 fn plan_text(text: &str, flags: &str) -> Result<Plan, Error> {
     let table = input::read(text.as_bytes()).unwrap();
-    plan::plan(table, &timeline(flags), Options::default())
+    charts::plan(table, &timeline(flags), Options::default())
 }
 
 /// The plan of a CSV or JSON table with every column picked automatically.
@@ -445,7 +446,7 @@ fn spans_keep_their_real_length_when_clocks_go_back() {
         zone: Zone::named("America/Los_Angeles").unwrap(),
         ..Options::default()
     };
-    let plan = plan::plan(table, &timeline(""), options).unwrap();
+    let plan = charts::plan(table, &timeline(""), options).unwrap();
     assert_eq!(spans(&plan), [": 0-3"]);
     assert_eq!(plan.explain()["time_zone"], "America/Los_Angeles");
     assert_eq!(

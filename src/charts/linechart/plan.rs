@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::charts::Report;
 use crate::plan::columns::Columns;
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::times::{DAY_MS, time_format, zone_name};
@@ -682,9 +683,11 @@ impl LinePlan {
         let names: Vec<&str> = self.y.iter().map(|m| m.column.as_str()).collect();
         names.join(sep)
     }
+}
 
+impl Report for LinePlan {
     /// The plan without its points, in plain strings and numbers.
-    pub(crate) fn explain(&self) -> Value {
+    fn explain(&self) -> Value {
         let join = |items: Vec<String>| items.join(", ");
         let mut out = Map::new();
         out.insert("chart".into(), json!("linechart"));
@@ -760,7 +763,7 @@ impl LinePlan {
         Value::Object(out)
     }
 
-    pub(crate) fn summary(&self) -> String {
+    fn summary(&self) -> String {
         let mut parts = vec![
             format!("x={}", self.x_name()),
             format!("y={}", self.y_names(",")),
@@ -773,13 +776,13 @@ impl LinePlan {
         parts.join(", ")
     }
 
-    pub(crate) fn info(&self) -> Vec<String> {
+    fn info(&self) -> Vec<String> {
         report::ignored_info(&self.columns, &[NOT_NEEDED, OVER_LIMIT])
             .into_iter()
             .collect()
     }
 
-    pub(crate) fn warnings(&self) -> Vec<String> {
+    fn warnings(&self) -> Vec<String> {
         let list = |items: &[String]| {
             let mut names: Vec<&str> = items.iter().take(5).map(String::as_str).collect();
             if items.len() > 5 {

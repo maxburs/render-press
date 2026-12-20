@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::charts::Report;
 use crate::plan::columns::Columns;
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::spans::{
@@ -496,8 +497,18 @@ impl TimelinePlan {
         self.lanes.iter().flat_map(|l| &l.rows).flatten()
     }
 
+    /// Color values past the palette, which share one color.
+    fn others(&self) -> usize {
+        self.keys
+            .iter()
+            .filter(|k| k.meaning == Meaning::Other)
+            .count()
+    }
+}
+
+impl Report for TimelinePlan {
     /// The plan without its spans, in plain strings and numbers.
-    pub(crate) fn explain(&self) -> Value {
+    fn explain(&self) -> Value {
         let mut out = Map::new();
         out.insert("chart".into(), json!("timeline"));
         out.insert("rows".into(), json!(self.rows));
@@ -566,7 +577,7 @@ impl TimelinePlan {
         Value::Object(out)
     }
 
-    pub(crate) fn summary(&self) -> String {
+    fn summary(&self) -> String {
         let mut parts = vec![format!("start={}", self.start)];
         match &self.end {
             End::Column { column } => parts.push(format!("end={column}")),
@@ -584,7 +595,7 @@ impl TimelinePlan {
         parts.join(", ")
     }
 
-    pub(crate) fn info(&self) -> Vec<String> {
+    fn info(&self) -> Vec<String> {
         let mut info: Vec<String> = report::ignored_info(&self.columns, &[])
             .into_iter()
             .collect();
@@ -602,15 +613,7 @@ impl TimelinePlan {
         info
     }
 
-    /// Color values past the palette, which share one color.
-    fn others(&self) -> usize {
-        self.keys
-            .iter()
-            .filter(|k| k.meaning == Meaning::Other)
-            .count()
-    }
-
-    pub(crate) fn warnings(&self) -> Vec<String> {
+    fn warnings(&self) -> Vec<String> {
         let mut notes = report::column_warnings(
             &self.input_warnings,
             self.zone.as_ref(),

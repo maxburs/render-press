@@ -1,8 +1,9 @@
 //! Line chart plans: what `render linechart` picks for each fixture, and the
 //! rules behind it on tiny tables.
 
+use render_press::charts::{self, Plan, Request, linechart};
 use render_press::input;
-use render_press::plan::{self, Error, Options, Plan, Request, Zone};
+use render_press::plan::{Error, Options, Zone};
 use serde_json::{Value, json};
 
 fn fixture(path: &str) -> Plan {
@@ -12,20 +13,20 @@ fn fixture(path: &str) -> Plan {
     ))
     .unwrap();
     let table = input::read(&bytes).unwrap();
-    plan::plan(table, &linechart(None, &[], &[]), Options::default()).unwrap()
+    charts::plan(table, &linechart(None, &[], &[]), Options::default()).unwrap()
 }
 
 fn linechart(x: Option<&str>, y: &[&str], by: &[&str]) -> Request {
-    Request::Linechart {
+    Request::Linechart(linechart::Flags {
         x: x.map(str::to_owned),
         y: y.iter().map(|s| s.to_string()).collect(),
         by: by.iter().map(|s| s.to_string()).collect(),
-    }
+    })
 }
 
 fn plan_csv(csv: &str, request: Request) -> Result<Plan, Error> {
     let table = input::read(csv.as_bytes()).unwrap();
-    plan::plan(table, &request, Options::default())
+    charts::plan(table, &request, Options::default())
 }
 
 /// The plan of a CSV table with every column picked automatically.
@@ -144,7 +145,7 @@ fn a_word_among_numbers_keeps_a_column_text() {
         )
     );
     // In JSON, records may leave a column out, and numbers may be mixed in.
-    let sparse = plan::plan(
+    let sparse = charts::plan(
         input::read(
             br#"[{"t": "2026-01-01", "reading": 1}, {"t": "2026-01-02"},
                 {"t": "2026-01-03", "reading": "unknown"}, {"t": "2026-01-04", "reading": 2}]"#,
@@ -210,7 +211,7 @@ fn true_and_false_are_bools_drawn_as_steps() {
 #[test]
 fn type_detection_can_be_turned_off() {
     let table = input::read(b"date,v\n2026-01-01,1\n2026-01-02,2\n").unwrap();
-    let err = plan::plan(
+    let err = charts::plan(
         table,
         &linechart(None, &[], &[]),
         Options {
@@ -382,7 +383,7 @@ fn durations_and_file_sizes_get_units() {
         {"date": "2026-01-02T00:00:00+00:00", "took": 90000000000, "size": 3500000}
     ]}"#;
     let table = input::read(json.as_bytes()).unwrap();
-    let plan = plan::plan(table, &linechart(None, &[], &[]), Options::default()).unwrap();
+    let plan = charts::plan(table, &linechart(None, &[], &[]), Options::default()).unwrap();
     assert_eq!(explain(&plan)["units"], "took: s, size: MB");
     assert_eq!(explain(&plan)["panels"], "took | size");
 }
@@ -440,7 +441,7 @@ fn in_los_angeles(csv: &str) -> Plan {
         zone: Zone::named("America/Los_Angeles").unwrap(),
         ..Options::default()
     };
-    plan::plan(table, &linechart(None, &[], &[]), options).unwrap()
+    charts::plan(table, &linechart(None, &[], &[]), options).unwrap()
 }
 
 #[test]

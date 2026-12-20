@@ -1,33 +1,34 @@
 //! Drawn charts: a few SVGs in full, and for every fixture a check that each
 //! line or span the plan keeps is actually drawn.
 
-use render_press::draw::{self, Height, Style, TerminalColors, Theme};
+use render_press::charts::{self, Plan, Request, flamechart, linechart, timeline};
+use render_press::draw::{Height, Style, TerminalColors, Theme};
 use render_press::input;
-use render_press::plan::{self, Options, Plan, Request, Zone};
+use render_press::plan::{Options, Zone};
 use serde_json::Value;
 
 fn plan_bytes(bytes: &[u8]) -> Plan {
-    let request = Request::Linechart {
+    let request = Request::Linechart(linechart::Flags {
         x: None,
         y: Vec::new(),
         by: Vec::new(),
-    };
+    });
     plan_request(bytes, &request)
 }
 
 fn timeline_bytes(bytes: &[u8]) -> Plan {
-    let request = Request::Timeline {
+    let request = Request::Timeline(timeline::Flags {
         start: None,
         end: None,
         duration: None,
         by: Vec::new(),
         color: None,
-    };
+    });
     plan_request(bytes, &request)
 }
 
 fn flamechart_bytes(bytes: &[u8], color: Option<&str>) -> Plan {
-    let request = Request::Flamechart {
+    let request = Request::Flamechart(flamechart::Flags {
         start: None,
         end: None,
         duration: None,
@@ -36,7 +37,7 @@ fn flamechart_bytes(bytes: &[u8], color: Option<&str>) -> Plan {
         id: None,
         parent: None,
         path: None,
-    };
+    });
     plan_request(bytes, &request)
 }
 
@@ -54,7 +55,7 @@ main;watch;poll,2026-01-01T00:00:04Z,
 
 fn plan_request(bytes: &[u8], request: &Request) -> Plan {
     let table = input::read(bytes).unwrap();
-    plan::plan(table, request, Options::default()).unwrap()
+    charts::plan(table, request, Options::default()).unwrap()
 }
 
 fn read(path: &str) -> Vec<u8> {
@@ -82,7 +83,7 @@ fn svg_height(svg: &str) -> u32 {
 /// Checks that each line the plan keeps is drawn: one polyline per segment
 /// of two or more points, and one circle per lone point or repeated x.
 fn assert_every_line_drawn(plan: &Plan, style: &Style) {
-    let svg = draw::svg(plan, style);
+    let svg = plan.svg(style);
     let full = serde_json::to_value(plan).unwrap();
     let lines = full["lines"].as_array().unwrap();
     assert!(!lines.is_empty());
@@ -143,7 +144,7 @@ fn gaps_lone_points_and_repeated_times() {
 2026-01-10,10
 ",
     );
-    insta::assert_snapshot!(draw::svg(&plan, &Style::saved()));
+    insta::assert_snapshot!(plan.svg(&Style::saved()));
 }
 
 #[test]
@@ -158,7 +159,7 @@ fn series_with_two_measures_on_one_axis() {
 2026-03-04,blue,9,3
 ",
     );
-    let svg = draw::svg(&plan, &dark(240));
+    let svg = plan.svg(&dark(240));
     assert_eq!(svg_height(&svg), 240);
     insta::assert_snapshot!(svg);
 }
@@ -180,13 +181,13 @@ fn durations_and_file_sizes_in_stacked_panels() {
     {"run": 5, "took": 2200000000, "size": 3500000}
   ]}"#,
     );
-    let svg = draw::svg(&plan, &Style::saved());
+    let svg = plan.svg(&Style::saved());
     insta::assert_snapshot!(svg);
 }
 
 #[test]
 fn png_is_twice_the_size() {
-    let png = draw::png(&fixture("synthetic/daily-users-wide.json"), &Style::saved());
+    let png = fixture("synthetic/daily-users-wide.json").png(&Style::saved());
     assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
     let width = u32::from_be_bytes(png[16..20].try_into().unwrap());
     assert_eq!(width, 1600);
@@ -197,17 +198,14 @@ fn plans_draw_the_same_after_a_round_trip() {
     let plan = fixture("derived/ha-sensors.json");
     let json: Value = serde_json::to_value(&plan).unwrap();
     let back: Plan = serde_json::from_value(json).unwrap();
-    assert_eq!(
-        draw::svg(&plan, &Style::saved()),
-        draw::svg(&back, &Style::saved())
-    );
+    assert_eq!(plan.svg(&Style::saved()), back.svg(&Style::saved()));
 }
 
 /// Checks that each span the plan keeps is drawn as a solid bar, that open
 /// ones fade out, and that every lane and legend entry is named. Flame
 /// charts label bars only where the name fits, so only the root's is sure.
 fn assert_every_span_drawn(plan: &Plan, style: &Style) {
-    let svg = draw::svg(plan, style);
+    let svg = plan.svg(style);
     let full = serde_json::to_value(plan).unwrap();
     let mut spans = 0;
     let mut open = 0;
@@ -316,7 +314,7 @@ light.kitchen_with_a_very_long_name_that_will_not_fit,on,2026-01-05T03:00:00Z
 light.kitchen_with_a_very_long_name_that_will_not_fit,off,2026-01-05T04:00:00Z
 ",
     );
-    let svg = draw::svg(&plan, &dark(240));
+    let svg = plan.svg(&dark(240));
     assert!(svg_height(&svg) <= 240);
     insta::assert_snapshot!(svg);
 }
@@ -331,19 +329,19 @@ fn overlapping_runs_and_one_still_running() {
 {"pipeline": "deploy", "started_at": "2026-03-02T10:30:00Z", "finished_at": null, "result": null}
 ]"#,
     );
-    insta::assert_snapshot!(draw::svg(&plan, &Style::saved()));
+    insta::assert_snapshot!(plan.svg(&Style::saved()));
 }
 
 #[test]
 fn parallel_jobs_in_shaded_bands() {
     let plan = flamechart_bytes(&read("synthetic/run-steps.json"), None);
-    insta::assert_snapshot!(draw::svg(&plan, &Style::saved()));
+    insta::assert_snapshot!(plan.svg(&Style::saved()));
 }
 
 #[test]
 fn folded_stacks_colored_by_name() {
     let plan = flamechart_bytes(FOLDED, None);
-    insta::assert_snapshot!(draw::svg(&plan, &dark(26 * 16)));
+    insta::assert_snapshot!(plan.svg(&dark(26 * 16)));
 }
 
 #[test]
@@ -365,7 +363,7 @@ fn warnings_are_drawn_under_every_kind_of_chart() {
     ];
     for (plan, warning) in &charts {
         for style in [Style::saved(), dark(26 * 16)] {
-            let svg = draw::svg(plan, &style);
+            let svg = plan.svg(&style);
             assert!(svg.contains(&format!("\n{warning}")), "{warning}");
             assert_eq!(svg.matches("\n⚠\n").count(), 1);
         }
@@ -375,13 +373,10 @@ fn warnings_are_drawn_under_every_kind_of_chart() {
 #[test]
 fn long_warnings_wrap_onto_two_lines_and_end_in_an_ellipsis() {
     let plan = fixture("synthetic/ci-runs.json");
-    let svg = draw::svg(
-        &plan,
-        &Style {
-            width: 420,
-            ..Style::saved()
-        },
-    );
+    let svg = plan.svg(&Style {
+        width: 420,
+        ..Style::saved()
+    });
     let text: Vec<&str> = svg
         .split("</text>")
         .filter_map(|t| t.rsplit_once('>').map(|(_, text)| text.trim()))
@@ -409,10 +404,10 @@ fn deep_flame_charts_get_thin_unlabeled_rows_to_fit_the_terminal() {
         );
     }
     let plan = flamechart_bytes(csv.as_bytes(), None);
-    let inline = draw::svg(&plan, &dark(30 * 16));
+    let inline = plan.svg(&dark(30 * 16));
     assert!(svg_height(&inline) <= 30 * 16);
     assert!(!inline.contains("\nstep 64\n</text>"));
-    let file = draw::svg(&plan, &Style::saved());
+    let file = plan.svg(&Style::saved());
     assert!(file.contains("\nstep 64\n</text>"));
 }
 
@@ -424,11 +419,11 @@ fn a_height_to_fill_sets_line_charts_and_caps_bars_at_full_height() {
     };
     let line = fixture("synthetic/daily-users.csv");
     for height in [300, 901] {
-        assert_eq!(svg_height(&draw::svg(&line, &fill(height))), height);
+        assert_eq!(svg_height(&line.svg(&fill(height))), height);
     }
     let lanes = timeline_bytes(&read("synthetic/ci-runs.json"));
-    let natural = svg_height(&draw::svg(&lanes, &Style::saved()));
-    let tall = svg_height(&draw::svg(&lanes, &fill(2000)));
+    let natural = svg_height(&lanes.svg(&Style::saved()));
+    let tall = svg_height(&lanes.svg(&fill(2000)));
     assert!(natural < tall && tall < 2000, "{natural} {tall}");
 }
 
@@ -438,17 +433,20 @@ fn time_axes_name_the_zone_they_show() {
         b"day,v\n2026-10-31T00:00:00-07:00,1\n2026-11-01T00:00:00-07:00,2\n2026-11-02T00:00:00-08:00,3\n",
     )
     .unwrap();
-    let request = Request::Linechart {
+    let request = Request::Linechart(linechart::Flags {
         x: None,
         y: Vec::new(),
         by: Vec::new(),
-    };
+    });
     let options = Options {
         zone: Zone::named("America/Los_Angeles").unwrap(),
         ..Options::default()
     };
-    let plan = plan::plan(table, &request, options).unwrap();
-    assert!(draw::svg(&plan, &Style::saved()).contains("\nday (PDT/PST)\n</text>"));
+    let plan = charts::plan(table, &request, options).unwrap();
+    assert!(
+        plan.svg(&Style::saved())
+            .contains("\nday (PDT/PST)\n</text>")
+    );
 }
 
 const DARK_MODERN: [&str; 16] = [
@@ -514,7 +512,7 @@ fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
 
 #[test]
 fn inline_charts_take_the_terminals_colors() {
-    let svg = draw::svg(&series(3), &terminal("181818", "cccccc", DARK_MODERN));
+    let svg = series(3).svg(&terminal("181818", "cccccc", DARK_MODERN));
     let mut lines = line_colors(&svg);
     lines.sort();
     // Blue, yellow and red, in VS Code's Dark Modern
@@ -524,7 +522,7 @@ fn inline_charts_take_the_terminals_colors() {
 
 #[test]
 fn faint_lines_are_darkened_on_a_light_background() {
-    let svg = draw::svg(&series(6), &terminal("f8f8f8", "3b3b3b", LIGHT_MODERN));
+    let svg = series(6).svg(&terminal("f8f8f8", "3b3b3b", LIGHT_MODERN));
     let lines = line_colors(&svg);
     assert_eq!(lines.len(), 6);
     assert!(lines.contains(&"0451a5".to_owned()), "{lines:?}");
@@ -539,14 +537,14 @@ fn faint_lines_are_darkened_on_a_light_background() {
 fn lines_fall_back_to_tableau_when_the_palette_wont_do() {
     let tableau_blue = "4e79a7".to_owned();
     let dark = terminal("181818", "cccccc", DARK_MODERN);
-    assert!(line_colors(&draw::svg(&series(7), &dark)).contains(&tableau_blue));
+    assert!(line_colors(&series(7).svg(&dark)).contains(&tableau_blue));
 
     // Cyan as blue as blue: fine until a chart needs both
     let mut alike = DARK_MODERN;
     alike[6] = "2472c9";
     let alike = terminal("181818", "cccccc", alike);
-    assert!(!line_colors(&draw::svg(&series(3), &alike)).contains(&tableau_blue));
-    assert!(line_colors(&draw::svg(&series(4), &alike)).contains(&tableau_blue));
+    assert!(!line_colors(&series(3).svg(&alike)).contains(&tableau_blue));
+    assert!(line_colors(&series(4).svg(&alike)).contains(&tableau_blue));
 }
 
 #[test]
@@ -556,7 +554,7 @@ fn lines_show_even_on_a_mid_gray_background() {
         "ff0000", "00ff00", "ffff00", "0000ff", "ff00ff", "00ffff", "ffffff",
     ];
     for count in [6, 7] {
-        let svg = draw::svg(&series(count), &terminal("757575", "ffffff", pure));
+        let svg = series(count).svg(&terminal("757575", "ffffff", pure));
         for line in line_colors(&svg) {
             assert!(
                 contrast(rgb(&line), rgb("757575")) >= 3.0,
@@ -576,7 +574,7 @@ a,on,2026-01-01T02:00:00Z
 b,on,2026-01-01T00:00:00Z
 ",
     );
-    let svg = draw::svg(&plan, &terminal("181818", "cccccc", DARK_MODERN));
+    let svg = plan.svg(&terminal("181818", "cccccc", DARK_MODERN));
     assert!(svg.contains(r##"fill="#0DBC79""##) && svg.contains(r##"fill="#CD3131""##));
 
     let mut five = String::from("entity,state,last_changed\n");
@@ -585,10 +583,7 @@ b,on,2026-01-01T00:00:00Z
             "a,{state},2026-01-01T0{i}:00:00Z\nb,{state},2026-01-01T0{i}:00:00Z\n"
         ));
     }
-    let svg = draw::svg(
-        &timeline_bytes(five.as_bytes()),
-        &terminal("181818", "cccccc", DARK_MODERN),
-    );
+    let svg = timeline_bytes(five.as_bytes()).svg(&terminal("181818", "cccccc", DARK_MODERN));
     assert!(
         svg.contains(r##"fill="#4E79A7""##),
         "more than four others use Tableau"

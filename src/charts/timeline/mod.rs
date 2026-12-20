@@ -2,3 +2,72 @@ pub(crate) mod draw;
 pub(crate) mod plan;
 
 pub use plan::TimelinePlan;
+
+use super::Chart;
+use crate::draw::Style;
+use crate::plan::Error;
+use crate::plan::typed::TypedTable;
+
+const HELP: &str = "\
+Rows are intervals when they have an end: --end or --duration, a datetime
+named like an end (end, finished_at, completed_at, until), or a duration
+column, such as a number named took_ms. Otherwise they're state changes, as in
+Home Assistant history: each state lasts until its lane's next change, and the
+last one runs to the end of the data.
+
+How it picks columns, unless flags name them:
+  --start  a datetime named like a start (started_at, created_at), or for
+           state changes, like a change (last_changed); else the first
+           datetime
+  --by     a text column whose values repeat and that isn't named like a
+           state, such as entity_id or stage: one lane for each value
+  --color  a column named like a state (state, status, result, conclusion),
+           else another text column that tells a lane's rows apart
+
+Common states have fixed colors: on, ok and success are green; off, idle and
+skipped are gray; unavailable, error and failed are red. It draws at most 24
+rows of lanes, counting the extra rows that overlapping spans take.
+
+Examples:
+  render timeline ci-runs.json
+  render timeline --by branch --out runs.png ci-runs.json";
+
+/// Draw spans of time in lanes: intervals, or state changes that last until the next
+#[derive(Debug, Clone, PartialEq, Default, clap::Args)]
+#[command(after_long_help = HELP)]
+pub struct Flags {
+    /// Column for when each span starts
+    #[arg(long)]
+    pub start: Option<String>,
+    /// Column for when each span ends
+    #[arg(long, conflicts_with = "duration")]
+    pub end: Option<String>,
+    /// Column for how long each span lasts, instead of --end
+    #[arg(long)]
+    pub duration: Option<String>,
+    /// Columns that split the spans into one lane per value, separated by commas
+    #[arg(long, value_delimiter = ',')]
+    pub by: Vec<String>,
+    /// Column that colors the spans, such as a state or result
+    #[arg(long)]
+    pub color: Option<String>,
+}
+
+impl Chart for Flags {
+    type Plan = TimelinePlan;
+
+    fn plan(&self, table: TypedTable) -> Result<TimelinePlan, Error> {
+        let flags = plan::Flags {
+            start: self.start.as_deref(),
+            end: self.end.as_deref(),
+            duration: self.duration.as_deref(),
+            by: &self.by,
+            color: self.color.as_deref(),
+        };
+        plan::plan(table, &flags)
+    }
+
+    fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> String {
+        draw::draw(plan, warnings, style)
+    }
+}

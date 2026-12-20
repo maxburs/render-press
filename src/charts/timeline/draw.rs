@@ -1,10 +1,11 @@
 //! Draws a timeline plan: each lane's rows of spans as bars colored by
 //! state, with the lane's name on its first row.
 
+use super::TimelinePlan;
 use crate::draw::Style;
 use crate::draw::bars::{self, Bar, Bars, Group};
 use crate::draw::theme;
-use crate::plan::{End, Meaning, TimelinePlan};
+use crate::plan::{End, Meaning};
 
 pub(crate) fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> String {
     let meaning = |key: Option<usize>| key.map_or(Meaning::Palette(0), |k| plan.keys[k].meaning);

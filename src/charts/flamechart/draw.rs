@@ -2,10 +2,11 @@
 //! the row below its parent, with the bands of rows under a span whose
 //! children overlap shaded under it, so each band reads as its own.
 
+use super::FlamePlan;
 use crate::draw::Style;
 use crate::draw::bars::{self, Bar, Bars, Group, Shade};
 use crate::draw::theme;
-use crate::plan::{End, FlamePlan, Meaning};
+use crate::plan::{End, Meaning};
 
 pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> String {
     let meaning = |key: Option<usize>| key.map_or(Meaning::Unknown, |k| plan.keys[k].meaning);

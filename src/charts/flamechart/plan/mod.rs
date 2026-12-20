@@ -9,6 +9,7 @@ use std::collections::{BTreeSet, BinaryHeap, HashMap};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::charts::Report;
 use crate::plan::columns::Columns;
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::spans::{
@@ -1124,8 +1125,19 @@ fn choose_times(
 }
 
 impl FlamePlan {
+    /// The levels of spans drawn.
+    fn levels(&self) -> usize {
+        let mut depth = vec![0; self.spans.len()];
+        for (i, span) in self.spans.iter().enumerate() {
+            depth[i] = span.parent.map_or(1, |p| depth[p] + 1);
+        }
+        depth.into_iter().max().unwrap_or(0)
+    }
+}
+
+impl Report for FlamePlan {
     /// The plan without its spans, in plain strings and numbers.
-    pub(crate) fn explain(&self) -> Value {
+    fn explain(&self) -> Value {
         let mut out = Map::new();
         out.insert("chart".into(), json!("flamechart"));
         out.insert("rows".into(), json!(self.rows));
@@ -1223,16 +1235,7 @@ impl FlamePlan {
         Value::Object(out)
     }
 
-    /// The levels of spans drawn.
-    fn levels(&self) -> usize {
-        let mut depth = vec![0; self.spans.len()];
-        for (i, span) in self.spans.iter().enumerate() {
-            depth[i] = span.parent.map_or(1, |p| depth[p] + 1);
-        }
-        depth.into_iter().max().unwrap_or(0)
-    }
-
-    pub(crate) fn summary(&self) -> String {
+    fn summary(&self) -> String {
         let mut parts = vec![format!("start={}", self.start)];
         match &self.end {
             End::Column { column } => parts.push(format!("end={column}")),
@@ -1257,7 +1260,7 @@ impl FlamePlan {
         parts.join(", ")
     }
 
-    pub(crate) fn info(&self) -> Vec<String> {
+    fn info(&self) -> Vec<String> {
         let mut info: Vec<String> = report::ignored_info(&self.columns, &[])
             .into_iter()
             .collect();
@@ -1272,7 +1275,7 @@ impl FlamePlan {
         info
     }
 
-    pub(crate) fn warnings(&self) -> Vec<String> {
+    fn warnings(&self) -> Vec<String> {
         let mut warnings = report::column_warnings(
             &self.input_warnings,
             self.zone.as_ref(),

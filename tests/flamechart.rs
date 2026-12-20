@@ -2,8 +2,9 @@
 //! fixture, how spans are laid out in rows and bands, and what it does with
 //! data that doesn't nest cleanly.
 
+use render_press::charts::{self, Plan, Request, flamechart};
 use render_press::input;
-use render_press::plan::{self, Error, Options, Plan, Request};
+use render_press::plan::{Error, Options};
 use serde_json::{Value, json};
 
 fn read(path: &str) -> input::Table {
@@ -17,7 +18,7 @@ fn read(path: &str) -> input::Table {
 
 fn run_steps() -> Plan {
     let table = read("synthetic/run-steps.json");
-    plan::plan(table, &flamechart(""), Options::default()).unwrap()
+    charts::plan(table, &flamechart(""), Options::default()).unwrap()
 }
 
 /// `n` copies of the pipeline run at the same time, as when runs overlap,
@@ -42,7 +43,7 @@ fn overlapping_runs(n: u64) -> Plan {
         }
     }
     let table = input::read(&serde_json::to_vec(&rows).unwrap()).unwrap();
-    plan::plan(table, &flamechart(""), Options::default()).unwrap()
+    charts::plan(table, &flamechart(""), Options::default()).unwrap()
 }
 
 /// A flame chart request from flags as typed: `--name step --path stack`.
@@ -54,7 +55,7 @@ fn flamechart(flags: &str) -> Request {
             .position(|w| *w == format!("--{name}"))
             .map(|i| words[i + 1].to_owned())
     };
-    Request::Flamechart {
+    Request::Flamechart(flamechart::Flags {
         start: flag("start"),
         end: flag("end"),
         duration: flag("duration"),
@@ -63,12 +64,12 @@ fn flamechart(flags: &str) -> Request {
         id: flag("id"),
         parent: flag("parent"),
         path: flag("path"),
-    }
+    })
 }
 
 fn plan_text(text: &str, flags: &str) -> Result<Plan, Error> {
     let table = input::read(text.as_bytes()).unwrap();
-    plan::plan(table, &flamechart(flags), Options::default())
+    charts::plan(table, &flamechart(flags), Options::default())
 }
 
 /// A time `hours` after midnight on 2026-01-01, or empty for `-`.

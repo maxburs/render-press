@@ -1,6 +1,8 @@
-//! Draws a [`Plan`] as an SVG with plotters, or as a PNG by rendering that
-//! SVG with resvg. Text is measured and drawn with the same embedded font,
-//! so charts look the same on every machine.
+//! Drawing the charts share: the style to draw in, its themes and palettes,
+//! axes, bars, and the warnings drawn under a chart. Each chart draws an SVG
+//! with plotters, which `kit::svg` turns into a PNG; text is measured and
+//! drawn with the same embedded font, so charts look the same on every
+//! machine.
 
 pub(crate) mod axes;
 pub(crate) mod bars;
@@ -8,9 +10,6 @@ pub(crate) mod theme;
 pub(crate) mod warnings;
 
 use std::str::FromStr;
-
-use crate::charts::{flamechart, linechart, timeline};
-use crate::plan::Plan;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Theme {
@@ -74,18 +73,4 @@ impl Style {
             height: Height::Auto,
         }
     }
-}
-
-pub fn svg(plan: &Plan, style: &Style) -> String {
-    let warnings = plan.warnings();
-    match plan {
-        Plan::Linechart(plan) => linechart::draw::draw(plan, &warnings, style),
-        Plan::Timeline(plan) => timeline::draw::draw(plan, &warnings, style),
-        Plan::Flamechart(plan) => flamechart::draw::draw(plan, &warnings, style),
-    }
-}
-
-/// The chart as PNG bytes, drawn at twice the style's size.
-pub fn png(plan: &Plan, style: &Style) -> Vec<u8> {
-    crate::kit::svg::png(&svg(plan, style))
 }

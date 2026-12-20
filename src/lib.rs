@@ -1,10 +1,21 @@
 //! render-press: charts from tables, drawn inline in the terminal.
 //!
-//! A table goes through four modules: [`input`] reads it, [`plan`] picks the
-//! columns and prepares the data, [`draw`] makes an SVG or PNG, and
-//! [`terminal`] shows the PNG inline.
+//! A table goes through these modules: [`input`] reads it, [`charts`] picks
+//! the chart's columns and prepares its data as a plan, then draws the plan
+//! as an SVG or PNG, which [`kit::terminal`] shows inline.
+//!
+//! - [`charts`] has the list of charts, and a folder for each with its
+//!   flags, the planning only it does, and its drawing.
+//! - [`plan`] and [`draw`] hold the planning and drawing more than one chart
+//!   uses. A plan holds no pixels or colors, so planning never uses drawing.
+//! - [`kit`] is code that isn't specific to render-press, such as reading
+//!   CSV and JSON, the terminal's image protocols, and the embedded font. It
+//!   uses nothing else in the crate.
+//!
+//! The program, in `main.rs` and `run.rs`, parses the flags, reads the input,
+//! and prints, writes or draws the chart.
 
-mod charts;
+pub mod charts;
 pub mod draw;
 pub mod input;
 pub mod kit;
