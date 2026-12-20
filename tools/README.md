@@ -94,6 +94,18 @@ It needs macOS Screen Recording permission for the app that runs it (VS Code
 has it), and briefly opens a window on screen. macOS can't capture windows
 while the screen is locked, so it stops with an error instead.
 
+It types every command at once, and then a last line that prints its done
+marker, so keys are always waiting when a command runs `render`, and `render`
+doesn't ask the terminal for its colors: charts are drawn in fixed dark colors.
+To check the terminal's colors, make the chart the last command and start it
+with
+`let l = (input); $env.config.hooks.pre_prompt = ($env.config.hooks.pre_prompt? | default [] | append $l);`,
+which reads that last line before `render` runs and runs it at the next
+prompt. If your config already loads an installed `render` module, its display
+hook stays when you `use ./render *`, so charts at the prompt go through the
+installed module: run `$env.config.hooks.display_output = null` before
+`use ./render *`.
+
 ## repl.nu
 
 Types commands into an interactive Nushell in a pseudo-terminal and saves

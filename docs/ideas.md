@@ -15,8 +15,18 @@ Add ideas freely, and remove them once they're built or no longer wanted.
   about 80 overlapping year ticks.
 - A SIGTERM while `render` asks the terminal for its colors leaves the
   terminal in raw mode. Ctrl-C is fine: it arrives as a key, and is handled.
-- Drawing in iTerm2's own colors hasn't been checked with
-  `tools/iterm-capture.nu`, which can't capture while the screen is locked.
+- In iTerm2 on AC power, a chart's colors look a little different from the
+  same palette colors in text: iTerm2 converts images from sRGB to the
+  display's colors, but draws text and backgrounds with the values it reports.
+  On a MacBook's P3 screen, Max's red `#be5c5d` showed as `#b16160` in a chart.
+  On battery they matched, probably because iTerm2 turns its GPU renderer off
+  there unless set otherwise.
+- On macOS, lines typed during a loop of inline charts are echoed again and
+  again: four lines typed during a loop of 20 charts were echoed 10 to 14 times
+  in all, instead of 4. A `render` that finds keys waiting still switches the
+  terminal to raw mode and back, and switching back makes macOS echo the
+  waiting keys again. Checking for waiting keys before switching would avoid
+  most of it: before raw mode, macOS counts only finished lines as waiting.
 
 ## Chart types
 

@@ -315,6 +315,21 @@ Built as proposed, except:
 
 Checked in xterm.js with both themes and with images off, with keys typed
 before and during the queries, with Ctrl-C, and through the Nushell display
-hook. iTerm2, kitty, VS Code itself, SSH and Linux are still untested. If another
-program kills `render` with a signal during the wait, the terminal is left in
-raw mode.
+hook.
+
+Then checked in iTerm2 3.7.10 on macOS with Max's profile, using
+[`tools/iterm-capture.nu`](../../../tools/README.md#iterm-capturenu): line
+charts and timelines were drawn in its palette, both through the display hook
+and running `render` directly, and no reply showed up as text. With keys typed
+ahead, `render` didn't ask, and drew in the fixed dark colors. Of 58 lines a
+script typed while `render` ran, 15 arrived during the queries and were put
+back, and all 58 were read intact afterwards. `RENDER_NO_QUERIES=1` and
+`--theme light` drew in fixed colors. Asking added a median of 39 ms to a
+small chart: 52 ms against 13 ms, and 8–56 ms over 10 pairs of runs of the
+release build. Two problems showed up, listed in
+[ideas](../../ideas.md#known-problems): on AC power, a chart's colors look a
+little different from the same colors in iTerm2's text, and lines typed during
+a loop of charts are echoed again and again.
+
+kitty, VS Code itself, SSH and Linux are still untested. If another program
+kills `render` with a signal during the wait, the terminal is left in raw mode.
