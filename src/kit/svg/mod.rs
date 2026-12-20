@@ -1,8 +1,9 @@
 //! Drawing in CSS pixels on plotters' SVG backend. The backend only takes
 //! whole numbers, so the canvas draws at twice the size, for 1.5-pixel lines
 //! and smooth curves, and the SVG's width and height are set back to CSS
-//! pixels; its viewBox keeps the drawing's size. Text is drawn in the
-//! embedded font, here and in [`png`], so it looks the same on every machine.
+//! pixels; its viewBox keeps the drawing's size. Text is measured with the
+//! embedded font, and [`png`] draws it in that font, so it looks the same on
+//! every machine.
 
 pub(crate) mod font;
 
@@ -31,7 +32,6 @@ pub(crate) struct Canvas<'a> {
 
 /// An SVG `width` by `height` CSS pixels, painted by `paint`.
 pub(crate) fn svg(width: u32, height: u32, paint: impl FnOnce(&mut Canvas)) -> String {
-    font::register();
     let mut out = String::new();
     {
         let size = (width * SCALE as u32, height * SCALE as u32);

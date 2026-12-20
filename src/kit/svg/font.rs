@@ -1,24 +1,17 @@
 //! The embedded font: Inter, under the SIL Open Font License (see
-//! assets/fonts/Inter-LICENSE.txt). Text is measured with it, and plotters and
-//! resvg draw text with it, never scanning the system's fonts.
+//! assets/fonts/Inter-LICENSE.txt). Text is measured with it, and resvg draws
+//! text with it, never scanning the system's fonts. plotters only writes the
+//! family name into the SVG, so it needs no font of its own.
 
-use std::sync::{Once, OnceLock};
+use std::sync::OnceLock;
 
 use ab_glyph::{Font as _, FontRef};
 use resvg::usvg::{Font, FontData, FontKey, FontResolver};
 
 static INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
 
-/// The family name the canvas uses; plotters registers Inter under it.
+/// The family name the canvas writes into the SVG; resvg draws it in Inter.
 pub(super) const FAMILY: &str = "sans-serif";
-
-pub(super) fn register() {
-    static ONCE: Once = Once::new();
-    ONCE.call_once(|| {
-        plotters::style::register_font(FAMILY, plotters::style::FontStyle::Normal, INTER)
-            .unwrap_or_else(|_| panic!("the embedded font is valid"));
-    });
-}
 
 /// The width of `text` at a font size of `size`. plotters' own estimate
 /// doesn't match the size it writes into the SVG, so measure here.
