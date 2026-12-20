@@ -1,6 +1,6 @@
 # RFC: Organizing the source by chart
 
-**Status:** proposed.
+**Status:** accepted, 2026-12-19. See [Outcome](#outcome).
 
 `render`'s source is organized by stage: `input` reads a table, `plan` picks
 the columns, `draw` makes the image, and `terminal` shows it, as the
@@ -340,3 +340,10 @@ None of this is built now:
 - About 90 items become visible to the whole crate rather than one module.
 - Research folders and saved notes cite today's paths. Research is a record,
   so it stays as it is.
+
+## Outcome
+
+Max accepted this on 2026-12-19, as proposed. He was unsure about the
+`charts!` macro, as he doesn't know Rust macros well, but chose to try it.
+Once it's built, he gets a walkthrough of the macro, and it's changed, or
+replaced by hand-written enums, if it isn't worth what it costs to read.
