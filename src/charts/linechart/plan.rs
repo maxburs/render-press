@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 
 use crate::charts::Report;
 use crate::charts::common::ChartOptions;
-use crate::charts::linechart::options::{Axes, in_unit};
+use crate::charts::linechart::options::{Axes, in_unit, text};
 use crate::plan::columns::Columns;
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::times::{DAY_MS, time_format, zone_name};
@@ -50,9 +50,21 @@ pub struct LinePlan {
     /// The options every chart takes, as given.
     #[serde(default, skip_serializing_if = "ChartOptions::is_default")]
     pub(crate) options: ChartOptions,
-    /// The y axis's title and range, as given.
+    /// The axes' titles, ranges and scales, as given.
     #[serde(default, skip_serializing_if = "Axes::is_default")]
     pub(crate) axes: Axes,
+    /// Rows left out because a log scale can't show their x, outside the
+    /// series the line limit left out.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub(crate) x_log_left_out: usize,
+    /// For each measure, its points in the lines drawn that a log scale
+    /// can't show; empty if there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) y_log_left_out: Vec<usize>,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -153,21 +165,80 @@ impl Line {
 }
 
 pub(crate) fn plan(
-    table: TypedTable,
+    mut table: TypedTable,
     x: Option<&str>,
     y: &[String],
     by: &[String],
     axes: Axes,
 ) -> Result<LinePlan, Error> {
+    let mut roles = choose(table.rows, &table.columns, x, y, by)?;
+    let rows_without_x = roles.x.map_or(0, |i| {
+        table.columns[i]
+            .values
+            .iter()
+            .filter(|v| v.is_none())
+            .count()
+    });
+    // Values a log scale can't show are left out first, so they don't take
+    // the place of ones it can, and are counted once: the rows left out of
+    // each column.
+    let mut log_left_out: Vec<Vec<usize>> = vec![Vec::new(); table.columns.len()];
+    let x_log = if axes.x_log {
+        let i = log_x(&table.columns, roles.x)?;
+        log_left_out[i] = at_or_below_zero(&mut table.columns[i]);
+        Some(i)
+    } else {
+        None
+    };
+    // A row with no x to draw it at takes its measures with it, so they
+    // don't pick lines they aren't drawn in.
+    if let Some(i) = roles.x {
+        let x = &table.columns[i].values;
+        let rows: Vec<usize> = (0..table.rows).filter(|&r| x[r].is_none()).collect();
+        for &j in &roles.y {
+            table.columns[j].leave_out(&rows);
+        }
+    }
+    if axes.y_log {
+        for &i in &roles.y {
+            if table.columns[i].kind != Kind::Bool {
+                log_left_out[i] = at_or_below_zero(&mut table.columns[i]);
+            }
+        }
+    }
+    if let Some(i) = x_log {
+        let x = &table.columns[i];
+        let point = |r: usize| {
+            roles
+                .y
+                .iter()
+                .any(|&j| table.columns[j].values[r].is_some())
+        };
+        if !(0..table.rows).any(|r| x.values[r].is_some() && point(r)) {
+            let why = if x.values.iter().all(Option::is_none) {
+                format!("no {} is above 0", x.name)
+            } else {
+                let above = if axes.y_log { " above 0" } else { "" };
+                format!("no row with {} above 0 has a value{above}", x.name)
+            };
+            return Err(Columns::new("linechart", &table.columns)
+                .fail(format!("--x-log leaves nothing to draw: {why}")));
+        }
+    }
     let cols = &table.columns;
-    let mut roles = choose(table.rows, cols, x, y, by)?;
     let y_left_out = keep_measures(&mut roles.y, cols);
     let x_col = roles.x.map(|i| &cols[i]);
     let x_kind = x_col.map(|c| c.kind);
 
-    let x_unit = x_col
-        .filter(|c| c.kind == Kind::Duration)
-        .map(|c| Unit::for_duration(largest(c.values.iter().flatten().copied())));
+    // A log scale keeps durations in nanoseconds, labeling each tick in its
+    // own unit.
+    let x_unit = x_col.filter(|c| c.kind == Kind::Duration).map(|c| {
+        if axes.x_log {
+            Unit::Nanoseconds
+        } else {
+            Unit::for_duration(largest(c.values.iter().flatten().copied()))
+        }
+    });
     let xs: Vec<Option<f64>> = match x_col {
         None => (0..table.rows).map(|i| Some(i as f64)).collect(),
         Some(c) => {
@@ -180,16 +251,19 @@ pub(crate) fn plan(
     };
 
     // Series, in the order first seen among rows that have an x.
-    let mut series_names: Vec<String> = Vec::new();
-    let mut series_of: Vec<Option<usize>> = vec![None; table.rows];
-    let mut index: HashMap<String, usize> = HashMap::new();
-    for row in (0..table.rows).filter(|&r| xs[r].is_some()) {
-        let name = roles
+    let series_name = |row: usize| {
+        roles
             .by
             .iter()
             .map(|&i| label(&cols[i].cells[row]))
             .collect::<Vec<_>>()
-            .join(" · ");
+            .join(" · ")
+    };
+    let mut series_names: Vec<String> = Vec::new();
+    let mut series_of: Vec<Option<usize>> = vec![None; table.rows];
+    let mut index: HashMap<String, usize> = HashMap::new();
+    for row in (0..table.rows).filter(|&r| xs[r].is_some()) {
+        let name = series_name(row);
         let next = series_names.len();
         let s = *index.entry(name).or_insert_with_key(|name| {
             series_names.push(name.clone());
@@ -220,6 +294,16 @@ pub(crate) fn plan(
             }
             order.sort_by(|&a, &b| totals[b].total_cmp(&totals[a]));
         }
+        // Series with no points, as a log scale can leave, go last.
+        let mut has_points = vec![false; series_names.len()];
+        for (r, s) in series_of.iter().enumerate() {
+            if let Some(s) = *s
+                && roles.y.iter().any(|&i| cols[i].values[r].is_some())
+            {
+                has_points[s] = true;
+            }
+        }
+        order.sort_by_key(|&s| !has_points[s]);
         for &s in &order[room..] {
             kept[s] = false;
             left_out.push(series_names[s].clone());
@@ -228,6 +312,25 @@ pub(crate) fn plan(
     let drawn: Vec<usize> = (0..table.rows)
         .filter(|&r| series_of[r].is_some_and(|s| kept[s]))
         .collect();
+    // What a log scale left out of the lines drawn.
+    let x_log_left_out = roles.x.map_or(0, |i| {
+        log_left_out[i]
+            .iter()
+            .filter(|&&r| index.get(&series_name(r)).is_none_or(|&s| kept[s]))
+            .count()
+    });
+    let mut is_drawn = vec![false; table.rows];
+    for &r in &drawn {
+        is_drawn[r] = true;
+    }
+    let mut y_log_left_out: Vec<usize> = roles
+        .y
+        .iter()
+        .map(|&i| log_left_out[i].iter().filter(|&&r| is_drawn[r]).count())
+        .collect();
+    if y_log_left_out.iter().all(|&n| n == 0) {
+        y_log_left_out.clear();
+    }
 
     let mut measures: Vec<Measure> = roles
         .y
@@ -366,7 +469,7 @@ pub(crate) fn plan(
         .collect();
     Ok(LinePlan {
         rows: table.rows,
-        rows_without_x: xs.iter().filter(|x| x.is_none()).count(),
+        rows_without_x,
         x: x_out,
         y: measures,
         by: roles.by.iter().map(|&i| cols[i].name.clone()).collect(),
@@ -380,7 +483,36 @@ pub(crate) fn plan(
         input_warnings: table.warnings,
         options: ChartOptions::default(),
         axes,
+        x_log_left_out,
+        y_log_left_out,
     })
+}
+
+/// Empties a column's values at or below 0, which a log scale can't show,
+/// returning their rows.
+fn at_or_below_zero(c: &mut TypedColumn) -> Vec<usize> {
+    let rows: Vec<usize> = (c.values.iter().enumerate())
+        .filter(|(_, v)| v.is_some_and(|v| v <= 0.0))
+        .map(|(r, _)| r)
+        .collect();
+    c.leave_out(&rows);
+    rows
+}
+
+/// The x column a log scale can be drawn for: one of numbers or durations.
+fn log_x(cols: &[TypedColumn], x: Option<usize>) -> Result<usize, Error> {
+    let fail = |message: String| Columns::new("linechart", cols).fail(message);
+    match x {
+        None => Err(fail(
+            "--x-log needs an x of numbers or durations, not the row number; name one with --x"
+                .to_owned(),
+        )),
+        Some(i) if cols[i].kind == Kind::Datetime => Err(fail(format!(
+            "--x-log needs an x of numbers or durations, but {} is a datetime column",
+            cols[i].name
+        ))),
+        Some(i) => Ok(i),
+    }
 }
 
 struct Roles {
@@ -409,6 +541,8 @@ fn keep_measures(y: &mut Vec<usize>, cols: &[TypedColumn]) -> Vec<String> {
         let total = |i: usize| cols[i].values.iter().flatten().sum::<f64>();
         order.sort_by(|&a, &b| total(b).total_cmp(&total(a)));
     }
+    // Measures with no points, as a log scale can leave, go last.
+    order.sort_by_key(|&i| cols[i].values.iter().all(Option::is_none));
     let left_out = order.split_off(MAX_LINES);
     y.retain(|i| !left_out.contains(i));
     left_out.iter().map(|&i| cols[i].name.clone()).collect()
@@ -555,7 +689,8 @@ fn split_groups(groups: &[usize], cells: &[Value]) -> (Vec<usize>, usize) {
 
 /// Groups measures that can share an axis, greedily from the largest, and
 /// sets each duration's and file size's unit from its axis's range: the
-/// ends given and the values inside them.
+/// ends given and the values inside them, or, on a log scale, nanoseconds
+/// and bytes.
 fn axis_groups(
     y: &[usize],
     cols: &[TypedColumn],
@@ -596,7 +731,11 @@ fn axis_groups(
                 .flat_map(|&m| drawn.iter().filter_map(move |&r| cols[y[m]].values[r]))
                 .filter(inside);
             let top = largest(values.chain(min).chain(max));
+            // A log scale keeps durations and sizes in nanoseconds and
+            // bytes, labeling each tick in its own unit.
             let unit = match kind {
+                Kind::Duration if axes.y_log => Some(Unit::Nanoseconds),
+                Kind::Filesize if axes.y_log => Some(Unit::Bytes),
                 Kind::Duration => Some(Unit::for_duration(top)),
                 Kind::Filesize => Some(Unit::for_filesize(top)),
                 _ => None,
@@ -735,7 +874,12 @@ impl LinePlan {
                 let n = ys().filter(|&v| (v - end) * side > 0.0).count();
                 if n > 0 {
                     let s = if n == 1 { "" } else { "s" };
-                    let end = in_unit(end, measure.unit);
+                    // A log axis has no one unit, so the end has its own.
+                    let end = if self.axes.y_log {
+                        text(measure.kind, end)
+                    } else {
+                        in_unit(end, measure.unit)
+                    };
                     notes.push(format!("{n} point{s} of {} {word} {end}", measure.column));
                 }
             }
@@ -894,6 +1038,34 @@ impl Report for LinePlan {
                 self.rows_without_x,
                 self.x_name()
             ));
+        }
+        const LOG: &str = "at or below 0, which a log scale can't show";
+        if self.x_log_left_out > 0 {
+            let n = self.x_log_left_out;
+            let s = if n == 1 { "" } else { "s" };
+            notes.push(format!("left out {n} row{s} with {} {LOG}", self.x_name()));
+        }
+        let counts: Vec<(usize, &str)> = self
+            .y_log_left_out
+            .iter()
+            .zip(&self.y)
+            .filter(|(n, _)| **n > 0)
+            .map(|(n, m)| (*n, m.column.as_str()))
+            .collect();
+        match counts.as_slice() {
+            [] => {}
+            [(n, column)] => {
+                let s = if *n == 1 { "" } else { "s" };
+                notes.push(format!("left out {n} point{s} of {column} {LOG}"));
+            }
+            _ => {
+                let total: usize = counts.iter().map(|(n, _)| n).sum();
+                let each: Vec<String> = counts.iter().map(|(n, c)| format!("{n} of {c}")).collect();
+                notes.push(format!(
+                    "left out {total} points {LOG}: {}",
+                    each.join(", ")
+                ));
+            }
         }
         let kinds: Vec<Kind> = self.y.iter().map(|m| m.kind).collect();
         notes.extend(self.axes.warnings(&kinds, self.panels.len()));

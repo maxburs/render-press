@@ -2,7 +2,7 @@
 //! and the x axis under the last panel.
 
 use super::plan::{Line, LinePlan, X};
-use crate::draw::axes::{self, Linear, XAxis};
+use crate::draw::axes::{self, Scale, XAxis};
 use crate::draw::layout::{Area, EDGE, LABEL_SHARE, Label};
 use crate::draw::legend::Legend;
 use crate::draw::theme::{self, Colors, Lines};
@@ -12,6 +12,7 @@ use crate::draw::{Height, Style, Theme};
 use crate::kit::color::Rgb;
 use crate::kit::scene::font;
 use crate::kit::scene::{self as canvas, Anchor, Canvas, Scene};
+use crate::plan::units::Unit;
 use crate::plan::{Kind, Zone};
 
 /// Text size in CSS pixels.
@@ -98,7 +99,7 @@ impl<'a> Looks<'a> {
 struct Panel {
     title: Option<Label>,
     area: Area,
-    y: Linear,
+    y: Scale,
     ticks: Vec<(f64, Label)>,
 }
 
@@ -187,6 +188,7 @@ fn layout(
         });
         let range = (top + plot_h, top);
         let bool_panel = members.iter().all(|&m| plan.y[m].kind == Kind::Bool);
+        let log = plan.axes.y_log && !bool_panel;
         let (domain, ticks) = if bool_panel {
             let ticks = vec![(0.0, "false".to_owned()), (1.0, "true".to_owned())];
             ((0.0, 1.0), ticks)
@@ -205,14 +207,25 @@ fn layout(
                 None => Some((v, v)),
                 Some((lo, hi)) => Some((v.min(lo), v.max(hi))),
             });
-            let whole = values().chain(min).chain(max).all(|v| v.fract() == 0.0);
             let count = ((plot_h / 36.0) as usize).max(2);
-            let (d0, d1, step) = axes::y_domain(extent, (min, max), count, whole);
-            let values = axes::number_ticks(d0, d1, step);
-            let labels = axes::number_labels(&values, step, label_room, FONT);
-            ((d0, d1), values.into_iter().zip(labels).collect())
+            if log {
+                let (d0, d1) = axes::log_domain(extent, (min, max));
+                let ticks = axes::log_ticks(d0, d1, count);
+                let units = log_units(plan.y[members[0]].kind);
+                let labels = axes::log_labels(&ticks, units, label_room, FONT);
+                (
+                    (d0, d1),
+                    ticks.into_iter().map(|t| t.0).zip(labels).collect(),
+                )
+            } else {
+                let whole = values().chain(min).chain(max).all(|v| v.fract() == 0.0);
+                let (d0, d1, step) = axes::y_domain(extent, (min, max), count, whole);
+                let values = axes::number_ticks(d0, d1, step);
+                let labels = axes::number_labels(&values, step, label_room, FONT);
+                ((d0, d1), values.into_iter().zip(labels).collect())
+            }
         };
-        let y = Linear { domain, range };
+        let y = Scale { domain, range, log };
         let ticks = ticks
             .into_iter()
             .map(|(v, text)| {
@@ -242,8 +255,9 @@ fn layout(
         .map(|(_, l)| l.width)
         .fold(0.0, f64::max);
     let left = (PAD + label_w + TICK).ceil();
-    let axis = XAxis::new(domain, (left, bottom), width, 0.0, &x_title, |x| {
-        fit_ticks(plan, *x)
+    let x_log = plan.axes.x_log;
+    let axis = XAxis::new((domain, x_log), (left, bottom), width, 0.0, &x_title, |x| {
+        fit_ticks(plan, *x, label_room)
     });
     for panel in &mut panels {
         panel.area.left = left;
@@ -317,9 +331,8 @@ fn paint(plan: &LinePlan, looks: &Looks, layout: &Layout, colors: &Colors) -> Sc
             let color = looks.color_of(line);
             let at = |p: &[f64; 2]| (x.map(p[0]), panel.y.map(p[1]));
             // Lines are cut where they leave the plot, which a range given
-            // can leave points outside of. They're cut at the y axis's
-            // values, so an outlier far past the plot can't overflow a
-            // pixel.
+            // can leave points outside of. They're cut by value, so an
+            // outlier far past the plot can't overflow a pixel.
             let band = panel.y.domain;
             let inside = |p: &&[f64; 2]| band.0 <= p[1] && p[1] <= band.1;
             for segment in &line.segments {
@@ -334,7 +347,7 @@ fn paint(plan: &LinePlan, looks: &Looks, layout: &Layout, colors: &Colors) -> Sc
                 if plan.steps {
                     points = step_after(&points);
                 }
-                for run in clip(&points, band) {
+                for run in clip(&points, band, |a, b| panel.y.gap(a, b)) {
                     let run: Vec<(f64, f64)> =
                         run.into_iter().map(|(x, v)| (x, panel.y.map(v))).collect();
                     match looks.dash_of(line.measure) {
@@ -406,11 +419,12 @@ fn swatch(c: &mut Canvas, (x, y): (f64, f64), color: Rgb, dash: Option<(f64, f64
 
 /// A panel's title, which names its y axis: `--y-title` on a chart with one
 /// panel, or the measure with its unit, or the measures, unless the legend
-/// names them.
+/// names them. A log axis's labels have their own units.
 fn panel_title(plan: &LinePlan, members: &[usize], legend_names: bool) -> Option<String> {
     let unit = members
         .iter()
         .find_map(|&m| plan.y[m].unit)
+        .filter(|_| !plan.axes.y_log)
         .map(|u| u.name());
     if let Some(title) = &plan.axes.y_title
         && plan.panels.len() == 1
@@ -436,7 +450,8 @@ fn panel_title(plan: &LinePlan, members: &[usize], legend_names: bool) -> Option
 }
 
 /// The x axis's title: `--x-title` or the column's name, with its unit or
-/// zone, or empty to leave the title out.
+/// zone, or empty to leave the title out. A log axis's labels have their own
+/// units.
 fn x_title(plan: &LinePlan, (low, high): (f64, f64)) -> String {
     let title = plan.options.x_title(|| match &plan.x {
         X::Row => "row".to_owned(),
@@ -448,13 +463,15 @@ fn x_title(plan: &LinePlan, (low, high): (f64, f64)) -> String {
         return String::new();
     };
     match &plan.x {
+        X::Duration { .. } if plan.axes.x_log => title,
         X::Duration { unit, .. } => format!("{title} ({})", unit.name()),
         X::Datetime { zone, .. } => axes::time_title(&title, zone.as_ref(), low, high),
         X::Row | X::Number { .. } => title,
     }
 }
 
-/// The x extent of every point, widened when it's a single value.
+/// The x extent of every point, widened when it's a single value: by a
+/// power of 10 each way on a log scale.
 fn x_domain(plan: &LinePlan) -> (f64, f64) {
     let (low, high) = plan
         .lines
@@ -463,6 +480,18 @@ fn x_domain(plan: &LinePlan) -> (f64, f64) {
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
             (lo.min(p[0]), hi.max(p[0]))
         });
+    if plan.axes.x_log {
+        return if low > high {
+            (1.0, 10.0)
+        } else if low == high {
+            (
+                (low / 10.0).max(f64::from_bits(1)),
+                (high * 10.0).min(f64::MAX),
+            )
+        } else {
+            (low, high)
+        };
+    }
     let pad = match plan.x {
         X::Datetime { .. } => 43_200_000.0,
         _ => 1.0,
@@ -476,9 +505,26 @@ fn x_domain(plan: &LinePlan) -> (f64, f64) {
     }
 }
 
-/// As many x ticks as fit without their labels touching.
-fn fit_ticks(plan: &LinePlan, x: Linear) -> Vec<(f64, String)> {
+/// As many x ticks as fit without their labels touching. On a log scale,
+/// labels wider than `room` are in scientific notation.
+fn fit_ticks(plan: &LinePlan, x: Scale, room: f64) -> Vec<(f64, String)> {
     let (low, high) = x.domain;
+    if x.log {
+        let units = match plan.x {
+            X::Duration { .. } => log_units(Kind::Duration),
+            _ => &[],
+        };
+        let make = |count: usize| -> Vec<(f64, String)> {
+            let ticks = axes::log_ticks(low, high, count);
+            let labels = axes::log_labels(&ticks, units, room, FONT);
+            ticks.into_iter().map(|t| t.0).zip(labels).collect()
+        };
+        let sample = make(2)
+            .iter()
+            .map(|(_, l)| font::width(l, FONT))
+            .fold(0.0, f64::max);
+        return axes::fit_ticks(&x, sample, FONT, make);
+    }
     let whole = plan
         .lines
         .iter()
@@ -510,6 +556,15 @@ fn fit_ticks(plan: &LinePlan, x: Linear) -> Vec<(f64, String)> {
     axes::fit_ticks(&x, sample, FONT, make)
 }
 
+/// The units a log axis's labels take for a kind of measure, largest first.
+fn log_units(kind: Kind) -> &'static [Unit] {
+    match kind {
+        Kind::Duration => &Unit::LOG_DURATIONS,
+        Kind::Filesize => &Unit::LOG_FILESIZES,
+        _ => &[],
+    }
+}
+
 /// Points for a step-after line: each value holds until the next point.
 fn step_after(points: &[(f64, f64)]) -> Vec<(f64, f64)> {
     let mut out = Vec::with_capacity(points.len() * 2);
@@ -524,8 +579,13 @@ fn step_after(points: &[(f64, f64)]) -> Vec<(f64, f64)> {
 /// The runs of a line of `(x, y)` points inside a band of y values, `(low,
 /// high)`: a line that leaves the band and comes back is two runs. Points
 /// inside are kept exactly, and a line leaves at the band's edge exactly; a
-/// part that only touches the band is left out.
-fn clip(points: &[(f64, f64)], (low, high): (f64, f64)) -> Vec<Vec<(f64, f64)>> {
+/// part that only touches the band is left out. `gap(a, b)` is how far `b`
+/// is past `a` where the y axis is even, which places the edges.
+fn clip(
+    points: &[(f64, f64)],
+    (low, high): (f64, f64),
+    gap: impl Fn(f64, f64) -> f64,
+) -> Vec<Vec<(f64, f64)>> {
     // Below the band, inside it, or above it.
     let side = |y: f64| {
         if y < low {
@@ -546,11 +606,11 @@ fn clip(points: &[(f64, f64)], (low, high): (f64, f64)) -> Vec<Vec<(f64, f64)>> 
         // Where the segment crosses the edge at `y`, measured from its
         // nearer end so an outlier's size doesn't swamp it. Values whose
         // difference overflows are halved first.
-        let half = if (q.1 - p.1).is_finite() { 1.0 } else { 0.5 };
+        let half = if gap(p.1, q.1).is_finite() { 1.0 } else { 0.5 };
         let cross = |y: f64| {
-            let span = q.1 * half - p.1 * half;
-            let from_p = (y * half - p.1 * half) / span;
-            let from_q = (q.1 * half - y * half) / span;
+            let span = gap(p.1 * half, q.1 * half);
+            let from_p = gap(p.1 * half, y * half) / span;
+            let from_q = gap(y * half, q.1 * half) / span;
             let x = if from_p <= from_q {
                 p.0 + from_p * (q.0 - p.0)
             } else {
@@ -575,12 +635,17 @@ fn clip(points: &[(f64, f64)], (low, high): (f64, f64)) -> Vec<Vec<(f64, f64)>> 
 #[cfg(test)]
 mod tests {
     use super::clip;
+    use crate::draw::axes::Scale;
+
+    fn linear(a: f64, b: f64) -> f64 {
+        b - a
+    }
 
     #[test]
     fn a_line_that_leaves_and_comes_back_is_two_runs() {
         let line = [(0.0, 5.0), (1.0, 15.0), (2.0, 5.0), (3.0, 1.0)];
         assert_eq!(
-            clip(&line, (0.0, 10.0)),
+            clip(&line, (0.0, 10.0), linear),
             [
                 vec![(0.0, 5.0), (0.5, 10.0)],
                 vec![(1.5, 10.0), (2.0, 5.0), (3.0, 1.0)]
@@ -591,7 +656,7 @@ mod tests {
     #[test]
     fn a_line_crossing_the_band_keeps_the_part_inside() {
         assert_eq!(
-            clip(&[(0.0, -10.0), (4.0, 30.0)], (0.0, 10.0)),
+            clip(&[(0.0, -10.0), (4.0, 30.0)], (0.0, 10.0), linear),
             [vec![(1.0, 0.0), (2.0, 10.0)]]
         );
     }
@@ -600,10 +665,13 @@ mod tests {
     fn steps_along_an_edge_stay_and_ones_touching_it_go() {
         // A step that runs along the band's edge is drawn.
         let along = [(0.0, 10.0), (1.0, 10.0), (1.0, 5.0)];
-        assert_eq!(clip(&along, (0.0, 10.0)), [along.to_vec()]);
+        assert_eq!(clip(&along, (0.0, 10.0), linear), [along.to_vec()]);
         // A step that comes down to the edge and leaves draws nothing.
         let touch = [(0.0, 20.0), (1.0, 10.0), (2.0, 20.0)];
-        assert_eq!(clip(&touch, (0.0, 10.0)), [] as [Vec<(f64, f64)>; 0]);
+        assert_eq!(
+            clip(&touch, (0.0, 10.0), linear),
+            [] as [Vec<(f64, f64)>; 0]
+        );
     }
 
     #[test]
@@ -611,7 +679,7 @@ mod tests {
         // A point 1e20 above, or 1e308 below, still leaves a line from the
         // edge to the point inside, at nearly the point's x.
         for far in [1e20, -1e308] {
-            let runs = clip(&[(0.0, far), (10.0, 0.5)], (0.0, 1.0));
+            let runs = clip(&[(0.0, far), (10.0, 0.5)], (0.0, 1.0), linear);
             let edge = if far > 0.0 { 1.0 } else { 0.0 };
             assert_eq!(runs.len(), 1);
             assert_eq!(runs[0][1], (10.0, 0.5));
@@ -620,11 +688,33 @@ mod tests {
         }
         // From one end of the floats to the other, it crosses the band in
         // the middle.
-        let runs = clip(&[(0.0, -f64::MAX), (2.0, f64::MAX)], (-1.0, 1.0));
+        let runs = clip(&[(0.0, -f64::MAX), (2.0, f64::MAX)], (-1.0, 1.0), linear);
         assert_eq!(runs, [vec![(1.0, -1.0), (1.0, 1.0)]]);
         // Values too small to halve still cross where they should.
         let tiny = 5e-324;
-        let runs = clip(&[(0.0, 0.0), (1.0, 2.0 * tiny)], (0.0, tiny));
+        let runs = clip(&[(0.0, 0.0), (1.0, 2.0 * tiny)], (0.0, tiny), linear);
         assert_eq!(runs, [vec![(0.0, 0.0), (0.5, tiny)]]);
+    }
+
+    #[test]
+    fn a_log_axis_cuts_lines_where_their_logarithms_cross_its_ends() {
+        let y = Scale {
+            domain: (1.0, 10.0),
+            range: (0.0, 1.0),
+            log: true,
+        };
+        let log = |a, b| y.gap(a, b);
+        let runs = clip(&[(0.0, 0.1), (1.0, 10.0)], (1.0, 1.0000000005), log);
+        assert!((runs[0][0].0 - 0.5).abs() < 1e-6, "{runs:?}");
+        // Values too close for their own logarithms to differ still cross
+        // an end between them.
+        let (below, above) = (999999.9999999999, 1000000.0000000001);
+        let runs = clip(&[(0.0, below), (1.0, above)], (1e5, 1e6), log);
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0][0], (0.0, below));
+        assert!(
+            (runs[0][1].0 - 0.5).abs() < 0.01 && runs[0][1].1 == 1e6,
+            "{runs:?}"
+        );
     }
 }

@@ -197,11 +197,18 @@ impl Layout {
         };
         let calendar = chart.zone.cloned().unwrap_or_default();
         let sample = font::width(&calendar.label(low as i64, chart.format), FONT);
-        let axis = XAxis::new((low, high), (left, bottom), width, fade, &axis_title, |x| {
-            axes::fit_ticks(x, sample, FONT, |count| {
-                axes::time_ticks(low, high, chart.format, count, &calendar)
-            })
-        });
+        let axis = XAxis::new(
+            ((low, high), false),
+            (left, bottom),
+            width,
+            fade,
+            &axis_title,
+            |x| {
+                axes::fit_ticks(x, sample, FONT, |count| {
+                    axes::time_ticks(low, high, chart.format, count, &calendar)
+                })
+            },
+        );
         let x = axis.x;
 
         let shades = chart

@@ -74,6 +74,19 @@ pub(crate) struct TypedColumn {
 }
 
 impl TypedColumn {
+    /// Leaves out the values of the rows given, keeping `integers` true to
+    /// the values left.
+    pub(crate) fn leave_out(&mut self, rows: &[usize]) {
+        if rows.is_empty() {
+            return;
+        }
+        for &r in rows {
+            self.values[r] = None;
+        }
+        self.integers =
+            (self.cells.iter().zip(&self.values)).all(|(cell, v)| v.is_none() || is_integer(cell));
+    }
+
     /// Every row's value of a string column is different.
     pub(crate) fn unique(&self) -> bool {
         self.distinct == self.present

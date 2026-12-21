@@ -199,6 +199,19 @@ def tests [] {
       let error = try { $rows | render linechart --y-max [2026-01-01]; null } catch {|e| $e }
       assert equal $error.msg 'render linechart: --y-max takes numbers, durations and file sizes, not datetime'
     }
+    "--y-log and --x-log draw durations on log scales": {||
+      let rows = 1..6 | each {|i| {size: (10 ** $i), took: ((2 ** $i) * 1ms)} }
+      let chart = $rows | render linechart --x size --y-log --x-log --explain
+      assert equal $chart.options {y_log: true, x_log: true}
+      let dir = mktemp -d
+      let out = $dir | path join c.svg
+      let draw = {|out| $rows | render linechart --x size --y-log --x-log --y-min 1ms --out $out }
+      do $draw $out | ignore
+      let saved = open --raw $out
+      assert ($saved | str contains "\n10ms\n")
+      assert equal $saved (do $draw null | to svg)
+      rm -r $dir
+    }
     "--explain with --out is an error": {||
       let error = try { open $DAILY_USERS | render linechart --explain --out x.png; null } catch {|e| $e }
       assert equal $error.msg "render linechart: --explain can't be used with --out"

@@ -24,6 +24,8 @@ export def "render linechart" [
   --y-title: string     # names the y axis of a chart with one panel, in place of its measures' names; "" leaves it out
   --y-min: any          # where the y axis starts: a number, duration or file size, or a list with one of each kind, such as [0 2sec]
   --y-max: any          # where the y axis ends: a number, duration or file size, or a list with one of each kind, such as [100 2sec]
+  --y-log               # draw the y axis on a log scale, leaving out values at or below 0
+  --x-log               # draw the x axis on a log scale, leaving out rows with x at or below 0
   --explain             # return the chosen columns instead of a chart
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
   --theme: string       # dark or light (default: the terminal's colors inline, light in files)
@@ -31,7 +33,7 @@ export def "render linechart" [
   --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
   --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
 ]: any -> any {
-  let flags = [] | append (flag x $x) | append (flag y $y) | append (flag by $by) | append (options $title $x_title $legend) | append (flag y-title $y_title) | append (values y-min $y_min) | append (values y-max $y_max)
+  let flags = [] | append (flag x $x) | append (flag y $y) | append (flag by $by) | append (options $title $x_title $legend) | append (flag y-title $y_title) | append (values y-min $y_min) | append (values y-max $y_max) | append (if $y_log { ['--y-log'] } else { [] }) | append (if $x_log { ['--x-log'] } else { [] })
   $in | chart linechart $flags {explain: $explain, out: $out, theme: $theme, height: $height, detect: (not $no_detect_types), verbose: $verbose}
 }
 

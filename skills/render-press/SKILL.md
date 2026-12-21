@@ -43,8 +43,9 @@ differ by chart, with examples.
    columns are right, `--title` can say what the chart shows; `--out` then
    prints the title in place of the summary. `--x-title` renames the x axis,
    and `--legend none` leaves out the legend. In a line chart, `--y-title`
-   names the y axis, and `--y-min` and `--y-max` set its range, such as
-   `--y-min 0`.
+   names the y axis, `--y-min` and `--y-max` set its range, such as
+   `--y-min 0`, and `--y-log` draws it on a log scale, for values that span
+   powers of 10, such as latencies.
 4. Look at the image if you can, then give the user its path. Pass on any
    warnings from stderr: they say what the chart left out, and what in the
    data could mislead.

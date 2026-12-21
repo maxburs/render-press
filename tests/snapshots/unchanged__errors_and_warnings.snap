@@ -195,6 +195,28 @@ wrote chart.svg (linechart: x=started_at, y=duration_s, by=pipeline · branch ·
 render linechart: ignored: run_id, finished_at
 render linechart: warning: left out 23 lines: build · feature/search · succeeded · pull_request, build · fix/retry-timeouts · succeeded · pull_request, nightly · main · succeeded · manual, test · docs/readme · succeeded · pull_request, test · feature/search · failed · pull_request, …
 
+=== render linechart --x-log synthetic/daily-users.csv
+exit: 1
+--- stdout
+--- stderr
+render linechart: --x-log needs an x of numbers or durations, but date is a datetime column
+help: columns: date (datetime), platform (string), release (number), active_users (number)
+
+=== render linechart --y-log --y-min 0 synthetic/daily-users.csv
+exit: 1
+--- stdout
+--- stderr
+render linechart: --y-min 0 isn't above 0, as a log scale needs
+
+=== render linechart --verbose --y-log --x-log --y-max 100 --out chart.svg < "x,v\n-1,2\n1,0\n2,5\n3,2000\n"
+exit: 0
+--- stdout
+wrote chart.svg (linechart: x=x, y=v, 4 rows)
+--- stderr
+render linechart: 1 point of v above 100
+render linechart: warning: left out 1 row with x at or below 0, which a log scale can't show
+render linechart: warning: left out 1 point of v at or below 0, which a log scale can't show
+
 === render linechart --no-detect-types --explain synthetic/daily-users.csv
 exit: 1
 --- stdout

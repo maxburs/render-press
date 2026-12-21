@@ -12,11 +12,11 @@ source is organized so each chart has a folder of its own, as an
 out, then drawn as a scene of shapes that our own code writes as SVG, as
 another [RFC](docs/rfc/2026-12-20-scene/README.md) decided, as the base for
 the next charts and chart options. Every chart takes a title, an x axis title
-and a choice of legend, and line charts a y axis title and range, as an
-[RFC](docs/rfc/2026-12-20-chart-options/README.md) decided. What's next is in
-the [backlog](docs/backlog.md), in order, and what else might be built is in
-the [ideas](docs/ideas.md). The decisions and the research behind them are in
-[docs/](docs/README.md).
+and a choice of legend, and line charts a y axis title, a range and log
+scales, as an [RFC](docs/rfc/2026-12-20-chart-options/README.md) decided.
+What's next is in the [backlog](docs/backlog.md), in order, and what else
+might be built is in the [ideas](docs/ideas.md). The decisions and the
+research behind them are in [docs/](docs/README.md).
 
 ## Install
 
@@ -93,7 +93,8 @@ Every chart takes `--title`, `--x-title` to rename the x axis, and
 `--legend none` to leave the legend out. Line charts take `--y-title`, and
 `--y-min` and `--y-max` for the y axis's range. These take one value each, not
 a list, and are repeated for each kind of measure, such as
-`--y-max 100 --y-max 2sec`; in Nushell, they take a list. `render --help` and
+`--y-max 100 --y-max 2sec`; in Nushell, they take a list. `--y-log` and
+`--x-log` draw an axis on a log scale. `render --help` and
 `render <chart> --help` say how it reads tables and picks columns, what each
 flag does, what it does when it can't draw inline, and when it warns.
 

@@ -116,6 +116,12 @@ Options:
       --y-max <VALUE>
           Where the y axis ends, such as 100, 2sec or 10MB; repeat for each kind of measure
 
+      --y-log
+          Draws the y axis on a log scale, leaving out values at or below 0
+
+      --x-log
+          Draws the x axis on a log scale, leaving out rows with x at or below 0
+
       --explain
           Print the chosen columns as JSON instead of drawing
 
@@ -164,10 +170,16 @@ CSV or JSON are numbers, even when named with a unit, such as took_ms, so
 their range is a number in that unit: --y-max 2000, not --y-max 2sec.
 Durations and file sizes come from Nushell.
 
+--y-log and --x-log draw an axis on a log scale, for values that span powers
+of 10. With --y-log, every panel but a bool's is on one, and the numbers share
+a panel. --x-log needs an x of numbers or durations. A log scale can't show
+values at or below 0, so they're left out, with a warning that counts them.
+
 Examples:
   render linechart daily-users.csv
   render linechart --y active_users --by platform daily-users.csv
   render linechart --title 'Daily users' --y-max 20000 daily-users.csv
+  render linechart --y-log request-latency.csv
   render linechart --out users.png daily-users.csv
 --- stderr
 
@@ -191,6 +203,8 @@ Options:
       --y-title <TEXT>   Names the y axis of a chart with one panel, in place of its measures' names; "" leaves it out
       --y-min <VALUE>    Where the y axis starts, such as 0, -5, 2sec or 10MB; repeat for each kind of measure
       --y-max <VALUE>    Where the y axis ends, such as 100, 2sec or 10MB; repeat for each kind of measure
+      --y-log            Draws the y axis on a log scale, leaving out values at or below 0
+      --x-log            Draws the x axis on a log scale, leaving out rows with x at or below 0
       --explain          Print the chosen columns as JSON instead of drawing
       --out <OUT>        Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
       --theme <THEME>    dark or light [default: the terminal's colors inline, light for --out]

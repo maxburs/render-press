@@ -213,6 +213,21 @@ fn errors_and_warnings() {
             vec!["linechart", "--verbose", "--out", "chart.svg", &runs],
             b"",
         ),
+        (vec!["linechart", "--x-log", &users], b""),
+        (vec!["linechart", "--y-log", "--y-min", "0", &users], b""),
+        (
+            vec![
+                "linechart",
+                "--verbose",
+                "--y-log",
+                "--x-log",
+                "--y-max",
+                "100",
+                "--out",
+                "chart.svg",
+            ],
+            b"x,v\n-1,2\n1,0\n2,5\n3,2000\n",
+        ),
         (
             vec!["linechart", "--no-detect-types", "--explain", &users],
             b"",

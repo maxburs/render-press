@@ -7,6 +7,10 @@ use super::typed::parse_number;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Unit {
+    #[serde(rename = "ns")]
+    Nanoseconds,
+    #[serde(rename = "µs")]
+    Microseconds,
     #[serde(rename = "ms")]
     Milliseconds,
     #[serde(rename = "s")]
@@ -32,6 +36,8 @@ pub(crate) enum Unit {
 impl Unit {
     pub(crate) fn name(self) -> &'static str {
         match self {
+            Unit::Nanoseconds => "ns",
+            Unit::Microseconds => "µs",
             Unit::Milliseconds => "ms",
             Unit::Seconds => "s",
             Unit::Minutes => "min",
@@ -48,6 +54,8 @@ impl Unit {
     /// Nanoseconds or bytes in one of this unit.
     pub(crate) fn size(self) -> f64 {
         match self {
+            Unit::Nanoseconds => 1.0,
+            Unit::Microseconds => 1e3,
             Unit::Milliseconds => 1e6,
             Unit::Seconds => 1e9,
             Unit::Minutes => 60e9,
@@ -89,6 +97,23 @@ impl Unit {
         .find(|u| bytes >= u.size())
         .unwrap_or(Unit::Bytes)
     }
+
+    /// The units a log axis's tick labels take, largest first: those that
+    /// powers of 10 of nanoseconds or bytes are whole numbers of.
+    pub(crate) const LOG_DURATIONS: [Unit; 4] = [
+        Unit::Seconds,
+        Unit::Milliseconds,
+        Unit::Microseconds,
+        Unit::Nanoseconds,
+    ];
+    pub(crate) const LOG_FILESIZES: [Unit; 6] = [
+        Unit::Petabytes,
+        Unit::Terabytes,
+        Unit::Gigabytes,
+        Unit::Megabytes,
+        Unit::Kilobytes,
+        Unit::Bytes,
+    ];
 }
 
 /// A value given on the command line, such as a y range's end: a number, a

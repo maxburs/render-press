@@ -587,3 +587,140 @@ fn explain_lists_the_y_options_given() {
         ]
     );
 }
+
+fn logs(by: &[&str], y_log: bool, x_log: bool) -> Request {
+    Request::Linechart(linechart::Flags {
+        x: x_log.then(|| "x".to_owned()),
+        by: by.iter().map(|s| s.to_string()).collect(),
+        y_log,
+        x_log,
+        ..Default::default()
+    })
+}
+
+#[test]
+fn a_log_scale_leaves_out_values_at_or_below_0_before_picking_lines() {
+    // 11 series, one more than fit. Its negative value ranks them in the
+    // order first seen, but a log scale leaves it out first, so they're
+    // ranked by total, and neg is left out.
+    let mut csv = String::from("t,host,v\n1,neg,-5\n");
+    for i in 1..=10 {
+        csv.push_str(&format!("1,h{i},{i}\n"));
+    }
+    let plain = plan_csv(&csv, logs(&["host"], false, false)).unwrap();
+    assert_eq!(explain(&plain)["left_out"], "h10");
+    let log = plan_csv(&csv, logs(&["host"], true, false)).unwrap();
+    assert_eq!(explain(&log)["left_out"], "neg");
+    // Only the points left out of the lines drawn are counted.
+    assert_eq!(log.warnings(), ["left out 1 line: neg"]);
+    csv.push_str("2,h10,0\n3,h10,-1\n");
+    let log = plan_csv(&csv, logs(&["host"], true, false)).unwrap();
+    assert_eq!(
+        log.warnings(),
+        [
+            "left out 1 line: neg",
+            "left out 2 points of v at or below 0, which a log scale can't show"
+        ]
+    );
+}
+
+#[test]
+fn a_log_scale_puts_numbers_in_one_panel_and_keeps_one_with_no_points() {
+    let csv = "t,big,small,none,up\n1,1000,0.5,0,true\n2,2000,-1,-3,false\n";
+    let request = Request::Linechart(linechart::Flags {
+        y: ["big", "small", "none", "up"].map(str::to_owned).to_vec(),
+        y_log: true,
+        ..Default::default()
+    });
+    let plan = plan_csv(csv, request).unwrap();
+    assert_eq!(explain(&plan)["panels"], "big, small, none | up");
+    assert_eq!(
+        plan.warnings(),
+        ["left out 3 points at or below 0, which a log scale can't show: 1 of small, 2 of none"]
+    );
+    // Durations stay in nanoseconds, each tick getting its own unit.
+    let plan = plan_csv(TOOK, logs(&[], true, false)).unwrap();
+    assert_eq!(explain(&plan)["units"], "took: ns");
+}
+
+#[test]
+fn an_x_log_scale_needs_numbers_or_durations_above_0() {
+    let fails = |csv: &str, x: Option<&str>| {
+        let request = Request::Linechart(linechart::Flags {
+            x: x.map(str::to_owned),
+            x_log: true,
+            ..Default::default()
+        });
+        plan_csv(csv, request).unwrap_err().message
+    };
+    assert_eq!(
+        fails("v\n1\n2\n", None),
+        "--x-log needs an x of numbers or durations, not the row number; name one with --x"
+    );
+    assert_eq!(
+        fails("t,v\n2026-01-01T00:00:00Z,1\n", None),
+        "--x-log needs an x of numbers or durations, but t is a datetime column"
+    );
+    assert_eq!(
+        fails("x,v\n0,1\n-2,2\n", Some("x")),
+        "--x-log leaves nothing to draw: no x is above 0"
+    );
+    // Rows left out are counted apart from those with no x.
+    let plan = plan_csv("x,v\n0,1\n,2\n1,3\n10,4\n", logs(&[], false, true)).unwrap();
+    assert_eq!(
+        plan.warnings(),
+        [
+            "left out 1 row with no x",
+            "left out 1 row with x at or below 0, which a log scale can't show"
+        ]
+    );
+    assert_eq!(explain(&plan)["options"], json!({"x_log": true}));
+
+    // It needs a point left, not only an x.
+    assert_eq!(
+        fails("x,v\n0,10\n1,\n", Some("x")),
+        "--x-log leaves nothing to draw: no row with x above 0 has a value"
+    );
+}
+
+#[test]
+fn what_a_log_scale_leaves_out_doesnt_rank_lines() {
+    // A row left out for its x takes its measures with it: a has no point
+    // left, so it'"'"'s the one of 11 measures left out.
+    let csv = "x,a,b,c,d,e,f,g,h,i,j,k\n0,100,0,0,0,0,0,0,0,0,0,0\n1,0,1,1,1,1,1,1,1,1,1,1\n";
+    let plan = plan_csv(csv, logs(&[], true, true)).unwrap();
+    assert_eq!(explain(&plan)["y_left_out"], "a");
+    // Series with no points left go after those with some, even when
+    // they'"'"'re ranked in the order first seen.
+    let request = Request::Linechart(linechart::Flags {
+        y: ["a", "b", "c", "d", "e", "f"].map(str::to_owned).to_vec(),
+        by: vec!["g".to_owned()],
+        y_log: true,
+        ..Default::default()
+    });
+    let plan = plan_csv("g,a,b,c,d,e,f\nA,0,0,0,0,0,0\nB,1.5,1,1,1,1,1\n", request).unwrap();
+    assert_eq!(explain(&plan)["left_out"], "A");
+}
+
+#[test]
+fn rows_with_no_x_dont_rank_lines() {
+    let flags = |x_log| {
+        Request::Linechart(linechart::Flags {
+            x: Some("x".to_owned()),
+            x_log,
+            ..Default::default()
+        })
+    };
+    // Only k has a value in a row with an x, so it's kept and the last of
+    // the empty ones is left out.
+    let csv = "x,a,b,c,d,e,f,g,h,i,j,k\n,1,1,1,1,1,1,1,1,1,1,\n1,,,,,,,,,,,1\n";
+    for x_log in [false, true] {
+        let plan = plan_csv(csv, flags(x_log)).unwrap();
+        assert_eq!(explain(&plan)["y_left_out"], "j", "x_log: {x_log}");
+    }
+    // A decimal in a row left out doesn't stop the rest adding up, so
+    // measures are ranked by total.
+    let csv = "x,a,b,c,d,e,f,g,h,i,j,k\n0,0.5,0,0,0,0,0,0,0,0,0,0\n1,1,2,3,4,5,6,7,8,9,10,11\n";
+    let plan = plan_csv(csv, flags(true)).unwrap();
+    assert_eq!(explain(&plan)["y_left_out"], "a");
+}

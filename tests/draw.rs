@@ -948,3 +948,133 @@ fn points_far_past_the_range_or_just_past_it_are_left_out() {
     let plan = line_range(csv, None, &[], &[Quantity::Number(1_000_000.0)]);
     assert_eq!(plan.svg(&Style::saved()).matches("<circle").count(), 1);
 }
+
+fn line_log(bytes: &[u8], x: Option<&str>, y_log: bool, x_log: bool, y_max: &[Quantity]) -> Plan {
+    let request = Request::Linechart(linechart::Flags {
+        x: x.map(str::to_owned),
+        y_max: y_max.to_vec(),
+        y_log,
+        x_log,
+        ..Default::default()
+    });
+    plan_request(bytes, &request)
+}
+
+/// The labels in line with `label`: on its right if `right`, else on its
+/// baseline, in order.
+fn in_line_with<'a>(svg: &'a str, label: &str, right: bool) -> Vec<&'a str> {
+    let all = texts(svg);
+    let at = all.iter().find(|t| t.2 == label).unwrap();
+    all.iter()
+        .filter(|t| if right { t.0 == at.0 } else { t.1 == at.1 })
+        .map(|t| t.2)
+        .collect()
+}
+
+#[test]
+fn a_log_axis_has_powers_of_10_around_its_values() {
+    let svg = line_log(b"x,v\n0,100\n1,100\n", None, true, false, &[]).svg(&Style::saved());
+    assert_eq!(in_line_with(&svg, "100", true), ["10", "100", "1,000"]);
+    // Values within one power get 1, 2 and 5 between.
+    let csv = b"x,v\n0,1.2\n1,2.5\n2,3.1\n";
+    let svg = line_log(csv, None, true, false, &[]).svg(&Style::saved());
+    assert_eq!(in_line_with(&svg, "2", true), ["1", "2", "5", "10"]);
+    // Within a narrower range than that, the ticks are even.
+    let csv = b"x,v\n0,1.1\n1,1.5\n";
+    let request = Request::Linechart(linechart::Flags {
+        y_min: vec![Quantity::Number(1.1)],
+        y_max: vec![Quantity::Number(1.5)],
+        y_log: true,
+        ..Default::default()
+    });
+    let svg = plan_request(csv, &request).svg(&Style::saved());
+    assert_eq!(
+        in_line_with(&svg, "1.3", true),
+        ["1.1", "1.2", "1.3", "1.4", "1.5"]
+    );
+}
+
+#[test]
+fn a_log_axis_gives_each_tick_its_own_unit() {
+    let svg = line_log(TOOK, None, true, false, &[]).svg(&Style::saved());
+    assert_eq!(in_line_with(&svg, "2s", true), ["1s", "2s", "5s", "10s"]);
+    let shown: Vec<&str> = texts(&svg).into_iter().map(|t| t.2).collect();
+    assert!(shown.contains(&"took"));
+    assert!(!shown.iter().any(|t| t.contains("(s)")));
+
+    // A panel with no points above 0 still gets an axis, below the
+    // numbers'"'"' one.
+    let zero = br#"{"render-press": "table",
+      "columns": [{"name": "run", "type": "int"}, {"name": "took", "type": "duration"}, {"name": "n", "type": "int"}],
+      "rows": [{"run": 1, "took": 0, "n": 5}, {"run": 2, "took": 0, "n": 50}]}"#;
+    let svg = line_log(zero, None, true, false, &[]).svg(&Style::saved());
+    assert_eq!(
+        in_line_with(&svg, "1ns", true),
+        ["1", "10", "100", "1ns", "2ns", "5ns", "10ns"]
+    );
+}
+
+#[test]
+fn a_log_axis_with_given_ends_cuts_lines_at_them() {
+    let csv = b"x,v\n0,1\n1,10000\n2,10\n3,100\n";
+    let svg = line_log(csv, None, true, false, &[Quantity::Number(1000.0)]).svg(&Style::saved());
+    assert_eq!(in_line_with(&svg, "1", true), ["1", "10", "100", "1,000"]);
+    let lines = polylines(&svg);
+    assert_eq!(lines.iter().map(Vec::len).collect::<Vec<_>>(), [2, 3]);
+    // The points at 10 and 100 give the scale, and the line to 10,000
+    // stops a power above 100, at 1,000.
+    let (ten, hundred) = (lines[1][1].1, lines[1][2].1);
+    assert!((lines[0][1].1 - (hundred - (ten - hundred))).abs() < 0.01);
+    assert_eq!(lines[1][0].1, lines[0][1].1);
+
+    // Points just past an end, too close to it for their logarithms to
+    // differ, are still past it.
+    let csv = b"x,v\n0,1000000.0000000001\n1,1000000.0000000001\n2,5\n";
+    let svg = line_log(csv, None, true, false, &[Quantity::Number(1e6)]).svg(&Style::saved());
+    assert_eq!(
+        polylines(&svg).iter().map(Vec::len).collect::<Vec<_>>(),
+        [2]
+    );
+}
+
+#[test]
+fn an_x_log_axis_spaces_powers_of_10_evenly() {
+    let csv = b"x,v\n1,1\n10,2\n100,3\n1000,4\n";
+    let svg = line_log(csv, Some("x"), false, true, &[]).svg(&Style::saved());
+    assert_eq!(in_line_with(&svg, "10", false), ["1", "10", "100", "1,000"]);
+    let line = &polylines(&svg)[0];
+    let steps: Vec<f64> = line.windows(2).map(|p| p[1].0 - p[0].0).collect();
+    assert!(
+        steps.iter().all(|s| (s - steps[0]).abs() < 0.01),
+        "{steps:?}"
+    );
+}
+
+#[test]
+fn a_line_chart_with_every_option() {
+    let latency = br#"{"render-press": "table",
+      "columns": [{"name": "size", "type": "int"}, {"name": "p50", "type": "duration"}, {"name": "p99", "type": "duration"}],
+      "rows": [
+        {"size": 100, "p50": 2000000, "p99": 5000000},
+        {"size": 1000, "p50": 3000000, "p99": 9000000},
+        {"size": 10000, "p50": 8000000, "p99": 30000000},
+        {"size": 100000, "p50": 40000000, "p99": 150000000},
+        {"size": 1000000, "p50": 200000000, "p99": 700000000},
+        {"size": 10000000, "p50": 900000000, "p99": 3000000000}
+      ]}"#;
+    let request = Request::Linechart(linechart::Flags {
+        x: Some("size".to_owned()),
+        options: ChartOptions {
+            title: Some("Request latency by payload size".to_owned()),
+            x_title: Some("Payload (bytes)".to_owned()),
+            legend: Some(LegendPlace::None),
+        },
+        y_title: Some("Latency".to_owned()),
+        y_min: vec![Quantity::Duration(1_000_000.0)],
+        y_max: vec![Quantity::Duration(1_000_000_000.0)],
+        y_log: true,
+        x_log: true,
+        ..Default::default()
+    });
+    insta::assert_snapshot!(plan_request(latency, &request).svg(&Style::saved()));
+}

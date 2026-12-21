@@ -1,4 +1,5 @@
-//! The options only a line chart takes: the y axis's title and range.
+//! The options only a line chart takes: the y axis's title and range, and
+//! log scales.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -7,7 +8,7 @@ use crate::plan::Error;
 use crate::plan::typed::Kind;
 use crate::plan::units::{Quantity, Unit};
 
-/// The y axis's options, as the plan keeps them.
+/// The axes' options, as the plan keeps them.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Axes {
     /// Names the y axis in place of its measures; empty leaves the title
@@ -18,6 +19,12 @@ pub(crate) struct Axes {
     pub(crate) y_min: Ends,
     #[serde(default, skip_serializing_if = "Ends::is_empty")]
     pub(crate) y_max: Ends,
+    /// Draw y on a log scale, except in bool panels.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) y_log: bool,
+    /// Draw x on a log scale.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) x_log: bool,
 }
 
 /// The kinds of measure a range can be given for, as named in messages.
@@ -123,13 +130,16 @@ impl Axes {
 
     pub(crate) fn new(
         y_title: Option<&str>,
-        y_min: &[Quantity],
-        y_max: &[Quantity],
+        (y_min, y_max): (&[Quantity], &[Quantity]),
+        y_log: bool,
+        x_log: bool,
     ) -> Result<Axes, Error> {
         let axes = Axes {
             y_title: y_title.map(str::to_owned),
             y_min: Ends::new("--y-min", y_min)?,
             y_max: Ends::new("--y-max", y_max)?,
+            y_log,
+            x_log,
         };
         // A range given for one kind is checked now. One that only bare
         // zeros give is checked once the chart's kinds are known.
@@ -142,6 +152,21 @@ impl Axes {
     /// drawn.
     pub(crate) fn check(&self, drawn: impl Fn(Kind) -> bool) -> Result<(), Error> {
         for (kind, _) in KINDS.into_iter().filter(|(kind, _)| drawn(*kind)) {
+            for (flag, ends) in [("--y-min", &self.y_min), ("--y-max", &self.y_max)] {
+                if let Some(v) = ends.get(kind)
+                    && self.y_log
+                    && v <= 0.0
+                {
+                    let v = if ends.own(kind).is_some() {
+                        text(kind, v)
+                    } else {
+                        "0".to_owned()
+                    };
+                    return Err(error(format!(
+                        "{flag} {v} isn't above 0, as a log scale needs"
+                    )));
+                }
+            }
             let (Some(low), Some(high)) = (self.y_min.get(kind), self.y_max.get(kind)) else {
                 continue;
             };
@@ -167,9 +192,10 @@ impl Axes {
     }
 
     /// Whether every number shares a panel: a number `--y-max` sets each
-    /// one's top, which is what splitting them by size gave them.
+    /// one's top, and a log scale shows each one's size, which is what
+    /// splitting them by size gave them.
     pub(crate) fn one_number_panel(&self) -> bool {
-        self.y_max.get(Kind::Number).is_some()
+        self.y_log || self.y_max.get(Kind::Number).is_some()
     }
 
     /// Warnings about options that have nothing to apply to: a range end
@@ -205,6 +231,11 @@ impl Axes {
         for (name, ends) in [("y_min", &self.y_min), ("y_max", &self.y_max)] {
             if !ends.is_empty() {
                 out.insert(name.into(), json!(ends.texts().join(", ")));
+            }
+        }
+        for (name, log) in [("y_log", self.y_log), ("x_log", self.x_log)] {
+            if log {
+                out.insert(name.into(), json!(true));
             }
         }
     }
@@ -258,7 +289,7 @@ mod tests {
 
     #[test]
     fn a_bare_zero_sets_the_kinds_without_a_value_of_their_own() {
-        let axes = Axes::new(None, &[Number(0.0), Duration(1e9)], &[]).unwrap();
+        let axes = Axes::new(None, (&[Number(0.0), Duration(1e9)], &[]), false, false).unwrap();
         assert_eq!(
             axes.y_range(Kind::Duration, Some(Unit::Seconds)),
             (Some(1.0), None)
@@ -269,13 +300,13 @@ mod tests {
         assert_eq!(axes.y_min.get(Kind::Bool), None);
         // It gives way to another number, in either order.
         for values in [[Number(0.0), Number(5.0)], [Number(5.0), Number(0.0)]] {
-            let axes = Axes::new(None, &values, &[]).unwrap();
+            let axes = Axes::new(None, (&values, &[]), false, false).unwrap();
             assert_eq!(axes.y_min.get(Kind::Number), Some(5.0));
         }
         // And never warns of kinds the chart doesn't have.
-        let zero = Axes::new(None, &[Number(0.0)], &[]).unwrap();
+        let zero = Axes::new(None, (&[Number(0.0)], &[]), false, false).unwrap();
         assert_eq!(zero.warnings(&[Kind::Bool], 1), [] as [String; 0]);
-        let five = Axes::new(None, &[Number(5.0)], &[]).unwrap();
+        let five = Axes::new(None, (&[Number(5.0)], &[]), false, false).unwrap();
         assert_eq!(
             five.warnings(&[Kind::Bool], 1),
             ["--y-min 5 matches no panel: the chart has no numbers"]
@@ -284,7 +315,9 @@ mod tests {
 
     #[test]
     fn each_kind_takes_one_value_and_a_range_that_goes_up() {
-        let fails = |min: &[Quantity], max: &[Quantity]| Axes::new(None, min, max).unwrap_err();
+        let fails = |min: &[Quantity], max: &[Quantity]| {
+            Axes::new(None, (min, max), false, false).unwrap_err()
+        };
         let two = fails(&[Filesize(1e6), Filesize(2e6)], &[]);
         assert_eq!(
             two.message,
@@ -294,7 +327,15 @@ mod tests {
         // A bare 0 sets the durations' top below their bottom.
         let up = fails(&[Duration(1e9)], &[Number(0.0)]);
         assert_eq!(up.message, "--y-min 1 s isn't below --y-max 0 s");
-        assert!(Axes::new(None, &[Number(-5.0)], &[Number(-1.0), Duration(1e9)]).is_ok());
+        assert!(
+            Axes::new(
+                None,
+                (&[Number(-5.0)], &[Number(-1.0), Duration(1e9)]),
+                false,
+                false,
+            )
+            .is_ok()
+        );
         let wide = fails(&[Number(-1e308)], &[Number(1e308)]);
         assert!(wide.message.ends_with("are too far apart to draw"));
         let nan = fails(&[], &[Number(f64::NAN)]);
@@ -305,12 +346,35 @@ mod tests {
     fn bare_zeros_at_both_ends_fail_only_for_a_kind_drawn() {
         let axes = Axes::new(
             None,
-            &[Number(0.0), Number(-5.0)],
-            &[Number(0.0), Duration(2e9)],
+            (&[Number(0.0), Number(-5.0)], &[Number(0.0), Duration(2e9)]),
+            false,
+            false,
         );
         let axes = axes.unwrap();
         assert!(axes.check(|kind| kind != Kind::Filesize).is_ok());
         let sizes = axes.check(|kind| kind == Kind::Filesize).unwrap_err();
         assert_eq!(sizes.message, "--y-min 0 B isn't below --y-max 0 B");
+    }
+
+    #[test]
+    fn a_log_scale_needs_given_ends_above_0() {
+        let log = |min: &[Quantity], max: &[Quantity]| Axes::new(None, (min, max), true, false);
+        let below = log(&[Duration(-1e9)], &[]).unwrap_err();
+        assert_eq!(
+            below.message,
+            "--y-min -1 s isn't above 0, as a log scale needs"
+        );
+        // A bare 0 fails only for a kind drawn, as it does without a log
+        // scale.
+        let zero = log(&[Number(0.0), Duration(1e6)], &[]).unwrap();
+        assert!(zero.check(|kind| kind == Kind::Duration).is_ok());
+        let numbers = zero.check(|kind| kind == Kind::Number).unwrap_err();
+        assert_eq!(
+            numbers.message,
+            "--y-min 0 isn't above 0, as a log scale needs"
+        );
+        assert!(log(&[Number(0.5)], &[Number(2.0)]).is_ok());
+        // Numbers then share one panel.
+        assert!(log(&[], &[]).unwrap().one_number_panel());
     }
 }

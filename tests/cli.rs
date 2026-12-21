@@ -246,6 +246,12 @@ fn a_plan_draws_the_same_through_render_draw() {
       "columns": [{"name": "run", "type": "int"}, {"name": "took", "type": "duration"}],
       "rows": [{"run": 1, "took": 218000000000}, {"run": 2, "took": 218000000000}]}"#;
     drawn_both_ways(None, &["--y-min", "218sec"], Some(took));
+
+    // And so do log scales, with the points they leave out.
+    let csv = b"x,v,w\n0,1,1\n1,-2,3\n10,30,0\n100,400,5\n1000,2,6\n";
+    let log = ["--x", "x", "--y-log", "--x-log", "--y-max", "100"];
+    let svg = drawn_both_ways(None, &[&options[..6], &log].concat(), Some(csv));
+    assert!(svg.contains("\n1,000\n</text>"));
 }
 
 /// The SVG of a line chart drawn from its saved plan, after checking it's

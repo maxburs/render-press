@@ -1,5 +1,5 @@
-//! Axis scales: round-number ticks for numbers, and ticks on calendar
-//! boundaries for times.
+//! Axis scales: round-number ticks for numbers, ticks on powers of 10 for
+//! log scales, and ticks on calendar boundaries for times.
 
 use jiff::civil::{Date, Weekday};
 use jiff::tz::AmbiguousOffset;
@@ -9,26 +9,51 @@ use super::theme::Colors;
 use crate::kit::scene::font;
 use crate::kit::scene::{Anchor, Canvas};
 use crate::plan::Zone;
+use crate::plan::units::Unit;
 
-/// Maps values from a domain onto pixels.
+/// Maps values from a domain onto pixels: evenly, or on a log scale by
+/// their logarithms.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Linear {
+pub(crate) struct Scale {
     pub(crate) domain: (f64, f64),
     pub(crate) range: (f64, f64),
+    pub(crate) log: bool,
 }
 
-impl Linear {
+impl Scale {
     pub(crate) fn map(&self, v: f64) -> f64 {
         let (d0, d1) = self.domain;
         let (r0, r1) = self.range;
-        if d1 == d0 {
-            (r0 + r1) / 2.0
-        } else if (d1 - d0).is_finite() {
-            r0 + (v - d0) / (d1 - d0) * (r1 - r0)
+        // Halved, so a domain wider than the largest float still maps.
+        let half = if self.gap(d0, d1).is_finite() {
+            1.0
         } else {
-            // Halved, so a domain wider than the largest float still maps.
-            r0 + (v / 2.0 - d0 / 2.0) / (d1 / 2.0 - d0 / 2.0) * (r1 - r0)
+            0.5
+        };
+        let span = self.gap(d0 * half, d1 * half);
+        if span == 0.0 {
+            (r0 + r1) / 2.0
+        } else {
+            r0 + self.gap(d0 * half, v * half) / span * (r1 - r0)
         }
+    }
+
+    /// How far `b` is past `a` where the scale is even: their difference,
+    /// or on a log scale the logarithm of their ratio.
+    pub(crate) fn gap(&self, a: f64, b: f64) -> f64 {
+        if self.log { ln_ratio(b, a) } else { b - a }
+    }
+}
+
+/// The natural logarithm of `b / a`, for positive values, exact enough to
+/// tell apart values too close for their own logarithms to differ.
+fn ln_ratio(b: f64, a: f64) -> f64 {
+    if (0.5..=2.0).contains(&(b / a)) {
+        // Exact, as the values are within a factor of 2.
+        let d = b - a;
+        (d / a).ln_1p()
+    } else {
+        b.ln() - a.ln()
     }
 }
 
@@ -42,7 +67,7 @@ const TICK: f64 = 5.0;
 
 /// The x axis under a chart's plots: its scale, its ticks, and its title.
 pub(crate) struct XAxis {
-    pub(crate) x: Linear,
+    pub(crate) x: Scale,
     /// Where the plots end, which leaves room for the last tick's label.
     pub(crate) right: f64,
     /// The bottom of the plots, where the axis starts.
@@ -59,22 +84,23 @@ impl XAxis {
         TICK + ROW + title + 2.0
     }
 
-    /// An axis over `domain` for a chart `width` wide, whose plots start at
-    /// `left` and end `bottom`. The scale ends `fade` short of the plots.
-    /// `ticks` gives the ticks along a scale. An empty `title` leaves the
-    /// title out.
+    /// An axis over `domain`, on a log scale if `log`, for a chart `width`
+    /// wide, whose plots start at `left` and end `bottom`. The scale ends
+    /// `fade` short of the plots. `ticks` gives the ticks along a scale. An
+    /// empty `title` leaves the title out.
     pub(crate) fn new(
-        domain: (f64, f64),
+        (domain, log): ((f64, f64), bool),
         (left, bottom): (f64, f64),
         width: f64,
         fade: f64,
         title: &str,
-        ticks: impl Fn(&Linear) -> Vec<(f64, String)>,
+        ticks: impl Fn(&Scale) -> Vec<(f64, String)>,
     ) -> XAxis {
         let mut right = width - PAD;
-        let mut x = Linear {
+        let mut x = Scale {
             domain,
             range: (left, right - fade),
+            log,
         };
         let mut labels = Vec::new();
         // Leave room for the last tick label, which is centered on its tick.
@@ -136,7 +162,7 @@ impl XAxis {
 /// starting from enough for labels about `sample` wide. `make` gives about
 /// `count` ticks.
 pub(crate) fn fit_ticks(
-    x: &Linear,
+    x: &Scale,
     sample: f64,
     size: f64,
     make: impl Fn(usize) -> Vec<(f64, String)>,
@@ -244,12 +270,155 @@ pub(crate) fn number_ticks(low: f64, high: f64, step: f64) -> Vec<f64> {
     ticks
 }
 
+/// The power of 10 with exponent `k`, read rather than multiplied so it's
+/// the float nearest it.
+fn power(k: i32) -> f64 {
+    format!("1e{k}").parse().unwrap_or(f64::NAN)
+}
+
+/// The exponent of the largest power of 10 at or below `v`, above 0.
+fn power_below(v: f64) -> i32 {
+    let k = (v.log10().floor() as i32).clamp(-400, 400);
+    if power(k) > v {
+        k - 1
+    } else if power(k + 1) <= v {
+        k + 1
+    } else {
+        k
+    }
+}
+
+/// The exponent of the smallest power of 10 at or above `v`, above 0.
+fn power_above(v: f64) -> i32 {
+    let k = power_below(v);
+    if power(k) < v { k + 1 } else { k }
+}
+
+/// A log axis's ends: those given, `min` and `max`, and otherwise the
+/// powers of 10 at or past `values`, the extent of the values inside the
+/// range. Where that leaves no room, each end not given goes a power of 10
+/// further, and with no values and no ends the axis runs from 1 to 10.
+pub(crate) fn log_domain(
+    values: Option<(f64, f64)>,
+    (min, max): (Option<f64>, Option<f64>),
+) -> (f64, f64) {
+    let (Some(low), Some(high)) = (
+        min.or(values.map(|v| v.0)).or(max),
+        max.or(values.map(|v| v.1)).or(min),
+    ) else {
+        return (1.0, 10.0);
+    };
+    let (below, above) = (power_below(low), power_above(high));
+    // The powers of 10 `further` past those, inside the floats above 0.
+    let ends = |further: i32| {
+        (
+            min.unwrap_or_else(|| power(below - further).max(f64::from_bits(1))),
+            max.unwrap_or_else(|| power(above + further).min(f64::MAX)),
+        )
+    };
+    match ends(0) {
+        (low, high) if low < high => (low, high),
+        _ => ends(1),
+    }
+}
+
+/// About `count` ticks on a log axis from `low` to `high`, each with the
+/// step its label needs. They fall on powers of 10 and, when the axis spans
+/// less than 100 times, on 2 and 5 times each too, or on round values as on
+/// a linear axis when fewer than two of those fit. Too many are thinned.
+pub(crate) fn log_ticks(low: f64, high: f64, count: usize) -> Vec<(f64, f64)> {
+    let count = count.max(2);
+    let inside = |v: f64| v.is_finite() && low * (1.0 - 1e-9) <= v && v <= high * (1.0 + 1e-9);
+    let (first, last) = (power_below(low), power_above(high));
+    // Every nth power, from the one that keeps the most, and then from one
+    // whose exponent divides by n.
+    let thin = |ticks: Vec<(f64, f64, i32)>| -> Vec<(f64, f64)> {
+        let n = ticks.len().div_ceil(count).max(1);
+        let start = (0..n.min(ticks.len()))
+            .max_by_key(|&s| ((ticks.len() - s).div_ceil(n), ticks[s].2 % n as i32 == 0))
+            .unwrap_or(0);
+        ticks
+            .into_iter()
+            .skip(start)
+            .step_by(n)
+            .map(|(v, step, _)| (v, step))
+            .collect()
+    };
+    if high < 100.0 * low {
+        let ticks: Vec<(f64, f64, i32)> = (first..=last)
+            .flat_map(|k| {
+                [1, 2, 5].map(|m| {
+                    let step = power(k).max(f64::from_bits(1));
+                    (format!("{m}e{k}").parse().unwrap_or(f64::NAN), step, k)
+                })
+            })
+            .filter(|t| inside(t.0))
+            .collect();
+        if ticks.len() >= 2 {
+            let powers: Vec<_> = ticks.iter().copied().filter(|t| t.0 == t.1).collect();
+            return if ticks.len() <= count {
+                ticks.into_iter().map(|(v, step, _)| (v, step)).collect()
+            } else if powers.len() >= 2 {
+                thin(powers)
+            } else {
+                let n = ticks.len().div_ceil(count);
+                ticks
+                    .into_iter()
+                    .step_by(n)
+                    .map(|(v, step, _)| (v, step))
+                    .collect()
+            };
+        }
+        let step = nice_step(high - low, count);
+        return number_ticks(low, high, step)
+            .into_iter()
+            .map(|v| (v, step))
+            .collect();
+    }
+    thin(
+        (first..=last)
+            .map(|k| (power(k), power(k), k))
+            .filter(|t| inside(t.0))
+            .collect(),
+    )
+}
+
+/// Labels for ticks on a log axis, each with the decimals its step needs,
+/// that fit in `room` at `size` if they can. With `units`, largest first,
+/// each is in the largest that its step is a whole number of, such as
+/// `100µs` or `1ms`. If any is too wide, they're all in scientific notation.
+pub(crate) fn log_labels(
+    ticks: &[(f64, f64)],
+    units: &[Unit],
+    room: f64,
+    size: f64,
+) -> Vec<String> {
+    let whole = |x: f64| x >= 1.0 - 1e-9 && (x - x.round()).abs() <= 1e-9 * x;
+    let unit_of = |step: f64| {
+        units
+            .iter()
+            .copied()
+            .find(|u| whole(step / u.size()))
+            .or(units.last().copied())
+    };
+    let label = |&(v, step): &(f64, f64), write: fn(f64, f64) -> String| match unit_of(step) {
+        Some(u) => format!("{}{}", write(v / u.size(), step / u.size()), u.name()),
+        None => write(v, step),
+    };
+    let full: Vec<String> = ticks.iter().map(|t| label(t, format_number)).collect();
+    if full.iter().all(|l| font::width(l, size) <= room) {
+        return full;
+    }
+    ticks.iter().map(|t| label(t, scientific)).collect()
+}
+
 /// A number with thousands separators and as many decimals as `step` needs.
 pub(crate) fn format_number(v: f64, step: f64) -> String {
     let decimals = if step >= 1.0 {
         0
     } else {
-        (-step.log10() - 1e-9).ceil() as usize
+        // At most the decimals of the smallest float, for a step of 0.
+        ((-step.log10() - 1e-9).ceil() as usize).min(330)
     };
     let text = format!("{:.*}", decimals, v.abs());
     let (whole, fraction) = text.split_once('.').unwrap_or((&text, ""));
@@ -287,7 +456,7 @@ fn scientific(v: f64, step: f64) -> String {
         return "0".to_owned();
     }
     let digits = |x: f64| (x.abs().log10() + 1e-9).floor();
-    let decimals = (digits(v) - digits(step)).max(0.0) as usize;
+    let decimals = (digits(v) - digits(step)).clamp(0.0, 17.0) as usize;
     let text = format!("{v:.decimals$e}");
     let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
     let mantissa = if mantissa.contains('.') {
@@ -552,9 +721,10 @@ mod tests {
             assert!((high - low).is_finite(), "{values:?} {ends:?}");
             assert!(number_ticks(low, high, step).len() <= 6);
         }
-        let wide = Linear {
+        let wide = Scale {
             domain: (-1e308, 1e308),
             range: (0.0, 100.0),
+            log: false,
         };
         assert_eq!(wide.map(0.0), 50.0);
     }
@@ -700,5 +870,113 @@ mod tests {
             &apia,
         );
         assert_eq!(labels(&days), ["Dec 29", "Dec 31"]);
+    }
+
+    #[test]
+    fn log_domains_reach_the_powers_of_10_past_the_values() {
+        assert_eq!(log_domain(Some((30.0, 70.0)), (None, None)), (10.0, 100.0));
+        assert_eq!(log_domain(Some((0.02, 3e5)), (None, None)), (0.01, 1e6));
+        // Ends given are kept, and those on a power of 10 aren't widened.
+        assert_eq!(
+            log_domain(Some((30.0, 70.0)), (Some(20.0), None)),
+            (20.0, 100.0)
+        );
+        assert_eq!(log_domain(Some((10.0, 100.0)), (None, None)), (10.0, 100.0));
+        // With no room, each end not given goes a power of 10 further.
+        assert_eq!(
+            log_domain(Some((100.0, 100.0)), (None, None)),
+            (10.0, 1000.0)
+        );
+        assert_eq!(log_domain(None, (Some(100.0), None)), (100.0, 1000.0));
+        assert_eq!(log_domain(None, (None, Some(1e-5))), (1e-6, 1e-5));
+        assert_eq!(log_domain(None, (None, None)), (1.0, 10.0));
+        // And stays inside the floats above 0.
+        let (low, high) = log_domain(Some((f64::from_bits(1), f64::MAX)), (None, None));
+        assert_eq!((low, high), (f64::from_bits(1), f64::MAX));
+        let (low, high) = log_domain(Some((1e308, 1e308)), (None, None));
+        assert_eq!((low, high), (1e307, f64::MAX));
+    }
+
+    #[test]
+    fn log_ticks_fall_on_powers_of_10_or_between_them_when_few_fit() {
+        let values = |ticks: Vec<(f64, f64)>| ticks.into_iter().map(|t| t.0).collect::<Vec<_>>();
+        assert_eq!(values(log_ticks(1.0, 1e4, 8)), [1.0, 10.0, 100.0, 1e3, 1e4]);
+        // Thinned to every other power, keeping the most.
+        assert_eq!(values(log_ticks(1.0, 1e6, 5)), [1.0, 100.0, 1e4, 1e6]);
+        assert_eq!(values(log_ticks(10.0, 1e6, 3)), [100.0, 1e4, 1e6]);
+        // Under 100 times: 2 and 5 times each power too.
+        assert_eq!(
+            log_ticks(10.0, 100.0, 5),
+            [(10.0, 10.0), (20.0, 10.0), (50.0, 10.0), (100.0, 100.0)]
+        );
+        assert_eq!(values(log_ticks(1.0, 50.0, 3)), [1.0, 10.0]);
+        // Fewer than two of those: round values, as on a linear axis.
+        let narrow = log_ticks(1.1, 1.5, 5);
+        assert_eq!(narrow.len(), 5);
+        assert!(narrow.iter().all(|&(_, step)| (step - 0.1).abs() < 1e-12));
+        assert_eq!(values(log_ticks(3.0, 30.0, 5)), [5.0, 10.0, 20.0]);
+    }
+
+    #[test]
+    fn log_labels_are_in_the_largest_unit_each_tick_is_a_whole_number_of() {
+        let durations = [
+            Unit::Seconds,
+            Unit::Milliseconds,
+            Unit::Microseconds,
+            Unit::Nanoseconds,
+        ];
+        let ticks: Vec<(f64, f64)> = [1e4, 1e5, 1e6, 1e9, 1e12].map(|v| (v, v)).to_vec();
+        assert_eq!(
+            log_labels(&ticks, &durations, 100.0, 12.0),
+            ["10µs", "100µs", "1ms", "1s", "1,000s"]
+        );
+        let sizes = [Unit::Megabytes, Unit::Kilobytes, Unit::Bytes];
+        assert_eq!(
+            log_labels(&[(1e4, 1e3), (2e4, 1e4), (1e6, 1e6)], &sizes, 100.0, 12.0),
+            ["10kB", "20kB", "1MB"]
+        );
+        // Plain numbers get the decimals they need.
+        assert_eq!(
+            log_labels(&[(0.01, 0.01), (1.0, 1.0), (1e3, 1e3)], &[], 100.0, 12.0),
+            ["0.01", "1", "1,000"]
+        );
+        // A step under a nanosecond stays in nanoseconds.
+        assert_eq!(
+            log_labels(&[(0.5, 0.1)], &durations, 100.0, 12.0),
+            ["0.5ns"]
+        );
+        // Too wide for the room: all in scientific notation.
+        assert_eq!(
+            log_labels(&[(1.0, 1.0), (1e20, 1e20)], &[], 60.0, 12.0),
+            ["1e0", "1e20"]
+        );
+    }
+
+    #[test]
+    fn log_axes_reach_the_smallest_and_largest_floats() {
+        let labels = |values: (f64, f64)| {
+            let (low, high) = log_domain(Some(values), (None, None));
+            let ticks = log_ticks(low, high, 5);
+            assert!(
+                ticks.iter().all(|t| t.0.is_finite() && t.1 > 0.0),
+                "{ticks:?}"
+            );
+            log_labels(&ticks, &[], 60.0, 12.0)
+        };
+        assert_eq!(labels((5e-324, 5e-324)), ["5e−324", "1e−323"]);
+        assert_eq!(labels((1.1e308, 1.1e308)).len(), 4);
+        assert_eq!(labels((1.0, 1.1e308))[0], "1e0");
+    }
+
+    #[test]
+    fn a_log_scale_maps_values_too_close_for_their_logarithms_to_differ() {
+        let x = Scale {
+            domain: (1e15, 1e15 + 2.0),
+            range: (0.0, 100.0),
+            log: true,
+        };
+        let mapped = [1e15, 1e15 + 1.0, 1e15 + 2.0].map(|v| x.map(v));
+        assert_eq!((mapped[0], mapped[2]), (0.0, 100.0));
+        assert!((mapped[1] - 50.0).abs() < 1e-9, "{mapped:?}");
     }
 }

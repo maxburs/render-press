@@ -41,10 +41,16 @@ CSV or JSON are numbers, even when named with a unit, such as took_ms, so
 their range is a number in that unit: --y-max 2000, not --y-max 2sec.
 Durations and file sizes come from Nushell.
 
+--y-log and --x-log draw an axis on a log scale, for values that span powers
+of 10. With --y-log, every panel but a bool's is on one, and the numbers share
+a panel. --x-log needs an x of numbers or durations. A log scale can't show
+values at or below 0, so they're left out, with a warning that counts them.
+
 Examples:
   render linechart daily-users.csv
   render linechart --y active_users --by platform daily-users.csv
   render linechart --title 'Daily users' --y-max 20000 daily-users.csv
+  render linechart --y-log request-latency.csv
   render linechart --out users.png daily-users.csv";
 
 /// Draw lines over time, or over any sorted measure
@@ -71,13 +77,24 @@ pub struct Flags {
     /// Where the y axis ends, such as 100, 2sec or 10MB; repeat for each kind of measure
     #[arg(long, value_name = "VALUE", allow_hyphen_values = true, value_parser = Quantity::parse)]
     pub y_max: Vec<Quantity>,
+    /// Draws the y axis on a log scale, leaving out values at or below 0
+    #[arg(long)]
+    pub y_log: bool,
+    /// Draws the x axis on a log scale, leaving out rows with x at or below 0
+    #[arg(long)]
+    pub x_log: bool,
 }
 
 impl Chart for Flags {
     type Plan = LinePlan;
 
     fn plan(&self, table: TypedTable) -> Result<LinePlan, Error> {
-        let axes = Axes::new(self.y_title.as_deref(), &self.y_min, &self.y_max)?;
+        let axes = Axes::new(
+            self.y_title.as_deref(),
+            (&self.y_min, &self.y_max),
+            self.y_log,
+            self.x_log,
+        )?;
         let mut plan = plan::plan(table, self.x.as_deref(), &self.y, &self.by, axes)?;
         plan.options = self.options.planned();
         Ok(plan)
