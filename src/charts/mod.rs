@@ -14,7 +14,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::draw::Style;
-use crate::kit::scene::Scene;
+use crate::kit::scene::{Compression, Scene};
 use crate::kit::table::Table;
 use crate::plan::typed::{self, TypedTable};
 use crate::plan::{Error, Options};
@@ -186,8 +186,8 @@ impl Plan {
     }
 
     /// The chart as PNG bytes, drawn at twice the style's size.
-    pub fn png(&self, style: &Style) -> Vec<u8> {
-        self.scene(style).png()
+    pub fn png(&self, style: &Style, compression: Compression) -> Vec<u8> {
+        self.scene(style).png(compression)
     }
 }
 

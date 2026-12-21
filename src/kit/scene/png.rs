@@ -1,15 +1,40 @@
 //! Draws a scene as PNG: resvg draws its SVG at twice its size, in the
-//! embedded font.
+//! embedded font, and the png crate encodes the pixels.
 
 use resvg::tiny_skia::{Pixmap, Transform};
 use resvg::usvg::{Options, Resolvers, Tree};
 
 use super::{SCALE, Scene, font};
 
+/// How hard to compress a PNG.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Compression {
+    /// Quicker to write, but two or three times as big: for a chart shown in
+    /// the terminal once.
+    Fast,
+    /// Smaller: for a file, which is kept and shared.
+    Balanced,
+}
+
 impl Scene {
     /// The scene as PNG bytes, drawn at twice its size.
-    pub fn png(&self) -> Vec<u8> {
-        self.pixels().encode_png().expect("a pixmap encodes as PNG")
+    pub fn png(&self, compression: Compression) -> Vec<u8> {
+        let pixmap = self.pixels();
+        let (width, height) = (pixmap.width(), pixmap.height());
+        let mut out = Vec::new();
+        let mut encoder = ::png::Encoder::new(&mut out, width, height);
+        encoder.set_color(::png::ColorType::Rgba);
+        encoder.set_depth(::png::BitDepth::Eight);
+        encoder.set_compression(match compression {
+            Compression::Fast => ::png::Compression::Fast,
+            Compression::Balanced => ::png::Compression::Balanced,
+        });
+        let mut writer = encoder.write_header().expect("PNG writes to memory");
+        writer
+            .write_image_data(&pixmap.take_demultiplied())
+            .expect("PNG writes to memory");
+        writer.finish().expect("PNG writes to memory");
+        out
     }
 
     fn pixels(&self) -> Pixmap {

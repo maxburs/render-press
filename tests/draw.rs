@@ -4,6 +4,7 @@
 use render_press::charts::{self, Plan, Request, flamechart, linechart, timeline};
 use render_press::draw::{Height, Style, TerminalColors, Theme};
 use render_press::input;
+use render_press::kit::scene::Compression;
 use render_press::plan::{Options, Zone};
 use serde_json::Value;
 
@@ -186,7 +187,8 @@ fn durations_and_file_sizes_in_stacked_panels() {
 
 #[test]
 fn png_is_twice_the_size() {
-    let png = fixture("synthetic/daily-users-wide.json").png(&Style::saved());
+    let png =
+        fixture("synthetic/daily-users-wide.json").png(&Style::saved(), Compression::Balanced);
     assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
     let width = u32::from_be_bytes(png[16..20].try_into().unwrap());
     assert_eq!(width, 1600);

@@ -634,6 +634,7 @@ dependencies = [
  "insta",
  "jiff",
  "libc",
+ "png",
  "resvg",
  "rustix",
  "serde",

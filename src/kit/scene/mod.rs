@@ -8,6 +8,8 @@ pub(crate) mod font;
 mod png;
 mod svg;
 
+pub use self::png::Compression;
+
 use crate::kit::color::Rgb;
 
 /// How many device pixels a PNG has to a CSS pixel. Paths are thinned, and
