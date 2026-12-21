@@ -56,7 +56,7 @@ pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Scen
         .collect();
 
     // Names get colors of their own with no legend; states get a legend.
-    let legend = if plan.color.is_some() {
+    let mut legend = if plan.color.is_some() {
         let mut legend: Vec<(String, _)> = plan
             .keys
             .iter()
@@ -76,11 +76,14 @@ pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Scen
     } else {
         Vec::new()
     };
-    let axis = match &plan.end {
+    let axis = plan.options.x_title(|| match &plan.end {
         End::Column { column } => format!("{} → {column}", plan.start),
         End::Duration { column } => format!("{} + {column}", plan.start),
         End::Changes => plan.start.clone(),
-    };
+    });
+    if !plan.options.legend() {
+        legend.clear();
+    }
     bars::draw(
         &Bars {
             groups,
@@ -88,6 +91,7 @@ pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Scen
             domain: (plan.domain[0], plan.domain[1]),
             format: &plan.format,
             zone: plan.zone.as_ref(),
+            title: plan.options.title(),
             axis_title: axis,
             legend_title: plan.color.as_deref(),
             legend,

@@ -6,6 +6,7 @@ use crate::draw::axes::{self, Linear, XAxis};
 use crate::draw::layout::{Area, EDGE, LABEL_SHARE, Label};
 use crate::draw::legend::Legend;
 use crate::draw::theme::{self, Colors, Lines};
+use crate::draw::title::Title;
 use crate::draw::warnings::{Placed, Warnings};
 use crate::draw::{Height, Style, Theme};
 use crate::kit::color::Rgb;
@@ -106,6 +107,7 @@ struct Panel {
 struct Layout {
     width: f64,
     height: f64,
+    title: Title,
     legend_title: Option<Label>,
     /// Each entry's look, where its swatch goes, and its name.
     legend: Vec<(Entry, (f64, f64), Label)>,
@@ -129,14 +131,18 @@ fn layout(
     colors: &Colors,
 ) -> Layout {
     let width = f64::from(style.width.max(240));
+    let heading = Title::new(plan.options.title(), width);
     let (title, entries) = legend(plan, looks, colors);
     let names = entries.iter().map(|e| e.label.as_str());
-    let legend = Legend::new(title.as_deref(), names, SWATCH, width);
+    let legend = Legend::new(heading.height, title.as_deref(), names, SWATCH, width);
+    let domain = x_domain(plan);
+    let x_title = x_title(plan, domain);
+    let axis_h = XAxis::height(&x_title);
 
     let titles: Vec<Option<String>> = plan
         .panels
         .iter()
-        .map(|p| panel_title(plan, p, looks.series.is_empty()))
+        .map(|p| panel_title(plan, p, looks.series.is_empty() && plan.options.legend()))
         .collect();
     let n = plan.panels.len().max(1) as f64;
     let titles_h: f64 = titles
@@ -144,7 +150,7 @@ fn layout(
         .map(|t| if t.is_some() { TITLE } else { PAD })
         .sum();
     let warnings = Warnings::new(warnings, width);
-    let chrome = PAD / 2.0 + legend.height + titles_h + GAP * (n - 1.0) + XAxis::HEIGHT;
+    let chrome = PAD / 2.0 + heading.height + legend.height + titles_h + GAP * (n - 1.0) + axis_h;
     let natural = (width * 0.4 * (1.0 + 0.5 * (n - 1.0))).max(chrome + 60.0 * n);
     let room = |h: u32| f64::from(h) - warnings.height();
     let height = match style.height {
@@ -164,7 +170,7 @@ fn layout(
     // Panels top to bottom, with their y scales. Their tick labels go left
     // of the plots, which start once the widest label fits.
     let label_room = (width * LABEL_SHARE).floor();
-    let mut top = PAD / 2.0 + legend.height;
+    let mut top = PAD / 2.0 + heading.height + legend.height;
     let mut panels = Vec::new();
     for (members, title) in plan.panels.iter().zip(titles) {
         top += if title.is_some() { TITLE } else { PAD };
@@ -232,9 +238,7 @@ fn layout(
         .map(|(_, l)| l.width)
         .fold(0.0, f64::max);
     let left = (PAD + label_w + TICK).ceil();
-    let domain = x_domain(plan);
-    let title = x_title(plan, domain);
-    let axis = XAxis::new(domain, (left, bottom), width, 0.0, &title, |x| {
+    let axis = XAxis::new(domain, (left, bottom), width, 0.0, &x_title, |x| {
         fit_ticks(plan, *x)
     });
     for panel in &mut panels {
@@ -254,11 +258,12 @@ fn layout(
     Layout {
         width,
         height,
+        title: heading,
         legend_title,
         legend,
         panels,
         axis,
-        warnings: warnings.place(bottom + XAxis::HEIGHT),
+        warnings: warnings.place(bottom + axis_h),
     }
 }
 
@@ -269,6 +274,7 @@ fn paint(plan: &LinePlan, looks: &Looks, layout: &Layout, colors: &Colors) -> Sc
         if let Some(background) = colors.background {
             c.rect((0.0, 0.0), (width, height), background);
         }
+        layout.title.paint(c, colors.text);
         for (entry, at, label) in &layout.legend {
             swatch(c, *at, entry.color, entry.dash);
             label.paint(c, colors.text);
@@ -333,7 +339,7 @@ fn paint(plan: &LinePlan, looks: &Looks, layout: &Layout, colors: &Colors) -> Sc
 /// if they share panels; or the measures by color, with no series.
 fn legend(plan: &LinePlan, looks: &Looks, colors: &Colors) -> (Option<String>, Vec<Entry>) {
     let lines = &looks.lines;
-    if plan.lines.len() < 2 {
+    if plan.lines.len() < 2 || !plan.options.legend() {
         return (None, Vec::new());
     }
     if looks.series.is_empty() {
@@ -382,14 +388,14 @@ fn swatch(c: &mut Canvas, (x, y): (f64, f64), color: Rgb, dash: Option<(f64, f64
 }
 
 /// A panel's title, which names its y axis: the measure with its unit, or
-/// the measures, which the legend names when there are no series.
-fn panel_title(plan: &LinePlan, members: &[usize], no_series: bool) -> Option<String> {
+/// the measures, unless the legend names them.
+fn panel_title(plan: &LinePlan, members: &[usize], legend_names: bool) -> Option<String> {
     let unit = members
         .iter()
         .find_map(|&m| plan.y[m].unit)
         .map(|u| u.name());
     let names: Vec<&str> = members.iter().map(|&m| plan.y[m].column.as_str()).collect();
-    let names = if names.len() > 1 && no_series {
+    let names = if names.len() > 1 && legend_names {
         None
     } else {
         Some(names.join(", "))
@@ -402,12 +408,22 @@ fn panel_title(plan: &LinePlan, members: &[usize], no_series: bool) -> Option<St
     }
 }
 
+/// The x axis's title: `--x-title` or the column's name, with its unit or
+/// zone, or empty to leave the title out.
 fn x_title(plan: &LinePlan, (low, high): (f64, f64)) -> String {
-    match &plan.x {
+    let title = plan.options.x_title(|| match &plan.x {
         X::Row => "row".to_owned(),
-        X::Number { column } => column.clone(),
-        X::Duration { column, unit } => format!("{column} ({})", unit.name()),
-        X::Datetime { column, zone, .. } => axes::time_title(column, zone.as_ref(), low, high),
+        X::Number { column } | X::Duration { column, .. } | X::Datetime { column, .. } => {
+            column.clone()
+        }
+    });
+    let Some(title) = title else {
+        return String::new();
+    };
+    match &plan.x {
+        X::Duration { unit, .. } => format!("{title} ({})", unit.name()),
+        X::Datetime { zone, .. } => axes::time_title(&title, zone.as_ref(), low, high),
+        X::Row | X::Number { .. } => title,
     }
 }
 

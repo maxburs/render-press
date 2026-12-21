@@ -98,6 +98,15 @@ Options:
       --by <BY>
           Columns that split the rows into one line per value, separated by commas
 
+      --title <TEXT>
+          A title above the chart
+
+      --x-title <TEXT>
+          Names the x axis, in place of its column's name; "" leaves it out
+
+      --legend <WHERE>
+          Where the legend goes: top, the default, or none to leave it out
+
       --explain
           Print the chosen columns as JSON instead of drawing
 
@@ -156,6 +165,9 @@ Options:
       --x <X>            Column for the x axis
       --y <Y>            Columns to plot, separated by commas
       --by <BY>          Columns that split the rows into one line per value, separated by commas
+      --title <TEXT>     A title above the chart
+      --x-title <TEXT>   Names the x axis, in place of its column's name; "" leaves it out
+      --legend <WHERE>   Where the legend goes: top, the default, or none to leave it out
       --explain          Print the chosen columns as JSON instead of drawing
       --out <OUT>        Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
       --theme <THEME>    dark or light [default: the terminal's colors inline, light for --out]
@@ -191,6 +203,15 @@ Options:
 
       --color <COLOR>
           Column that colors the spans, such as a state or result
+
+      --title <TEXT>
+          A title above the chart
+
+      --x-title <TEXT>
+          Names the x axis, in place of its column's name; "" leaves it out
+
+      --legend <WHERE>
+          Where the legend goes: top, the default, or none to leave it out
 
       --explain
           Print the chosen columns as JSON instead of drawing
@@ -253,6 +274,9 @@ Options:
       --duration <DURATION>  Column for how long each span lasts, instead of --end
       --by <BY>              Columns that split the spans into one lane per value, separated by commas
       --color <COLOR>        Column that colors the spans, such as a state or result
+      --title <TEXT>         A title above the chart
+      --x-title <TEXT>       Names the x axis, in place of its column's name; "" leaves it out
+      --legend <WHERE>       Where the legend goes: top, the default, or none to leave it out
       --explain              Print the chosen columns as JSON instead of drawing
       --out <OUT>            Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
       --theme <THEME>        dark or light [default: the terminal's colors inline, light for --out]
@@ -297,6 +321,15 @@ Options:
 
       --path <PATH>
           Column with each span's path from the root: a list, or text split on / or ;
+
+      --title <TEXT>
+          A title above the chart
+
+      --x-title <TEXT>
+          Names the x axis, in place of its column's name; "" leaves it out
+
+      --legend <WHERE>
+          Where the legend goes: top, the default, or none to leave it out
 
       --explain
           Print the chosen columns as JSON instead of drawing
@@ -358,6 +391,9 @@ Options:
       --id <ID>              Column that identifies each span, for --parent
       --parent <PARENT>      Column with the id of each span's parent
       --path <PATH>          Column with each span's path from the root: a list, or text split on / or ;
+      --title <TEXT>         A title above the chart
+      --x-title <TEXT>       Names the x axis, in place of its column's name; "" leaves it out
+      --legend <WHERE>       Where the legend goes: top, the default, or none to leave it out
       --explain              Print the chosen columns as JSON instead of drawing
       --out <OUT>            Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
       --theme <THEME>        dark or light [default: the terminal's colors inline, light for --out]

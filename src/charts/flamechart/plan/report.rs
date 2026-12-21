@@ -4,6 +4,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::charts::Report;
+use crate::charts::common::ChartOptions;
 use crate::plan::report;
 use crate::plan::spans::{End, LISTED_COLORS, almost_warning};
 use crate::plan::times::zone_name;
@@ -22,6 +23,10 @@ impl FlamePlan {
 }
 
 impl Report for FlamePlan {
+    fn options(&self) -> &ChartOptions {
+        &self.options
+    }
+
     /// The plan without its spans, in plain strings and numbers.
     fn explain(&self) -> Value {
         let mut out = Map::new();

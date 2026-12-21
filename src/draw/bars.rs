@@ -7,6 +7,7 @@ use super::axes::{self, XAxis};
 use super::layout::{Area, LABEL_SHARE, Label};
 use super::legend::Legend;
 use super::theme::{self, Colors};
+use super::title::Title;
 use super::warnings::{Placed, Warnings};
 use super::{Height, Style};
 use crate::kit::color::Rgb;
@@ -47,7 +48,10 @@ pub(crate) struct Bars<'a> {
     pub(crate) format: &'a str,
     /// The zone times are shown in, or `None` to show them as written.
     pub(crate) zone: Option<&'a Zone>,
-    pub(crate) axis_title: String,
+    /// The chart's title, at the top.
+    pub(crate) title: Option<&'a str>,
+    /// The axis's title, before its zone, or `None` to leave it out.
+    pub(crate) axis_title: Option<String>,
     pub(crate) legend_title: Option<&'a str>,
     pub(crate) legend: Vec<(String, Rgb)>,
     /// Leave a pixel between bars that touch, so back-to-back runs read as
@@ -93,6 +97,7 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
 struct Layout {
     width: f64,
     height: f64,
+    title: Title,
     legend: Legend,
     /// Where the bars go.
     plot: Area,
@@ -117,12 +122,24 @@ impl Layout {
         let rows = chart.groups.iter().map(|g| g.rows).sum::<usize>().max(1);
         let gaps = chart.groups.len().saturating_sub(1) as f64 * GAP;
 
+        let heading = Title::new(chart.title, width);
         let title = chart.legend_title.filter(|_| !chart.legend.is_empty());
         let names = chart.legend.iter().map(|(name, _)| name.as_str());
-        let legend = Legend::new(title, names, SWATCH, width);
+        let legend = Legend::new(heading.height, title, names, SWATCH, width);
         let warnings = Warnings::new(chart.warnings, width);
-        let top = PAD / 2.0 + legend.height + PAD;
-        let chrome = top + gaps + XAxis::HEIGHT;
+        let (low, mut high) = chart.domain;
+        let low = if high > low {
+            low
+        } else {
+            high += 1_800_000.0;
+            low - 1_800_000.0
+        };
+        let axis_title = chart.axis_title.as_deref().map_or(String::new(), |title| {
+            axes::time_title(title, chart.zone, low, high)
+        });
+        let axis_h = XAxis::height(&axis_title);
+        let top = PAD / 2.0 + heading.height + legend.height + PAD;
+        let chrome = top + gaps + axis_h;
         let natural = ((width * 0.4 - chrome) / rows as f64).clamp(ROOMY_ROW, MAX_ROW);
         let room = |h: u32| (f64::from(h) - chrome - warnings.height()) / rows as f64;
         let row_h = match style.height {
@@ -137,7 +154,7 @@ impl Layout {
         };
         let row_h = row_h.max(min_row).floor();
         let bottom = top + gaps + row_h * rows as f64;
-        let height = (bottom + XAxis::HEIGHT + warnings.height()).ceil();
+        let height = (bottom + axis_h + warnings.height()).ceil();
         let mut row_top = Vec::with_capacity(rows);
         for (g, group) in chart.groups.iter().enumerate() {
             for _ in 0..group.rows {
@@ -173,13 +190,6 @@ impl Layout {
             PAD
         };
 
-        let (low, mut high) = chart.domain;
-        let low = if high > low {
-            low
-        } else {
-            high += 1_800_000.0;
-            low - 1_800_000.0
-        };
         let fade = if chart.bars.iter().any(|b| b.open) {
             FADE_WIDTH
         } else {
@@ -187,8 +197,7 @@ impl Layout {
         };
         let calendar = chart.zone.cloned().unwrap_or_default();
         let sample = font::width(&calendar.label(low as i64, chart.format), FONT);
-        let title = axes::time_title(&chart.axis_title, chart.zone, low, high);
-        let axis = XAxis::new((low, high), (left, bottom), width, fade, &title, |x| {
+        let axis = XAxis::new((low, high), (left, bottom), width, fade, &axis_title, |x| {
             axes::fit_ticks(x, sample, FONT, |count| {
                 axes::time_ticks(low, high, chart.format, count, &calendar)
             })
@@ -212,6 +221,7 @@ impl Layout {
         let mut layout = Layout {
             width,
             height,
+            title: heading,
             legend,
             plot: Area {
                 left,
@@ -226,7 +236,7 @@ impl Layout {
             shades,
             bar_labels: Vec::new(),
             axis,
-            warnings: warnings.place(bottom + XAxis::HEIGHT),
+            warnings: warnings.place(bottom + axis_h),
         };
         if bar_h >= BAR_FONT {
             for (i, bar) in chart.bars.iter().enumerate() {
@@ -272,6 +282,7 @@ impl Layout {
             if let Some(background) = colors.background {
                 c.rect((0.0, 0.0), (width, height), background);
             }
+            self.title.paint(c, colors.text);
             if let Some(title) = &self.legend.title {
                 title.paint(c, colors.text);
             }

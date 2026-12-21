@@ -18,6 +18,9 @@ export def "render linechart" [
   --x: string           # column for the x axis
   --y: oneof<string, list<string>>   # column or columns to plot
   --by: oneof<string, list<string>>  # column or columns that split the rows into one line per value
+  --title: string       # a title above the chart
+  --x-title: string     # names the x axis, in place of its column's name; "" leaves it out
+  --legend: string      # where the legend goes: top, or none to leave it out
   --explain             # return the chosen columns instead of a chart
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
   --theme: string       # dark or light (default: the terminal's colors inline, light in files)
@@ -25,7 +28,7 @@ export def "render linechart" [
   --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
   --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
 ]: any -> any {
-  let flags = [] | append (flag x $x) | append (flag y $y) | append (flag by $by)
+  let flags = [] | append (flag x $x) | append (flag y $y) | append (flag by $by) | append (options $title $x_title $legend)
   $in | chart linechart $flags {explain: $explain, out: $out, theme: $theme, height: $height, detect: (not $no_detect_types), verbose: $verbose}
 }
 
@@ -39,6 +42,9 @@ export def "render timeline" [
   --duration: string    # column for how long each span lasts, instead of --end
   --by: oneof<string, list<string>>  # column or columns that split the spans into one lane per value
   --color: string       # column that colors the spans, such as a state or result
+  --title: string       # a title above the chart
+  --x-title: string     # names the x axis, in place of its column's name; "" leaves it out
+  --legend: string      # where the legend goes: top, or none to leave it out
   --explain             # return the chosen columns instead of a chart
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
   --theme: string       # dark or light (default: the terminal's colors inline, light in files)
@@ -46,7 +52,7 @@ export def "render timeline" [
   --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
   --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
 ]: any -> any {
-  let flags = [] | append (flag start $start) | append (flag end $end) | append (flag duration $duration) | append (flag by $by) | append (flag color $color)
+  let flags = [] | append (flag start $start) | append (flag end $end) | append (flag duration $duration) | append (flag by $by) | append (flag color $color) | append (options $title $x_title $legend)
   $in | chart timeline $flags {explain: $explain, out: $out, theme: $theme, height: $height, detect: (not $no_detect_types), verbose: $verbose}
 }
 
@@ -64,6 +70,9 @@ export def "render flamechart" [
   --id: string          # column that identifies each span, for --parent
   --parent: string      # column with the id of each span's parent
   --path: string        # column with each span's path: a list, or text split on / or ;
+  --title: string       # a title above the chart
+  --x-title: string     # names the x axis, in place of its column's name; "" leaves it out
+  --legend: string      # where the legend goes: top, or none to leave it out
   --explain             # return the chosen columns instead of a chart
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
   --theme: string       # dark or light (default: the terminal's colors inline, light in files)
@@ -71,7 +80,7 @@ export def "render flamechart" [
   --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
   --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
 ]: any -> any {
-  let flags = [] | append (flag start $start) | append (flag end $end) | append (flag duration $duration) | append (flag name $name) | append (flag color $color) | append (flag id $id) | append (flag parent $parent) | append (flag path $path)
+  let flags = [] | append (flag start $start) | append (flag end $end) | append (flag duration $duration) | append (flag name $name) | append (flag color $color) | append (flag id $id) | append (flag parent $parent) | append (flag path $path) | append (options $title $x_title $legend)
   $in | chart flamechart $flags {explain: $explain, out: $out, theme: $theme, height: $height, detect: (not $no_detect_types), verbose: $verbose}
 }
 
@@ -112,12 +121,19 @@ export def "to svg" [
 
 # ---- Running the program
 
+# A flag and its value as one argument, `--name=value`, so that a value
+# starting with - isn't read as a flag. Lists are joined with commas.
 def flag [name: string, value: any]: nothing -> list<string> {
   match ($value | describe) {
     'nothing' => []
-    $t if $t starts-with 'list' => [$"--($name)" ($value | str join ',')]
-    _ => [$"--($name)" ($value | into string)]
+    $t if $t starts-with 'list' => [$"--($name)=($value | str join ',')"]
+    _ => [$"--($name)=($value | into string)"]
   }
+}
+
+# The flags every chart takes.
+def options [title: any, x_title: any, legend: any]: nothing -> list<string> {
+  [] | append (flag title $title) | append (flag x-title $x_title) | append (flag legend $legend)
 }
 
 def chart [name: string, flags: list<string>, o: record]: any -> any {
@@ -129,9 +145,8 @@ def chart [name: string, flags: list<string>, o: record]: any -> any {
   let json = $table.rows | typed-json
   if $o.explain { return (call-render $name ($flags | append '--explain') $json | from json) }
   if $o.out != null {
-    let theme = if $o.theme == null { [] } else { ['--theme' $o.theme] }
     let verbose = if $o.verbose { ['--verbose'] } else { [] }
-    print -n (call-render $name ($flags | append ['--out' $o.out] | append $theme | append (flag height $o.height) | append $verbose) $json)
+    print -n (call-render $name ($flags | append (flag out $o.out) | append (flag theme $o.theme) | append (flag height $o.height) | append $verbose) $json)
     return
   }
   let made = call-render $name ($flags | append '--plan') $json | from json

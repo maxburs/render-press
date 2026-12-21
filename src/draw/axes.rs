@@ -46,16 +46,20 @@ pub(crate) struct XAxis {
     pub(crate) bottom: f64,
     /// The ticks whose labels fit in the image.
     pub(crate) ticks: Vec<(f64, Label)>,
-    pub(crate) title: Label,
+    pub(crate) title: Option<Label>,
 }
 
 impl XAxis {
-    /// The height the axis takes under the plots.
-    pub(crate) const HEIGHT: f64 = TICK + 2.0 * ROW + 2.0;
+    /// The height the axis takes under the plots, with a title or without.
+    pub(crate) fn height(title: &str) -> f64 {
+        let title = if title.is_empty() { 0.0 } else { ROW };
+        TICK + ROW + title + 2.0
+    }
 
     /// An axis over `domain` for a chart `width` wide, whose plots start at
     /// `left` and end `bottom`. The scale ends `fade` short of the plots.
-    /// `ticks` gives the ticks along a scale.
+    /// `ticks` gives the ticks along a scale. An empty `title` leaves the
+    /// title out.
     pub(crate) fn new(
         domain: (f64, f64),
         (left, bottom): (f64, f64),
@@ -92,15 +96,17 @@ impl XAxis {
             })
             .collect();
         let center = ((left + right) / 2.0, bottom + TICK + ROW);
-        let mut title_label = Label::new(title, center, Anchor::Top, FONT, f64::INFINITY);
-        if !title_label.inside(width) {
-            // Off center, and shortened if need be, so it's inside the
-            // image's sides.
-            title_label = Label::new(title, center, Anchor::Top, FONT, width - 2.0 * PAD);
-            let half = title_label.width / 2.0;
-            title_label.at.0 = center.0.min(width - PAD - half).max(PAD + half);
-        }
-        let title = title_label;
+        let title = (!title.is_empty()).then(|| {
+            let mut label = Label::new(title, center, Anchor::Top, FONT, f64::INFINITY);
+            if !label.inside(width) {
+                // Off center, and shortened if need be, so it's inside the
+                // image's sides.
+                label = Label::new(title, center, Anchor::Top, FONT, width - 2.0 * PAD);
+                let half = label.width / 2.0;
+                label.at.0 = center.0.min(width - PAD - half).max(PAD + half);
+            }
+            label
+        });
         XAxis {
             x,
             right,
@@ -117,7 +123,9 @@ impl XAxis {
             c.line((at, top), (at, top + 4.0), colors.axis, 1.0);
             label.paint(c, colors.text);
         }
-        self.title.paint(c, colors.text);
+        if let Some(title) = &self.title {
+            title.paint(c, colors.text);
+        }
     }
 }
 

@@ -36,6 +36,7 @@ fn timeline(flags: &str) -> Request {
             .map(|by| by.split(',').map(str::to_owned).collect())
             .unwrap_or_default(),
         color: flag("color"),
+        ..Default::default()
     })
 }
 

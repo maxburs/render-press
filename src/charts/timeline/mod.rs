@@ -4,6 +4,7 @@ pub(crate) mod plan;
 pub use plan::TimelinePlan;
 
 use super::Chart;
+use super::common::ChartOptions;
 use crate::draw::Style;
 use crate::kit::scene::Scene;
 use crate::plan::Error;
@@ -52,6 +53,8 @@ pub struct Flags {
     /// Column that colors the spans, such as a state or result
     #[arg(long)]
     pub color: Option<String>,
+    #[command(flatten)]
+    pub options: ChartOptions,
 }
 
 impl Chart for Flags {
@@ -65,7 +68,9 @@ impl Chart for Flags {
             by: &self.by,
             color: self.color.as_deref(),
         };
-        plan::plan(table, &flags)
+        let mut plan = plan::plan(table, &flags)?;
+        plan.options = self.options.planned();
+        Ok(plan)
     }
 
     fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> Scene {

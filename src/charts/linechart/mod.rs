@@ -4,6 +4,7 @@ pub(crate) mod plan;
 pub use plan::LinePlan;
 
 use super::Chart;
+use super::common::ChartOptions;
 use crate::draw::Style;
 use crate::kit::scene::Scene;
 use crate::plan::Error;
@@ -45,13 +46,17 @@ pub struct Flags {
     /// Columns that split the rows into one line per value, separated by commas
     #[arg(long, value_delimiter = ',')]
     pub by: Vec<String>,
+    #[command(flatten)]
+    pub options: ChartOptions,
 }
 
 impl Chart for Flags {
     type Plan = LinePlan;
 
     fn plan(&self, table: TypedTable) -> Result<LinePlan, Error> {
-        plan::plan(table, self.x.as_deref(), &self.y, &self.by)
+        let mut plan = plan::plan(table, self.x.as_deref(), &self.y, &self.by)?;
+        plan.options = self.options.planned();
+        Ok(plan)
     }
 
     fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene {

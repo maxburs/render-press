@@ -18,7 +18,7 @@ use crate::kit::scene::{Compression, Scene};
 use crate::kit::table::Table;
 use crate::plan::typed::{self, TypedTable};
 use crate::plan::{Error, Options};
-pub use common::Common;
+pub use common::{ChartOptions, Common, LegendPlace};
 
 /// A chart, implemented by its flags.
 pub(crate) trait Chart: clap::Args + Default {
@@ -45,6 +45,12 @@ pub(crate) trait Report {
     fn info(&self) -> Vec<String>;
     /// The plan without its data, as `--explain` prints it.
     fn explain(&self) -> serde_json::Value;
+    /// The options every chart takes, as given.
+    fn options(&self) -> &ChartOptions;
+    /// The options given, as `--explain` lists them.
+    fn explain_options(&self) -> serde_json::Map<String, serde_json::Value> {
+        self.options().explain()
+    }
 }
 
 /// Makes, from a list of `"name" => Variant(Flags, Plan)`:
@@ -158,6 +164,11 @@ impl Plan {
         self.report().summary()
     }
 
+    /// The chart's `--title`, if it has one.
+    pub fn title(&self) -> Option<&str> {
+        self.report().options().title()
+    }
+
     /// Where the chart differs from the data, or the data doesn't add up:
     /// rows or lines left out, spans moved, values lumped together. They're
     /// drawn under the chart and printed on stderr.
@@ -175,6 +186,10 @@ impl Plan {
     /// warnings and info.
     pub fn explain(&self) -> serde_json::Value {
         let mut out = self.report().explain();
+        let options = self.report().explain_options();
+        if !options.is_empty() {
+            out["options"] = options.into();
+        }
         out["warnings"] = self.warnings().into();
         out["info"] = self.info().into();
         out
@@ -212,7 +227,7 @@ mod tests {
     }
 
     /// Every text drawn fits in the image, however narrow it is and however
-    /// long the names and numbers it shows.
+    /// long the names, titles and numbers it shows.
     #[test]
     fn no_text_is_cut_off() {
         use crate::draw::layout::Label;
@@ -270,9 +285,26 @@ mod tests {
                 flames,
             ),
         ];
-        for (data, request) in &cases {
+        let titled = |request: &Request| {
+            let options = ChartOptions {
+                title: Some(format!("{long} over time, every day")),
+                x_title: Some(format!("{long}_x")),
+                legend: Some(LegendPlace::Top),
+            };
+            let mut request = request.clone();
+            match &mut request {
+                Request::Linechart(flags) => flags.options = options,
+                Request::Timeline(flags) => flags.options = options,
+                Request::Flamechart(flags) => flags.options = options,
+            }
+            request
+        };
+        let cases = cases
+            .iter()
+            .flat_map(|(data, request)| [(data, request.clone()), (data, titled(request))]);
+        for (data, request) in cases {
             let table = crate::input::read(data.as_bytes()).unwrap();
-            let plan = plan(table, request, Options::default()).unwrap();
+            let plan = plan(table, &request, Options::default()).unwrap();
             for width in [240, 320, 400, 600, 800, 1200, 1600] {
                 let style = Style {
                     theme: Theme::Light,

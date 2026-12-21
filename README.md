@@ -11,9 +11,11 @@ source is organized so each chart has a folder of its own, as an
 [RFC](docs/rfc/2026-12-19-source-layout/README.md) decided. Charts are laid
 out, then drawn as a scene of shapes that our own code writes as SVG, as
 another [RFC](docs/rfc/2026-12-20-scene/README.md) decided, as the base for
-the next charts and chart options. What's next is in the
-[backlog](docs/backlog.md), in order, and what else might be built is in the
-[ideas](docs/ideas.md). The decisions and the research behind them are in
+the next charts and chart options. Every chart takes a title, an x axis title
+and a choice of legend, as an
+[RFC](docs/rfc/2026-12-20-chart-options/README.md) decided. What's next is in
+the [backlog](docs/backlog.md), in order, and what else might be built is in
+the [ideas](docs/ideas.md). The decisions and the research behind them are in
 [docs/](docs/README.md).
 
 ## Install
@@ -67,6 +69,7 @@ can be kept and saved.
 open daily-users.csv | render linechart
 open daily-users.csv | render linechart --y [active_users] --by [platform]
 open daily-users.csv | render linechart --explain  # the columns it picked, and why
+open daily-users.csv | render linechart --title 'Daily users' --legend none
 open history.json | flatten | where entity_id =~ '^switch' | render timeline
 open run-steps.json | render flamechart            # one run's stages, jobs and tasks
 let chart = open daily-users.csv | render linechart
@@ -86,8 +89,10 @@ render flamechart run-steps.json
 ```
 
 `--out` writes a `.png`, a `.svg`, or a `.md` with a `.png` beside it.
-`render --help` and `render <chart> --help` say how it reads tables and picks
-columns, what it does when it can't draw inline, and when it warns.
+Every chart takes `--title`, `--x-title` to rename the x axis, and
+`--legend none` to leave the legend out. `render --help` and
+`render <chart> --help` say how it reads tables and picks columns, what each
+flag does, what it does when it can't draw inline, and when it warns.
 
 ## Where to look
 

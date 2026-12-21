@@ -4,6 +4,7 @@ pub(crate) mod plan;
 pub use plan::FlamePlan;
 
 use super::Chart;
+use super::common::ChartOptions;
 use crate::draw::Style;
 use crate::kit::scene::Scene;
 use crate::plan::Error;
@@ -57,6 +58,8 @@ pub struct Flags {
     /// Column with each span's path from the root: a list, or text split on / or ;
     #[arg(long)]
     pub path: Option<String>,
+    #[command(flatten)]
+    pub options: ChartOptions,
 }
 
 impl Chart for Flags {
@@ -73,7 +76,9 @@ impl Chart for Flags {
             parent: self.parent.as_deref(),
             path: self.path.as_deref(),
         };
-        plan::plan(table, &flags)
+        let mut plan = plan::plan(table, &flags)?;
+        plan.options = self.options.planned();
+        Ok(plan)
     }
 
     fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Scene {

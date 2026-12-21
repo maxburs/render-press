@@ -64,6 +64,7 @@ fn flamechart(flags: &str) -> Request {
         id: flag("id"),
         parent: flag("parent"),
         path: flag("path"),
+        ..Default::default()
     })
 }
 

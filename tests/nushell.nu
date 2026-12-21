@@ -157,6 +157,33 @@ def tests [] {
       assert equal [$one.y $one.by] [active_users platform]
       assert equal $one $list
     }
+    "--title, --x-title and --legend reach every chart, with --out too": {||
+      let dir = mktemp -d
+      let flags = {title: '-5% faster', x_title: '', legend: none}
+      for chart in [
+        (open $DAILY_USERS | render linechart --title $flags.title --x-title $flags.x_title --legend $flags.legend --explain)
+        (open $HA_HISTORY | flatten | where entity_id =~ '^light\.' | render timeline --title $flags.title --x-title $flags.x_title --legend $flags.legend --explain)
+        (open $RUN_STEPS | render flamechart --title $flags.title --x-title $flags.x_title --legend $flags.legend --explain)
+      ] {
+        assert equal $chart.options $flags
+      }
+      # The same options draw the same chart from a chart value as with --out.
+      let out = $dir | path join c.svg
+      for draw in [
+        {|out| open $DAILY_USERS | render linechart --title $flags.title --x-title $flags.x_title --legend $flags.legend --out $out }
+        {|out| open $HA_HISTORY | flatten | where entity_id =~ '^light\.' | render timeline --title $flags.title --x-title $flags.x_title --legend $flags.legend --out $out }
+        {|out| open $RUN_STEPS | render flamechart --title $flags.title --x-title $flags.x_title --legend $flags.legend --out $out }
+      ] {
+        do $draw $out | ignore
+        let saved = open --raw $out
+        assert ($saved | str contains "\n-5% faster\n")
+        assert equal $saved (do $draw null | to svg)
+      }
+      let out = $dir | path join c.md
+      open $DAILY_USERS | render linechart --title '-5% faster' --out $out
+      assert equal (open --raw $out) "![linechart: -5% faster](c.png)\n"
+      rm -r $dir
+    }
     "--explain with --out is an error": {||
       let error = try { open $DAILY_USERS | render linechart --explain --out x.png; null } catch {|e| $e }
       assert equal $error.msg "render linechart: --explain can't be used with --out"

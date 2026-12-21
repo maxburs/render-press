@@ -1,6 +1,82 @@
 use std::path::PathBuf;
 
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+
 use crate::draw::Theme;
+
+// The options every chart takes. They change how the chart is drawn, so its
+// plan keeps them, and a saved plan draws with them. No doc comment, for the
+// same reason as `Common`.
+#[derive(Debug, Clone, PartialEq, Default, clap::Args, Serialize, Deserialize)]
+pub struct ChartOptions {
+    /// A title above the chart
+    #[arg(long, value_name = "TEXT")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Names the x axis, in place of its column's name; "" leaves it out
+    #[arg(long, value_name = "TEXT")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_title: Option<String>,
+    /// Where the legend goes: top, the default, or none to leave it out
+    #[arg(long, value_enum, value_name = "WHERE", hide_possible_values = true)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub legend: Option<LegendPlace>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LegendPlace {
+    Top,
+    None,
+}
+
+impl ChartOptions {
+    pub(crate) fn is_default(&self) -> bool {
+        *self == ChartOptions::default()
+    }
+
+    /// The options as the plan keeps them: `--title ""` is no title.
+    pub(crate) fn planned(&self) -> ChartOptions {
+        ChartOptions {
+            title: self.title.clone().filter(|t| !t.is_empty()),
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn title(&self) -> Option<&str> {
+        self.title.as_deref().filter(|t| !t.is_empty())
+    }
+
+    pub(crate) fn legend(&self) -> bool {
+        self.legend != Some(LegendPlace::None)
+    }
+
+    /// The x axis's title: `--x-title` if given, else `default`, or `None`
+    /// for `--x-title ""`, which leaves the title out, unit and zone too.
+    pub(crate) fn x_title(&self, default: impl FnOnce() -> String) -> Option<String> {
+        match self.x_title.as_deref() {
+            Some("") => None,
+            Some(title) => Some(title.to_owned()),
+            None => Some(default()),
+        }
+    }
+
+    /// The options given, as `--explain` lists them.
+    pub(crate) fn explain(&self) -> Map<String, Value> {
+        let mut out = Map::new();
+        if let Some(title) = &self.title {
+            out.insert("title".into(), json!(title));
+        }
+        if let Some(title) = &self.x_title {
+            out.insert("x_title".into(), json!(title));
+        }
+        if let Some(legend) = self.legend {
+            out.insert("legend".into(), json!(legend));
+        }
+        out
+    }
+}
 
 // The flags every chart shares. No doc comment: clap would take it as each
 // chart's about text, in place of the chart's own.

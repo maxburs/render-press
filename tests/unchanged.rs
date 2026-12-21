@@ -170,6 +170,7 @@ fn errors_and_warnings() {
             b"",
         ),
         (vec!["linechart", "--out", "chart.txt", &users], b""),
+        (vec!["linechart", "--legend", "left", &users], b""),
         (
             vec!["linechart", "--verbose", "--out", "chart.svg", &runs],
             b"",

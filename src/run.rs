@@ -147,7 +147,11 @@ fn save(plan: &Plan, out: &Path, theme: Option<Theme>, rows: Option<u16>) -> Res
         std::fs::write(path, bytes)
             .map_err(|e| format!("render: can't write {}: {e}", path.display()))
     };
-    let what = format!("{}: {}", plan.chart(), plan.summary());
+    let what = format!(
+        "{}: {}",
+        plan.chart(),
+        plan.title().map_or_else(|| plan.summary(), str::to_owned)
+    );
     match out.extension().and_then(|e| e.to_str()) {
         Some("png") => {
             write(out, &plan.png(&style, Compression::Balanced))?;
@@ -161,7 +165,8 @@ fn save(plan: &Plan, out: &Path, theme: Option<Theme>, rows: Option<u16>) -> Res
             let png = out.with_extension("png");
             write(&png, &plan.png(&style, Compression::Balanced))?;
             let name = png.file_name().expect("has a file name").to_string_lossy();
-            write(out, format!("![{what}]({name})\n").as_bytes())?;
+            let alt = markdown_text(&what);
+            write(out, format!("![{alt}]({name})\n").as_bytes())?;
             println!("wrote {} and {} ({what})", out.display(), png.display());
         }
         _ => {
@@ -172,6 +177,34 @@ fn save(plan: &Plan, out: &Path, theme: Option<Theme>, rows: Option<u16>) -> Res
         }
     }
     Ok(())
+}
+
+/// Text that Markdown shows as it is, on one line, such as an image's
+/// description: what it would read as syntax is escaped, except `_` inside
+/// a word, as in `active_users`, which can't start or end emphasis.
+fn markdown_text(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::new();
+    for (i, &c) in chars.iter().enumerate() {
+        let inside_word = |i: Option<usize>| {
+            i.and_then(|i| chars.get(i))
+                .is_some_and(|c| c.is_alphanumeric())
+        };
+        match c {
+            '\r' | '\n' => {
+                if !(c == '\n' && i > 0 && chars[i - 1] == '\r') {
+                    out.push(' ');
+                }
+            }
+            '_' if inside_word(i.checked_sub(1)) && inside_word(Some(i + 1)) => out.push(c),
+            '\\' | '*' | '_' | '`' | '~' | '[' | ']' | '<' | '&' => {
+                out.push('\\');
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 fn read_stdin() -> Result<Vec<u8>, String> {
@@ -188,4 +221,18 @@ pub(crate) fn write_stdout(bytes: &[u8]) -> Result<(), String> {
         .write_all(bytes)
         .and_then(|()| stdout.flush())
         .map_err(|e| format!("render: {e}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::markdown_text;
+
+    #[test]
+    fn markdown_text_shows_as_written_on_one_line() {
+        assert_eq!(
+            markdown_text("p99 of /api/*/logs\r\n[web] & `db`_v2 _x_ a\\b"),
+            "p99 of /api/\\*/logs \\[web\\] \\& \\`db\\`\\_v2 \\_x\\_ a\\\\b"
+        );
+        assert_eq!(markdown_text("y=active_users"), "y=active_users");
+    }
 }

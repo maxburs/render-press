@@ -1,5 +1,5 @@
 //! Drawing the charts share: the style to draw in, its themes and palettes,
-//! axes, bars, the legend, and the warnings drawn under a chart.
+//! axes, bars, the title, the legend, and the warnings drawn under a chart.
 //!
 //! Each chart draws in two steps. Its layout places everything: the plot
 //! areas and their scales, and each text, fitted to the room it has, such
@@ -13,6 +13,7 @@ pub(crate) mod bars;
 pub(crate) mod layout;
 pub(crate) mod legend;
 pub(crate) mod theme;
+pub(crate) mod title;
 pub(crate) mod warnings;
 
 use std::str::FromStr;

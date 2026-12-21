@@ -1,7 +1,9 @@
 //! Drawn charts: a few SVGs in full, and for every fixture a check that each
 //! line or span the plan keeps is actually drawn.
 
-use render_press::charts::{self, Plan, Request, flamechart, linechart, timeline};
+use render_press::charts::{
+    self, ChartOptions, LegendPlace, Plan, Request, flamechart, linechart, timeline,
+};
 use render_press::draw::{Height, Style, TerminalColors, Theme};
 use render_press::input;
 use render_press::kit::scene::Compression;
@@ -13,6 +15,7 @@ fn plan_bytes(bytes: &[u8]) -> Plan {
         x: None,
         y: Vec::new(),
         by: Vec::new(),
+        ..Default::default()
     });
     plan_request(bytes, &request)
 }
@@ -24,6 +27,7 @@ fn timeline_bytes(bytes: &[u8]) -> Plan {
         duration: None,
         by: Vec::new(),
         color: None,
+        ..Default::default()
     });
     plan_request(bytes, &request)
 }
@@ -38,6 +42,7 @@ fn flamechart_bytes(bytes: &[u8], color: Option<&str>) -> Plan {
         id: None,
         parent: None,
         path: None,
+        ..Default::default()
     });
     plan_request(bytes, &request)
 }
@@ -200,6 +205,16 @@ fn plans_draw_the_same_after_a_round_trip() {
     let json: Value = serde_json::to_value(&plan).unwrap();
     let back: Plan = serde_json::from_value(json).unwrap();
     assert_eq!(plan.svg(&Style::saved()), back.svg(&Style::saved()));
+}
+
+#[test]
+fn plans_saved_before_the_options_still_draw() {
+    for chart in ["linechart", "timeline", "flamechart"] {
+        let saved: Value = serde_json::from_slice(&read(&format!("plans/{chart}.json"))).unwrap();
+        let plan: Plan = serde_json::from_value(saved.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&plan).unwrap(), saved, "{chart}");
+        assert!(plan.svg(&Style::saved()).starts_with("<svg"));
+    }
 }
 
 /// Checks that each span the plan keeps is drawn as a solid bar, that open
@@ -430,24 +445,211 @@ fn a_height_to_fill_sets_line_charts_and_caps_bars_at_full_height() {
 
 #[test]
 fn time_axes_name_the_zone_they_show() {
-    let table = input::read(
-        b"day,v\n2026-10-31T00:00:00-07:00,1\n2026-11-01T00:00:00-07:00,2\n2026-11-02T00:00:00-08:00,3\n",
-    )
-    .unwrap();
-    let request = Request::Linechart(linechart::Flags {
-        x: None,
-        y: Vec::new(),
-        by: Vec::new(),
-    });
+    let rows =
+        "2026-10-31T00:00:00-07:00,1\n2026-11-01T00:00:00-07:00,2\n2026-11-02T00:00:00-08:00,3\n";
     let options = Options {
         zone: Zone::named("America/Los_Angeles").unwrap(),
         ..Options::default()
     };
-    let plan = charts::plan(table, &request, options).unwrap();
-    assert!(
+    let svg = |header: &str, x_title: Option<&str>| {
+        let request = Request::Linechart(linechart::Flags {
+            options: ChartOptions {
+                x_title: x_title.map(str::to_owned),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+        let table = input::read(format!("{header}\n{rows}").as_bytes()).unwrap();
+        let plan = charts::plan(table, &request, options.clone()).unwrap();
         plan.svg(&Style::saved())
-            .contains("\nday (PDT/PST)\n</text>")
+    };
+    assert!(svg("day,v", None).contains("\nday (PDT/PST)\n</text>"));
+    assert!(svg("day,v", Some("Day")).contains("\nDay (PDT/PST)\n</text>"));
+    assert!(!svg("day,v", Some("")).contains("PDT"));
+    // A column with no name is no `--x-title ""`.
+    assert!(svg(",v", None).contains("\n (PDT/PST)\n</text>"));
+}
+
+/// Each text an SVG draws, with where: its x, its y and the text.
+fn texts(svg: &str) -> Vec<(f64, f64, &str)> {
+    svg.split("<text")
+        .skip(1)
+        .map(|t| {
+            let attr = |name: &str| {
+                let rest = t.split_once(&format!(" {name}=\"")).unwrap().1;
+                rest.split('"').next().unwrap().parse().unwrap()
+            };
+            (attr("x"), attr("y"), t.split('\n').nth(1).unwrap())
+        })
+        .collect()
+}
+
+fn text_y(svg: &str, text: &str) -> f64 {
+    let found = texts(svg).into_iter().find(|t| t.2 == text);
+    found.unwrap_or_else(|| panic!("no {text:?}")).1
+}
+
+fn titled(title: &str) -> ChartOptions {
+    ChartOptions {
+        title: Some(title.to_owned()),
+        ..Default::default()
+    }
+}
+
+fn no_legend() -> ChartOptions {
+    ChartOptions {
+        legend: Some(LegendPlace::None),
+        ..Default::default()
+    }
+}
+
+fn line_options(bytes: &[u8], options: ChartOptions) -> Plan {
+    let request = Request::Linechart(linechart::Flags {
+        options,
+        ..Default::default()
+    });
+    plan_request(bytes, &request)
+}
+
+fn timeline_options(bytes: &[u8], options: ChartOptions) -> Plan {
+    let request = Request::Timeline(timeline::Flags {
+        options,
+        ..Default::default()
+    });
+    plan_request(bytes, &request)
+}
+
+fn flamechart_options(bytes: &[u8], options: ChartOptions) -> Plan {
+    let request = Request::Flamechart(flamechart::Flags {
+        options,
+        ..Default::default()
+    });
+    plan_request(bytes, &request)
+}
+
+#[test]
+fn a_title_goes_first_at_the_top_and_moves_the_rest_down() {
+    let wide = read("synthetic/daily-users-wide.json");
+    let runs = read("synthetic/ci-runs.json");
+    let charts = [
+        (
+            plan_bytes(&wide),
+            line_options(&wide, titled("Users")),
+            "web",
+        ),
+        (
+            timeline_bytes(&runs),
+            timeline_options(&runs, titled("Users")),
+            "succeeded",
+        ),
+    ];
+    for (plain, titled, legend) in &charts {
+        let (plain, titled) = (plain.svg(&Style::saved()), titled.svg(&Style::saved()));
+        assert_eq!(texts(&titled)[0], (8.0, 14.0, "Users"));
+        assert!(titled.contains("font-size=\"14\" fill=\"#333333\">\nUsers\n</text>"));
+        assert_eq!(text_y(&titled, legend), text_y(&plain, legend) + 20.0);
+    }
+}
+
+#[test]
+fn an_empty_title_is_no_title() {
+    let wide = read("synthetic/daily-users-wide.json");
+    let plain = plan_bytes(&wide).svg(&Style::saved());
+    assert_eq!(line_options(&wide, titled("")).svg(&Style::saved()), plain);
+}
+
+#[test]
+fn legend_none_names_shared_panels_measures_in_their_title() {
+    let wide = read("synthetic/daily-users-wide.json");
+    let svg = line_options(&wide, no_legend()).svg(&Style::saved());
+    let shown: Vec<&str> = texts(&svg).into_iter().map(|t| t.2).collect();
+    assert!(shown.contains(&"web, mobile, desktop, tablet"));
+    assert!(!shown.contains(&"web"));
+
+    let users = read("synthetic/daily-users.csv");
+    let svg = line_options(&users, no_legend()).svg(&Style::saved());
+    let shown: Vec<&str> = texts(&svg).into_iter().map(|t| t.2).collect();
+    for name in ["platform", "desktop", "mobile", "tablet"] {
+        assert!(!shown.contains(&name), "{name} is in the legend");
+    }
+}
+
+#[test]
+fn legend_none_leaves_out_the_states_legend() {
+    let steps = read("synthetic/run-steps.json");
+    let charts = [
+        (
+            timeline_bytes(&steps),
+            timeline_options(&steps, no_legend()),
+        ),
+        (
+            flamechart_bytes(&steps, None),
+            flamechart_options(&steps, no_legend()),
+        ),
+    ];
+    for (plain, none) in &charts {
+        let in_legend = |svg: &str| {
+            let legend: Vec<_> = texts(svg).into_iter().filter(|t| t.1 == 13.0).collect();
+            legend
+                .into_iter()
+                .map(|t| t.2.to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            in_legend(&plain.svg(&Style::saved())),
+            ["result", "succeeded", "failed"]
+        );
+        assert!(in_legend(&none.svg(&Style::saved())).is_empty());
+    }
+}
+
+#[test]
+fn an_empty_x_title_leaves_it_out_with_its_unit_and_the_space_it_took() {
+    let took = br#"{"render-press": "table",
+  "columns": [{"name": "took", "type": "duration"}, {"name": "v", "type": "int"}],
+  "rows": [{"took": 1000000000, "v": 1}, {"took": 2000000000, "v": 3}, {"took": 3000000000, "v": 2}]}"#;
+    let x_title = |title: Option<&str>| {
+        let request = Request::Linechart(linechart::Flags {
+            x: Some("took".to_owned()),
+            options: ChartOptions {
+                x_title: title.map(str::to_owned),
+                ..Default::default()
+            },
+            ..Default::default()
+        });
+        plan_request(took, &request).svg(&Style::saved())
+    };
+    assert!(x_title(None).contains("\ntook (s)\n</text>"));
+    assert!(x_title(Some("Elapsed")).contains("\nElapsed (s)\n</text>"));
+    assert!(!x_title(Some("")).contains("(s)"));
+
+    let runs = read("synthetic/ci-runs.json");
+    let no_title = ChartOptions {
+        x_title: Some(String::new()),
+        ..Default::default()
+    };
+    let plain = timeline_bytes(&runs).svg(&Style::saved());
+    let untitled = timeline_options(&runs, no_title).svg(&Style::saved());
+    assert!(!untitled.contains("finished_at"));
+    let under_ticks = |svg: &str| f64::from(svg_height(svg)) - text_y(svg, "Oct 05");
+    assert_eq!(under_ticks(&untitled) + 18.0, under_ticks(&plain));
+}
+
+#[test]
+fn a_timeline_with_a_title_its_own_x_title_and_no_legend() {
+    let plan = timeline_options(
+        br#"[
+{"pipeline": "build", "started_at": "2026-03-02T10:00:00Z", "finished_at": "2026-03-02T10:20:00Z", "result": "succeeded"},
+{"pipeline": "build", "started_at": "2026-03-02T10:25:00Z", "finished_at": "2026-03-02T10:40:00Z", "result": "failed"},
+{"pipeline": "deploy", "started_at": "2026-03-02T10:30:00Z", "finished_at": null, "result": null}
+]"#,
+        ChartOptions {
+            title: Some("Builds and deploys on March 2".to_owned()),
+            x_title: Some("Run time".to_owned()),
+            legend: Some(LegendPlace::None),
+        },
     );
+    insta::assert_snapshot!(plan.svg(&Style::saved()));
 }
 
 const DARK_MODERN: [&str; 16] = [

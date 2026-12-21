@@ -1,7 +1,7 @@
 //! Line chart plans: what `render linechart` picks for each fixture, and the
 //! rules behind it on tiny tables.
 
-use render_press::charts::{self, Plan, Request, linechart};
+use render_press::charts::{self, ChartOptions, LegendPlace, Plan, Request, linechart};
 use render_press::input;
 use render_press::plan::{Error, Options, Zone};
 use serde_json::{Value, json};
@@ -21,6 +21,7 @@ fn linechart(x: Option<&str>, y: &[&str], by: &[&str]) -> Request {
         x: x.map(str::to_owned),
         y: y.iter().map(|s| s.to_string()).collect(),
         by: by.iter().map(|s| s.to_string()).collect(),
+        ..Default::default()
     })
 }
 
@@ -483,4 +484,22 @@ fn a_series_every_36_hours_is_regular_in_local_time() {
          2026-10-31T00:00:00-07:00,3\n2026-11-01T12:00:00-08:00,4\n",
     );
     assert_eq!(explain(&plan)["drawn_as"], "lines");
+}
+
+#[test]
+fn explain_lists_the_options_given() {
+    let request = Request::Linechart(linechart::Flags {
+        options: ChartOptions {
+            x_title: Some(String::new()),
+            legend: Some(LegendPlace::Top),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    let plan = plan_csv("x,v\n1,2\n", request).unwrap();
+    assert_eq!(
+        explain(&plan)["options"],
+        json!({"x_title": "", "legend": "top"})
+    );
+    assert_eq!(explain(&auto("x,v\n1,2\n")).get("options"), None);
 }

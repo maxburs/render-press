@@ -23,14 +23,16 @@ pub(crate) struct Legend {
 
 impl Legend {
     /// A legend of `names`, each after a swatch `swatch` wide, for a chart
-    /// `width` wide. Texts too wide for a row of their own are shortened.
+    /// `width` wide, from `top` down. Texts too wide for a row of their own
+    /// are shortened.
     pub(crate) fn new<'a>(
+        top: f64,
         title: Option<&str>,
         names: impl IntoIterator<Item = &'a str>,
         swatch: f64,
         width: f64,
     ) -> Legend {
-        let middle = |row: usize| PAD / 2.0 + ROW * (row as f64 + 0.5);
+        let middle = |row: usize| top + PAD / 2.0 + ROW * (row as f64 + 0.5);
         let (mut at, mut row) = (PAD, 0);
         let title = title.map(|title| {
             let label = Label::within(

@@ -168,9 +168,70 @@ fn explain_prints_the_choices_as_json() {
 }
 
 #[test]
+fn a_title_names_what_out_wrote() {
+    let dir = tempfile::tempdir().unwrap();
+    let md = dir.path().join("chart.md");
+    let png = dir.path().join("chart.png");
+    let file = fixture("synthetic/daily-users-wide.json");
+    let out = render(
+        &[
+            "linechart",
+            "--title=-5% [web]",
+            "--out",
+            md.to_str().unwrap(),
+            &file,
+        ],
+        None,
+    );
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert_eq!(
+        text(&out.stdout),
+        format!(
+            "wrote {} and {} (linechart: -5% [web])\n",
+            md.display(),
+            png.display()
+        )
+    );
+    assert_eq!(
+        std::fs::read_to_string(&md).unwrap(),
+        "![linechart: -5% \\[web\\]](chart.png)\n"
+    );
+
+    let out = render(
+        &[
+            "linechart",
+            "--title",
+            "",
+            "--out",
+            png.to_str().unwrap(),
+            &file,
+        ],
+        None,
+    );
+    assert_eq!(
+        text(&out.stdout),
+        format!(
+            "wrote {} (linechart: x=date, y=web,mobile,desktop,tablet, 89 rows)\n",
+            png.display()
+        )
+    );
+}
+
+#[test]
 fn a_plan_draws_the_same_through_render_draw() {
     let file = fixture("derived/ha-sensors.json");
-    let made = render(&["linechart", "--plan", &file], None);
+    let options = [
+        "--title",
+        "Sensors",
+        "--x-title",
+        "Changed",
+        "--legend",
+        "none",
+    ];
+    let made = render(
+        &[&["linechart", "--plan", &file], &options[..]].concat(),
+        None,
+    );
     assert!(made.status.success());
     let made: serde_json::Value = serde_json::from_slice(&made.stdout).unwrap();
     assert!(
@@ -182,10 +243,12 @@ fn a_plan_draws_the_same_through_render_draw() {
     let plan = made["plan"].as_str().unwrap();
     let svg = render(&["draw", "--to", "svg"], Some(plan.as_bytes()));
     assert!(svg.status.success());
+    assert!(text(&svg.stdout).contains("\nSensors\n</text>"));
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("chart.svg");
-    render(&["linechart", "--out", path.to_str().unwrap(), &file], None);
+    let out = ["linechart", "--out", path.to_str().unwrap(), &file];
+    render(&[&out[..], &options[..]].concat(), None);
     assert_eq!(std::fs::read(&path).unwrap(), svg.stdout);
 }
 
@@ -253,8 +316,13 @@ fn a_timeline_out_png_says_what_it_drew() {
 #[test]
 fn a_timeline_plan_draws_the_same_through_render_draw() {
     let file = fixture("synthetic/ci-runs.json");
+    let options = ["--title", "Runs", "--x-title=", "--legend=none"];
     let made = render(
-        &["timeline", "--duration", "duration_s", "--plan", &file],
+        &[
+            &["timeline", "--duration", "duration_s", "--plan", &file],
+            &options[..],
+        ]
+        .concat(),
         None,
     );
     assert!(made.status.success(), "{}", text(&made.stderr));
@@ -276,13 +344,17 @@ fn a_timeline_plan_draws_the_same_through_render_draw() {
     let path = dir.path().join("chart.svg");
     render(
         &[
-            "timeline",
-            "--duration",
-            "duration_s",
-            "--out",
-            path.to_str().unwrap(),
-            &file,
-        ],
+            &[
+                "timeline",
+                "--duration",
+                "duration_s",
+                "--out",
+                path.to_str().unwrap(),
+                &file,
+            ],
+            &options[..],
+        ]
+        .concat(),
         None,
     );
     assert_eq!(std::fs::read(&path).unwrap(), svg.stdout);

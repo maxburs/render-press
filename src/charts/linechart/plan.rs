@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::charts::Report;
+use crate::charts::common::ChartOptions;
 use crate::plan::columns::Columns;
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::times::{DAY_MS, time_format, zone_name};
@@ -45,6 +46,9 @@ pub struct LinePlan {
     /// What reading the input left out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) input_warnings: Vec<String>,
+    /// The options every chart takes, as given.
+    #[serde(default, skip_serializing_if = "ChartOptions::is_default")]
+    pub(crate) options: ChartOptions,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -368,6 +372,7 @@ pub(crate) fn plan(
         spacing,
         steps,
         input_warnings: table.warnings,
+        options: ChartOptions::default(),
     })
 }
 
@@ -686,6 +691,10 @@ impl LinePlan {
 }
 
 impl Report for LinePlan {
+    fn options(&self) -> &ChartOptions {
+        &self.options
+    }
+
     /// The plan without its points, in plain strings and numbers.
     fn explain(&self) -> Value {
         let join = |items: Vec<String>| items.join(", ");

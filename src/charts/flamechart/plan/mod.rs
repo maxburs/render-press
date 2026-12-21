@@ -12,6 +12,8 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::charts::common::ChartOptions;
+
 use crate::plan::report::ColumnUse;
 use crate::plan::spans::{End, Ends, Key, why_ignored};
 use crate::plan::times::time_format;
@@ -65,6 +67,9 @@ pub struct FlamePlan {
     /// What reading the input left out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) input_warnings: Vec<String>,
+    /// The options every chart takes, as given.
+    #[serde(default, skip_serializing_if = "ChartOptions::is_default")]
+    pub(crate) options: ChartOptions,
 }
 
 /// What says which span is inside which.
@@ -492,5 +497,6 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
         keys: keys_of.0,
         notes: Box::new(notes),
         input_warnings: table.warnings,
+        options: ChartOptions::default(),
     })
 }

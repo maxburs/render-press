@@ -39,7 +39,10 @@ differ by chart, with examples.
    has no unrelated numbers, such as codes or ports. If a pick is wrong, drop
    or rename columns, or name them with the flags in `render <chart> --help`;
    don't pass flags for the columns it already picks. `--explain`, without
-   `--out`, prints its choices and why, as JSON, without drawing.
+   `--out`, prints its choices and why, as JSON, without drawing. Once the
+   columns are right, `--title` can say what the chart shows; `--out` then
+   prints the title in place of the summary. `--x-title` renames the x axis,
+   and `--legend none` leaves out the legend.
 4. Look at the image if you can, then give the user its path. Pass on any
    warnings from stderr: they say what the chart left out, and what in the
    data could mislead.
