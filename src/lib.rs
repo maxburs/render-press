@@ -14,6 +14,8 @@
 //!
 //! The program, in `main.rs` and `run.rs`, parses the flags, reads the input,
 //! and prints, writes or draws the chart.
+//!
+//! `docs/architecture.md` has a diagram of how a table becomes a chart.
 
 pub mod charts;
 pub mod draw;

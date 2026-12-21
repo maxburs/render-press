@@ -92,6 +92,8 @@ columns, what it does when it can't draw inline, and when it warns.
 
 - [docs/](docs/README.md): proposals and decisions (RFCs), and research, newest
   first.
+- [docs/architecture.md](docs/architecture.md): a diagram of how a table
+  becomes a chart.
 - [tools/](tools/README.md): tools for checking how output renders in VS Code
   and iTerm2.
 
