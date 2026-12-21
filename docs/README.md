@@ -13,7 +13,7 @@ with features we might build and the problems we know about; and the
 
 | RFC | Status | Summary |
 |---|---|---|
-| [Titles, y ranges, log scales and hiding the legend](rfc/2026-12-20-chart-options/README.md) | Proposed | Add `--title`, `--x-title` and `--no-legend` to every chart, and `--y-title`, `--y-min`, `--y-max`, `--y-log` and `--x-log` to line charts, stored in the plan; ranges are set for each kind of panel, by bare numbers or values with units. |
+| [Titles, y ranges, log scales and hiding the legend](rfc/2026-12-20-chart-options/README.md) | Proposed | Add `--title`, `--x-title` and `--legend` to every chart, and `--y-title`, `--y-min`, `--y-max`, `--y-log` and `--x-log` to line charts, stored in the plan; ranges are set for each kind of panel, by bare numbers or values with units. |
 | [Drawing charts as a scene of shapes](rfc/2026-12-20-scene/README.md) | Accepted | Charts record a scene of shapes that our own code writes as SVG, replacing plotters, with resvg still making the PNG; inline PNGs compressed fast; each chart laid out before it's painted, so no text is cut off. |
 | [Organizing the source by chart](rfc/2026-12-19-source-layout/README.md) | Accepted | Give each chart a folder with its flags, planning and drawing behind one trait and one list of charts; keep shared planning and drawing by stage, run type detection once, and move generic code to `kit/`. |
 | [Asking the terminal for its colors](rfc/2026-12-19-terminal-queries/README.md) | Accepted | Before drawing inline, ask the terminal for its colors and whether it shows kitty images; draw in its colors, guard keys typed meanwhile, and say how to turn on images in VS Code. |

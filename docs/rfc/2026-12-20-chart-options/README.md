@@ -12,7 +12,7 @@ This RFC adds those flags, the first chart options built on the
 
 Accepting this RFC means:
 
-1. **Every chart takes `--title`, `--x-title` and `--no-legend`.**
+1. **Every chart takes `--title`, `--x-title` and `--legend`.**
 2. **Line charts also take `--y-title`, `--y-min`, `--y-max`, `--y-log`
    and `--x-log`.**
 3. **The options are stored in the plan,** as the columns given with `--x`
@@ -43,14 +43,16 @@ Charts drawn without these flags stay the same.
 |---|---|---|---|
 | `--title TEXT` | all | `title` | A title above the chart |
 | `--x-title TEXT` | all | `xtitle` | Names the x axis, in place of its column's name |
-| `--no-legend` | all | `legend=hidden` | Leaves the legend out |
+| `--legend top\|none` | all | `legend` | Where the legend goes: `top`, as now, or `none` to leave it out |
 | `--y-title TEXT` | line chart | `ytitle` | Names the y axis, in place of its measures' names |
 | `--y-min VALUE`, `--y-max VALUE` | line chart | `ymin`, `ymax` | The y axis's range |
 | `--y-log` | line chart | `yaxis=log` | A log scale for y |
 | `--x-log` | line chart | `xaxis=log` | A log scale for x, when x is a number or a duration |
 
 The names follow ours, such as `--no-detect-types`, rather than Kusto's
-`xtitle` or `legend=hidden`. Flags that only fit a line chart aren't offered
+`xtitle` or `legend=hidden`. `--legend` takes a place rather than being a
+`--no-legend` switch, so that other places, such as `right`, can come later
+without a second flag. Flags that only fit a line chart aren't offered
 on timelines and flame charts: their y axis is lanes or depth, not a scale.
 
 ### Titles and the legend
@@ -70,8 +72,8 @@ on timelines and flame charts: their y axis is lanes or depth, not a scale.
   charts with one panel. With more, it's a warning under the chart, and the
   panels keep their titles: how many panels there are depends on the data,
   so failing would break a script on tomorrow's data.
-- **`--no-legend`** leaves the legend out. When several measures share a
-  panel without series, the legend is what names them, so `--no-legend`
+- **`--legend none`** leaves the legend out. When several measures share a
+  panel without series, the legend is what names them, so `--legend none`
   puts their names back in the panel's title, unless `--y-title` replaces
   them.
 - **An empty title,** such as `--x-title ""`, leaves that title out,
@@ -229,7 +231,7 @@ does.
 - The test that no text is cut off, from the scene RFC, also runs with long
   titles.
 - A snapshot of a line chart with every option, and one of a timeline with
-  `--title`, `--x-title` and `--no-legend`.
+  `--title`, `--x-title` and `--legend none`.
 - Before and after screenshots in the pull request, as
   [AGENTS.md](../../../AGENTS.md) asks.
 
@@ -237,7 +239,7 @@ does.
 
 One branch and pull request, in three commits, each passing
 `tools/check.nu`, with a GPT review of each: the options in the plan with
-`--title`, `--x-title` and `--no-legend`; `--y-title`, `--y-min` and
+`--title`, `--x-title` and `--legend`; `--y-title`, `--y-min` and
 `--y-max`; then `--y-log` and `--x-log`.
 
 ## Room for later
@@ -250,16 +252,16 @@ One branch and pull request, in three commits, each passing
   `ysplit=axes`, for a second y axis. Stacked charts, Kusto's `kind`, come
   with bar and area charts.
 - **An x range,** such as a time window for a timeline. Kusto has none.
-- **Where the legend goes,** such as to the right of the plot, which would
-  be a second legend flag beside `--no-legend`.
+- **More places for the legend,** such as `--legend right`, beside the
+  plot.
 
 ## Alternatives
 
 - **Kusto's names,** `--xtitle`, `--ymin` or `--legend hidden`: familiar to
   Kusto users, but unlike our other flags and Nushell's.
-- **One `--legend` flag,** such as `--legend none`, so that where the
-  legend goes can later be `--legend right`, rather than a second flag
-  beside `--no-legend`.
+- **A `--no-legend` switch,** like `--no-detect-types`: shorter, but
+  putting the legend somewhere else later would need a second flag beside
+  it.
 - **Options given when drawing,** as `--theme` and `--height` are, instead
   of in the plan: `render draw` and the module's chart record would each
   need them, and a log scale's warnings would come from drawing, which
