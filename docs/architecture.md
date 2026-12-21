@@ -6,19 +6,21 @@ overview in [src/lib.rs](../src/lib.rs) says more about each module.
 
 Update the diagram in the change that adds, removes or moves a box or an
 arrow, so the change's diff shows the architecture before and after.
+GitHub wraps a box's label at 120 pixels, about 15 characters, so break
+labels into short lines with `<br/>`.
 
 ```mermaid
 flowchart TD
     module(["Nushell module"])
     bash(["bash"])
-    input["input, kit::table<br/>CSV, JSON, JSON Lines,<br/>or the module's typed JSON"]
-    planning["charts, plan<br/>detect types, pick columns"]
-    plan[/"plan<br/>no pixels or colors"/]
-    drawing["charts, draw, kit::svg<br/>draw the plan on<br/>plotters' SVG backend"]
+    input["input, kit::table<br/>CSV, JSON,<br/>JSON Lines, or<br/>the module's<br/>typed JSON"]
+    planning["charts, plan<br/>detect types,<br/>pick columns"]
+    plan[/"plan<br/>no pixels<br/>or colors"/]
+    drawing["charts, draw,<br/>kit::svg<br/>draw the plan<br/>with plotters'<br/>SVG backend"]
     svg[/"SVG"/]
-    resvg["kit::svg<br/>resvg draws the SVG"]
+    resvg["kit::svg<br/>resvg draws<br/>the SVG"]
     png[/"PNG"/]
-    terminal["kit::terminal<br/>shows the PNG as a<br/>kitty graphics image"]
+    terminal["kit::terminal<br/>shows the PNG<br/>as a kitty<br/>graphics image"]
     out(["a file or stdout"])
 
     module -- "render linechart --plan" --> input
