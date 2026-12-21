@@ -1,6 +1,6 @@
 # RFC: Titles, y ranges, log scales and hiding the legend
 
-**Status:** proposed, 2026-12-20.
+**Status:** accepted, 2026-12-20. See [Outcome](#outcome).
 
 `render` picks a chart's columns and draws it, but the user can't title it,
 set its y axis's range, use a log scale, or hide its legend. Kusto's `render`
@@ -290,3 +290,26 @@ One branch and pull request, in three commits, each passing
   charts later read them as durations: `--y-max 2000` would then match no
   panel, with a warning, and need to become `--y-max 2sec`. Reading them as
   durations first would avoid that.
+
+## Outcome
+
+Max accepted this on 2026-12-20, after a review by three models and two
+rounds of review by a fresh reader. He chose shared chart options before
+the work on types, and decided:
+
+- **Names of our own,** in kebab case, rather than Kusto's.
+- **A y range for each kind of panel,** with a warning when a kind matches
+  no panel.
+- **`--y-title` for one panel only, for now,** as a warning rather than a
+  failure with several, since how many there are depends on the data.
+- **Points outside a range are reported only with `--verbose`.**
+- **Numbers share one panel under a number `--y-max` or `--y-log`.**
+- **`--legend top|none`** rather than `--no-legend`, so the legend can go
+  elsewhere later without a second flag.
+- **Options before types,** accepting that ranges on columns such as
+  `took_ms` will change meaning if line charts later read them as
+  durations; `render` has no other users yet.
+
+He also agreed to the smaller choices the RFC makes: units kept after the
+axis titles, a 14-pixel title, repeated flags rather than comma lists, how
+a bare `0` works, empty titles, and long log durations labeled in seconds.

@@ -11,8 +11,10 @@ source is organized so each chart has a folder of its own, as an
 [RFC](docs/rfc/2026-12-19-source-layout/README.md) decided. Charts are laid
 out, then drawn as a scene of shapes that our own code writes as SVG, as
 another [RFC](docs/rfc/2026-12-20-scene/README.md) decided, as the base for
-the next charts and chart options. What comes next is open, and the
-[ideas](docs/ideas.md) list some options. The decisions and the research
+the next charts and chart options. Next are titles, y ranges, log scales and
+a choice of legend, as an
+[RFC](docs/rfc/2026-12-20-chart-options/README.md) decided; the
+[ideas](docs/ideas.md) list other options. The decisions and the research
 behind them are in [docs/](docs/README.md).
 
 ## Install
