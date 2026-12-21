@@ -16,12 +16,14 @@ static INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
 /// The family name the SVG gives text; resvg draws it in Inter.
 pub(super) const FAMILY: &str = "sans-serif";
 
-/// The width of `text` at a font size of `size`, as resvg draws it.
+/// The width of `text` at a font size of `size`, as resvg draws it once
+/// it's written as SVG.
 pub(crate) fn width(text: &str, size: f64) -> f64 {
     thread_local! {
         static SHAPER: RefCell<Shaper> = RefCell::new(Shaper::new());
     }
-    let advance = SHAPER.with_borrow_mut(|shaper| shaper.advance(text));
+    let text = super::svg::written(text);
+    let advance = SHAPER.with_borrow_mut(|shaper| shaper.advance(&text));
     advance * size / f64::from(inter().units_per_em())
 }
 
@@ -145,11 +147,13 @@ mod tests {
     use super::*;
     use resvg::usvg::{Node, Options, Resolvers, Tree};
 
-    /// Where usvg puts the first glyph of `text` when it's anchored at its
-    /// `anchor` on x = 0.
+    /// Where usvg puts the first glyph of `text`, written as the SVG writer
+    /// writes it, when it's anchored at its `anchor` on x = 0.
     fn first_glyph_x(text: &str, size: f64, anchor: &str) -> f64 {
+        let mut escaped = String::new();
+        super::super::svg::escape(text, &mut escaped);
         let svg = format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><text x="0" y="50" font-family="{FAMILY}" font-size="{size}" text-anchor="{anchor}">{text}</text></svg>"#
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><text x="0" y="50" font-family="{FAMILY}" font-size="{size}" text-anchor="{anchor}">{escaped}</text></svg>"#
         );
         let resolvers = Resolvers {
             font: &Embedded,
@@ -185,6 +189,7 @@ mod tests {
             "a \t\r\n  b",
             "Build\u{2029}stop",
             "⚠",
+            "A\u{1e}WW\u{1}W",
         ] {
             for size in [9.0, 12.0, 13.5] {
                 let (ours, drawn) = (width(text, size), drawn_width(text, size));

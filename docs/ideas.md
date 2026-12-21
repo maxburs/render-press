@@ -13,6 +13,12 @@ Add ideas freely, and remove them once they're built or no longer wanted.
   many lines. It warns, but shouldn't pick that column at all.
 - A timeline that reaches the year 9999, such as a placeholder end date, gets
   about 80 overlapping year ticks.
+- The x axis writes numbers out in full, where the y axis switches to
+  scientific notation, so for huge numbers such as 1e60 it leaves out the
+  ticks whose labels don't fit, which on a narrow chart is all of them.
+- Numbers too far apart for a 64-bit float, such as −1e308 and 1e308 in one
+  column, overflow their axis's scale: the chart draws no lines or bars
+  for them, and no ticks on that axis.
 - A SIGTERM while `render` asks the terminal for its colors leaves the
   terminal in raw mode. Ctrl-C is fine: it arrives as a key, and is handled.
 - In iTerm2 on AC power, a chart's colors look a little different from the

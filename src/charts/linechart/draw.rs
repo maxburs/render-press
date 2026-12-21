@@ -2,10 +2,12 @@
 //! and the x axis under the last panel.
 
 use super::plan::{Line, LinePlan, X};
-use crate::draw::axes::{self, Linear};
+use crate::draw::axes::{self, Linear, XAxis};
+use crate::draw::layout::{Area, EDGE, LABEL_SHARE, Label};
+use crate::draw::legend::Legend;
 use crate::draw::theme::{self, Colors, Lines};
-use crate::draw::warnings::Warnings;
-use crate::draw::{Height, Style};
+use crate::draw::warnings::{Placed, Warnings};
+use crate::draw::{Height, Style, Theme};
 use crate::kit::color::Rgb;
 use crate::kit::scene::font;
 use crate::kit::scene::{self as canvas, Anchor, Canvas, Scene};
@@ -35,71 +37,114 @@ struct Entry {
     dash: Option<(f64, f64)>,
 }
 
-struct Panel {
-    title: Option<String>,
-    y: Linear,
-    ticks: Vec<(f64, String)>,
+/// How each line looks: its color, and its dash when measures share a
+/// panel.
+struct Looks<'a> {
+    plan: &'a LinePlan,
+    series: Vec<&'a str>,
+    dashed: bool,
+    lines: Lines,
 }
 
-pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene {
-    let colors = theme::colors(style.theme);
-    let width = f64::from(style.width.max(240));
-    let mut series: Vec<&str> = Vec::new();
-    for name in plan.lines.iter().filter_map(|l| l.series.as_deref()) {
-        if !series.contains(&name) {
-            series.push(name);
+impl<'a> Looks<'a> {
+    fn new(plan: &'a LinePlan, theme: Theme) -> Looks<'a> {
+        let mut series: Vec<&str> = Vec::new();
+        for name in plan.lines.iter().filter_map(|l| l.series.as_deref()) {
+            if !series.contains(&name) {
+                series.push(name);
+            }
         }
-    }
-    let dashed = !series.is_empty() && plan.panels.iter().any(|p| p.len() > 1);
-    let lines = theme::lines(
-        style.theme,
-        if series.is_empty() {
+        let dashed = !series.is_empty() && plan.panels.iter().any(|p| p.len() > 1);
+        let count = if series.is_empty() {
             plan.y.len()
         } else {
             series.len()
-        },
-    );
-    let panel_of = |measure: usize| plan.panels.iter().position(|p| p.contains(&measure));
-    let dash_of = |measure: usize| {
-        let p = &plan.panels[panel_of(measure).unwrap_or(0)];
+        };
+        Looks {
+            plan,
+            series,
+            dashed,
+            lines: theme::lines(theme, count),
+        }
+    }
+
+    fn panel_of(&self, measure: usize) -> Option<usize> {
+        self.plan.panels.iter().position(|p| p.contains(&measure))
+    }
+
+    fn dash_of(&self, measure: usize) -> Option<(f64, f64)> {
+        let p = &self.plan.panels[self.panel_of(measure).unwrap_or(0)];
         let i = p.iter().position(|&m| m == measure).unwrap_or(0);
-        if dashed {
+        if self.dashed {
             DASHES[i % DASHES.len()]
         } else {
             None
         }
-    };
-    let color_of = |line: &Line| match &line.series {
-        Some(name) => lines.color(series.iter().position(|s| s == name).unwrap_or(0)),
-        None => lines.color(line.measure),
-    };
+    }
 
-    let (title, entries) = legend(plan, &series, &colors, &lines, dashed, &dash_of);
-    let legend_rows = place_legend(title.as_deref(), &entries, width);
-    let rows = legend_rows
-        .iter()
-        .map(|(_, row)| row + 1)
-        .max()
-        .unwrap_or(0);
+    fn color_of(&self, line: &Line) -> Rgb {
+        match &line.series {
+            Some(name) => {
+                let i = self.series.iter().position(|s| s == name).unwrap_or(0);
+                self.lines.color(i)
+            }
+            None => self.lines.color(line.measure),
+        }
+    }
+}
+
+/// A panel, placed: its title above it, where it plots, and its y axis.
+struct Panel {
+    title: Option<Label>,
+    area: Area,
+    y: Linear,
+    ticks: Vec<(f64, Label)>,
+}
+
+/// Where everything goes: the image's size, the legend, the panels and the
+/// x axis.
+struct Layout {
+    width: f64,
+    height: f64,
+    legend_title: Option<Label>,
+    /// Each entry's look, where its swatch goes, and its name.
+    legend: Vec<(Entry, (f64, f64), Label)>,
+    panels: Vec<Panel>,
+    axis: XAxis,
+    warnings: Placed,
+}
+
+pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene {
+    let colors = theme::colors(style.theme);
+    let looks = Looks::new(plan, style.theme);
+    let layout = layout(plan, &looks, warnings, style, &colors);
+    paint(plan, &looks, &layout, &colors)
+}
+
+fn layout(
+    plan: &LinePlan,
+    looks: &Looks,
+    warnings: &[String],
+    style: &Style,
+    colors: &Colors,
+) -> Layout {
+    let width = f64::from(style.width.max(240));
+    let (title, entries) = legend(plan, looks, colors);
+    let names = entries.iter().map(|e| e.label.as_str());
+    let legend = Legend::new(title.as_deref(), names, SWATCH, width);
 
     let titles: Vec<Option<String>> = plan
         .panels
         .iter()
-        .map(|p| panel_title(plan, p, series.is_empty()))
+        .map(|p| panel_title(plan, p, looks.series.is_empty()))
         .collect();
     let n = plan.panels.len().max(1) as f64;
-    let legend_h = if rows > 0 {
-        rows as f64 * ROW + 4.0
-    } else {
-        0.0
-    };
     let titles_h: f64 = titles
         .iter()
         .map(|t| if t.is_some() { TITLE } else { PAD })
         .sum();
-    let x_axis_h = TICK + 2.0 * ROW + 2.0;
     let warnings = Warnings::new(warnings, width);
-    let chrome = PAD / 2.0 + legend_h + titles_h + GAP * (n - 1.0) + x_axis_h;
+    let chrome = PAD / 2.0 + legend.height + titles_h + GAP * (n - 1.0) + XAxis::HEIGHT;
     let natural = (width * 0.4 * (1.0 + 0.5 * (n - 1.0))).max(chrome + 60.0 * n);
     let room = |h: u32| f64::from(h) - warnings.height();
     let height = match style.height {
@@ -116,22 +161,29 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
     }
     .ceil();
 
-    // Panels top to bottom, with their y scales.
-    let mut top = PAD / 2.0 + legend_h;
+    // Panels top to bottom, with their y scales. Their tick labels go left
+    // of the plots, which start once the widest label fits.
+    let label_room = (width * LABEL_SHARE).floor();
+    let mut top = PAD / 2.0 + legend.height;
     let mut panels = Vec::new();
     for (members, title) in plan.panels.iter().zip(titles) {
         top += if title.is_some() { TITLE } else { PAD };
+        let title = title.map(|title| {
+            let at = (PAD, top - TITLE + ROW / 2.0);
+            Label::within(
+                &title,
+                at,
+                Anchor::Left,
+                FONT,
+                width - PAD - EDGE,
+                width - 2.0 * PAD,
+            )
+        });
         let range = (top + plot_h, top);
         let bool_panel = members.iter().all(|&m| plan.y[m].kind == Kind::Bool);
-        let (y, ticks) = if bool_panel {
+        let (domain, ticks) = if bool_panel {
             let ticks = vec![(0.0, "false".to_owned()), (1.0, "true".to_owned())];
-            (
-                Linear {
-                    domain: (0.0, 1.0),
-                    range,
-                },
-                ticks,
-            )
+            ((0.0, 1.0), ticks)
         } else {
             let values = || {
                 plan.lines
@@ -146,19 +198,30 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
                 count = count.min((high - low).max(1.0) as usize);
             }
             let (d0, d1, step) = axes::y_domain(low, high, count);
-            let ticks = axes::number_ticks(d0, d1, step)
-                .into_iter()
-                .map(|v| (v, axes::format_number(v, step)))
-                .collect();
-            (
-                Linear {
-                    domain: (d0, d1),
-                    range,
-                },
-                ticks,
-            )
+            let values = axes::number_ticks(d0, d1, step);
+            let labels = axes::number_labels(&values, step, label_room, FONT);
+            ((d0, d1), values.into_iter().zip(labels).collect())
         };
-        panels.push(Panel { title, y, ticks });
+        let y = Linear { domain, range };
+        let ticks = ticks
+            .into_iter()
+            .map(|(v, text)| {
+                let label = Label::new(&text, (0.0, y.map(v)), Anchor::Right, FONT, label_room);
+                (v, label)
+            })
+            .collect();
+        let area = Area {
+            left: 0.0,
+            top,
+            right: 0.0,
+            bottom: top + plot_h,
+        };
+        panels.push(Panel {
+            title,
+            area,
+            y,
+            ticks,
+        });
         top += plot_h + GAP;
     }
     let bottom = top - GAP;
@@ -166,99 +229,82 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
     let label_w = panels
         .iter()
         .flat_map(|p| &p.ticks)
-        .map(|(_, l)| font::width(l, FONT))
+        .map(|(_, l)| l.width)
         .fold(0.0, f64::max);
     let left = (PAD + label_w + TICK).ceil();
     let domain = x_domain(plan);
-    let mut right = width - PAD;
-    let mut x_ticks = Vec::new();
-    let mut x = Linear {
-        domain,
-        range: (left, right),
-    };
-    // Leave room for the last tick label, which is centered on its tick.
-    for _ in 0..2 {
-        x = Linear {
-            domain,
-            range: (left, right),
-        };
-        x_ticks = fit_ticks(plan, x);
-        let overflow = x_ticks.last().map_or(0.0, |(v, l)| {
-            x.map(*v) + font::width(l, FONT) / 2.0 - (width - 2.0)
-        });
-        if overflow <= 0.0 {
-            break;
-        }
-        right = (right - overflow).floor();
-    }
-    x_ticks.retain(|(v, l)| {
-        let half = font::width(l, FONT) / 2.0;
-        x.map(*v) - half >= 0.0 && x.map(*v) + half <= width
+    let title = x_title(plan, domain);
+    let axis = XAxis::new(domain, (left, bottom), width, 0.0, &title, |x| {
+        fit_ticks(plan, *x)
     });
+    for panel in &mut panels {
+        panel.area.left = left;
+        panel.area.right = axis.right;
+        for (_, label) in &mut panel.ticks {
+            label.at.0 = left - TICK;
+        }
+    }
 
+    let legend_title = legend.title;
+    let legend = entries
+        .into_iter()
+        .zip(legend.entries)
+        .map(|(entry, (at, label))| (entry, at, label))
+        .collect();
+    Layout {
+        width,
+        height,
+        legend_title,
+        legend,
+        panels,
+        axis,
+        warnings: warnings.place(bottom + XAxis::HEIGHT),
+    }
+}
+
+fn paint(plan: &LinePlan, looks: &Looks, layout: &Layout, colors: &Colors) -> Scene {
+    let (width, height) = (layout.width, layout.height);
+    let x = &layout.axis.x;
     canvas::scene(width as u32, height as u32, |c| {
         if let Some(background) = colors.background {
             c.rect((0.0, 0.0), (width, height), background);
         }
-        for (entry, (at, row)) in entries
-            .iter()
-            .zip(legend_rows.iter().skip(usize::from(title.is_some())))
-        {
-            let y = PAD / 2.0 + ROW * (*row as f64 + 0.5);
-            swatch(c, (*at, y), entry.color, entry.dash);
-            c.text(
-                &entry.label,
-                (at + SWATCH + 5.0, y),
-                Anchor::Left,
-                FONT,
-                colors.text,
-            );
+        for (entry, at, label) in &layout.legend {
+            swatch(c, *at, entry.color, entry.dash);
+            label.paint(c, colors.text);
         }
-        if let Some(title) = &title {
-            c.text(
-                title,
-                (PAD, PAD / 2.0 + ROW / 2.0),
-                Anchor::Left,
-                FONT,
-                colors.text,
-            );
+        if let Some(title) = &layout.legend_title {
+            title.paint(c, colors.text);
         }
-        for panel in &panels {
-            let (low, high) = panel.y.range;
+        for panel in &layout.panels {
+            let Area {
+                left,
+                top,
+                right,
+                bottom,
+            } = panel.area;
             for (v, _) in &panel.ticks {
                 let y = panel.y.map(*v);
                 c.line((left, y), (right, y), colors.grid, 1.0);
             }
-            for (v, _) in &x_ticks {
-                let at = x.map(*v);
-                c.line((at, high), (at, low), colors.grid, 1.0);
+            for (_, label) in &layout.axis.ticks {
+                let at = label.at.0;
+                c.line((at, top), (at, bottom), colors.grid, 1.0);
             }
-            c.line((left, high), (left, low), colors.axis, 1.0);
-            c.line((left, low), (right, low), colors.axis, 1.0);
-            for (v, label) in &panel.ticks {
-                c.text(
-                    label,
-                    (left - TICK, panel.y.map(*v)),
-                    Anchor::Right,
-                    FONT,
-                    colors.text,
-                );
+            c.line((left, top), (left, bottom), colors.axis, 1.0);
+            c.line((left, bottom), (right, bottom), colors.axis, 1.0);
+            for (_, label) in &panel.ticks {
+                label.paint(c, colors.text);
             }
             if let Some(title) = &panel.title {
-                c.text(
-                    title,
-                    (PAD, high - TITLE + ROW / 2.0),
-                    Anchor::Left,
-                    FONT,
-                    colors.text,
-                );
+                title.paint(c, colors.text);
             }
         }
         for line in &plan.lines {
-            let Some(panel) = panel_of(line.measure).map(|p| &panels[p]) else {
+            let Some(panel) = looks.panel_of(line.measure).map(|p| &layout.panels[p]) else {
                 continue;
             };
-            let color = color_of(line);
+            let color = looks.color_of(line);
             let at = |p: &[f64; 2]| (x.map(p[0]), panel.y.map(p[1]));
             for segment in &line.segments {
                 let mut points: Vec<(f64, f64)> = segment.iter().map(at).collect();
@@ -269,7 +315,7 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
                 if plan.steps {
                     points = step_after(&points);
                 }
-                match dash_of(line.measure) {
+                match looks.dash_of(line.measure) {
                     Some(dash) => c.dashed(&points, dash, color, LINE_WIDTH),
                     None => c.path(&points, color, LINE_WIDTH),
                 }
@@ -278,37 +324,19 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene
                 c.dot(at(dot), 2.0, color);
             }
         }
-        for (v, label) in &x_ticks {
-            let at = x.map(*v);
-            c.line((at, bottom), (at, bottom + 4.0), colors.axis, 1.0);
-            c.text(label, (at, bottom + TICK), Anchor::Top, FONT, colors.text);
-        }
-        let center = ((left + right) / 2.0, bottom + TICK + ROW);
-        c.text(
-            &x_title(plan, x.domain),
-            center,
-            Anchor::Top,
-            FONT,
-            colors.text,
-        );
-        warnings.draw(c, bottom + x_axis_h, &colors);
+        layout.axis.paint(c, colors);
+        layout.warnings.paint(c, colors);
     })
 }
 
 /// The legend's title and entries: series by color, then measures by dash
 /// if they share panels; or the measures by color, with no series.
-fn legend(
-    plan: &LinePlan,
-    series: &[&str],
-    colors: &Colors,
-    lines: &Lines,
-    dashed: bool,
-    dash_of: &dyn Fn(usize) -> Option<(f64, f64)>,
-) -> (Option<String>, Vec<Entry>) {
+fn legend(plan: &LinePlan, looks: &Looks, colors: &Colors) -> (Option<String>, Vec<Entry>) {
+    let lines = &looks.lines;
     if plan.lines.len() < 2 {
         return (None, Vec::new());
     }
-    if series.is_empty() {
+    if looks.series.is_empty() {
         // Panels with one measure each are named by their titles.
         if plan.panels.iter().all(|p| p.len() == 1) {
             return (None, Vec::new());
@@ -325,7 +353,8 @@ fn legend(
             .collect();
         return (None, entries);
     }
-    let mut entries: Vec<Entry> = series
+    let mut entries: Vec<Entry> = looks
+        .series
         .iter()
         .enumerate()
         .map(|(i, name)| Entry {
@@ -334,35 +363,14 @@ fn legend(
             dash: None,
         })
         .collect();
-    if dashed {
+    if looks.dashed {
         entries.extend(plan.y.iter().enumerate().map(|(m, measure)| Entry {
             label: measure.column.clone(),
             color: colors.text,
-            dash: dash_of(m),
+            dash: looks.dash_of(m),
         }));
     }
     (Some(plan.by.join(" · ")), entries)
-}
-
-/// Where each legend item goes: its left end and its row. The title, if
-/// any, comes first.
-fn place_legend(title: Option<&str>, entries: &[Entry], width: f64) -> Vec<(f64, usize)> {
-    let mut out = Vec::new();
-    let (mut at, mut row) = (PAD, 0);
-    if let Some(title) = title {
-        out.push((at, row));
-        at += font::width(title, FONT) + 12.0;
-    }
-    for entry in entries {
-        let w = SWATCH + 5.0 + font::width(&entry.label, FONT);
-        if at + w > width - PAD && at > PAD {
-            at = PAD;
-            row += 1;
-        }
-        out.push((at, row));
-        at += w + 14.0;
-    }
-    out
 }
 
 fn swatch(c: &mut Canvas, (x, y): (f64, f64), color: Rgb, dash: Option<(f64, f64)>) {

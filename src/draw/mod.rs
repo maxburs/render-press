@@ -1,11 +1,17 @@
 //! Drawing the charts share: the style to draw in, its themes and palettes,
-//! axes, bars, and the warnings drawn under a chart. Each chart draws a
-//! scene of shapes, which `kit::scene` writes as SVG or draws as a PNG; text
-//! is measured and drawn with the same embedded font, so charts look the
-//! same on every machine.
+//! axes, bars, the legend, and the warnings drawn under a chart.
+//!
+//! Each chart draws in two steps. Its layout places everything: the plot
+//! areas and their scales, and each text, fitted to the room it has, such
+//! as by shortening it with `…`. Painting then turns the layout into a
+//! scene of shapes, which `kit::scene` writes as SVG or draws as a PNG. Text
+//! is measured and drawn with the same embedded font, so it fits, and
+//! charts look the same on every machine.
 
 pub(crate) mod axes;
 pub(crate) mod bars;
+pub(crate) mod layout;
+pub(crate) mod legend;
 pub(crate) mod theme;
 pub(crate) mod warnings;
 

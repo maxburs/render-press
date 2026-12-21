@@ -213,3 +213,31 @@ in the long term, but adopted it because "it does open a lot of doors for
 us (sharp charts in emails, web)", and asked that it be used for the next
 wave of charts and chart options. The scene keeps painting without SVG
 open, under [Room for later](#room-for-later).
+
+### What was built differently
+
+- **Only the ends of rectangles and lines are snapped.** Paths' points keep
+  their fractions, where plotters rounded them to device pixels, so thinning
+  keeps a run of up to four points in one device-pixel column whole, which
+  keeps a step's corner. The 100,000-row line chart's PNG grew from 57 KB to
+  88 KB.
+- **The canvas leaves out shapes and path points that aren't finite,** which
+  SVG can't write. A scale over numbers too far apart for a 64-bit float
+  gives them; see [ideas](../../ideas.md).
+- **Text escaping replaces control characters with `�`,** as XML can't hold
+  them, and text is measured after that replacement. Before, a label with
+  one made `render` panic, as resvg couldn't read the SVG.
+- **The SVG writer writes numbers straight into the output,** rounded to two
+  decimals, with ties away from zero. Writing each through a `String` made
+  the 100,000-row timeline's PNG 9% slower than plotters; writing them
+  straight in makes it 5% faster.
+- **The compression is `kit::scene::Compression`,** `Fast` or `Balanced`,
+  so the code that picks it doesn't use the png crate.
+- **The x axis is shared too.** `XAxis`, in `src/draw/axes.rs`, places the
+  ticks and the title under the plots for line charts, timelines and flame
+  charts. An x title too wide to center under the plots moves off center
+  before it's shortened.
+- **The y axis's labels get at most 30% of the width,** as bar charts' group
+  labels already did. If one is too wide, the whole axis switches to
+  scientific notation. The x axis still writes numbers in full, and leaves
+  out the ticks whose labels don't fit; see [ideas](../../ideas.md).

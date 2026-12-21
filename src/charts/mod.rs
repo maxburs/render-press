@@ -210,4 +210,102 @@ mod tests {
             assert!(err.starts_with("missing field"), "{name}: {err}");
         }
     }
+
+    /// Every text drawn fits in the image, however narrow it is and however
+    /// long the names and numbers it shows.
+    #[test]
+    fn no_text_is_cut_off() {
+        use crate::draw::layout::Label;
+        use crate::draw::{Height, Theme};
+        use crate::kit::scene::{Shape, font};
+
+        let long = "the_platform_that_each_user_was_using_when_they_first_signed_in";
+        let lines = |by: &[&str]| {
+            Request::Linechart(linechart::Flags {
+                by: by.iter().map(|b| (*b).to_owned()).collect(),
+                ..Default::default()
+            })
+        };
+        let spans = Request::Timeline(timeline::Flags {
+            by: vec![format!("{long}_lane")],
+            color: Some(long.to_owned()),
+            ..Default::default()
+        });
+        let flames = Request::Flamechart(flamechart::Flags::default());
+        let cases = [
+            (
+                format!(
+                    "time,users,{long}\n2026-01-01,5,{long}\n2026-01-02,7,{long}\n2026-01-01,3,ios\n2026-01-02,4,ios\n"
+                ),
+                lines(&[long]),
+            ),
+            (
+                format!("{long}_x,{long}_a,{long}_b\n1,12,1000\n2,15,2000\n3,11,1500\n"),
+                lines(&[]),
+            ),
+            (
+                "step,value\n1,1e60\n2,3e60\n3,2.5e60\n".to_owned(),
+                lines(&[]),
+            ),
+            ("step,value\n1,-3e300\n2,2e300\n".to_owned(), lines(&[])),
+            (
+                "step,value\n1,123456789012345\n2,323456789012345\n".to_owned(),
+                lines(&[]),
+            ),
+            ("step,value\n1,-1.5e-7\n2,3e-7\n".to_owned(), lines(&[])),
+            (
+                format!(
+                    "{long}_lane,{long}_start,{long}_end,{long}\n\
+                     {long},2026-03-02T10:00:00Z,2026-03-02T10:20:00Z,{long}\n\
+                     build,2026-03-02T10:25:00Z,2026-03-02T10:40:00Z,failed\n"
+                ),
+                spans,
+            ),
+            (
+                format!(
+                    "stack,start,end\n\
+                     main;{long},2026-01-01T00:00:00Z,2026-01-01T00:00:07Z\n\
+                     main;run,2026-01-01T00:00:07Z,2026-01-01T00:00:24Z\n"
+                ),
+                flames,
+            ),
+        ];
+        for (data, request) in &cases {
+            let table = crate::input::read(data.as_bytes()).unwrap();
+            let plan = plan(table, request, Options::default()).unwrap();
+            for width in [240, 320, 400, 600, 800, 1200, 1600] {
+                let style = Style {
+                    theme: Theme::Light,
+                    width,
+                    height: Height::Auto,
+                };
+                let scene = plan.scene(&style);
+                for shape in &scene.shapes {
+                    let Shape::Text {
+                        text,
+                        at,
+                        anchor,
+                        size,
+                        ..
+                    } = shape
+                    else {
+                        continue;
+                    };
+                    let label = Label {
+                        text: text.clone(),
+                        at: *at,
+                        anchor: *anchor,
+                        size: *size,
+                        width: font::width(text, *size),
+                    };
+                    let b = label.bounds();
+                    let inside = b.left >= 0.0
+                        && b.top >= 0.0
+                        && b.right <= scene.width
+                        && b.bottom <= scene.height;
+                    assert!(inside, "{text:?} is cut off at width {width}: {b:?}");
+                }
+            }
+        }
+    }
 }

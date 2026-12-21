@@ -2,6 +2,7 @@
 //! warning sign, so a saved or pasted chart still says where it differs from
 //! its data. Every chart kind draws them the same way.
 
+use super::layout::Label;
 use super::theme::Colors;
 use crate::kit::scene::font;
 use crate::kit::scene::{Anchor, Canvas};
@@ -23,6 +24,8 @@ pub(crate) struct Warnings {
     lines: Vec<(bool, String)>,
     /// Where the text starts, after the sign.
     indent: f64,
+    /// The widest a line may be.
+    room: f64,
 }
 
 impl Warnings {
@@ -38,7 +41,11 @@ impl Warnings {
                     .map(|(i, line)| (i == 0, line))
             })
             .collect();
-        Warnings { lines, indent }
+        Warnings {
+            lines,
+            indent,
+            room,
+        }
     }
 
     /// The height the warnings add under the chart: none without any.
@@ -50,14 +57,28 @@ impl Warnings {
         }
     }
 
-    /// Draws the warnings from `top`, the bottom of the axis title.
-    pub(crate) fn draw(&self, c: &mut Canvas, top: f64, colors: &Colors) {
-        for (i, (first, line)) in self.lines.iter().enumerate() {
+    /// The warnings placed from `top`, the bottom of the axis title.
+    pub(crate) fn place(&self, top: f64) -> Placed {
+        let lines = self.lines.iter().enumerate().map(|(i, (first, line))| {
             let y = top + ABOVE + LINE * (i as f64 + 0.5);
-            if *first {
-                c.text(SIGN, (PAD, y), Anchor::Left, FONT, colors.sign);
+            let sign = first.then(|| Label::new(SIGN, (PAD, y), Anchor::Left, FONT, self.indent));
+            let text = Label::new(line, (self.indent, y), Anchor::Left, FONT, self.room);
+            (sign, text)
+        });
+        Placed(lines.collect())
+    }
+}
+
+/// Placed warnings: each line's text, after a sign if it starts a warning.
+pub(crate) struct Placed(Vec<(Option<Label>, Label)>);
+
+impl Placed {
+    pub(crate) fn paint(&self, c: &mut Canvas, colors: &Colors) {
+        for (sign, text) in &self.0 {
+            if let Some(sign) = sign {
+                sign.paint(c, colors.sign);
             }
-            c.text(line, (self.indent, y), Anchor::Left, FONT, colors.warning);
+            text.paint(c, colors.warning);
         }
     }
 }

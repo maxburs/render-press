@@ -4,7 +4,10 @@
 use jiff::civil::{Date, Weekday};
 use jiff::tz::AmbiguousOffset;
 
+use super::layout::{EDGE, Label};
+use super::theme::Colors;
 use crate::kit::scene::font;
+use crate::kit::scene::{Anchor, Canvas};
 use crate::plan::Zone;
 
 /// Maps values from a domain onto pixels.
@@ -23,6 +26,98 @@ impl Linear {
         } else {
             r0 + (v - d0) / (d1 - d0) * (r1 - r0)
         }
+    }
+}
+
+/// Text size in CSS pixels.
+const FONT: f64 = 12.0;
+/// The height of a line of text.
+const ROW: f64 = 18.0;
+const PAD: f64 = 8.0;
+/// Space between tick labels and the plot.
+const TICK: f64 = 5.0;
+
+/// The x axis under a chart's plots: its scale, its ticks, and its title.
+pub(crate) struct XAxis {
+    pub(crate) x: Linear,
+    /// Where the plots end, which leaves room for the last tick's label.
+    pub(crate) right: f64,
+    /// The bottom of the plots, where the axis starts.
+    pub(crate) bottom: f64,
+    /// The ticks whose labels fit in the image.
+    pub(crate) ticks: Vec<(f64, Label)>,
+    pub(crate) title: Label,
+}
+
+impl XAxis {
+    /// The height the axis takes under the plots.
+    pub(crate) const HEIGHT: f64 = TICK + 2.0 * ROW + 2.0;
+
+    /// An axis over `domain` for a chart `width` wide, whose plots start at
+    /// `left` and end `bottom`. The scale ends `fade` short of the plots.
+    /// `ticks` gives the ticks along a scale.
+    pub(crate) fn new(
+        domain: (f64, f64),
+        (left, bottom): (f64, f64),
+        width: f64,
+        fade: f64,
+        title: &str,
+        ticks: impl Fn(&Linear) -> Vec<(f64, String)>,
+    ) -> XAxis {
+        let mut right = width - PAD;
+        let mut x = Linear {
+            domain,
+            range: (left, right - fade),
+        };
+        let mut labels = Vec::new();
+        // Leave room for the last tick label, which is centered on its tick.
+        for _ in 0..2 {
+            x.range = (left, right - fade);
+            labels = ticks(&x);
+            let overflow = labels.last().map_or(0.0, |(v, l)| {
+                x.map(*v) + font::width(l, FONT) / 2.0 - (width - EDGE)
+            });
+            if overflow <= 0.0 {
+                break;
+            }
+            right = (right - overflow).floor();
+        }
+        let ticks = labels
+            .into_iter()
+            .filter_map(|(v, text)| {
+                let at = x.map(v);
+                let label =
+                    Label::new(&text, (at, bottom + TICK), Anchor::Top, FONT, f64::INFINITY);
+                label.inside(width).then_some((v, label))
+            })
+            .collect();
+        let center = ((left + right) / 2.0, bottom + TICK + ROW);
+        let mut title_label = Label::new(title, center, Anchor::Top, FONT, f64::INFINITY);
+        if !title_label.inside(width) {
+            // Off center, and shortened if need be, so it's inside the
+            // image's sides.
+            title_label = Label::new(title, center, Anchor::Top, FONT, width - 2.0 * PAD);
+            let half = title_label.width / 2.0;
+            title_label.at.0 = center.0.min(width - PAD - half).max(PAD + half);
+        }
+        let title = title_label;
+        XAxis {
+            x,
+            right,
+            bottom,
+            ticks,
+            title,
+        }
+    }
+
+    /// Paints the ticks, their labels, and the title.
+    pub(crate) fn paint(&self, c: &mut Canvas, colors: &Colors) {
+        for (_, label) in &self.ticks {
+            let (at, top) = (label.at.0, self.bottom);
+            c.line((at, top), (at, top + 4.0), colors.axis, 1.0);
+            label.paint(c, colors.text);
+        }
+        self.title.paint(c, colors.text);
     }
 }
 
@@ -70,6 +165,9 @@ pub(crate) fn y_domain(low: f64, high: f64, count: usize) -> (f64, f64, f64) {
         return (0.0, 1.0, nice_step(1.0, count));
     }
     let step = nice_step(high - low, count);
+    if step == 0.0 {
+        return (low, high, step);
+    }
     (
         (low / step + 1e-9).floor() * step,
         (high / step - 1e-9).ceil() * step,
@@ -77,8 +175,12 @@ pub(crate) fn y_domain(low: f64, high: f64, count: usize) -> (f64, f64, f64) {
     )
 }
 
-/// The multiples of `step` from `low` to `high`.
+/// The multiples of `step` from `low` to `high`: none if the step is zero,
+/// as it is for a span too small for a float to cut into parts.
 pub(crate) fn number_ticks(low: f64, high: f64, step: f64) -> Vec<f64> {
+    if step.is_nan() || step <= 0.0 {
+        return Vec::new();
+    }
     let first = (low / step - 1e-9).ceil() as i64;
     let last = (high / step + 1e-9).floor() as i64;
     (first..=last).map(|k| k as f64 * step).collect()
@@ -108,6 +210,34 @@ pub(crate) fn format_number(v: f64, step: f64) -> String {
         out.push_str(fraction);
     }
     out
+}
+
+/// Labels for the ticks `values`, `step` apart, that fit in `room` at
+/// `size` if they can: written out, or, if any is too wide for that, all
+/// in scientific notation, such as `2.5e60`.
+pub(crate) fn number_labels(values: &[f64], step: f64, room: f64, size: f64) -> Vec<String> {
+    let full: Vec<String> = values.iter().map(|&v| format_number(v, step)).collect();
+    if full.iter().all(|l| font::width(l, size) <= room) {
+        return full;
+    }
+    values.iter().map(|&v| scientific(v, step)).collect()
+}
+
+/// A number in scientific notation, with as many digits as `step` needs.
+fn scientific(v: f64, step: f64) -> String {
+    if v == 0.0 {
+        return "0".to_owned();
+    }
+    let digits = |x: f64| (x.abs().log10() + 1e-9).floor();
+    let decimals = (digits(v) - digits(step)).max(0.0) as usize;
+    let text = format!("{v:.decimals$e}");
+    let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
+    let mantissa = if mantissa.contains('.') {
+        mantissa.trim_end_matches('0').trim_end_matches('.')
+    } else {
+        mantissa
+    };
+    format!("{mantissa}e{exponent}").replace('-', "−")
 }
 
 const SECOND: i64 = 1000;
@@ -302,6 +432,30 @@ mod tests {
         assert_eq!(format_number(-2500.0, 500.0), "−2,500");
         assert_eq!(format_number(0.30000000000000004, 0.1), "0.3");
         assert_eq!(format_number(-0.0, 0.5), "0.0");
+    }
+
+    #[test]
+    fn numbers_too_wide_switch_to_scientific_notation() {
+        let ticks = [0.0, 1000.0, 2000.0];
+        assert_eq!(
+            number_labels(&ticks, 1000.0, 72.0, 12.0),
+            ["0", "1,000", "2,000"]
+        );
+        let ticks = number_ticks(0.0, 1.5e60, 5e59);
+        let labels = number_labels(&ticks, 5e59, 72.0, 12.0);
+        assert_eq!(labels, ["0", "5e59", "1e60", "1.5e60"]);
+        let ticks = number_ticks(-2e-7, 3e-7, 1e-7);
+        let labels = number_labels(&ticks, 1e-7, 40.0, 12.0);
+        assert_eq!(labels, ["−2e−7", "−1e−7", "0", "1e−7", "2e−7", "3e−7"]);
+    }
+
+    #[test]
+    fn a_span_too_small_to_cut_into_steps_has_no_ticks() {
+        let span = 3.8e-322;
+        assert!(number_ticks(0.0, span, nice_step(span, 40)).is_empty());
+        let (low, high, step) = y_domain(0.0, 1e-323, 5);
+        assert_eq!((low, high), (0.0, 1e-323));
+        assert!(number_ticks(low, high, step).is_empty());
     }
 
     #[test]

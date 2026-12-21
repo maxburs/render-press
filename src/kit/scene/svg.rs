@@ -1,5 +1,6 @@
 //! Writes a scene as SVG, in CSS pixels.
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 
 use super::font::FAMILY;
@@ -166,18 +167,35 @@ fn num(out: &mut String, v: f64) {
     }
 }
 
-/// Escapes `text` for XML, replacing the control characters XML can't hold.
-fn escape(text: &str, out: &mut String) {
+/// Escapes `text` for XML, as [`written`].
+pub(super) fn escape(text: &str, out: &mut String) {
     for c in text.chars() {
         match c {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
             '"' => out.push_str("&quot;"),
-            '\t' | '\n' | '\r' => out.push(c),
-            c if c < ' ' || c == '\u{fffe}' || c == '\u{ffff}' => out.push('\u{fffd}'),
-            c => out.push(c),
+            c => out.push(xml_char(c)),
         }
+    }
+}
+
+/// `text` as the SVG holds it. XML can't hold most control characters, so
+/// they become `�`. Text is measured this way too, to be as wide as resvg
+/// draws it.
+pub(super) fn written(text: &str) -> Cow<'_, str> {
+    if text.chars().all(|c| xml_char(c) == c) {
+        Cow::Borrowed(text)
+    } else {
+        Cow::Owned(text.chars().map(xml_char).collect())
+    }
+}
+
+fn xml_char(c: char) -> char {
+    match c {
+        '\t' | '\n' | '\r' => c,
+        c if c < ' ' || c == '\u{fffe}' || c == '\u{ffff}' => '\u{fffd}',
+        c => c,
     }
 }
 

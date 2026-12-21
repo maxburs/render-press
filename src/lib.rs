@@ -1,9 +1,9 @@
 //! render-press: charts from tables, drawn inline in the terminal.
 //!
 //! A table goes through these modules: [`input`] reads it, [`charts`] picks
-//! the chart's columns and prepares its data as a plan, then draws the plan
-//! as a scene of shapes, written as an SVG or drawn as a PNG by
-//! [`kit::scene`], which [`kit::terminal`] shows inline.
+//! the chart's columns and prepares its data as a plan, then lays the plan
+//! out and paints it as a scene of shapes. [`kit::scene`] writes the scene
+//! as an SVG or draws it as a PNG, which [`kit::terminal`] shows inline.
 //!
 //! - [`charts`] has the list of charts, and a folder for each with its
 //!   flags, the planning only it does, and its drawing.
