@@ -21,6 +21,9 @@ export def "render linechart" [
   --title: string       # a title above the chart
   --x-title: string     # names the x axis, in place of its column's name; "" leaves it out
   --legend: string      # where the legend goes: top, or none to leave it out
+  --y-title: string     # names the y axis of a chart with one panel, in place of its measures' names; "" leaves it out
+  --y-min: any          # where the y axis starts: a number, duration or file size, or a list with one of each kind, such as [0 2sec]
+  --y-max: any          # where the y axis ends: a number, duration or file size, or a list with one of each kind, such as [100 2sec]
   --explain             # return the chosen columns instead of a chart
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
   --theme: string       # dark or light (default: the terminal's colors inline, light in files)
@@ -28,7 +31,7 @@ export def "render linechart" [
   --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
   --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
 ]: any -> any {
-  let flags = [] | append (flag x $x) | append (flag y $y) | append (flag by $by) | append (options $title $x_title $legend)
+  let flags = [] | append (flag x $x) | append (flag y $y) | append (flag by $by) | append (options $title $x_title $legend) | append (flag y-title $y_title) | append (values y-min $y_min) | append (values y-max $y_max)
   $in | chart linechart $flags {explain: $explain, out: $out, theme: $theme, height: $height, detect: (not $no_detect_types), verbose: $verbose}
 }
 
@@ -128,6 +131,23 @@ def flag [name: string, value: any]: nothing -> list<string> {
     'nothing' => []
     $t if $t starts-with 'list' => [$"--($name)=($value | str join ',')"]
     _ => [$"--($name)=($value | into string)"]
+  }
+}
+
+# A flag given once for each value, as `--name=value`: numbers as they are,
+# durations in nanoseconds and file sizes in bytes, since `into string` writes
+# `1sec 500ms` and rounds sizes.
+def values [name: string, value: any]: nothing -> list<string> {
+  if $value == null { return [] }
+  let list = if ($value | describe) starts-with 'list' { $value } else { [$value] }
+  $list | each {|v|
+    let text = match ($v | describe) {
+      'duration' => $"($v | into int)ns"
+      'filesize' => $"($v | into int)B"
+      'int' | 'float' | 'string' => ($v | into string)
+      $type => (error make --unspanned {msg: $"render linechart: --($name) takes numbers, durations and file sizes, not ($type)"})
+    }
+    $"--($name)=($text)"
   }
 }
 

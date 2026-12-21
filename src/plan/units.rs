@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::typed::parse_number;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Unit {
     #[serde(rename = "ms")]
@@ -86,5 +88,179 @@ impl Unit {
         .into_iter()
         .find(|u| bytes >= u.size())
         .unwrap_or(Unit::Bytes)
+    }
+}
+
+/// A value given on the command line, such as a y range's end: a number, a
+/// duration in nanoseconds, or a file size in bytes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Quantity {
+    Number(f64),
+    Duration(f64),
+    Filesize(f64),
+}
+
+/// Duration units, as Nushell writes them, and `s` and `h`: nanoseconds in
+/// one, as a power of 10 times a whole number.
+const DURATIONS: [(&str, i32, u64); 12] = [
+    ("ns", 0, 1),
+    ("us", 3, 1),
+    ("µs", 3, 1),
+    ("μs", 3, 1),
+    ("ms", 6, 1),
+    ("sec", 9, 1),
+    ("s", 9, 1),
+    ("min", 9, 60),
+    ("hr", 9, 3600),
+    ("h", 9, 3600),
+    ("day", 9, 86_400),
+    ("wk", 9, 604_800),
+];
+
+/// File size units in lowercase, since Nushell takes any case: bytes in
+/// one, as a power of 10 times a whole number.
+const FILESIZES: [(&str, i32, u64); 13] = [
+    ("b", 0, 1),
+    ("kb", 3, 1),
+    ("mb", 6, 1),
+    ("gb", 9, 1),
+    ("tb", 12, 1),
+    ("pb", 15, 1),
+    ("eb", 18, 1),
+    ("kib", 0, 1 << 10),
+    ("mib", 0, 1 << 20),
+    ("gib", 0, 1 << 30),
+    ("tib", 0, 1 << 40),
+    ("pib", 0, 1 << 50),
+    ("eib", 0, 1 << 60),
+];
+
+/// The number written `digits`, a valid number, times 10 to the `power`
+/// and `times`. The digits are multiplied as written and rounded once, so
+/// `0.067` seconds is exactly 67,000,000 nanoseconds.
+fn scaled(digits: &str, (power, times): (i32, u64)) -> Option<f64> {
+    let (mantissa, exponent) = match digits.find(['e', 'E']) {
+        Some(i) => (&digits[..i], digits[i + 1..].parse::<i32>().ok()?),
+        None => (digits, 0),
+    };
+    let (sign, mantissa) = match mantissa.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", mantissa.trim_start_matches('+')),
+    };
+    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+    // The digits times `times`, least significant first.
+    let mut product = Vec::new();
+    let mut carry = 0u128;
+    for digit in whole.bytes().chain(fraction.bytes()).rev() {
+        let v = u128::from(digit - b'0') * u128::from(times) + carry;
+        product.push(b'0' + (v % 10) as u8);
+        carry = v / 10;
+    }
+    while carry > 0 {
+        product.push(b'0' + (carry % 10) as u8);
+        carry /= 10;
+    }
+    product.reverse();
+    let product = String::from_utf8(product).ok()?;
+    let exponent = exponent
+        .checked_add(power)?
+        .checked_sub(i32::try_from(fraction.len()).ok()?)?;
+    parse_number(&format!("{sign}{product}e{exponent}"))
+}
+
+impl Quantity {
+    /// Reads a number, such as `-5`, or a number followed by a duration or
+    /// file size unit, such as `1.5sec`, `500 ms`, `10MiB` or `2KB`.
+    pub fn parse(text: &str) -> Result<Quantity, String> {
+        let text = text.trim();
+        let digits = text.trim_end_matches(char::is_alphabetic);
+        let unit = &text[digits.len()..];
+        let digits = digits.trim_end();
+        let Some(n) = parse_number(digits) else {
+            if text.contains(',') {
+                return Err(
+                    "write numbers without separators, such as 1000, and repeat the flag for \
+                     more than one value"
+                        .into(),
+                );
+            }
+            return Err(
+                "expected a number, a duration such as 2sec, or a file size such as 10MB".into(),
+            );
+        };
+        // None for an unknown unit, and Some(None) for a value too large.
+        let in_unit = |units: &[(&str, i32, u64)], name: &str| {
+            let &(_, power, times) = units.iter().find(|(u, ..)| *u == name)?;
+            Some(scaled(digits, (power, times)))
+        };
+        let found = if unit.is_empty() {
+            Some(Some(Quantity::Number(n)))
+        } else if let Some(ns) = in_unit(&DURATIONS, unit) {
+            Some(ns.map(Quantity::Duration))
+        } else {
+            in_unit(&FILESIZES, &unit.to_lowercase()).map(|bytes| bytes.map(Quantity::Filesize))
+        };
+        let mantissa = digits.split(['e', 'E']).next().unwrap_or_default();
+        let nonzero = mantissa.bytes().any(|b| matches!(b, b'1'..=b'9'));
+        match found {
+            // A bare 0 sets every kind of panel, so a number that only
+            // reads as 0 can't.
+            Some(Some(q)) if q.value() == 0.0 && nonzero => Err("too small to tell from 0".into()),
+            Some(Some(q)) if q.value().is_finite() => Ok(q),
+            Some(_) => Err("too large".into()),
+            None => Err(format!(
+                "unknown unit '{unit}': durations take ns, us, ms, sec, min, hr, day or wk, \
+                 and file sizes B, kB to EB, or KiB to EiB"
+            )),
+        }
+    }
+
+    /// The number, nanoseconds or bytes.
+    pub(crate) fn value(self) -> f64 {
+        match self {
+            Quantity::Number(v) | Quantity::Duration(v) | Quantity::Filesize(v) => v,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Quantity::{self, Duration, Filesize, Number};
+
+    #[test]
+    fn quantities_read_numbers_durations_and_file_sizes() {
+        let read = |s: &str| Quantity::parse(s).unwrap();
+        assert_eq!(read("-5"), Number(-5.0));
+        assert_eq!(read("2.5e3"), Number(2500.0));
+        assert_eq!(read("1.5sec"), Duration(1.5e9));
+        assert_eq!(read("-500 ms"), Duration(-5e8));
+        assert_eq!(read("20µs"), Duration(20_000.0));
+        assert_eq!(read("2h"), Duration(7.2e12));
+        assert_eq!(read("10MiB"), Filesize(10_485_760.0));
+        assert_eq!(read("2KB"), Filesize(2000.0));
+        assert_eq!(read("2kb"), Filesize(2000.0));
+        // Decimals in a unit are as exact as written in its base unit.
+        assert_eq!(read("0.067s"), Duration(67_000_000.0));
+        assert_eq!(read("0.1min"), Duration(6e9));
+        assert_eq!(read("6.7e-2sec"), Duration(67_000_000.0));
+        assert_eq!(read("0.3kB"), Filesize(300.0));
+        assert_eq!(read("1.0738000001min"), Duration(64_428_000_006.0));
+        assert_eq!(read("-0.5KiB"), Filesize(-512.0));
+        assert_eq!(read("1e-3ms"), Duration(1000.0));
+        assert_eq!(read("0.0"), Number(0.0));
+    }
+
+    #[test]
+    fn quantities_say_what_they_expected() {
+        let error = |s: &str| Quantity::parse(s).unwrap_err();
+        assert!(error("1,000").contains("without separators"));
+        assert!(error("2parsecs").starts_with("unknown unit 'parsecs'"));
+        // Durations are lowercase, as Nushell writes them.
+        assert!(error("2SEC").starts_with("unknown unit 'SEC'"));
+        assert!(error("sec").starts_with("expected a number"));
+        assert!(error("").starts_with("expected a number"));
+        assert_eq!(error("1e300EiB"), "too large");
+        assert_eq!(error("1e-400"), "too small to tell from 0");
+        assert_eq!(error("1e-400sec"), "too small to tell from 0");
     }
 }

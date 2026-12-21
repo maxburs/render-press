@@ -184,6 +184,21 @@ def tests [] {
       assert equal (open --raw $out) "![linechart: -5% faster](c.png)\n"
       rm -r $dir
     }
+    "--y-min and --y-max take numbers, durations and sizes, one or a list": {||
+      let rows = 0..9 | each {|i| {t: $i, took: ($i * 100ms), size: ($i * 1MB), count: ($i * 3)} }
+      let chart = $rows | render linechart --x t --y-min [-5 150ms] --y-max [30 2sec 5MB] --explain
+      assert equal $chart.options {y_min: '-5, 150 ms', y_max: '30, 2 s, 5 MB'}
+      let one = $rows | render linechart --x t --y-min 0.5 --y-max 1.5e1 --explain
+      assert equal $one.options {y_min: '0.5', y_max: '15'}
+      let dir = mktemp -d
+      let out = $dir | path join c.svg
+      let draw = {|out| $rows | render linechart --x t --y-title Load --y-min [-5 150ms] --y-max [30 2sec 5MB] --out $out }
+      do $draw $out | ignore
+      assert equal (open --raw $out) (do $draw null | to svg)
+      rm -r $dir
+      let error = try { $rows | render linechart --y-max [2026-01-01]; null } catch {|e| $e }
+      assert equal $error.msg 'render linechart: --y-max takes numbers, durations and file sizes, not datetime'
+    }
     "--explain with --out is an error": {||
       let error = try { open $DAILY_USERS | render linechart --explain --out x.png; null } catch {|e| $e }
       assert equal $error.msg "render linechart: --explain can't be used with --out"

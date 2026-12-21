@@ -1,6 +1,7 @@
 //! Line chart plans: what `render linechart` picks for each fixture, and the
 //! rules behind it on tiny tables.
 
+use render_press::charts::linechart::Quantity;
 use render_press::charts::{self, ChartOptions, LegendPlace, Plan, Request, linechart};
 use render_press::input;
 use render_press::plan::{Error, Options, Zone};
@@ -502,4 +503,87 @@ fn explain_lists_the_options_given() {
         json!({"x_title": "", "legend": "top"})
     );
     assert_eq!(explain(&auto("x,v\n1,2\n")).get("options"), None);
+}
+
+fn ranged(y_title: Option<&str>, y_min: &[Quantity], y_max: &[Quantity]) -> Request {
+    Request::Linechart(linechart::Flags {
+        y_title: y_title.map(str::to_owned),
+        y_min: y_min.to_vec(),
+        y_max: y_max.to_vec(),
+        ..Default::default()
+    })
+}
+
+fn fixture_with(path: &str, request: Request) -> Plan {
+    let path = format!("{}/tests/fixtures/{path}", env!("CARGO_MANIFEST_DIR"));
+    let table = input::read(&std::fs::read(path).unwrap()).unwrap();
+    charts::plan(table, &request, Options::default()).unwrap()
+}
+
+/// Runs that took 1.2 to 3.1 seconds, as the Nushell module passes them.
+const TOOK: &str = r#"{"render-press": "table",
+  "columns": [{"name": "run", "type": "int"}, {"name": "took", "type": "duration"}],
+  "rows": [
+    {"run": 1, "took": 1200000000}, {"run": 2, "took": 2500000000},
+    {"run": 3, "took": 1800000000}, {"run": 4, "took": 3100000000},
+    {"run": 5, "took": 2200000000}
+  ]}"#;
+
+#[test]
+fn a_number_y_max_puts_every_number_in_one_panel() {
+    let users = "synthetic/daily-users.csv";
+    let panels = |request| explain(&fixture_with(users, request))["panels"].clone();
+    assert_eq!(panels(ranged(None, &[], &[])), "active_users | release");
+    let top = ranged(None, &[], &[Quantity::Number(20_000.0)]);
+    assert_eq!(panels(top), "release, active_users");
+    // Each panel's top still comes from its data.
+    let bottom = ranged(None, &[Quantity::Number(100.0)], &[]);
+    assert_eq!(panels(bottom), "active_users | release");
+}
+
+#[test]
+fn a_durations_unit_comes_from_its_axis_range() {
+    let units = |request| explain(&plan_csv(TOOK, request).unwrap())["units"].clone();
+    assert_eq!(units(ranged(None, &[], &[])), "took: s");
+    let short = ranged(None, &[], &[Quantity::Duration(900e6)]);
+    assert_eq!(units(short), "took: ms");
+    let long = ranged(None, &[], &[Quantity::Duration(300e9)]);
+    assert_eq!(units(long), "took: min");
+}
+
+#[test]
+fn points_past_the_range_are_counted_in_the_axis_unit() {
+    let request = ranged(
+        None,
+        &[Quantity::Duration(1.5e9)],
+        &[Quantity::Duration(2e9)],
+    );
+    let plan = plan_csv(TOOK, request).unwrap();
+    assert_eq!(
+        plan.info(),
+        ["1 point of took below 1.5 s", "3 points of took above 2 s"]
+    );
+    assert_eq!(plan.warnings(), [] as [String; 0]);
+}
+
+#[test]
+fn explain_lists_the_y_options_given() {
+    let request = ranged(
+        Some("Load"),
+        &[Quantity::Number(0.0), Quantity::Duration(1.5e9)],
+        &[Quantity::Number(30.0), Quantity::Filesize(5e6)],
+    );
+    let plan = plan_csv(TOOK, request).unwrap();
+    assert_eq!(
+        explain(&plan)["options"],
+        json!({"y_title": "Load", "y_min": "0, 1.5 s", "y_max": "30, 5 MB"})
+    );
+    // Neither numbers nor file sizes are drawn, but a bare 0 never warns.
+    assert_eq!(
+        plan.warnings(),
+        [
+            "--y-max 30 matches no panel: the chart has no numbers",
+            "--y-max 5 MB matches no panel: the chart has no file sizes"
+        ]
+    );
 }

@@ -191,19 +191,23 @@ fn layout(
             let ticks = vec![(0.0, "false".to_owned()), (1.0, "true".to_owned())];
             ((0.0, 1.0), ticks)
         } else {
+            // A panel's measures share a kind and a unit, so a range.
+            let (min, max) = plan.y_range(members[0]);
             let values = || {
                 plan.lines
                     .iter()
                     .filter(|l| members.contains(&l.measure))
                     .flat_map(|l| l.segments.iter().flatten().chain(&l.dots))
                     .map(|p| p[1])
+                    .filter(|&v| min.is_none_or(|lo| v >= lo) && max.is_none_or(|hi| v <= hi))
             };
-            let (low, high) = values().fold((0.0f64, 0.0f64), |(lo, hi), v| (lo.min(v), hi.max(v)));
-            let mut count = ((plot_h / 36.0) as usize).max(2);
-            if values().all(|v| v.fract() == 0.0) {
-                count = count.min((high - low).max(1.0) as usize);
-            }
-            let (d0, d1, step) = axes::y_domain(low, high, count);
+            let extent = values().fold(None, |extent, v| match extent {
+                None => Some((v, v)),
+                Some((lo, hi)) => Some((v.min(lo), v.max(hi))),
+            });
+            let whole = values().chain(min).chain(max).all(|v| v.fract() == 0.0);
+            let count = ((plot_h / 36.0) as usize).max(2);
+            let (d0, d1, step) = axes::y_domain(extent, (min, max), count, whole);
             let values = axes::number_ticks(d0, d1, step);
             let labels = axes::number_labels(&values, step, label_room, FONT);
             ((d0, d1), values.into_iter().zip(labels).collect())
@@ -312,22 +316,35 @@ fn paint(plan: &LinePlan, looks: &Looks, layout: &Layout, colors: &Colors) -> Sc
             };
             let color = looks.color_of(line);
             let at = |p: &[f64; 2]| (x.map(p[0]), panel.y.map(p[1]));
+            // Lines are cut where they leave the plot, which a range given
+            // can leave points outside of. They're cut at the y axis's
+            // values, so an outlier far past the plot can't overflow a
+            // pixel.
+            let band = panel.y.domain;
+            let inside = |p: &&[f64; 2]| band.0 <= p[1] && p[1] <= band.1;
             for segment in &line.segments {
-                let mut points: Vec<(f64, f64)> = segment.iter().map(at).collect();
-                if points.len() == 1 {
-                    c.dot(points[0], 2.5, color);
+                if let [point] = segment.as_slice() {
+                    if inside(&point) {
+                        c.dot(at(point), 2.5, color);
+                    }
                     continue;
                 }
+                let mut points: Vec<(f64, f64)> =
+                    segment.iter().map(|p| (x.map(p[0]), p[1])).collect();
                 if plan.steps {
                     points = step_after(&points);
                 }
-                match looks.dash_of(line.measure) {
-                    Some(dash) => c.dashed(&points, dash, color, LINE_WIDTH),
-                    None => c.path(&points, color, LINE_WIDTH),
+                for run in clip(&points, band) {
+                    let run: Vec<(f64, f64)> =
+                        run.into_iter().map(|(x, v)| (x, panel.y.map(v))).collect();
+                    match looks.dash_of(line.measure) {
+                        Some(dash) => c.dashed(&run, dash, color, LINE_WIDTH),
+                        None => c.path(&run, color, LINE_WIDTH),
+                    }
                 }
             }
-            for dot in &line.dots {
-                c.dot(at(dot), 2.0, color);
+            for dot in line.dots.iter().filter(inside).map(at) {
+                c.dot(dot, 2.0, color);
             }
         }
         layout.axis.paint(c, colors);
@@ -387,13 +404,23 @@ fn swatch(c: &mut Canvas, (x, y): (f64, f64), color: Rgb, dash: Option<(f64, f64
     }
 }
 
-/// A panel's title, which names its y axis: the measure with its unit, or
-/// the measures, unless the legend names them.
+/// A panel's title, which names its y axis: `--y-title` on a chart with one
+/// panel, or the measure with its unit, or the measures, unless the legend
+/// names them.
 fn panel_title(plan: &LinePlan, members: &[usize], legend_names: bool) -> Option<String> {
     let unit = members
         .iter()
         .find_map(|&m| plan.y[m].unit)
         .map(|u| u.name());
+    if let Some(title) = &plan.axes.y_title
+        && plan.panels.len() == 1
+    {
+        return match unit {
+            _ if title.is_empty() => None,
+            Some(unit) => Some(format!("{title} ({unit})")),
+            None => Some(title.clone()),
+        };
+    }
     let names: Vec<&str> = members.iter().map(|&m| plan.y[m].column.as_str()).collect();
     let names = if names.len() > 1 && legend_names {
         None
@@ -492,4 +519,112 @@ fn step_after(points: &[(f64, f64)]) -> Vec<(f64, f64)> {
     }
     out.extend(points.last());
     out
+}
+
+/// The runs of a line of `(x, y)` points inside a band of y values, `(low,
+/// high)`: a line that leaves the band and comes back is two runs. Points
+/// inside are kept exactly, and a line leaves at the band's edge exactly; a
+/// part that only touches the band is left out.
+fn clip(points: &[(f64, f64)], (low, high): (f64, f64)) -> Vec<Vec<(f64, f64)>> {
+    // Below the band, inside it, or above it.
+    let side = |y: f64| {
+        if y < low {
+            -1
+        } else if y > high {
+            1
+        } else {
+            0
+        }
+    };
+    let mut runs: Vec<Vec<(f64, f64)>> = Vec::new();
+    for w in points.windows(2) {
+        let (p, q) = (w[0], w[1]);
+        let (sp, sq) = (side(p.1), side(q.1));
+        if sp != 0 && sp == sq {
+            continue;
+        }
+        // Where the segment crosses the edge at `y`, measured from its
+        // nearer end so an outlier's size doesn't swamp it. Values whose
+        // difference overflows are halved first.
+        let half = if (q.1 - p.1).is_finite() { 1.0 } else { 0.5 };
+        let cross = |y: f64| {
+            let span = q.1 * half - p.1 * half;
+            let from_p = (y * half - p.1 * half) / span;
+            let from_q = (q.1 * half - y * half) / span;
+            let x = if from_p <= from_q {
+                p.0 + from_p * (q.0 - p.0)
+            } else {
+                q.0 - from_q * (q.0 - p.0)
+            };
+            (x, y)
+        };
+        let edge = |s: i32| if s < 0 { low } else { high };
+        let a = if sp == 0 { p } else { cross(edge(sp)) };
+        let b = if sq == 0 { q } else { cross(edge(sq)) };
+        if a == b {
+            continue;
+        }
+        match runs.last_mut() {
+            Some(run) if run.last() == Some(&a) => run.push(b),
+            _ => runs.push(vec![a, b]),
+        }
+    }
+    runs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clip;
+
+    #[test]
+    fn a_line_that_leaves_and_comes_back_is_two_runs() {
+        let line = [(0.0, 5.0), (1.0, 15.0), (2.0, 5.0), (3.0, 1.0)];
+        assert_eq!(
+            clip(&line, (0.0, 10.0)),
+            [
+                vec![(0.0, 5.0), (0.5, 10.0)],
+                vec![(1.5, 10.0), (2.0, 5.0), (3.0, 1.0)]
+            ]
+        );
+    }
+
+    #[test]
+    fn a_line_crossing_the_band_keeps_the_part_inside() {
+        assert_eq!(
+            clip(&[(0.0, -10.0), (4.0, 30.0)], (0.0, 10.0)),
+            [vec![(1.0, 0.0), (2.0, 10.0)]]
+        );
+    }
+
+    #[test]
+    fn steps_along_an_edge_stay_and_ones_touching_it_go() {
+        // A step that runs along the band's edge is drawn.
+        let along = [(0.0, 10.0), (1.0, 10.0), (1.0, 5.0)];
+        assert_eq!(clip(&along, (0.0, 10.0)), [along.to_vec()]);
+        // A step that comes down to the edge and leaves draws nothing.
+        let touch = [(0.0, 20.0), (1.0, 10.0), (2.0, 20.0)];
+        assert_eq!(clip(&touch, (0.0, 10.0)), [] as [Vec<(f64, f64)>; 0]);
+    }
+
+    #[test]
+    fn outliers_far_past_the_band_leave_its_edge_beside_the_point_inside() {
+        // A point 1e20 above, or 1e308 below, still leaves a line from the
+        // edge to the point inside, at nearly the point's x.
+        for far in [1e20, -1e308] {
+            let runs = clip(&[(0.0, far), (10.0, 0.5)], (0.0, 1.0));
+            let edge = if far > 0.0 { 1.0 } else { 0.0 };
+            assert_eq!(runs.len(), 1);
+            assert_eq!(runs[0][1], (10.0, 0.5));
+            assert_eq!(runs[0][0].1, edge);
+            assert!((runs[0][0].0 - 10.0).abs() < 1e-9);
+        }
+        // From one end of the floats to the other, it crosses the band in
+        // the middle.
+        let runs = clip(&[(0.0, -f64::MAX), (2.0, f64::MAX)], (-1.0, 1.0));
+        assert_eq!(runs, [vec![(1.0, -1.0), (1.0, 1.0)]]);
+        // Values too small to halve still cross where they should.
+        let tiny = 5e-324;
+        let runs = clip(&[(0.0, 0.0), (1.0, 2.0 * tiny)], (0.0, tiny));
+        assert_eq!(runs, [vec![(0.0, 0.0), (0.5, tiny)]]);
+    }
 }

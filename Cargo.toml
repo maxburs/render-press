@@ -30,7 +30,9 @@ jiff = "1.1.1"
 png = "0.18.1"
 resvg = { version = "0.51.0", default-features = false, features = ["text"] }
 serde = { version = "1.0.230", features = ["derive"] }
-serde_json = { version = "1.0.157", features = ["preserve_order"] }
+# float_roundtrip reads back the floats a saved plan wrote exactly, so
+# `render draw` draws the same chart.
+serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip"] }
 terminal_size = "0.4.4"
 unicode-bidi = "0.3.18"
 

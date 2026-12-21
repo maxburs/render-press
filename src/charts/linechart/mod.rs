@@ -1,6 +1,8 @@
 pub(crate) mod draw;
+pub(crate) mod options;
 pub(crate) mod plan;
 
+pub use crate::plan::units::Quantity;
 pub use plan::LinePlan;
 
 use super::Chart;
@@ -9,6 +11,7 @@ use crate::draw::Style;
 use crate::kit::scene::Scene;
 use crate::plan::Error;
 use crate::plan::typed::TypedTable;
+use options::Axes;
 
 const HELP: &str = "\
 How it picks columns, unless flags name them:
@@ -28,9 +31,20 @@ series, works as it is. Measures whose units or ranges differ get their own
 panels, which share the x axis. Irregular times, as from sensors that report
 on change, are drawn as steps.
 
+--y-min and --y-max set a panel's range by the kind of its measures: a number,
+such as 100 or -5, sets the numbers' panel; a duration, such as 2sec or 500ms,
+the durations'; and a file size, such as 10MB or 2GiB, the file sizes'.
+Repeat them for more than one kind. A bare 0 sets every kind not given a value
+of its own. A number --y-max puts all the numbers in one panel. Lines are cut
+where they leave the range; --verbose counts the points past it. Columns in
+CSV or JSON are numbers, even when named with a unit, such as took_ms, so
+their range is a number in that unit: --y-max 2000, not --y-max 2sec.
+Durations and file sizes come from Nushell.
+
 Examples:
   render linechart daily-users.csv
   render linechart --y active_users --by platform daily-users.csv
+  render linechart --title 'Daily users' --y-max 20000 daily-users.csv
   render linechart --out users.png daily-users.csv";
 
 /// Draw lines over time, or over any sorted measure
@@ -48,13 +62,23 @@ pub struct Flags {
     pub by: Vec<String>,
     #[command(flatten)]
     pub options: ChartOptions,
+    /// Names the y axis of a chart with one panel, in place of its measures' names; "" leaves it out
+    #[arg(long, value_name = "TEXT")]
+    pub y_title: Option<String>,
+    /// Where the y axis starts, such as 0, -5, 2sec or 10MB; repeat for each kind of measure
+    #[arg(long, value_name = "VALUE", allow_hyphen_values = true, value_parser = Quantity::parse)]
+    pub y_min: Vec<Quantity>,
+    /// Where the y axis ends, such as 100, 2sec or 10MB; repeat for each kind of measure
+    #[arg(long, value_name = "VALUE", allow_hyphen_values = true, value_parser = Quantity::parse)]
+    pub y_max: Vec<Quantity>,
 }
 
 impl Chart for Flags {
     type Plan = LinePlan;
 
     fn plan(&self, table: TypedTable) -> Result<LinePlan, Error> {
-        let mut plan = plan::plan(table, self.x.as_deref(), &self.y, &self.by)?;
+        let axes = Axes::new(self.y_title.as_deref(), &self.y_min, &self.y_max)?;
+        let mut plan = plan::plan(table, self.x.as_deref(), &self.y, &self.by, axes)?;
         plan.options = self.options.planned();
         Ok(plan)
     }

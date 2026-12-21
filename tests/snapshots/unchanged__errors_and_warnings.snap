@@ -59,6 +59,134 @@ error: invalid value 'left' for '--legend <WHERE>'
 
 For more information, try '--help'.
 
+=== render linechart --y-min 1,000 synthetic/daily-users.csv
+exit: 2
+--- stdout
+--- stderr
+error: invalid value '1,000' for '--y-min <VALUE>': write numbers without separators, such as 1000, and repeat the flag for more than one value
+
+For more information, try '--help'.
+
+=== render linechart --y-max 2parsecs synthetic/daily-users.csv
+exit: 2
+--- stdout
+--- stderr
+error: invalid value '2parsecs' for '--y-max <VALUE>': unknown unit 'parsecs': durations take ns, us, ms, sec, min, hr, day or wk, and file sizes B, kB to EB, or KiB to EiB
+
+For more information, try '--help'.
+
+=== render linechart --y-max 5 --y-max 6 synthetic/daily-users.csv
+exit: 1
+--- stdout
+--- stderr
+render linechart: --y-max takes one value for each kind of measure, but was given two numbers: 5 and 6
+
+=== render linechart --y-min 1sec --y-max 0 synthetic/daily-users.csv
+exit: 1
+--- stdout
+--- stderr
+render linechart: --y-min 1 s isn't below --y-max 0 s
+
+=== render linechart --y-min -5 --y-max 2sec --y-title Users --explain synthetic/daily-users.csv
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 355,
+  "x": "date",
+  "y": "release, active_users",
+  "by": "platform",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "",
+  "types": "date: datetime, platform: string, release: number, active_users: number",
+  "converted": "date, release, active_users",
+  "ignored": "",
+  "panels": "active_users | release",
+  "spacing": "every 1 day",
+  "gaps": 5,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "series": "desktop",
+      "y": "release",
+      "points": 89,
+      "segments": 2,
+      "dots": 0
+    },
+    {
+      "series": "desktop",
+      "y": "active_users",
+      "points": 89,
+      "segments": 2,
+      "dots": 0
+    },
+    {
+      "series": "mobile",
+      "y": "release",
+      "points": 89,
+      "segments": 2,
+      "dots": 0
+    },
+    {
+      "series": "mobile",
+      "y": "active_users",
+      "points": 89,
+      "segments": 2,
+      "dots": 0
+    },
+    {
+      "series": "tablet",
+      "y": "release",
+      "points": 88,
+      "segments": 3,
+      "dots": 0
+    },
+    {
+      "series": "tablet",
+      "y": "active_users",
+      "points": 88,
+      "segments": 3,
+      "dots": 0
+    },
+    {
+      "series": "web",
+      "y": "release",
+      "points": 89,
+      "segments": 2,
+      "dots": 0
+    },
+    {
+      "series": "web",
+      "y": "active_users",
+      "points": 89,
+      "segments": 2,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "options": {
+    "y_title": "Users",
+    "y_min": "-5",
+    "y_max": "2 s"
+  },
+  "warnings": ["--y-max 2 s matches no panel: the chart has no durations","left out --y-title, which names the y axis of a chart with one panel, not 2"],
+  "info": []
+}
+--- stderr
+
+=== render linechart --verbose --y-min 10000 --y-max 14000 --out chart.svg synthetic/daily-users.csv
+exit: 0
+--- stdout
+wrote chart.svg (linechart: x=date, y=release,active_users, by=platform, 355 rows)
+--- stderr
+render linechart: 355 points of release below 10000
+render linechart: 254 points of active_users below 10000
+render linechart: 17 points of active_users above 14000
+
 === render linechart --verbose --out chart.svg synthetic/ci-runs.json
 exit: 0
 --- stdout

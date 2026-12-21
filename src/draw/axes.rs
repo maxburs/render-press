@@ -23,8 +23,11 @@ impl Linear {
         let (r0, r1) = self.range;
         if d1 == d0 {
             (r0 + r1) / 2.0
-        } else {
+        } else if (d1 - d0).is_finite() {
             r0 + (v - d0) / (d1 - d0) * (r1 - r0)
+        } else {
+            // Halved, so a domain wider than the largest float still maps.
+            r0 + (v / 2.0 - d0 / 2.0) / (d1 / 2.0 - d0 / 2.0) * (r1 - r0)
         }
     }
 }
@@ -165,33 +168,80 @@ pub(crate) fn nice_step(span: f64, count: usize) -> f64 {
         .unwrap_or(10.0 * power)
 }
 
-/// A y domain from zero to past the values, widened to whole steps, and
-/// its step.
-pub(crate) fn y_domain(low: f64, high: f64, count: usize) -> (f64, f64, f64) {
-    let (low, high) = (low.min(0.0), high.max(0.0));
-    if low == high {
-        return (0.0, 1.0, nice_step(1.0, count));
-    }
+/// A y domain and its step, cut into at most `count` parts. An end given
+/// in `ends` is kept as it is. An end that isn't given is past the values
+/// inside the range, `values`, and 0, unless a given end leaves 0 out, and
+/// widened to a whole step, unless that's past the largest float. With no
+/// room between the ends, the axis reaches past a given end by a tenth of
+/// its size, and at least 1. `whole` says
+/// the values and given ends are whole numbers, so the steps can be too.
+pub(crate) fn y_domain(
+    values: Option<(f64, f64)>,
+    (min, max): (Option<f64>, Option<f64>),
+    count: usize,
+    whole: bool,
+) -> (f64, f64, f64) {
+    let holds_zero = min.is_none_or(|v| v <= 0.0) && max.is_none_or(|v| v >= 0.0);
+    let values = match values {
+        Some((lo, hi)) if holds_zero => Some((lo.min(0.0), hi.max(0.0))),
+        None if holds_zero => Some((0.0, 0.0)),
+        values => values,
+    };
+    let reach = |end: f64| (end.abs() / 10.0).max(1.0);
+    let low = min.or(values.map(|v| v.0));
+    let high = max.or(values.map(|v| v.1));
+    let (low, high) = match (low, high) {
+        (Some(low), Some(high)) if low < high => (low, high),
+        _ => match (min, max) {
+            (Some(min), _) => (min, (min + reach(min)).min(f64::MAX)),
+            (None, Some(max)) => ((max - reach(max)).max(f64::MIN), max),
+            (None, None) => (0.0, 1.0),
+        },
+    };
+    let count = if whole {
+        count.min((high - low).ceil().max(1.0) as usize)
+    } else {
+        count
+    };
     let step = nice_step(high - low, count);
-    if step == 0.0 {
+    if step == 0.0 || !step.is_finite() {
         return (low, high, step);
     }
-    (
-        (low / step + 1e-9).floor() * step,
-        (high / step - 1e-9).ceil() * step,
-        step,
-    )
+    // Rounding takes off a hair past a step, which values must keep.
+    let low_step = (low / step + 1e-9).floor() * step;
+    let high_step = (high / step - 1e-9).ceil() * step;
+    let rounded = (
+        min.unwrap_or(low_step.min(low)),
+        max.unwrap_or(high_step.max(high)),
+    );
+    if (rounded.1 - rounded.0).is_finite() {
+        (rounded.0, rounded.1, step)
+    } else {
+        (low, high, step)
+    }
 }
 
 /// The multiples of `step` from `low` to `high`: none if the step is zero,
-/// as it is for a span too small for a float to cut into parts.
+/// as it is for a span too small for a float to cut into parts. A step
+/// finer than the floats between the ends gives each float once.
 pub(crate) fn number_ticks(low: f64, high: f64, step: f64) -> Vec<f64> {
-    if step.is_nan() || step <= 0.0 {
+    if !(step > 0.0 && step.is_finite() && low.is_finite() && high.is_finite()) {
         return Vec::new();
     }
     let first = (low / step - 1e-9).ceil() as i64;
     let last = (high / step + 1e-9).floor() as i64;
-    (first..=last).map(|k| k as f64 * step).collect()
+    // A step is a part of the span, so this is a step too fine for it.
+    if last.saturating_sub(first) > 1000 {
+        return Vec::new();
+    }
+    let slack = step * 1e-6;
+    let mut ticks: Vec<f64> = (first..=last)
+        .map(|k| k as f64 * step)
+        .filter(|v| low - slack <= *v && *v <= high + slack)
+        .map(|v| v.clamp(low, high))
+        .collect();
+    ticks.dedup();
+    ticks
 }
 
 /// A number with thousands separators and as many decimals as `step` needs.
@@ -461,16 +511,98 @@ mod tests {
     fn a_span_too_small_to_cut_into_steps_has_no_ticks() {
         let span = 3.8e-322;
         assert!(number_ticks(0.0, span, nice_step(span, 40)).is_empty());
-        let (low, high, step) = y_domain(0.0, 1e-323, 5);
+        let next = 1.0f64.next_up();
+        let ticks = number_ticks(1.0, next, nice_step(next - 1.0, 5));
+        assert_eq!(ticks, [1.0, next]);
+        let (low, high, step) = y_domain(Some((0.0, 1e-323)), (None, None), 5, false);
         assert_eq!((low, high), (0.0, 1e-323));
         assert!(number_ticks(low, high, step).is_empty());
     }
 
     #[test]
     fn y_domains_start_at_zero_and_end_on_a_step() {
-        assert_eq!(y_domain(1200.0, 15_300.0, 5), (0.0, 20_000.0, 5000.0));
-        assert_eq!(y_domain(-3.0, 7.0, 5), (-4.0, 8.0, 2.0));
-        assert_eq!(y_domain(0.0, 0.0, 5), (0.0, 1.0, 0.2));
+        let none = (None, None);
+        assert_eq!(
+            y_domain(Some((1200.0, 15_300.0)), none, 5, true),
+            (0.0, 20_000.0, 5000.0)
+        );
+        assert_eq!(y_domain(Some((-3.0, 7.0)), none, 5, true), (-4.0, 8.0, 2.0));
+        assert_eq!(y_domain(Some((0.0, 0.0)), none, 5, true), (0.0, 1.0, 1.0));
+        assert_eq!(y_domain(Some((0.0, 0.0)), none, 5, false), (0.0, 1.0, 0.2));
+        assert_eq!(y_domain(None, none, 5, false), (0.0, 1.0, 0.2));
+        // An end a hair inside the values, from rounding, moves out to them.
+        for top in [0.000005, 1.0000000001] {
+            let (_, high, _) = y_domain(Some((top, top)), none, 5, false);
+            assert!(high >= top, "{high} < {top}");
+        }
+    }
+
+    #[test]
+    fn y_domains_near_the_largest_float_stay_finite() {
+        let none = (None, None);
+        for (values, ends) in [
+            (Some((0.0, 1.7e308)), none),
+            (Some((0.0, 1.7e308)), (Some(0.0), None)),
+            (None, (Some(1.62e308), None)),
+            (None, (Some(f64::MAX), None)),
+            (None, (None, Some(f64::MIN))),
+            (Some((0.0, 7e307)), (Some(-1e308), None)),
+        ] {
+            let (low, high, step) = y_domain(values, ends, 5, false);
+            assert!((high - low).is_finite(), "{values:?} {ends:?}");
+            assert!(number_ticks(low, high, step).len() <= 6);
+        }
+        let wide = Linear {
+            domain: (-1e308, 1e308),
+            range: (0.0, 100.0),
+        };
+        assert_eq!(wide.map(0.0), 50.0);
+    }
+
+    #[test]
+    fn y_domains_keep_the_ends_given() {
+        // The other end is past the values, rounded to a step.
+        assert_eq!(
+            y_domain(Some((12.0, 47.0)), (Some(10.0), None), 5, true),
+            (10.0, 50.0, 10.0)
+        );
+        assert_eq!(
+            y_domain(Some((12.0, 47.0)), (None, Some(45.0)), 5, true),
+            (0.0, 45.0, 10.0)
+        );
+        // Both given: neither is rounded, and the ticks fall between.
+        assert_eq!(
+            y_domain(Some((1.0, 2.0)), (Some(-0.5), Some(3.3)), 5, false),
+            (-0.5, 3.3, 1.0)
+        );
+        // 0 above --y-max isn't drawn.
+        assert_eq!(
+            y_domain(Some((-48.0, -21.0)), (None, Some(-10.0)), 5, true),
+            (-50.0, -10.0, 10.0)
+        );
+    }
+
+    #[test]
+    fn y_domains_reach_past_an_end_with_nothing_beside_it() {
+        assert_eq!(
+            y_domain(None, (Some(100.0), None), 5, true),
+            (100.0, 110.0, 2.0)
+        );
+        assert_eq!(
+            y_domain(None, (None, Some(-100.0)), 5, true),
+            (-110.0, -100.0, 2.0)
+        );
+        // Values all at the given end, or none left past a small one.
+        assert_eq!(
+            y_domain(Some((5.0, 5.0)), (Some(5.0), None), 5, true),
+            (5.0, 6.0, 1.0)
+        );
+        assert_eq!(y_domain(None, (Some(0.0), None), 5, true), (0.0, 1.0, 1.0));
+        // A negative --y-min with no values keeps 0 in the range.
+        assert_eq!(
+            y_domain(None, (Some(-5.0), None), 5, true),
+            (-5.0, 0.0, 1.0)
+        );
     }
 
     fn ms(s: &str) -> f64 {

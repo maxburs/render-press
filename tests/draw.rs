@@ -1,6 +1,7 @@
 //! Drawn charts: a few SVGs in full, and for every fixture a check that each
 //! line or span the plan keeps is actually drawn.
 
+use render_press::charts::linechart::Quantity;
 use render_press::charts::{
     self, ChartOptions, LegendPlace, Plan, Request, flamechart, linechart, timeline,
 };
@@ -791,4 +792,159 @@ b,on,2026-01-01T00:00:00Z
         svg.contains(r##"fill="#4E79A7""##),
         "more than four others use Tableau"
     );
+}
+
+fn line_range(bytes: &[u8], y_title: Option<&str>, y_min: &[Quantity], y_max: &[Quantity]) -> Plan {
+    let request = Request::Linechart(linechart::Flags {
+        y_title: y_title.map(str::to_owned),
+        y_min: y_min.to_vec(),
+        y_max: y_max.to_vec(),
+        ..Default::default()
+    });
+    plan_request(bytes, &request)
+}
+
+/// The points of each line an SVG draws.
+fn polylines(svg: &str) -> Vec<Vec<(f64, f64)>> {
+    svg.split(r#"stroke-width="1.5" points=""#)
+        .skip(1)
+        .map(|rest| {
+            let points = rest.split('"').next().unwrap();
+            points
+                .split(' ')
+                .map(|p| {
+                    let (x, y) = p.split_once(',').unwrap();
+                    (x.parse().unwrap(), y.parse().unwrap())
+                })
+                .collect()
+        })
+        .collect()
+}
+
+const TOOK: &[u8] = br#"{"render-press": "table",
+  "columns": [{"name": "run", "type": "int"}, {"name": "took", "type": "duration"}],
+  "rows": [
+    {"run": 1, "took": 1200000000}, {"run": 2, "took": 2500000000},
+    {"run": 3, "took": 1800000000}, {"run": 4, "took": 3100000000}
+  ]}"#;
+
+#[test]
+fn y_title_names_a_single_panel_and_keeps_its_unit() {
+    let shown = |plan: Plan| -> Vec<String> {
+        let svg = plan.svg(&Style::saved());
+        texts(&svg).into_iter().map(|t| t.2.to_owned()).collect()
+    };
+    let titled = shown(line_range(TOOK, Some("Latency"), &[], &[]));
+    assert!(titled.contains(&"Latency (s)".to_owned()));
+    assert!(!titled.contains(&"took (s)".to_owned()));
+    let untitled = shown(line_range(TOOK, Some(""), &[], &[]));
+    assert!(!untitled.iter().any(|t| t.contains("(s)")));
+    // With more than one panel, the panels keep their titles.
+    let users = read("synthetic/daily-users.csv");
+    let panels = shown(line_range(&users, Some("Users"), &[], &[]));
+    assert!(panels.contains(&"release".to_owned()));
+    assert!(panels.contains(&"active_users".to_owned()));
+}
+
+#[test]
+fn given_ends_are_the_axis_ends_with_ticks_between() {
+    let csv = b"x,v\n0,0\n1,5\n2,10\n3,15\n4,20\n";
+    let svg = line_range(
+        csv,
+        None,
+        &[Quantity::Number(2.5)],
+        &[Quantity::Number(12.5)],
+    )
+    .svg(&Style::saved());
+    // The y axis's labels line up on their right.
+    let right = texts(&svg).into_iter().find(|t| t.2 == "12").unwrap().0;
+    let labels: Vec<&str> = texts(&svg)
+        .into_iter()
+        .filter(|t| t.0 == right)
+        .map(|t| t.2)
+        .collect();
+    assert_eq!(labels, ["4", "6", "8", "10", "12"]);
+    // The line is cut at the plot's bottom and top, which are the ends
+    // given: its points at 5 and 10 give the scale.
+    let line = &polylines(&svg)[0];
+    assert_eq!(line.len(), 4);
+    let per_unit = (line[1].1 - line[2].1) / 5.0;
+    let value = |y: f64| 5.0 + (line[1].1 - y) / per_unit;
+    assert!((value(line[0].1) - 2.5).abs() < 0.01);
+    assert!((value(line[3].1) - 12.5).abs() < 0.01);
+}
+
+#[test]
+fn a_line_that_leaves_the_range_and_comes_back_isnt_joined_across() {
+    let csv = b"x,v\n0,5\n1,20\n2,5\n3,-10\n4,5\n";
+    let plan = line_range(
+        csv,
+        None,
+        &[Quantity::Number(0.0)],
+        &[Quantity::Number(10.0)],
+    );
+    let lines = polylines(&plan.svg(&Style::saved()));
+    let tops: Vec<f64> = lines.iter().flatten().map(|p| p.1).collect();
+    assert_eq!(lines.len(), 3);
+    let (high, low) = (
+        tops.iter().copied().fold(f64::INFINITY, f64::min),
+        tops.iter().copied().fold(0.0, f64::max),
+    );
+    // Each run ends where it leaves: at the top of the plot or its bottom.
+    assert_eq!(lines[0].last().unwrap().1, high);
+    assert_eq!(lines[1][0].1, high);
+    assert_eq!(lines[1].last().unwrap().1, low);
+    assert_eq!(lines[2][0].1, low);
+}
+
+#[test]
+fn dots_and_steps_at_the_edge_are_drawn_and_past_it_left_out() {
+    // Lone points: one past the top, and one on it.
+    let csv = b"x,v\n0,5\n1,\n2,20\n3,\n4,10\n";
+    let plan = line_range(csv, None, &[], &[Quantity::Number(10.0)]);
+    assert_eq!(plan.svg(&Style::saved()).matches("<circle").count(), 2);
+
+    // Irregular times are drawn as steps; the one holding at the top stays.
+    let csv = b"t,v
+2026-01-01T00:00:00Z,5
+2026-01-01T00:01:00Z,10
+2026-01-01T00:05:00Z,5
+2026-01-01T00:06:00Z,20
+2026-01-01T00:20:00Z,5
+";
+    let plan = line_range(csv, None, &[], &[Quantity::Number(10.0)]);
+    assert_eq!(plan.explain()["drawn_as"], "steps");
+    let lines = polylines(&plan.svg(&Style::saved()));
+    assert_eq!(lines.iter().map(Vec::len).collect::<Vec<_>>(), [7, 2]);
+    assert_eq!(lines[0][2].1, lines[0][3].1);
+}
+
+#[test]
+fn points_far_past_the_range_or_just_past_it_are_left_out() {
+    // Series in a panel with two measures are dashed: the line to 1e20
+    // stops at the top of the range.
+    let csv = b"x,s,a,b\n0,p,1,2\n1,p,1e20,3\n2,p,5,4\n0,q,2,1\n1,q,3,2\n2,q,4,3\n";
+    let plan = line_range(csv, None, &[], &[Quantity::Number(10.0)]);
+    let svg = plan.svg(&Style::saved());
+    let height: f64 = svg
+        .split(r#"height=""#)
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let points = polylines(&svg).concat();
+    assert!(points.len() > 20);
+    for (_, y) in points {
+        assert!((0.0..=height).contains(&y), "{y}");
+    }
+
+    let csv = b"x,v\n0,1000001\n";
+    let plan = line_range(csv, None, &[], &[Quantity::Number(1_000_000.0)]);
+    assert_eq!(plan.svg(&Style::saved()).matches("<circle").count(), 0);
+    let csv = b"x,v\n0,1000000\n";
+    let plan = line_range(csv, None, &[], &[Quantity::Number(1_000_000.0)]);
+    assert_eq!(plan.svg(&Style::saved()).matches("<circle").count(), 1);
 }

@@ -8,6 +8,7 @@ use serde_json::{Map, Value, json};
 
 use crate::charts::Report;
 use crate::charts::common::ChartOptions;
+use crate::charts::linechart::options::{Axes, in_unit};
 use crate::plan::columns::Columns;
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::times::{DAY_MS, time_format, zone_name};
@@ -49,6 +50,9 @@ pub struct LinePlan {
     /// The options every chart takes, as given.
     #[serde(default, skip_serializing_if = "ChartOptions::is_default")]
     pub(crate) options: ChartOptions,
+    /// The y axis's title and range, as given.
+    #[serde(default, skip_serializing_if = "Axes::is_default")]
+    pub(crate) axes: Axes,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -153,6 +157,7 @@ pub(crate) fn plan(
     x: Option<&str>,
     y: &[String],
     by: &[String],
+    axes: Axes,
 ) -> Result<LinePlan, Error> {
     let cols = &table.columns;
     let mut roles = choose(table.rows, cols, x, y, by)?;
@@ -233,7 +238,8 @@ pub(crate) fn plan(
             unit: None,
         })
         .collect();
-    let panels = axis_groups(&roles.y, cols, &drawn, &mut measures);
+    axes.check(|kind| measures.iter().any(|m| m.kind == kind))?;
+    let panels = axis_groups(&roles.y, cols, &drawn, &mut measures, &axes);
 
     let zone = x_col
         .filter(|c| c.kind == Kind::Datetime && !c.naive)
@@ -373,6 +379,7 @@ pub(crate) fn plan(
         steps,
         input_warnings: table.warnings,
         options: ChartOptions::default(),
+        axes,
     })
 }
 
@@ -547,12 +554,14 @@ fn split_groups(groups: &[usize], cells: &[Value]) -> (Vec<usize>, usize) {
 }
 
 /// Groups measures that can share an axis, greedily from the largest, and
-/// sets each duration's and file size's unit from its group's largest value.
+/// sets each duration's and file size's unit from its axis's range: the
+/// ends given and the values inside them.
 fn axis_groups(
     y: &[usize],
     cols: &[TypedColumn],
     drawn: &[usize],
     measures: &mut [Measure],
+    axes: &Axes,
 ) -> Vec<Vec<usize>> {
     let tops: Vec<f64> = y
         .iter()
@@ -560,12 +569,17 @@ fn axis_groups(
         .collect();
     let mut by_top: Vec<usize> = (0..y.len()).collect();
     by_top.sort_by(|&a, &b| tops[b].total_cmp(&tops[a]));
+    let one_number_panel = axes.one_number_panel();
     let mut groups: Vec<(Kind, f64, Vec<usize>)> = Vec::new();
     for m in by_top {
         let kind = measures[m].kind;
         // A measure that's all zero can share any axis of its kind.
         let shares = |g: &&mut (Kind, f64, Vec<usize>)| {
-            g.0 == kind && (kind != Kind::Number || tops[m] == 0.0 || g.1 <= tops[m] * SHARE_RATIO)
+            g.0 == kind
+                && (kind != Kind::Number
+                    || one_number_panel
+                    || tops[m] == 0.0
+                    || g.1 <= tops[m] * SHARE_RATIO)
         };
         match groups.iter_mut().find(shares) {
             Some(group) => group.2.push(m),
@@ -574,7 +588,14 @@ fn axis_groups(
     }
     groups
         .into_iter()
-        .map(|(kind, top, mut members)| {
+        .map(|(kind, _, mut members)| {
+            let (min, max) = axes.y_range(kind, None);
+            let inside = |v: &f64| min.is_none_or(|lo| *v >= lo) && max.is_none_or(|hi| *v <= hi);
+            let values = members
+                .iter()
+                .flat_map(|&m| drawn.iter().filter_map(move |&r| cols[y[m]].values[r]))
+                .filter(inside);
+            let top = largest(values.chain(min).chain(max));
             let unit = match kind {
                 Kind::Duration => Some(Unit::for_duration(top)),
                 Kind::Filesize => Some(Unit::for_filesize(top)),
@@ -688,11 +709,50 @@ impl LinePlan {
         let names: Vec<&str> = self.y.iter().map(|m| m.column.as_str()).collect();
         names.join(sep)
     }
+
+    /// The y range given for a measure, in its unit.
+    pub(crate) fn y_range(&self, measure: usize) -> (Option<f64>, Option<f64>) {
+        let m = &self.y[measure];
+        self.axes.y_range(m.kind, m.unit)
+    }
+
+    /// For each measure and end, how many of its points lie past the end,
+    /// such as `5 points of latency below 1 s`.
+    fn clipped(&self) -> Vec<String> {
+        let mut notes = Vec::new();
+        for (m, measure) in self.y.iter().enumerate() {
+            let (min, max) = self.y_range(m);
+            let ys = || {
+                self.lines
+                    .iter()
+                    .filter(|l| l.measure == m)
+                    .flat_map(|l| l.segments.iter().flatten().chain(&l.dots))
+                    .map(|p| p[1])
+            };
+            let ends = [("below", min, -1.0), ("above", max, 1.0)];
+            for (word, end, side) in ends {
+                let Some(end) = end else { continue };
+                let n = ys().filter(|&v| (v - end) * side > 0.0).count();
+                if n > 0 {
+                    let s = if n == 1 { "" } else { "s" };
+                    let end = in_unit(end, measure.unit);
+                    notes.push(format!("{n} point{s} of {} {word} {end}", measure.column));
+                }
+            }
+        }
+        notes
+    }
 }
 
 impl Report for LinePlan {
     fn options(&self) -> &ChartOptions {
         &self.options
+    }
+
+    fn explain_options(&self) -> Map<String, Value> {
+        let mut out = self.options.explain();
+        self.axes.explain(&mut out);
+        out
     }
 
     /// The plan without its points, in plain strings and numbers.
@@ -788,6 +848,7 @@ impl Report for LinePlan {
     fn info(&self) -> Vec<String> {
         report::ignored_info(&self.columns, &[NOT_NEEDED, OVER_LIMIT])
             .into_iter()
+            .chain(self.clipped())
             .collect()
     }
 
@@ -834,6 +895,8 @@ impl Report for LinePlan {
                 self.x_name()
             ));
         }
+        let kinds: Vec<Kind> = self.y.iter().map(|m| m.kind).collect();
+        notes.extend(self.axes.warnings(&kinds, self.panels.len()));
         notes
     }
 }

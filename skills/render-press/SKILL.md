@@ -42,7 +42,9 @@ differ by chart, with examples.
    `--out`, prints its choices and why, as JSON, without drawing. Once the
    columns are right, `--title` can say what the chart shows; `--out` then
    prints the title in place of the summary. `--x-title` renames the x axis,
-   and `--legend none` leaves out the legend.
+   and `--legend none` leaves out the legend. In a line chart, `--y-title`
+   names the y axis, and `--y-min` and `--y-max` set its range, such as
+   `--y-min 0`.
 4. Look at the image if you can, then give the user its path. Pass on any
    warnings from stderr: they say what the chart left out, and what in the
    data could mislead.
@@ -64,7 +66,8 @@ differ by chart, with examples.
   draws those in the local time zone, the one `TZ` names or else the system's,
   so `TZ=UTC` gives UTC.
 - Text such as `150ms` or `4 MB` isn't read as a duration or a size. Use plain
-  numbers and put the unit in the column name, such as `took_ms`.
+  numbers and put the unit in the column name, such as `took_ms`. Its range
+  is then a number in that unit: `--y-max 2000`, not `--y-max 2sec`.
 - One word, such as `unavailable`, in a column of numbers or times keeps the
   whole column as text (`render` warns when a few words do this). Drop those
   rows or empty those values first.

@@ -227,29 +227,47 @@ fn a_plan_draws_the_same_through_render_draw() {
         "Changed",
         "--legend",
         "none",
+        "--y-title",
+        "Reading",
+        "--y-min",
+        "-5",
+        "--y-max",
+        "20",
+        "--y-max",
+        "2sec",
     ];
+    let svg = drawn_both_ways(Some(&file), &options, None);
+    assert!(svg.contains("\nSensors\n</text>"));
+    assert!(svg.contains("\nReading\n</text>"));
+
+    // Values in a saved plan read back exactly, so ones that equal an end
+    // given still do: here 218 s, which is 3.6333… minutes.
+    let took = br#"{"render-press": "table",
+      "columns": [{"name": "run", "type": "int"}, {"name": "took", "type": "duration"}],
+      "rows": [{"run": 1, "took": 218000000000}, {"run": 2, "took": 218000000000}]}"#;
+    drawn_both_ways(None, &["--y-min", "218sec"], Some(took));
+}
+
+/// The SVG of a line chart drawn from its saved plan, after checking it's
+/// the one drawn directly.
+fn drawn_both_ways(file: Option<&str>, options: &[&str], stdin: Option<&[u8]>) -> String {
+    let file: Vec<&str> = file.into_iter().collect();
     let made = render(
-        &[&["linechart", "--plan", &file], &options[..]].concat(),
-        None,
+        &[&["linechart", "--plan"], &file[..], options].concat(),
+        stdin,
     );
     assert!(made.status.success());
     let made: serde_json::Value = serde_json::from_slice(&made.stdout).unwrap();
-    assert!(
-        made["summary"]
-            .as_str()
-            .unwrap()
-            .starts_with("x=last_changed")
-    );
     let plan = made["plan"].as_str().unwrap();
     let svg = render(&["draw", "--to", "svg"], Some(plan.as_bytes()));
     assert!(svg.status.success());
-    assert!(text(&svg.stdout).contains("\nSensors\n</text>"));
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("chart.svg");
-    let out = ["linechart", "--out", path.to_str().unwrap(), &file];
-    render(&[&out[..], &options[..]].concat(), None);
-    assert_eq!(std::fs::read(&path).unwrap(), svg.stdout);
+    let out = ["linechart", "--out", path.to_str().unwrap()];
+    render(&[&out[..], &file[..], options].concat(), stdin);
+    assert_eq!(text(&std::fs::read(&path).unwrap()), text(&svg.stdout));
+    text(&svg.stdout).to_owned()
 }
 
 #[test]
