@@ -100,7 +100,9 @@ Max asks you to.
 Check rendering yourself with the tools in [tools/](tools/README.md), rather
 than asking Max to look:
 
-- `tools/term-harness` screenshots output in VS Code's terminal engine, headless.
+- `tools/term-harness` screenshots output in VS Code's terminal engine,
+  headless. Pass `--sharp` for screenshots in pull requests, so charts aren't
+  blurred.
 - `tools/iterm-capture.nu` screenshots a real iTerm2 window.
 
 Write screenshots and captured output outside the repo, for example in `/tmp`.

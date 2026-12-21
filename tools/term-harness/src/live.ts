@@ -2,7 +2,7 @@
 // terminal queries get the replies VS Code would send.
 //
 //   node tools/term-harness/src/live.ts [--theme dark-modern] [--images-off]
-//     [--type "ls" --type-at-ms 50]... [--type-before-replies "ls"]
+//     [--sharp] [--type "ls" --type-at-ms 50]... [--type-before-replies "ls"]
 //     [--shot shot.png] -- command args...
 //
 // Writes the command's output to index.html's xterm.js, and xterm.js's
@@ -55,6 +55,7 @@ async function main(): Promise<void> {
       rows: { type: "string", default: "30" },
       theme: { type: "string" },
       "images-off": { type: "boolean", default: false },
+      sharp: { type: "boolean", default: false },
       type: { type: "string", multiple: true, default: [] },
       "type-at-ms": { type: "string", multiple: true, default: [] },
       "type-before-replies": { type: "string" },
@@ -63,14 +64,20 @@ async function main(): Promise<void> {
     },
   });
   if (positionals.length === 0) {
-    console.error("usage: live.ts [--theme dark-modern|light-modern] [--images-off] [--shot out.png] -- command...");
+    console.error(
+      "usage: live.ts [--theme dark-modern|light-modern] [--images-off] [--sharp] [--shot out.png] -- command...",
+    );
     process.exitCode = 2;
     return;
   }
 
+  // As in capture.ts, --sharp draws at 1x with twice the font size and
+  // viewport, so images aren't blurred.
+  const scale = values.sharp ? 1 : 2;
   const url = new URL("../index.html", import.meta.url);
   url.searchParams.set("cols", values.cols);
   url.searchParams.set("rows", values.rows);
+  url.searchParams.set("fontSize", String(24 / scale));
   if (values.theme !== undefined) {
     url.searchParams.set("theme", values.theme);
   }
@@ -80,7 +87,10 @@ async function main(): Promise<void> {
 
   const browser = await chromium.launch({ channel: "chrome" });
   try {
-    const page = await browser.newPage({ deviceScaleFactor: 2, viewport: { width: 1600, height: 1000 } });
+    const page = await browser.newPage({
+      deviceScaleFactor: scale,
+      viewport: { width: 3200 / scale, height: 2000 / scale },
+    });
     await page.goto(url.href);
     await page.waitForFunction(() => globalThis.ready === true);
 

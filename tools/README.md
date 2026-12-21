@@ -30,9 +30,9 @@ show-inline --protocol iterm2 --cols 80 chart.png
 
 Shows terminal output as VS Code's terminal would draw it, without VS Code. A
 page runs the xterm.js and image add-on versions that VS Code 1.150 ships, in
-headless Google Chrome at Retina density. `src/capture.ts` feeds it raw
-terminal output, saves a screenshot, and prints JSON with the cursor position
-and any replies the terminal sent.
+headless Google Chrome, by default at Retina density. `src/capture.ts` feeds
+it raw terminal output, saves a screenshot, and prints JSON with the cursor
+position and any replies the terminal sent.
 
 ```nu
 pnpm install   # once, at the repo root
@@ -46,6 +46,12 @@ node tools/term-harness/src/capture.ts --images-off shot.png out.bin
 - `--cols` and `--rows` set the terminal size (default 100×30).
 - `--images-off` matches VS Code's default, where
   `terminal.integrated.enableImages` is off.
+- `--sharp` draws at 1× density with a 24 px font, instead of 2× with VS
+  Code's 12 px: the same layout, in a screenshot of nearly the same size. The
+  image add-on draws in CSS pixels, so at 2× Chrome stretches its canvas and
+  blurs the charts, as VS Code does on a Retina screen. Leave `--sharp` off to
+  see what VS Code shows, and use it for screenshots people will look at, such
+  as in a pull request.
 - Text is drawn with xterm.js's DOM renderer, because headless Chrome draws no
   WebGL text. VS Code uses WebGL, but the image layer is the same.
 - When VS Code updates xterm.js, update the pinned versions in the root
@@ -71,7 +77,7 @@ node tools/term-harness/src/live.ts --type-before-replies 'ls\r' -- bash -c 'TER
   (default 0); repeat both for more. `--type-before-replies keys` types them
   just before xterm.js's first reply, as if typed while the command waited
   for it. `\r` is Enter.
-- `--cols`, `--rows` and `--images-off` are as for `capture.ts`.
+- `--cols`, `--rows`, `--images-off` and `--sharp` are as for `capture.ts`.
 - `render` only draws in terminals it knows by `TERM_PROGRAM` or `TERM`, and
   the command gets the environment `live.ts` runs in, so set
   `TERM_PROGRAM=vscode` in the command, as above.
