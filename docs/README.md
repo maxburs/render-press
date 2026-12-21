@@ -13,6 +13,7 @@ with features we might build and the problems we know about; and the
 
 | RFC | Status | Summary |
 |---|---|---|
+| [Reading durations, sizes and other types from data](rfc/2026-12-21-data-types/README.md) | Proposed | Read durations, sizes, percents, thousands separators and two more date formats from text, and words for missing values as gaps; numbers named with a unit become durations or sizes in every chart, and Unix times by name; timelines and flame charts take offsets; one table of type tests across every input. |
 | [Bar, column and pie charts](rfc/2026-12-21-bar-and-pie-charts/README.md) | Proposed | Add `render barchart`, `columnchart` and `piechart`, as in Kusto, counting rows by category when the table isn't summarized; text categories sorted largest first, 10 plus the rest; `--stack none\|total\|percent`; a filled polygon in the scene. |
 | [Titles, y ranges, log scales and hiding the legend](rfc/2026-12-20-chart-options/README.md) | Accepted | Add `--title`, `--x-title` and `--legend` to every chart, and `--y-title`, `--y-min`, `--y-max`, `--y-log` and `--x-log` to line charts, stored in the plan; ranges are set for each kind of panel, by bare numbers or values with units. |
 | [Drawing charts as a scene of shapes](rfc/2026-12-20-scene/README.md) | Accepted | Charts record a scene of shapes that our own code writes as SVG, replacing plotters, with resvg still making the PNG; inline PNGs compressed fast; each chart laid out before it's painted, so no text is cut off. |
