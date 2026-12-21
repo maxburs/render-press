@@ -320,3 +320,39 @@ The decisions:
 The smaller choices the RFC makes were accepted too: units kept after the
 axis titles, a 14-pixel title, repeated flags rather than comma lists, how
 a bare `0` works, empty titles, and long log durations labeled in seconds.
+
+### What was built differently
+
+- **Lines are cut by value, not in pixels.** x is mapped to pixels and
+  steps are added first, as planned, but y stays a value until each segment
+  is cut where it crosses an end. Whether it crosses is decided from the
+  values, and on a log axis where it crosses comes from the logarithm of
+  their ratio. So an outlier far past the plot can't overflow a pixel, and
+  two values on either side of an end keep the segment between them, even
+  when their logarithms round to the same number.
+- **`--x-log`'s axis runs over the x values,** as a linear x axis does,
+  rather than out to powers of 10, so lines reach both sides of the plot. A
+  single x value v runs from v/10 to 10v.
+- **When a log axis falls back to round ticks, they share one unit,** as on
+  a linear axis: `800ms` to `1,200ms`, with no `1s` among them.
+- **A row with no x leaves out its measures' values before lines are
+  picked,** whether its x is empty or `--x-log` leaves it out, and series
+  and measures with no points left go last when picking which to keep.
+  Before, a measure with values only in rows without an x could take the
+  place of one that's drawn. This applies without options too, though no
+  fixture's chart changed.
+- **Ticks stay whole numbers only when the values in range and the given
+  ends are all whole numbers,** so `--y-max 2.5` over counts puts ticks
+  every 0.5. The RFC left this open.
+- **Numbers are read exactly,** in the data and in saved plans, so a plan
+  drawn with `render draw` matches the chart drawn directly.
+- **Units are applied in decimal,** so `0.3sec` is exactly 300,000,000 ns. A
+  value that isn't 0 but reads as 0, such as `1e-400`, fails as too small to
+  tell from 0.
+- **`--y-max 1,000` fails with a hint** to write numbers without separators,
+  and to repeat the flag for more than one value.
+- **`--explain` writes each range as text,** one value for each kind, such
+  as `"y_min": "-5, 150 ms"`.
+- **A range set only by a bare `0` is checked against the kinds the chart
+  has:** `--y-min 0 --y-max 0` fails on a chart of numbers, as 0 isn't below
+  0, but draws a chart of only bools, which ranges don't set.
