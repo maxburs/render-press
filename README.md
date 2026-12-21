@@ -8,8 +8,10 @@ choices.
 **Status:** v0.1 works. It's a Rust program that draws line charts,
 timelines and flame charts from Nushell and bash, inline or to a file. Its
 source is organized so each chart has a folder of its own, as an
-[RFC](docs/rfc/2026-12-19-source-layout/README.md) decided. Next is using it
-on real tasks; what comes after that is open, and the
+[RFC](docs/rfc/2026-12-19-source-layout/README.md) decided. Next, charts
+will be drawn as a scene of shapes that our own code writes as SVG, as
+another [RFC](docs/rfc/2026-12-20-scene/README.md) decided, as the base for
+the next charts and chart options; what comes after that is open, and the
 [ideas](docs/ideas.md) list some options. The decisions and the research
 behind them are in [docs/](docs/README.md).
 
