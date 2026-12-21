@@ -2,99 +2,99 @@
 source: tests/draw.rs
 expression: "plan.svg(&Style::saved())"
 ---
-<svg width="800" height="165" stroke-linejoin="round" viewBox="0 0 1600 330" xmlns="http://www.w3.org/2000/svg">
-<rect x="0" y="0" width="1600" height="330" opacity="1" fill="#FFFFFF" stroke="none"/>
-<text x="16" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
+<svg width="800" height="165" viewBox="0 0 800 165" xmlns="http://www.w3.org/2000/svg" stroke-linejoin="round" font-family="sans-serif">
+<rect x="0" y="0" width="800" height="165" opacity="1" fill="#FFFFFF"/>
+<text x="8" y="13" dy="0.5ex" text-anchor="start" font-size="12" fill="#333333">
 result
 </text>
-<rect x="104" y="16" width="20" height="20" opacity="1" fill="#59A14F" stroke="none"/>
-<text x="134" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
+<rect x="52" y="8" width="10" height="10" opacity="1" fill="#59A14F"/>
+<text x="66.75" y="13" dy="0.5ex" text-anchor="start" font-size="12" fill="#333333">
 succeeded
 </text>
-<rect x="287" y="16" width="20" height="20" opacity="1" fill="#E15759" stroke="none"/>
-<text x="317" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
+<rect x="143.5" y="8" width="10" height="10" opacity="1" fill="#E15759"/>
+<text x="158.58" y="13" dy="0.5ex" text-anchor="start" font-size="12" fill="#333333">
 failed
 </text>
-<rect x="407" y="16" width="20" height="20" opacity="1" fill="#DCDCDC" stroke="none"/>
-<text x="437" y="26" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
+<rect x="203.5" y="8" width="10" height="10" opacity="1" fill="#DCDCDC"/>
+<text x="218.72" y="13" dy="0.5ex" text-anchor="start" font-size="12" fill="#333333">
 (none)
 </text>
-<line opacity="1" stroke="#E6E6E6" stroke-width="2" x1="114" y1="68" x2="114" y2="244"/>
-<line opacity="1" stroke="#E6E6E6" stroke-width="2" x1="292" y1="68" x2="292" y2="244"/>
-<line opacity="1" stroke="#E6E6E6" stroke-width="2" x1="470" y1="68" x2="470" y2="244"/>
-<line opacity="1" stroke="#E6E6E6" stroke-width="2" x1="647" y1="68" x2="647" y2="244"/>
-<line opacity="1" stroke="#E6E6E6" stroke-width="2" x1="825" y1="68" x2="825" y2="244"/>
-<line opacity="1" stroke="#E6E6E6" stroke-width="2" x1="1003" y1="68" x2="1003" y2="244"/>
-<line opacity="1" stroke="#E6E6E6" stroke-width="2" x1="1181" y1="68" x2="1181" y2="244"/>
-<line opacity="1" stroke="#E6E6E6" stroke-width="2" x1="1358" y1="68" x2="1358" y2="244"/>
-<line opacity="1" stroke="#E6E6E6" stroke-width="2" x1="1536" y1="68" x2="1536" y2="244"/>
-<text x="16" y="96" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
+<line x1="57" y1="34" x2="57" y2="122" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="146" y1="34" x2="146" y2="122" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="235" y1="34" x2="235" y2="122" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="323.5" y1="34" x2="323.5" y2="122" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="412.5" y1="34" x2="412.5" y2="122" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="501.5" y1="34" x2="501.5" y2="122" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="590.5" y1="34" x2="590.5" y2="122" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="679" y1="34" x2="679" y2="122" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="768" y1="34" x2="768" y2="122" stroke="#E6E6E6" stroke-width="1"/>
+<text x="8" y="48" dy="0.5ex" text-anchor="start" font-size="12" fill="#333333">
 build
 </text>
-<line opacity="1" stroke="#E6E6E6" stroke-width="2" x1="16" y1="184" x2="1584" y2="184"/>
-<text x="16" y="216" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
+<line x1="8" y1="92" x2="792" y2="92" stroke="#E6E6E6" stroke-width="1"/>
+<text x="8" y="108" dy="0.5ex" text-anchor="start" font-size="12" fill="#333333">
 deploy
 </text>
-<rect x="114" y="74" width="709" height="42" opacity="1" fill="#59A14F" stroke="none"/>
-<rect x="1003" y="74" width="531" height="42" opacity="1" fill="#59A14F" stroke="none"/>
-<rect x="1181" y="194" width="355" height="42" opacity="1" fill="#DCDCDC" stroke="none"/>
-<rect x="1536" y="194" width="8" height="42" opacity="0.7" fill="#DCDCDC" stroke="none"/>
-<rect x="1544" y="194" width="8" height="42" opacity="0.55" fill="#DCDCDC" stroke="none"/>
-<rect x="1552" y="194" width="8" height="42" opacity="0.4" fill="#DCDCDC" stroke="none"/>
-<rect x="1560" y="194" width="8" height="42" opacity="0.28" fill="#DCDCDC" stroke="none"/>
-<rect x="1568" y="194" width="8" height="42" opacity="0.17" fill="#DCDCDC" stroke="none"/>
-<rect x="1576" y="194" width="8" height="42" opacity="0.08" fill="#DCDCDC" stroke="none"/>
-<rect x="470" y="130" width="531" height="42" opacity="1" fill="#E15759" stroke="none"/>
-<text x="122" y="95" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="22" opacity="1" fill="#FFFFFF">
+<rect x="57" y="37" width="354.5" height="21" opacity="1" fill="#59A14F"/>
+<rect x="501.5" y="37" width="265.5" height="21" opacity="1" fill="#59A14F"/>
+<rect x="590.5" y="97" width="177.5" height="21" opacity="1" fill="#DCDCDC"/>
+<rect x="768" y="97" width="4" height="21" opacity="0.7" fill="#DCDCDC"/>
+<rect x="772" y="97" width="4" height="21" opacity="0.55" fill="#DCDCDC"/>
+<rect x="776" y="97" width="4" height="21" opacity="0.4" fill="#DCDCDC"/>
+<rect x="780" y="97" width="4" height="21" opacity="0.28" fill="#DCDCDC"/>
+<rect x="784" y="97" width="4" height="21" opacity="0.17" fill="#DCDCDC"/>
+<rect x="788" y="97" width="4" height="21" opacity="0.08" fill="#DCDCDC"/>
+<rect x="235" y="65" width="265.5" height="21" opacity="1" fill="#E15759"/>
+<text x="61" y="47.5" dy="0.5ex" text-anchor="start" font-size="11" fill="#FFFFFF">
 succeeded
 </text>
-<text x="1011" y="95" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="22" opacity="1" fill="#FFFFFF">
+<text x="505.38" y="47.5" dy="0.5ex" text-anchor="start" font-size="11" fill="#FFFFFF">
 succeeded
 </text>
-<text x="1189" y="215" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="22" opacity="1" fill="#1E1E1E">
+<text x="594.25" y="107.5" dy="0.5ex" text-anchor="start" font-size="11" fill="#1E1E1E">
 (none)
 </text>
-<text x="478" y="151" dy="0.5ex" text-anchor="start" font-family="sans-serif" font-size="22" opacity="1" fill="#FFFFFF">
+<text x="238.75" y="75.5" dy="0.5ex" text-anchor="start" font-size="11" fill="#FFFFFF">
 failed
 </text>
-<line opacity="1" stroke="#888888" stroke-width="2" x1="114" y1="244" x2="1584" y2="244"/>
-<line opacity="1" stroke="#888888" stroke-width="2" x1="114" y1="244" x2="114" y2="252"/>
-<text x="114" y="254" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
+<line x1="57" y1="122" x2="792" y2="122" stroke="#888888" stroke-width="1"/>
+<line x1="57" y1="122" x2="57" y2="126" stroke="#888888" stroke-width="1"/>
+<text x="57" y="127" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
 10:00
 </text>
-<line opacity="1" stroke="#888888" stroke-width="2" x1="292" y1="244" x2="292" y2="252"/>
-<text x="292" y="254" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
+<line x1="146" y1="122" x2="146" y2="126" stroke="#888888" stroke-width="1"/>
+<text x="145.88" y="127" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
 10:05
 </text>
-<line opacity="1" stroke="#888888" stroke-width="2" x1="470" y1="244" x2="470" y2="252"/>
-<text x="470" y="254" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
+<line x1="235" y1="122" x2="235" y2="126" stroke="#888888" stroke-width="1"/>
+<text x="234.75" y="127" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
 10:10
 </text>
-<line opacity="1" stroke="#888888" stroke-width="2" x1="647" y1="244" x2="647" y2="252"/>
-<text x="647" y="254" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
+<line x1="323.5" y1="122" x2="323.5" y2="126" stroke="#888888" stroke-width="1"/>
+<text x="323.63" y="127" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
 10:15
 </text>
-<line opacity="1" stroke="#888888" stroke-width="2" x1="825" y1="244" x2="825" y2="252"/>
-<text x="825" y="254" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
+<line x1="412.5" y1="122" x2="412.5" y2="126" stroke="#888888" stroke-width="1"/>
+<text x="412.5" y="127" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
 10:20
 </text>
-<line opacity="1" stroke="#888888" stroke-width="2" x1="1003" y1="244" x2="1003" y2="252"/>
-<text x="1003" y="254" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
+<line x1="501.5" y1="122" x2="501.5" y2="126" stroke="#888888" stroke-width="1"/>
+<text x="501.38" y="127" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
 10:25
 </text>
-<line opacity="1" stroke="#888888" stroke-width="2" x1="1181" y1="244" x2="1181" y2="252"/>
-<text x="1181" y="254" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
+<line x1="590.5" y1="122" x2="590.5" y2="126" stroke="#888888" stroke-width="1"/>
+<text x="590.25" y="127" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
 10:30
 </text>
-<line opacity="1" stroke="#888888" stroke-width="2" x1="1358" y1="244" x2="1358" y2="252"/>
-<text x="1358" y="254" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
+<line x1="679" y1="122" x2="679" y2="126" stroke="#888888" stroke-width="1"/>
+<text x="679.13" y="127" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
 10:35
 </text>
-<line opacity="1" stroke="#888888" stroke-width="2" x1="1536" y1="244" x2="1536" y2="252"/>
-<text x="1536" y="254" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
+<line x1="768" y1="122" x2="768" y2="126" stroke="#888888" stroke-width="1"/>
+<text x="768" y="127" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
 10:40
 </text>
-<text x="849" y="290" dy="0.76em" text-anchor="middle" font-family="sans-serif" font-size="24" opacity="1" fill="#333333">
+<text x="424.5" y="145" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
 started_at → finished_at (UTC)
 </text>
 </svg>

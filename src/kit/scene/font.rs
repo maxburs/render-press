@@ -1,7 +1,7 @@
 //! The embedded font: Inter, under the SIL Open Font License (see
 //! assets/fonts/Inter-LICENSE.txt). Text is measured with it, and resvg draws
-//! text with it, never scanning the system's fonts. plotters only writes the
-//! family name into the SVG, so it needs no font of its own.
+//! text with it, never scanning the system's fonts. The SVG names only the
+//! family.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -13,12 +13,10 @@ use unicode_bidi::{BidiInfo, Level};
 
 static INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
 
-/// The family name the canvas writes into the SVG; resvg draws it in Inter.
+/// The family name the SVG gives text; resvg draws it in Inter.
 pub(super) const FAMILY: &str = "sans-serif";
 
-/// The width of `text` at a font size of `size`, as resvg draws it. plotters'
-/// own estimate doesn't match the size it writes into the SVG, so measure
-/// here.
+/// The width of `text` at a font size of `size`, as resvg draws it.
 pub(crate) fn width(text: &str, size: f64) -> f64 {
     thread_local! {
         static SHAPER: RefCell<Shaper> = RefCell::new(Shaper::new());

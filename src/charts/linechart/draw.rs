@@ -1,15 +1,14 @@
 //! Draws a line chart plan: a legend, stacked panels that share the x axis,
 //! and the x axis under the last panel.
 
-use plotters::style::RGBColor;
-
 use super::plan::{Line, LinePlan, X};
 use crate::draw::axes::{self, Linear};
 use crate::draw::theme::{self, Colors, Lines};
 use crate::draw::warnings::Warnings;
 use crate::draw::{Height, Style};
-use crate::kit::svg::font;
-use crate::kit::svg::{self as canvas, Anchor, Canvas};
+use crate::kit::color::Rgb;
+use crate::kit::scene::font;
+use crate::kit::scene::{self as canvas, Anchor, Canvas, Scene};
 use crate::plan::{Kind, Zone};
 
 /// Text size in CSS pixels.
@@ -32,7 +31,7 @@ const DASHES: [Option<(f64, f64)>; 4] =
 
 struct Entry {
     label: String,
-    color: RGBColor,
+    color: Rgb,
     dash: Option<(f64, f64)>,
 }
 
@@ -42,7 +41,7 @@ struct Panel {
     ticks: Vec<(f64, String)>,
 }
 
-pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> String {
+pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene {
     let colors = theme::colors(style.theme);
     let width = f64::from(style.width.max(240));
     let mut series: Vec<&str> = Vec::new();
@@ -197,7 +196,7 @@ pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Strin
         x.map(*v) - half >= 0.0 && x.map(*v) + half <= width
     });
 
-    canvas::svg(width as u32, height as u32, |c| {
+    canvas::scene(width as u32, height as u32, |c| {
         if let Some(background) = colors.background {
             c.rect((0.0, 0.0), (width, height), background);
         }
@@ -366,7 +365,7 @@ fn place_legend(title: Option<&str>, entries: &[Entry], width: f64) -> Vec<(f64,
     out
 }
 
-fn swatch(c: &mut Canvas, (x, y): (f64, f64), color: RGBColor, dash: Option<(f64, f64)>) {
+fn swatch(c: &mut Canvas, (x, y): (f64, f64), color: Rgb, dash: Option<(f64, f64)>) {
     let points = [(x, y), (x + SWATCH, y)];
     match dash {
         Some(dash) => c.dashed(&points, dash, color, 2.0),

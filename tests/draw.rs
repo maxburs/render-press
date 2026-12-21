@@ -102,9 +102,8 @@ fn assert_every_line_drawn(plan: &Plan, style: &Style) {
             assert!(svg.contains(series), "no legend entry for {series}");
         }
     }
-    // Lines are 1.5 CSS pixels wide, drawn at twice the size; legend
-    // swatches are wider.
-    assert_eq!(svg.matches(r#"stroke-width="3" points="#).count(), paths);
+    // Lines are 1.5 CSS pixels wide; legend swatches are wider.
+    assert_eq!(svg.matches(r#"stroke-width="1.5" points="#).count(), paths);
     assert_eq!(svg.matches("<circle").count(), circles);
     if let Height::AtMost(max) = style.height {
         assert!(svg_height(&svg) <= max, "taller than {max}");
@@ -490,7 +489,7 @@ fn series(n: usize) -> Plan {
 /// The colors of the lines drawn, leaving out the legend's swatches.
 fn line_colors(svg: &str) -> Vec<String> {
     svg.split("<polyline")
-        .filter(|p| p.contains(r#"stroke-width="3" points="#))
+        .filter(|p| p.contains(r#"stroke-width="1.5" points="#))
         .map(|p| p.split_once("stroke=\"#").unwrap().1[..6].to_lowercase())
         .collect()
 }

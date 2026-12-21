@@ -14,6 +14,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::draw::Style;
+use crate::kit::scene::Scene;
 use crate::kit::table::Table;
 use crate::plan::typed::{self, TypedTable};
 use crate::plan::{Error, Options};
@@ -26,8 +27,8 @@ pub(crate) trait Chart: clap::Args + Default {
     type Plan: Serialize + DeserializeOwned + Report;
 
     fn plan(&self, table: TypedTable) -> Result<Self::Plan, Error>;
-    /// The chart as SVG.
-    fn draw(plan: &Self::Plan, warnings: &[String], style: &Style) -> String;
+    /// The chart as a scene of shapes.
+    fn draw(plan: &Self::Plan, warnings: &[String], style: &Style) -> Scene;
 }
 
 /// What a plan says about itself.
@@ -118,8 +119,8 @@ macro_rules! charts {
                 }
             }
 
-            /// The chart as SVG.
-            pub fn svg(&self, style: &Style) -> String {
+            /// The chart as a scene of shapes, in CSS pixels.
+            pub fn scene(&self, style: &Style) -> Scene {
                 let warnings = self.warnings();
                 match self {
                     $(Plan::$chart(plan) => <$flags as Chart>::draw(plan, &warnings, style),)*
@@ -179,9 +180,14 @@ impl Plan {
         out
     }
 
+    /// The chart as SVG.
+    pub fn svg(&self, style: &Style) -> String {
+        self.scene(style).svg()
+    }
+
     /// The chart as PNG bytes, drawn at twice the style's size.
     pub fn png(&self, style: &Style) -> Vec<u8> {
-        crate::kit::svg::png(&self.svg(style))
+        self.scene(style).png()
     }
 }
 

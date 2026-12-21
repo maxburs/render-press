@@ -4,10 +4,10 @@
 //!
 //! A plan holds every choice that depends on the data, so `--explain` can
 //! report them, and the same plan draws the same chart at any size or in
-//! either theme. It holds no plotters types, colors or pixel sizes, and it
-//! round-trips through JSON, so the Nushell module can keep it in a chart
-//! value and pass it back to be drawn. Its warnings come from what it holds,
-//! so they go wherever it goes and are drawn with it.
+//! either theme. It holds no colors or pixel sizes, and it round-trips
+//! through JSON, so the Nushell module can keep it in a chart value and pass
+//! it back to be drawn. Its warnings come from what it holds, so they go
+//! wherever it goes and are drawn with it.
 
 pub(crate) mod columns;
 pub(crate) mod names;

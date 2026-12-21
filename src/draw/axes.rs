@@ -4,7 +4,7 @@
 use jiff::civil::{Date, Weekday};
 use jiff::tz::AmbiguousOffset;
 
-use crate::kit::svg::font;
+use crate::kit::scene::font;
 use crate::plan::Zone;
 
 /// Maps values from a domain onto pixels.

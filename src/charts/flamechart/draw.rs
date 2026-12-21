@@ -6,9 +6,10 @@ use super::FlamePlan;
 use crate::draw::Style;
 use crate::draw::bars::{self, Bar, Bars, Group, Shade};
 use crate::draw::theme;
+use crate::kit::scene::Scene;
 use crate::plan::{End, Meaning};
 
-pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> String {
+pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Scene {
     let meaning = |key: Option<usize>| key.map_or(Meaning::Unknown, |k| plan.keys[k].meaning);
     let states = theme::states(style.theme, plan.spans.iter().map(|s| meaning(s.key)));
     let tops: Vec<Group> = plan

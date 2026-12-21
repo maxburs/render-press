@@ -3,14 +3,13 @@
 //! lanes with it, and flame charts their spans; each bar shows its label
 //! inside when the label fits.
 
-use plotters::style::RGBColor;
-
 use super::axes::{self, Linear};
 use super::theme;
 use super::warnings::Warnings;
 use super::{Height, Style};
-use crate::kit::svg::font;
-use crate::kit::svg::{self as canvas, Anchor, Canvas};
+use crate::kit::color::Rgb;
+use crate::kit::scene::font;
+use crate::kit::scene::{self as canvas, Anchor, Canvas, Scene};
 use crate::plan::Zone;
 
 /// Text size in CSS pixels.
@@ -54,7 +53,7 @@ pub(crate) struct Bars<'a> {
     pub(crate) zone: Option<&'a Zone>,
     pub(crate) axis_title: String,
     pub(crate) legend_title: Option<&'a str>,
-    pub(crate) legend: Vec<(String, RGBColor)>,
+    pub(crate) legend: Vec<(String, Rgb)>,
     /// Leave a pixel between bars that touch, so back-to-back runs read as
     /// separate runs. States that follow each other don't need it.
     pub(crate) separate: bool,
@@ -82,13 +81,13 @@ pub(crate) struct Bar<'a> {
     pub(crate) row: usize,
     pub(crate) start: f64,
     pub(crate) end: f64,
-    pub(crate) color: RGBColor,
+    pub(crate) color: Rgb,
     pub(crate) label: Option<&'a str>,
     /// Still going at the end of the data: it fades out past it.
     pub(crate) open: bool,
 }
 
-pub(crate) fn draw(chart: &Bars, style: &Style) -> String {
+pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
     let colors = theme::colors(style.theme);
     let width = f64::from(style.width.max(240));
     let rows = chart.groups.iter().map(|g| g.rows).sum::<usize>().max(1);
@@ -188,7 +187,7 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> String {
         x.map(*v) - half >= 0.0 && x.map(*v) + half <= width
     });
 
-    canvas::svg(width as u32, height as u32, |c| {
+    canvas::scene(width as u32, height as u32, |c| {
         if let Some(background) = colors.background {
             c.rect((0.0, 0.0), (width, height), background);
         }
@@ -285,7 +284,7 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> String {
 
 /// Steps of fainter color from `from` to `to`, the top left and bottom
 /// right corners.
-fn fade_out(c: &mut Canvas, from: (f64, f64), to: (f64, f64), color: RGBColor) {
+fn fade_out(c: &mut Canvas, from: (f64, f64), to: (f64, f64), color: Rgb) {
     let step = (to.0 - from.0) / FADE.len() as f64;
     for (i, opacity) in FADE.iter().enumerate() {
         let x = from.0 + step * i as f64;
@@ -317,11 +316,7 @@ fn shorten(text: &str, room: f64, size: f64) -> String {
 
 /// Where each legend item goes: its left end and its row. The title, if
 /// any, comes first.
-fn place_legend(
-    title: Option<&str>,
-    entries: &[(String, RGBColor)],
-    width: f64,
-) -> Vec<(f64, usize)> {
+fn place_legend(title: Option<&str>, entries: &[(String, Rgb)], width: f64) -> Vec<(f64, usize)> {
     let mut out = Vec::new();
     let (mut at, mut row) = (PAD, 0);
     if let Some(title) = title {

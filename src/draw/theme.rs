@@ -4,21 +4,19 @@
 //! adjusted to show on its background, falling back to Tableau 10 where the
 //! palette won't do.
 
-use plotters::style::RGBColor;
-
 use super::{TerminalColors, Theme};
 use crate::kit::color::{Rgb, contrast, distance, from_oklab, oklab};
 use crate::plan::Meaning;
 
 pub(crate) struct Colors {
     /// `None` leaves the background transparent.
-    pub(crate) background: Option<RGBColor>,
-    pub(crate) text: RGBColor,
-    pub(crate) grid: RGBColor,
-    pub(crate) axis: RGBColor,
+    pub(crate) background: Option<Rgb>,
+    pub(crate) text: Rgb,
+    pub(crate) grid: Rgb,
+    pub(crate) axis: Rgb,
     /// Warnings under the chart, and the sign before each.
-    pub(crate) warning: RGBColor,
-    pub(crate) sign: RGBColor,
+    pub(crate) warning: Rgb,
+    pub(crate) sign: Rgb,
 }
 
 const AMBER: Rgb = [0xd4, 0xa9, 0x1b];
@@ -29,27 +27,27 @@ pub(crate) fn colors(theme: Theme) -> Colors {
     match theme {
         Theme::Dark => Colors {
             background: None,
-            text: RGBColor(0xd0, 0xd0, 0xd0),
-            grid: RGBColor(0x3a, 0x3a, 0x3a),
-            axis: RGBColor(0x80, 0x80, 0x80),
-            warning: RGBColor(0x80, 0x80, 0x80),
-            sign: rgb(AMBER),
+            text: [0xd0, 0xd0, 0xd0],
+            grid: [0x3a, 0x3a, 0x3a],
+            axis: [0x80, 0x80, 0x80],
+            warning: [0x80, 0x80, 0x80],
+            sign: AMBER,
         },
         Theme::Light => Colors {
-            background: Some(RGBColor(0xff, 0xff, 0xff)),
-            text: RGBColor(0x33, 0x33, 0x33),
-            grid: RGBColor(0xe6, 0xe6, 0xe6),
-            axis: RGBColor(0x88, 0x88, 0x88),
-            warning: RGBColor(0x88, 0x88, 0x88),
-            sign: rgb(AMBER),
+            background: Some([0xff, 0xff, 0xff]),
+            text: [0x33, 0x33, 0x33],
+            grid: [0xe6, 0xe6, 0xe6],
+            axis: [0x88, 0x88, 0x88],
+            warning: [0x88, 0x88, 0x88],
+            sign: AMBER,
         },
         Theme::Terminal(t) => Colors {
             background: None,
-            text: rgb(t.foreground),
-            grid: rgb(mix(t, 0.15)),
-            axis: rgb(mix(t, 0.5)),
-            warning: rgb(t.foreground),
-            sign: rgb(visible(AMBER, t.background)),
+            text: t.foreground,
+            grid: mix(t, 0.15),
+            axis: mix(t, 0.5),
+            warning: t.foreground,
+            sign: visible(AMBER, t.background),
         },
     }
 }
@@ -82,10 +80,10 @@ const STATE_HUES: [usize; 4] = [BLUE, YELLOW, CYAN, MAGENTA];
 const TABLEAU_STATES: [usize; 7] = [0, 1, 3, 5, 6, 7, 8];
 
 /// The colors of a chart's lines, in turn.
-pub(crate) struct Lines(Vec<RGBColor>);
+pub(crate) struct Lines(Vec<Rgb>);
 
 impl Lines {
-    pub(crate) fn color(&self, index: usize) -> RGBColor {
+    pub(crate) fn color(&self, index: usize) -> Rgb {
         self.0[index % self.0.len()]
     }
 }
@@ -94,28 +92,28 @@ impl Lines {
 /// are no series.
 pub(crate) fn lines(theme: Theme, count: usize) -> Lines {
     let Theme::Terminal(t) = theme else {
-        return Lines(TABLEAU.map(rgb).to_vec());
+        return Lines(TABLEAU.to_vec());
     };
     let palette = (count <= LINE_HUES.len())
         .then(|| hues(&t, &LINE_HUES[..count.max(1)]))
         .flatten();
     let colors = palette.unwrap_or_else(|| TABLEAU.map(|c| visible(c, t.background)).to_vec());
-    Lines(colors.into_iter().map(rgb).collect())
+    Lines(colors)
 }
 
 /// The colors of states in a timeline or flame chart.
 pub(crate) struct States {
-    good: RGBColor,
-    bad: RGBColor,
-    off: RGBColor,
-    unknown: RGBColor,
+    good: Rgb,
+    bad: Rgb,
+    off: Rgb,
+    unknown: Rgb,
     /// For values with no meaning, in turn.
-    palette: Vec<RGBColor>,
-    other: RGBColor,
+    palette: Vec<Rgb>,
+    other: Rgb,
 }
 
 impl States {
-    pub(crate) fn color(&self, meaning: Meaning) -> RGBColor {
+    pub(crate) fn color(&self, meaning: Meaning) -> Rgb {
         match meaning {
             Meaning::Good => self.good,
             Meaning::Bad => self.bad,
@@ -172,23 +170,23 @@ pub(crate) fn states(theme: Theme, used: impl IntoIterator<Item = Meaning>) -> S
         }
     };
     States {
-        good: rgb(good),
-        bad: rgb(bad),
-        off: rgb(off),
-        unknown: rgb(unknown),
-        palette: palette.into_iter().map(rgb).collect(),
-        other: rgb(other),
+        good,
+        bad,
+        off,
+        unknown,
+        palette,
+        other,
     }
 }
 
 /// Text that reads on a fill of `color`.
-pub(crate) fn text_on(color: RGBColor) -> RGBColor {
-    let RGBColor(r, g, b) = color;
+pub(crate) fn text_on(color: Rgb) -> Rgb {
+    let [r, g, b] = color;
     let luma = 0.299 * f64::from(r) + 0.587 * f64::from(g) + 0.114 * f64::from(b);
     if luma > 140.0 {
-        RGBColor(0x1e, 0x1e, 0x1e)
+        [0x1e, 0x1e, 0x1e]
     } else {
-        RGBColor(0xff, 0xff, 0xff)
+        [0xff, 0xff, 0xff]
     }
 }
 
@@ -263,8 +261,4 @@ fn mix(t: TerminalColors, share: f64) -> Rgb {
         (f * share + b * (1.0 - share)).round() as u8
     };
     [channel(0), channel(1), channel(2)]
-}
-
-fn rgb([r, g, b]: Rgb) -> RGBColor {
-    RGBColor(r, g, b)
 }

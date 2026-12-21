@@ -5,6 +5,7 @@ pub use plan::LinePlan;
 
 use super::Chart;
 use crate::draw::Style;
+use crate::kit::scene::Scene;
 use crate::plan::Error;
 use crate::plan::typed::TypedTable;
 
@@ -53,7 +54,7 @@ impl Chart for Flags {
         plan::plan(table, self.x.as_deref(), &self.y, &self.by)
     }
 
-    fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> String {
+    fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene {
         draw::draw(plan, warnings, style)
     }
 }

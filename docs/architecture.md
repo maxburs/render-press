@@ -16,9 +16,11 @@ flowchart TD
     input["input, kit::table<br/>CSV, JSON,<br/>JSON Lines, or<br/>the module's<br/>typed JSON"]
     planning["charts, plan<br/>detect types,<br/>pick columns"]
     plan[/"plan<br/>no pixels<br/>or colors"/]
-    drawing["charts, draw,<br/>kit::svg<br/>draw the plan<br/>with plotters'<br/>SVG backend"]
+    drawing["charts, draw,<br/>kit::scene<br/>draw the plan<br/>as shapes"]
+    scene[/"scene<br/>shapes in<br/>CSS pixels"/]
+    writer["kit::scene<br/>writes the<br/>scene as SVG"]
     svg[/"SVG"/]
-    resvg["kit::svg<br/>resvg draws<br/>the SVG"]
+    resvg["kit::scene<br/>resvg draws<br/>the SVG"]
     png[/"PNG"/]
     terminal["kit::terminal<br/>shows the PNG<br/>as a kitty<br/>graphics image"]
     out(["a file or stdout"])
@@ -27,7 +29,7 @@ flowchart TD
     module <-- "as JSON to the module,<br/>back with render draw" --> plan
     bash -- "render linechart" --> input
     input --> planning --> plan
-    plan --> drawing --> svg --> resvg --> png
+    plan --> drawing --> scene --> writer --> svg --> resvg --> png
     terminal -. "size and colors" .-> drawing
     png -- inline --> terminal
     svg --> out

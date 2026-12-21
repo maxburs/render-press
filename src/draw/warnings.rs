@@ -3,8 +3,8 @@
 //! its data. Every chart kind draws them the same way.
 
 use super::theme::Colors;
-use crate::kit::svg::font;
-use crate::kit::svg::{Anchor, Canvas};
+use crate::kit::scene::font;
+use crate::kit::scene::{Anchor, Canvas};
 
 const FONT: f64 = 11.0;
 /// The height of a line of warning text.

@@ -1,8 +1,8 @@
 //! Drawing the charts share: the style to draw in, its themes and palettes,
-//! axes, bars, and the warnings drawn under a chart. Each chart draws an SVG
-//! with plotters, which `kit::svg` turns into a PNG; text is measured and
-//! drawn with the same embedded font, so charts look the same on every
-//! machine.
+//! axes, bars, and the warnings drawn under a chart. Each chart draws a
+//! scene of shapes, which `kit::scene` writes as SVG or draws as a PNG; text
+//! is measured and drawn with the same embedded font, so charts look the
+//! same on every machine.
 
 pub(crate) mod axes;
 pub(crate) mod bars;
