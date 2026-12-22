@@ -83,9 +83,13 @@ grouping columns the user chose. Panels split by kind (count, duration,
 size, percent) and by ranges more than 10 times apart, as for lines, when
 unstacked.
 Unstacked, at most 10 areas are drawn, counting series times measures as
-lines do, keeping the largest series by total, and the rest are left out with
-a warning. Stacked, the cap is 10 bands in each stack, and the rest join a
-`(k others)` band; see [Stacking](#stacking).
+lines do, keeping the largest series by total when the first measure adds
+up, otherwise the first seen, and the rest are left out with a warning.
+Stacked, the cap is 10 bands in each stack, and the rest join a
+`(k others)` band; see [Stacking](#stacking). Charts on the x–y plane, lines
+and areas, keep the largest series, so one table shows the same series in
+both; the [bar chart RFC](../2026-12-21-bar-and-pie-charts/README.md)'s
+category charts keep the first in the table's order.
 
 As on the line chart, `daily-users.csv` picks `release`, a version number,
 beside `active_users`, and `--y active_users` leaves it out.
@@ -187,7 +191,8 @@ every x. **A stack is drawn at every x any of its series has,** and:
   shares to draw.
 - **More than 10 series:** the 10 largest by total stack in the table's order,
   and the rest stack as one gray band at the top, `(k others)`, so the total
-  and the shares stay right. The warning names how many were lumped together.
+  and the shares stay right, as the bar chart RFC's stacks do. The warning
+  names how many were lumped together.
 
 ### Options on areas
 
@@ -448,3 +453,8 @@ ranges cutting stacks but failing on `stacked100`; no true or false columns
 in areas; a scatter's x picked as a measure before a time; a scatter's series
 from one column; translucent dots, merged only if timing needs it; dot size
 from a column left for later; and the four pull requests after PR #4.
+
+Once the bar chart RFC was accepted, keeping the first series in the table's
+order past its cap, Max kept the largest series by total for areas, as line
+charts do: charts on the x–y plane keep the largest series, and category
+charts keep the first.
