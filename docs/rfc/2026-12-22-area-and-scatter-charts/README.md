@@ -1,34 +1,33 @@
 # RFC: Area, stacked area and scatter charts
 
-**Status:** proposed
+**Status:** accepted 2026-12-22. See [Outcome](#outcome).
 
 `render` draws line charts, timelines and flame charts. Kusto's `render` also
 draws `areachart`, `stackedareachart` and `scatterchart`
 ([render operator](https://learn.microsoft.com/en-us/kusto/query/render-operator)),
 and its `kind` property sets whether areas stand on their own, stack, or stack
-to 100%. This RFC adds the three, picking columns by themselves as the line
-chart does. It follows the decisions in the
+to 100%. This RFC adds the three, as two commands, picking columns by
+themselves as the line chart does. It follows the decisions in the
 [bar, column and pie charts RFC](../2026-12-21-bar-and-pie-charts/README.md):
 stacking is `--kind`, with Kusto's values; `render` doesn't count or add up
-rows; and it keeps the table's order. That RFC is still proposed, but Max has
-made those three decisions.
+rows; and it keeps the table's order.
 
 Accepting this RFC means:
 
 1. **`render areachart` and `render scatterchart` are new charts,** each with
-   its own folder, sharing the line chart's planning and layout.
-2. **`render stackedareachart` is `render areachart --kind stacked`,** as in
-   Kusto, so a query moved from Kusto keeps its chart's name.
-3. **`--kind default|unstacked|stacked|stacked100` stacks areas** as it stacks
+   its own folder, sharing the line chart's planning and layout. Kusto's
+   `stackedareachart` is `render areachart --kind stacked`.
+2. **`--kind default|unstacked|stacked|stacked100` stacks areas** as it stacks
    bars, and `default` is `unstacked`.
-4. **A stack lines its series up by x:** a series with no row at an x where
-   another series has one stacks as zero, with a warning, and an empty value
-   is a gap. Times off a regular grid can't be stacked, unless there are
-   fewer than four distinct times, and nor can repeated rows: `render` says to summarize
-   them into bins first. Number xs stack wherever they fall.
-5. **A scatter plots one measure against another,** row by row, unsorted, as
+3. **A stack lines its series up by x:** where a series has no row at an x
+   that another series has, or an empty value, the stack has a gap, with a
+   warning for missing rows. Times off a regular grid can't be stacked,
+   unless there are fewer than four distinct times, and nor can repeated
+   rows: `render` says to summarize them into bins first. Number xs stack
+   wherever they fall.
+4. **A scatter plots one measure against another,** row by row, unsorted, as
    translucent dots.
-6. **The skill stops turning away scatter charts,** and says when an area or a
+5. **The skill stops turning away scatter charts,** and says when an area or a
    scatter fits better than a line.
 
 Line charts, timelines and flame charts stay the same.
@@ -60,17 +59,15 @@ Line charts, timelines and flame charts stay the same.
 | Command | Kusto | Draws |
 |---|---|---|
 | `render areachart` | `areachart` | Lines with the area under each filled; `--kind` stacks them |
-| `render stackedareachart` | `stackedareachart` | The same as `render areachart --kind stacked` |
+| `render areachart --kind stacked` | `stackedareachart` | Each area on top of the ones before it |
 | `render scatterchart` | `scatterchart` | A dot for each row, unsorted and unjoined |
 
 Each is a subcommand of `render` and a command in the Nushell module, with its
 own folder in `src/charts/`, as the
-[source layout RFC](../2026-12-19-source-layout/README.md) asks.
-`stackedareachart` is another name for the area chart: it takes the area
-chart's flags but not `--kind`, since Kusto's `stackedareachart` takes no
-`kind` either. It makes an area chart's plan, so the summary line reads
-`areachart: kind=stacked, x=date, y=active_users, by=platform`, and a saved
-plan is the same whichever name made it.
+[source layout RFC](../2026-12-19-source-layout/README.md) asks. There's no
+`stackedareachart` command; use `--kind stacked`. A query moved from Kusto
+must change its chart's name, so `areachart --help` mentions
+`stackedareachart` for searches to find.
 
 Kusto's scatter chart has one kind, `map`, for longitudes and latitudes, left
 for later. So `render scatterchart` takes no `--kind`.
@@ -158,12 +155,15 @@ The rules for bars carry over:
 Areas need rules that bars don't, because series in a long table rarely share
 every x. **A stack is drawn at every x any of its series has,** and:
 
-- **A series with no row at an x where another series has one stacks as
-  zero.** A summarized table has no row for an empty bin, such as no tablet
-  users on a day, so zero is what's meant. The chart warns with a count, `3
-  missing values stacked as 0`, and `--explain` names the series and xs.
-- **An empty value is a gap,** breaking the whole stack at that x, since
-  `render` can't tell what it would have been. A wide table's empty cell is
+- **A series with no row at an x where another series has one is a gap,**
+  breaking the whole stack at that x, with a warning that counts them, `3
+  missing rows left as gaps`; `--explain` names the series and xs. That
+  includes series lumped into `(k others)`. A
+  summarized table may leave out an empty bin, meaning zero, but `render`
+  can't tell that from a reading that wasn't taken, so the table should fill
+  its zeros in.
+- **An empty value is a gap** too, since `render` can't tell what it would
+  have been. A wide table's empty cell is
   one, and so are the words for missing values in the
   [types RFC](../2026-12-21-data-types/README.md).
 - **An x on a regular grid that no series has is a gap,** breaking the stack,
@@ -288,7 +288,7 @@ that looked nearly the same.
   grid the line chart finds.
 - **An area's plan** holds what a line's does, plus the kind and, when
   stacked, each band's bottom and top at every x. Stacks are computed in the
-  plan, so `--explain` and the warnings can say what was stacked as zero or
+  plan, so `--explain` and the warnings can say what was left as a gap or
   lumped together.
 - **A scatter's plan** holds each series' points.
 - **The scene gains a filled polygon,** `Shape::Polygon { points, color,
@@ -322,12 +322,11 @@ in the change that adds them.
   `daily-users-wide.json`, scatters of `ci-runs.json` and
   `ci-daily-median.json`, and one of synthetic requests, payload size against
   latency, added to `tests/fixtures/synthetic/make.nu`.
-- **Stacking tests:** missing rows as zero, empty values and grid gaps as
+- **Stacking tests:** missing rows as gaps with a warning, empty values and
+  grid gaps as
   gaps, irregular times and repeated rows failing, fewer than four times,
   negatives below zero, a series changing sign, `stacked100` with a zero
   total, more than 10 series, and measures that don't add up.
-- **The two names give the same plan:** `stackedareachart` and `areachart
-  --kind stacked` write the same JSON.
 - **Option tests:** `--y-log` failing on stacks, ranges cutting fills and
   lines, and dots outside a range.
 - **The no-text-cut-off test** from the scene RFC, over every new chart and
@@ -352,8 +351,7 @@ and each updating `--help`, the skill and the README for what it adds:
 1. **The move:** the line chart's planning and layout shared through
    `src/plan/` and `src/draw/`, with no snapshot changed.
 2. **Unstacked area charts,** with the polygon shape.
-3. **Stacking:** `--kind`, `stackedareachart`, and the rules for lining
-   series up.
+3. **Stacking:** `--kind` and the rules for lining series up.
 4. **Scatter charts,** with dot opacity, merging if the timing needs it, and
    a size x.
 
@@ -378,17 +376,19 @@ and each updating `--help`, the skill and the README for what it adds:
 - **Areas and scatters as kinds of the line chart,** such as `render linechart
   --fill`: one command fewer, but unlike Kusto, and the flags each takes would
   depend on another flag.
-- **No `stackedareachart` command,** only `--kind stacked`: one fewer name, but
-  Kusto queries using it wouldn't move over as they are.
+- **A `stackedareachart` command,** another name for `--kind stacked`: Kusto
+  queries using it would move over as they are, but it's a second name for
+  one chart, taking every flag but one.
 - **Stacking every measure of a kind in one panel, with series,** as bars do:
   `daily-users.csv` would add release numbers to user counts, and bands of
   one series would share a color.
 - **Leaving a stack's missing values out,** drawing each band only where its
   series has a value: the total would jump wherever a series is missing.
-- **Empty values stacked as zero,** like missing rows: one rule, but an empty
-  reading is unknown, not zero, and a stack of power readings would dip.
-- **Gaps wherever any series is missing:** cautious, but a long table
-  summarized by bin would break at every empty bin of every series.
+- **Missing rows stacked as zero,** as a summarized table usually means: no
+  gaps for empty bins, but a reading that wasn't taken would dip the total,
+  and the table can fill its own zeros in.
+- **Empty values stacked as zero** too: one rule, but an empty reading is
+  unknown, not zero, and a stack of power readings would dip.
 - **Stacking irregular times as steps,** each value held until the series'
   next reading: right for states, but wrong for counts, and a series that
   starts late would read as zero before it.
@@ -412,11 +412,35 @@ and each updating `--help`, the skill and the README for what it adds:
 
 ## Costs
 
-- Three more commands in `render --help`, and the line chart's code moved,
+- Two more commands in `render --help`, and the line chart's code moved,
   which every open branch touching it must rebase over.
 - Stacking rules that bars don't have, for lining series up by x, each with a
   warning or error to keep in step with `--help`.
 - **The `(k others)` band adds values across series,** though never across
   rows. It's the same sum a stack already draws, in one color.
+- **A stack breaks at every empty bin of every series** that the table leaves
+  out, so a long table summarized by bin needs its zeros filled in before it
+  stacks well.
 - A scatter's x can be a size, which the line chart's x can't, so the shared
   x axis grows a kind only one chart uses at first.
+
+## Outcome
+
+Max accepted this on 2026-12-22, after a review by three models (Claude,
+GPT, and Grok standing in for Gemini, which wasn't available) and two rounds
+of review by a fresh reader. He changed two things from the proposal, both
+now written into it above:
+
+- **No `stackedareachart` command.** Stacked areas are `render areachart
+  --kind stacked` only.
+- **A missing row is a gap, like an empty value, not a zero,** with a warning
+  that counts missing rows. A table that means zero for an empty bin fills
+  the zero in itself.
+
+He agreed to the rest as proposed: each measure its own stack when there are
+series; irregular times and repeated rows failing, suggesting bins; past 10
+series, a gray `(k others)` band; `--y-log` on unstacked areas only, and
+ranges cutting stacks but failing on `stacked100`; no true or false columns
+in areas; a scatter's x picked as a measure before a time; a scatter's series
+from one column; translucent dots, merged only if timing needs it; dot size
+from a column left for later; and the four pull requests after PR #4.

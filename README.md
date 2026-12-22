@@ -18,7 +18,9 @@ a choice of legend, as an
 durations, sizes, percents and Unix times from text and column names, as
 another [RFC](docs/rfc/2026-12-21-data-types/README.md) decided, and draw
 bar, column and pie charts, as a third
-[RFC](docs/rfc/2026-12-21-bar-and-pie-charts/README.md) decided. The
+[RFC](docs/rfc/2026-12-21-bar-and-pie-charts/README.md) decided, and area,
+stacked area and scatter charts, as a fourth
+[RFC](docs/rfc/2026-12-22-area-and-scatter-charts/README.md) decided. The
 decisions and the research behind them are in [docs/](docs/README.md).
 
 ## Install
