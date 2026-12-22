@@ -415,17 +415,28 @@ The area chart RFC will use the same flag and values, with `default` and
 - **Rows with no date or number for x,** an empty cell or a word for a
   missing value, can't be placed on an axis, so they're left out, with a
   warning that counts them, as a line chart leaves out rows without an x.
-- **Malformed values fail,** such as `2026-13-45` among dates in x, or
-  `about 40` among counts in a measure, and the error says where they are,
-  as the [data types RFC](../2026-12-21-data-types/README.md) decides for
-  the columns a chart uses, following the
-  [principles](../../principles.md). Values in columns it doesn't use are
-  ignored. Missing values aren't malformed: a row with no x is left out, as
-  above, and a measure with no value draws no bar.
-  That RFC leaves open whether a column counts as used when only its bad
-  values keep it from being picked. Its answer also decides what a bad
-  time or ID does to the test for events, which reads columns it doesn't
-  draw.
+- **A column that only its bad values keep from being picked is left
+  out,** with a warning that names a bad value, as the
+  [data types RFC](../2026-12-21-data-types/README.md#outcome) decides,
+  following the [principles](../../principles.md#surface-anything-odd).
+  That's a column where more than half the values read as one kind, such
+  as `2026-13-45` among dates, or `about 40` among counts. It isn't drawn
+  as text instead. So a bad date sends x on to the next column it would
+  pick, and a bad count leaves that measure out. If that leaves no x or no
+  measure, the chart fails as it would without one, and the warning still
+  names the bad value. A column that a flag names fails instead, if it
+  can't be read as the kind its role needs, naming the bad value, as
+  `--y runs` does with `about 40`. Bad values in a column the chart
+  wouldn't pick anyway are ignored. Missing values aren't bad values: a
+  row with no x is left out, as above, and a measure with no value draws
+  no bar.
+- **The test for events reads a column with bad values as the kind most
+  of its values are.** A time column with a bad value is still a time
+  column, and its other times say whether it's binned, so Home Assistant's
+  history with one bad `last_changed` still looks like events, and fails
+  with the lines that count them. An ID can be text or numbers, so a bad
+  value in `run_id` changes nothing: the test still asks whether any two
+  rows share a value.
 - **A category named `(none)`, or a slice named like `(3 others)`,** is
   drawn as it's named. `--explain` says which slice is the rest.
 - **A category whose `stacked100` stack has only zeros or gaps** draws its
@@ -526,8 +537,12 @@ whose key goes on the right.
   errors, such as events with the lines that count them, rows nothing tells
   apart with `--by` and the lines that add them up, no category column, no
   measure, a pie with two `--y` columns, of a rate, or with values below
-  zero, `--y-log` with a stack, and a malformed value in x and in a
-  measure.
+  zero, `--y-log` with a stack, and `--y` naming a measure with a bad
+  value. Bad values also get tests of their own: a bad date in the column
+  x would be, which sends x on with a warning that names it; a bad count
+  in a measure, which is left out with a warning; a bad value in a column
+  the chart wouldn't pick, which gets no warning; and a bad time in Home
+  Assistant's history, which still fails as events.
 - **The no-text-cut-off test** gains bar, column and pie cases with long
   category names, huge values, `(k others)`, 100 date columns and stacks,
   drawn at widths from 240 to 1,600 pixels. For the new charts it also
@@ -649,8 +664,8 @@ the skill and the docs up to date for what it adds, and no more:
   stack's total and shares would be wrong.
 - **Leaving values below zero out of `stacked100`,** with a warning, and
   taking shares of the values above zero: the axis always runs from 0 to
-  100%, but none of the tools cited here does it, and it leaves out
-  well-formed data, against the [principles](../../principles.md).
+  100%, but none of the tools cited here does it, and it leaves out values
+  that can be drawn.
 - **Failing on values below zero in `stacked100`,** as pies do: simple, but
   unlike a pie's slices the parts can be drawn, and ggplot2 and Grafana
   draw them.
@@ -746,9 +761,11 @@ adds up was brought in line with it: percents don't add up, and a unit at
 the end of a name, as in `took_min`, isn't read as a minimum.
 
 Later the same day, the RFC was checked against the
-[principles](../../principles.md). It now says that malformed values in the
-columns a chart uses fail, as the data types RFC decides, and cites the
-tools that its choices about looks, picks and names follow or differ from.
-One decision changed: `stacked100` now stretches each side of zero to
-100%, as ggplot2 and Grafana do, instead of leaving values below zero out
-with a warning, which left out well-formed data.
+[principles](../../principles.md). It now cites the tools that its choices
+about looks, picks and names follow or differ from, and says what a bad
+value does, as the data types RFC decides: a column that only its bad
+values keep from being picked is left out, with a warning that names one,
+and a column that a flag names fails if it can't be read as its role
+needs. One decision changed: `stacked100` now stretches each side of zero
+to 100%, as ggplot2 and Grafana do, instead of leaving values below zero
+out with a warning, though they can be drawn.
