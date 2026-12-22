@@ -6,46 +6,16 @@ principles that lead to them, and under each, decisions we've made that show
 how it applies.
 
 - For something new, start from the outcomes and work down.
+- The outcomes are in order: when two conflict, the earlier one wins. For
+  example, a bar chart of raw events fails, since counting them would save the
+  user a step but draw numbers that aren't in their data. A guess with a
+  warning isn't a conflict, because the user is told.
 - If a principle would lead to a worse outcome, go with the outcome and say
   why.
 - The decisions are examples, not rules. An accepted RFC stands until a change
   to it is decided too, even if a principle here seems to say otherwise.
 
 This replaces the principles in the frozen [vision](./vision.md#principles).
-
-## A useful chart from one short command
-
-The user shouldn't have to spell out columns, units or options. Many charts
-are looked at once, so if the first one is right, they're done.
-
-### Choose for the user
-
-Pick columns, units and defaults from the data's types and names. Flags are
-for changing a choice, not for getting a chart at all.
-
-- A scatter chart's x is
-  [a measure before a time](./rfc/2026-12-22-area-and-scatter-charts/README.md#picking-columns-for-scatters),
-  so comparing two measures doesn't need `--x` every time.
-- `took_ms` is
-  [milliseconds, from its name](./rfc/2026-12-21-data-types/README.md#units-from-names).
-
-### Read values however tools write them
-
-- `1.5s`, `1sec 500ms` and `PT1.5S` are
-  [the same duration](./rfc/2026-12-21-data-types/README.md#durations).
-- `NA` and `unavailable` are
-  [gaps in a column of numbers](./rfc/2026-12-21-data-types/README.md#other-text),
-  with a warning, but are kept as written in a column of text.
-
-### When a value or unit has several likely meanings, pick the likeliest and say so
-
-If the guess is right, the user is done, and if it's wrong, the warning says
-how to correct it. Don't warn when only one meaning is likely, or the warnings
-that matter get lost.
-
-- `5m` could be minutes or meters. It's read as minutes, with a warning.
-- `temp_min` could be in minutes or a minimum. It's read as minutes, with a
-  warning. `took_ms` has one likely meaning, so it gets none.
 
 ## A chart they can trust
 
@@ -85,6 +55,40 @@ first, in a tool such as Nushell or jq.
 - A missing row in a stacked area chart is
   [a gap with a warning](./rfc/2026-12-22-area-and-scatter-charts/README.md#stacking),
   not a zero, since `render` can't tell what it would have been.
+
+## A useful chart from one short command
+
+The user shouldn't have to spell out columns, units or options. Many charts
+are looked at once, so if the first one is right, they're done.
+
+### Choose for the user
+
+Pick columns, units and defaults from the data's types and names. Flags are
+for changing a choice, not for getting a chart at all.
+
+- A scatter chart's x is
+  [a measure before a time](./rfc/2026-12-22-area-and-scatter-charts/README.md#picking-columns-for-scatters),
+  so comparing two measures doesn't need `--x` every time.
+- `took_ms` is
+  [milliseconds, from its name](./rfc/2026-12-21-data-types/README.md#units-from-names).
+
+### Read values however tools write them
+
+- `1.5s`, `1sec 500ms` and `PT1.5S` are
+  [the same duration](./rfc/2026-12-21-data-types/README.md#durations).
+- `NA` and `unavailable` are
+  [gaps in a column of numbers](./rfc/2026-12-21-data-types/README.md#other-text),
+  with a warning, but are kept as written in a column of text.
+
+### When a value or unit has several likely meanings, pick the likeliest and say so
+
+If the guess is right, the user is done, and if it's wrong, the warning says
+how to correct it. Don't warn when only one meaning is likely, or the warnings
+that matter get lost.
+
+- `5m` could be minutes or meters. It's read as minutes, with a warning.
+- `temp_min` could be in minutes or a minimum. It's read as minutes, with a
+  warning. `took_ms` has one likely meaning, so it gets none.
 
 ## A quick fix when we're wrong
 
