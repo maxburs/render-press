@@ -73,6 +73,12 @@ first column x, and its bar chart example names the categories with
 
 ### Picking columns
 
+Columns' types are read as the
+[data types RFC](../2026-12-21-data-types/README.md) decides. Strings stay
+strings, and numbers aren't categories just because their values repeat.
+Words for missing values, such as `n/a`, are gaps in a column of another
+kind, but kept in a column of text, so a category named `unknown` stays.
+
 Categories are the values of the x column. Series split each category's bar
 into one bar for each value of the `--by` columns, as series split a line
 chart into lines. Each bar is a value from the table: one row and measure.
@@ -164,11 +170,13 @@ once real tasks show where they go wrong. In more detail:
   axis, one above another; a bar chart's sit side by side and share the
   rows' labels.
 - **What adds up,** for pies and stacks: a measure is taken to add up,
-  unless the words of its name, matched as other names are, say it's a
-  rate, ratio, average, percentile, minimum or maximum, such as
-  `success_rate`, `avg_ms`, `p95_ms` or `max_mem`. Fractions and negative
-  numbers, such as a cost or a profit, don't by themselves rule a measure
-  out.
+  unless it's a percent, such as `45%`, or the words of its name, matched
+  as other names are, say it's a rate, ratio, average, percentile, minimum
+  or maximum, such as `success_rate`, `avg_ms`, `p95_ms` or `max_mem`. A
+  unit at the end of a name, as the data types RFC reads it, isn't one of
+  those words, so `took_min` is minutes and adds up, while `min_took_ms`
+  doesn't. Fractions and negative numbers, such as a cost or a profit,
+  don't by themselves rule a measure out.
 
 **Flags.** `--x` fixes x, and can name a number or any datetime; the steps
 go on from there, and the test for events ignores a time it names. `--by`
@@ -407,9 +415,9 @@ whose key goes on the right.
   `src/plan/categories.rs`. The test for regular times moves from the line
   chart to `src/plan/times.rs`, to be shared, and `src/plan/names.rs` gains
   names of rates and averages. Whether a measure adds up is a new test, by
-  name: the line chart's `adds_up`, which takes durations, file sizes and
-  whole numbers of zero or more, answers another question, whether its
-  measures' totals can be ranked.
+  its kind and name: the line chart's `adds_up`, which takes durations,
+  file sizes and whole numbers of zero or more, answers another question,
+  whether its measures' totals can be ranked.
 - **The plan holds the bars' values,** already ordered and capped, so
   drawing needs no table. It also holds the options, as other plans do.
   `--explain` lists the picks and why, why the table counts as summarized,
@@ -643,3 +651,8 @@ like a state, dates and numbers sorted after the caps, a log axis starting
 at the power of 10 below the smallest value, snapshots drawn from
 summaries that `tests/fixtures/derived/make.nu` makes, and date grids too
 wide to fit drawn in even slots.
+
+After the [data types RFC](../2026-12-21-data-types/README.md) was
+accepted the same day, its rules were linked here, and the test for what
+adds up was brought in line with it: percents don't add up, and a unit at
+the end of a name, as in `took_min`, isn't read as a minimum.
