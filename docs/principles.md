@@ -86,9 +86,11 @@ If the guess is right, the user is done, and if it's wrong, the warning says
 how to correct it. Don't warn when only one meaning is likely, or the warnings
 that matter get lost.
 
-- `5m` could be minutes or meters. It's read as minutes, with a warning.
-- `temp_min` could be in minutes or a minimum. It's read as minutes, with a
-  warning. `took_ms` has one likely meaning, so it gets none.
+- `5m` could be minutes or meters. It's
+  [read as minutes, with a warning](./rfc/2026-12-21-data-types/README.md#values-with-more-than-one-likely-meaning).
+- `temp_min` could be in minutes or a minimum. It's
+  [read as minutes, with a warning](./rfc/2026-12-21-data-types/README.md#units-from-names).
+  `took_ms` has one likely meaning, so it gets none.
 
 ## A quick fix when we're wrong
 
