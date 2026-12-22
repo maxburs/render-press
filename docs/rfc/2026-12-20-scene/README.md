@@ -206,13 +206,12 @@ None of this is built now. Each builds on the scene and the layout:
 
 ## Outcome
 
-Max accepted this on 2026-12-20, after reading the research, choosing these
-three steps, and folding the research's checks into building them. He isn't
-yet sure that going through SVG on the way to PNG will make sense everywhere
-in the long term, but adopted it because "it does open a lot of doors for
-us (sharp charts in emails, web)", and asked that it be used for the next
-wave of charts and chart options. The scene keeps painting without SVG
-open, under [Room for later](#room-for-later).
+Accepted on 2026-12-20, with these three steps, and with the research's checks
+folded into building them. It isn't yet certain that going through SVG on the
+way to PNG will make sense everywhere in the long term, but it was adopted
+because it opens a lot of doors, such as sharp charts in emails and on the
+web. The next wave of charts and chart options is to use it. The scene keeps
+painting without SVG open, under [Room for later](#room-for-later).
 
 ### What was built differently
 

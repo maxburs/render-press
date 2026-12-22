@@ -31,8 +31,8 @@ Accepting this RFC means:
 6. This reverses the [first release's](../2026-12-13-first-release/README.md#5-the-terminal)
    decision that `render` "never queries the terminal", for inline charts.
 
-One choice was left for Max: whether lines use the terminal's colors, or only
-the text, grid and axes do. He chose the terminal's colors; see
+One choice was left open: whether lines use the terminal's colors, or only
+the text, grid and axes do. Lines use the terminal's colors; see
 [Line colors](#line-colors).
 
 ## Why
@@ -41,8 +41,8 @@ the text, grid and axes do. He chose the terminal's colors; see
   on the background of VS Code's Light Modern theme. The terminal's own
   foreground has 10.5:1. Today the fix is `--theme light` on every chart,
   which draws on a white box.
-- **Charts that match.** Max asked whether charts could use the terminal's
-  colors. Today they're the same in every theme.
+- **Charts that match.** Charts could use the terminal's colors. Today
+  they're the same in every theme.
 - **VS Code's images setting.** VS Code shows no images until
   `terminal.integrated.enableImages` is turned on, so a first chart there
   shows nothing, with no hint why. The first release left detecting it for a
@@ -189,14 +189,14 @@ tools/term-harness.
 
 ## Line colors
 
-Max chose between lines in the palette, as above, and Tableau 10
-everywhere. He chose the palette.
+The choice was between lines in the palette, as above, and Tableau 10
+everywhere. The palette was chosen.
 
 | | The palette | Tableau 10 |
 |---|---|---|
 | Looks like the terminal | Yes | No |
-| Lowest contrast on iTerm2, Max's profile | 3.4:1 | 3.2:1 |
-| Closest pair on iTerm2, Max's profile | 0.065 (blue, cyan) | 0.082 (orange, yellow) |
+| Lowest contrast on iTerm2, in the profile tested | 3.4:1 | 3.2:1 |
+| Closest pair on iTerm2, in the profile tested | 0.065 (blue, cyan) | 0.082 (orange, yellow) |
 | Darkened to reach 3:1 on Light Modern | Yellow, from 2.9:1 | Orange, teal, yellow and green, from as low as 2.1:1 |
 | Same in every terminal | No | Yes |
 | Code | Bright variants, the distance check, and falling back | Only the contrast adjustment, which both need |
@@ -205,11 +205,11 @@ With Tableau 10, the grid, text and axes still follow the terminal, states
 use Tableau's green and red, as today, and the terminal isn't asked for its
 palette.
 
-**Recommended: the palette.** It's what Max asked for, and a theme's author
-picks its colors to read on its background: on Light Modern, only yellow
-needs darkening, against four of Tableau's six. The checks fall back to
+**Recommended: the palette.** Charts then match the terminal, and a theme's
+author picks its colors to read on its background: on Light Modern, only
+yellow needs darkening, against four of Tableau's six. The checks fall back to
 Tableau where a palette doesn't work for lines. The costs are more code, and
-a closest pair in Max's iTerm2 profile a little closer than Tableau's.
+a closest pair in the iTerm2 profile a little closer than Tableau's.
 
 ## Choosing a library
 
@@ -279,14 +279,13 @@ calls need `unsafe` blocks, the first in `render`.
   larger than the 8×16 it assumes. Untested.
 - **Caching,** as above.
 - **More colors from the palette.** Where the palette's six colors aren't
-  enough, derive more from them instead of falling back to Tableau 10. Max
-  asked for this if the palette proves too restrictive.
+  enough, derive more from them instead of falling back to Tableau 10. This
+  is the plan if the palette proves too restrictive.
 
 ## Outcome
 
-Accepted on 2026-12-19, with lines in the palette. Max: "Let's use the
-terminal palette. If that ever becomes too restrictive, let's derive
-additional colors from it."
+Accepted on 2026-12-19, with lines in the palette. If that ever becomes too
+restrictive, derive more colors from the palette.
 
 The first version falls back to Tableau 10 as proposed: when a chart needs
 more than six line colors or more than four other state values, or when two
@@ -322,7 +321,7 @@ Checked in xterm.js with both themes and with images off, with keys typed
 before and during the queries, with Ctrl-C, and through the Nushell display
 hook.
 
-Then checked in iTerm2 3.7.10 on macOS with Max's profile, using
+Then checked in iTerm2 3.7.10 on macOS with the same profile, using
 [`tools/iterm-capture.nu`](../../../tools/README.md#iterm-capturenu): line
 charts and timelines were drawn in its palette, both through the display hook
 and running `render` directly, and no reply showed up as text. With keys typed

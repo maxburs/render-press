@@ -435,10 +435,10 @@ and each updating `--help`, the skill and the README for what it adds:
 
 ## Outcome
 
-Max accepted this on 2026-12-22, after a review by three models (Claude,
-GPT, and Grok standing in for Gemini, which wasn't available) and two rounds
-of review by a fresh reader. He changed two things from the proposal, both
-now written into it above:
+Accepted on 2026-12-22, after a review by three models (Claude, GPT, and Grok
+standing in for Gemini, which wasn't available) and two rounds of review by a
+fresh reader. Two things changed from the proposal, both now written into it
+above:
 
 - **No `stackedareachart` command.** Stacked areas are `render areachart
   --kind stacked` only.
@@ -446,7 +446,7 @@ now written into it above:
   that counts missing rows. A table that means zero for an empty bin fills
   the zero in itself.
 
-He agreed to the rest as proposed: each measure its own stack when there are
+The rest was accepted as proposed: each measure its own stack when there are
 series; irregular times and repeated rows failing, suggesting bins; past 10
 series, a gray `(k others)` band; `--y-log` on unstacked areas only, and
 ranges cutting stacks but failing on `stacked100`; no true or false columns
@@ -454,7 +454,7 @@ in areas; a scatter's x picked as a measure before a time; a scatter's series
 from one column; translucent dots, merged only if timing needs it; dot size
 from a column left for later; and the four pull requests after PR #4.
 
-Once the bar chart RFC was accepted, keeping the first series in the table's
-order past its cap, Max kept the largest series by total for areas, as line
+The bar chart RFC was then accepted, keeping the first series in the table's
+order past its cap. Areas still keep the largest series by total, as line
 charts do: charts on the x–y plane keep the largest series, and category
 charts keep the first.

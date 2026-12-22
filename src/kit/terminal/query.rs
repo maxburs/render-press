@@ -373,7 +373,7 @@ mod tests {
     use std::os::unix::ffi::OsStrExt;
     use std::thread;
 
-    /// iTerm2's replies, with Max's profile, as the research recorded them.
+    /// iTerm2's replies, as the research recorded them.
     fn iterm2() -> Vec<u8> {
         let palette = [
             "4b4e54", "be5c5d", "9ba858", "ccb457", "6989ae", "92739c", "749fb1", "c6c8c6",

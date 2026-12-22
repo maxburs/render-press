@@ -24,7 +24,7 @@ Add ideas freely, and remove them once they're built or no longer wanted.
 - In iTerm2 on AC power, a chart's colors look a little different from the
   same palette colors in text: iTerm2 converts images from sRGB to the
   display's colors, but draws text and backgrounds with the values it reports.
-  On a MacBook's P3 screen, Max's red `#be5c5d` showed as `#b16160` in a chart.
+  On a MacBook's P3 screen, a red, `#be5c5d`, showed as `#b16160` in a chart.
   On battery they matched, probably because iTerm2 turns its GPU renderer off
   there unless set otherwise.
 

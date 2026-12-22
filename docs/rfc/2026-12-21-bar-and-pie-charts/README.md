@@ -613,11 +613,11 @@ the skill and the docs up to date for what it adds, and no more:
 
 ## Outcome
 
-Max accepted this on 2026-12-22, after a review by three models and three
-rounds of review by a fresh reader of each version. The first version
-counted rows itself when a table wasn't summarized, sorted text categories
-largest first, and stacked with `--stack none|total|percent`. He asked for
-this one instead, and decided:
+Accepted on 2026-12-22, after a review by three models and three rounds of
+review by a fresh reader of each version. The first version counted rows
+itself when a table wasn't summarized, sorted text categories largest first,
+and stacked with `--stack none|total|percent`. This version replaced it, with
+these decisions:
 
 - **Three commands,** `barchart`, `columnchart` and `piechart`, as in
   Kusto.
@@ -645,7 +645,7 @@ this one instead, and decided:
 - **A key beside the pie,** histograms later, three pull requests, and the
   skill changed as proposed.
 
-He also agreed to the smaller choices the RFC makes: series in the order
+The smaller choices the RFC makes were accepted too: series in the order
 they first show in, the error counting by x and the first column named
 like a state, dates and numbers sorted after the caps, a log axis starting
 at the power of 10 below the smallest value, snapshots drawn from

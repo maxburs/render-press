@@ -2,7 +2,7 @@
 
 **Status:** accepted, 2026-12-13. Supersedes
 [RFC: render architecture](../2026-12-13-render-architecture/README.md),
-keeping that RFC's column rules. Max accepted it after two changes: the
+keeping that RFC's column rules. It was accepted after two changes: the
 command is `render` everywhere, and v0.1 draws timelines and flame charts
 before anything is published.
 

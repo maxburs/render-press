@@ -5,7 +5,7 @@ inline in the terminal and picks columns by itself, like Kusto's `render`. Read
 [README.md](README.md) for the current status, then [docs/](docs/README.md) for
 the RFCs (the plan and the decisions made) and the research behind them. The
 newest accepted RFC is the current plan; don't build from a proposed RFC unless
-Max asks you to.
+the user asks you to.
 
 ## Where things go
 
@@ -37,9 +37,10 @@ Max asks you to.
 - **RFCs are where decisions happen.** Write one for an inflection point, such
   as architecture, user-facing behavior or a new dependency, not for routine
   changes. Status is one of proposed, accepted, rejected, or superseded by a
-  newer RFC. For now Max discusses RFCs in chat, not in pull requests; only he
-  accepts or rejects one. Then write the outcome into the RFC and update its
-  status. Accepted RFCs are the record of what was decided.
+  newer RFC. For now RFCs are discussed in chat, not in pull requests. Never
+  accept or reject one yourself: that's for the user. Then write the outcome
+  into the RFC and update its status. Accepted RFCs are the record of what was
+  decided.
 - **Keep the indexes current.** Add each new RFC and research folder at the top
   of its table in [docs/README.md](docs/README.md), newest first, and update the
   status in [README.md](README.md) when an RFC is decided or the project's
@@ -48,6 +49,8 @@ Max asks you to.
   inside a research folder.
 - **Keep examples and data generic.** This is a personal project: use public,
   synthetic or anonymized data, and don't refer to anyone's employer.
+- **Don't name people.** In docs, code, commits and pull requests, say what was
+  decided and why, not who decided it: "Accepted on 2026-12-22", with no name.
 
 ## Languages
 
@@ -81,8 +84,8 @@ Max asks you to.
   Don't pipe either through `head` or `tail`: bash then reports their exit
   code, so a failure looks like a pass.
 - **Push once, when a task is done.** Commit as you go, then push to main, so
-  CI runs once. Use a branch and pull request instead for a change Max may want
-  to look at first or revert, such as implementing an RFC or adding or
+  CI runs once. Use a branch and pull request instead for a change the user may
+  want to look at first or revert, such as implementing an RFC or adding or
   replacing a dependency.
 - **Show changes to how charts look with screenshots.** When a pull request
   changes how charts look or how they show in a terminal, put before and after
@@ -98,13 +101,13 @@ Max asks you to.
   module or an RFC before committing them, using a code-review subagent. Skip
   the review for docs and small fixes.
 - **Try new features on a real task,** not only on the fixtures. For example,
-  have an agent chart Max's Home Assistant data with the skill, then read its
+  have an agent chart real Home Assistant data with the skill, then read its
   session for where the skill or `--help` misled it.
 
 ## Checking how output renders
 
 Check rendering yourself with the tools in [tools/](tools/README.md), rather
-than asking Max to look:
+than asking the user to look:
 
 - `tools/term-harness` screenshots output in VS Code's terminal engine,
   headless. Pass `--sharp` for screenshots in pull requests, so charts aren't

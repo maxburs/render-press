@@ -54,8 +54,8 @@ findings.
   charts, but sit among the code that does.
 - **`main.rs` does more than parse flags.** Its 480 lines also read input,
   write files and draw inline.
-- **Room for later.** Max wants to be able to turn charts on and off, choose
-  at build time which charts are built or which renderer draws them, and add
+- **Room for later.** We may want to turn charts on and off, choose at build
+  time which charts are built or which renderer draws them, and add
   experimental charts. None of that is planned yet, but the layout should
   leave room for it.
 
@@ -343,10 +343,10 @@ None of this is built now:
 
 ## Outcome
 
-Max accepted this on 2026-12-19, as proposed. He was unsure about the
-`charts!` macro, as he doesn't know Rust macros well, but chose to try it.
-Once it's built, he gets a walkthrough of the macro, and it's changed, or
-replaced by hand-written enums, if it isn't worth what it costs to read.
+Accepted on 2026-12-19, as proposed. The `charts!` macro is on trial, since
+it may be hard to read without knowing Rust macros well. Once it's built, it
+gets a walkthrough, and it's changed, or replaced by hand-written enums, if it isn't
+worth what it costs to read.
 
 ### What was built differently
 

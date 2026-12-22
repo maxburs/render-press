@@ -179,6 +179,6 @@ short.
 
 ## Outcome
 
-Max accepted this on 2026-12-18, and it was built the same day, as proposed
-above. The first draft chose chrono-tz; after Max asked whether jiff would be
-better, the RFC was revised with [Choosing a library](#choosing-a-library).
+Accepted on 2026-12-18, and built the same day, as proposed above. The first
+draft chose chrono-tz; it was revised to compare jiff too, in
+[Choosing a library](#choosing-a-library).

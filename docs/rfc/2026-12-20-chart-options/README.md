@@ -300,9 +300,9 @@ One branch and pull request, in three commits, each passing
 
 ## Outcome
 
-Max accepted this on 2026-12-20, after a review by three models and two
-rounds of review by a fresh reader. He chose shared chart options before
-the work on types, and decided:
+Accepted on 2026-12-20, after a review by three models and two rounds of
+review by a fresh reader. Shared chart options come before the work on types.
+The decisions:
 
 - **Names of our own,** in kebab case, rather than Kusto's.
 - **A y range for each kind of panel,** with a warning when a kind matches
@@ -317,6 +317,6 @@ the work on types, and decided:
   `took_ms` will change meaning if line charts later read them as
   durations; `render` has no other users yet.
 
-He also agreed to the smaller choices the RFC makes: units kept after the
+The smaller choices the RFC makes were accepted too: units kept after the
 axis titles, a 14-pixel title, repeated flags rather than comma lists, how
 a bare `0` works, empty titles, and long log durations labeled in seconds.

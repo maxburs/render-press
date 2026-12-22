@@ -667,7 +667,7 @@ changes.
 - **A fraction only on the last part,** as jiff reads: `1.5hr 30min` and
   `1.5h30m`, which Nushell and Go read, wouldn't be.
 - **A `-` on every part,** as Nushell 0.118's `into string` writes
-  `-1min -59sec`: Max chose to read a sign only before the first part.
+  `-1min -59sec`: a sign is read only before the first part.
 - **Reading `5m` as minutes,** as Prometheus and kubectl do: it would read
   millicores and meters as minutes.
 - **Reading bare `k`, `M` and `G` as sizes:** GNU means binary units by
@@ -687,11 +687,11 @@ changes.
   `min`, `h` and `hr`, which also name a part of a time, a minimum, a
   height and a heart rate: fewer misreads, such as `temp_min`, `bbox_h`
   and `avg_hr`, but names spans read today, such as `took_h` and
-  `took_min`, would stop being durations. Max chose to keep today's units.
+  `took_min`, would stop being durations. Today's units were kept.
 - **Requiring `unix` or `epoch` in a Unix time's name:** `timestamp_ms`
   and `created_at_ms` would stay numbers, since some such columns count
   from an arbitrary start, as Chrome's `ts` does, and a wrong guess draws
-  1970. Max chose to read them as Unix times, as Prometheus names them.
+  1970. Instead, they're read as Unix times, as Prometheus names them.
 - **Warning when a duration from a name is longer than 10 years, or a Unix
   time is before 1971,** as a sign the name is wrong: no tool we found
   does either.
@@ -709,12 +709,11 @@ changes.
   architecture RFC, since milliseconds since 1970 and other large counts
   look alike.
 - **Ignoring spaces around values,** so ` 1` in hand-written CSV such as
-  `1, 2` reads as a number: Max chose to keep values as written, as
-  today.
+  `1, 2` reads as a number: values are kept as written, as today.
 - **Only units of a second or shorter after `ts`, `timestamp`, `date` and
   `at`,** so `ts_min`, `ts_hour` and `date_day`, more often a minimum or
-  a part of a time, would stay numbers: Max chose to read any unit, as
-  other names do.
+  a part of a time, would stay numbers: any unit is read, as in other
+  names.
 
 ## Costs
 
@@ -766,8 +765,8 @@ changes.
 
 ## Outcome
 
-Max accepted this on 2026-12-22, after two reviews by a panel of models
-and rounds of review by a fresh reader. He decided:
+Accepted on 2026-12-22, after two reviews by a panel of models and rounds of
+review by a fresh reader. The decisions:
 
 - **Durations in Nushell's, Go's and ISO 8601's formats and in words,**
   ISO 8601 without years, months or a sign; a fraction on any part; a
@@ -803,7 +802,7 @@ and rounds of review by a fresh reader. He decided:
 - **Three pull requests:** tests and names; text, with ISO 8601 durations
   first; then offsets and ticks.
 
-He also agreed to the smaller choices the RFC makes: names leaving out `m`,
+The smaller choices the RFC makes were accepted too: names leaving out `m`,
 `d` and `week`; ISO 8601 durations in either case and with a comma before
 a fraction; offsets winning over a datetime only with both a start and an
 end; `1,500ms` as 1500 ms, with no `+` or exponent in cells; timeline
@@ -826,6 +825,6 @@ Each error says where the bad data is. Words for missing values are still
 gaps, with their warning, and timelines still draw states as written.
 
 For columns the chart needs, this replaces "other words keep a column text".
-One question is still open, to settle with Max before building it: when
+One question is still open, to be decided in chat before this is built: when
 `render` picks the columns, does a column count as needed if only its bad
 values keep it from being picked?
