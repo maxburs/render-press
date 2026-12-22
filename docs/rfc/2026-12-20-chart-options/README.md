@@ -112,6 +112,13 @@ with a unit, such as `took_ms`, since only Nushell's durations and file
 sizes are durations and sizes in a line chart today. So their ranges are
 bare numbers in the column's unit: `--y-max 2000`, not `--y-max 2sec`.
 
+> [!NOTE]
+> Superseded by the
+> [data types RFC](../2026-12-21-data-types/README.md#ranges-on-columns-named-with-a-unit),
+> which reads such columns as durations and sizes in line charts, so their
+> ranges take units, as in `--y-max 2sec`, and a bare number sets only the
+> panel of plain numbers.
+
 With a number `--y-max`, numbers share one panel instead of splitting by
 size: the split gives each its own top, which `--y-max` now sets for all of
 them. So `--y-title` works on more charts. `--y-min` alone keeps the split,

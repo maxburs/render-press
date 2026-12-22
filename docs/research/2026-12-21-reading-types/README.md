@@ -26,7 +26,11 @@ is from the sources linked, read as of 2026-12-21, not pinned to versions.
   read. It also reads clock text and a comma as the decimal point. Its
   units are lowercase, except in ISO 8601.
 - **Nushell reads the negative durations it writes wrongly:** `-1hr 30min`,
-  which it writes for −90 minutes, reads back as −30 minutes.
+  which it writes for −90 minutes, reads back as −30 minutes. Reported as
+  [nushell/nushell#19828](https://github.com/nushell/nushell/issues/19828);
+  0.118.0 changed only `into string`, which now writes `-1min -59sec`,
+  while CSV, text and tables keep the old format
+  ([nushell/nushell#19834](https://github.com/nushell/nushell/pull/19834)).
 - **Parsers are tested with tables of cases, round trips of random values,
   fuzzing and real files,** in Go, jiff and DuckDB.
 

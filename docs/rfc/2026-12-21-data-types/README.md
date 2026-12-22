@@ -1,6 +1,6 @@
 # RFC: Reading durations, sizes and other types from data
 
-**Status:** proposed
+**Status:** accepted, 2026-12-22. See [Outcome](#outcome).
 
 `render` reads numbers, bools and ISO 8601 dates from text, and takes
 Nushell's durations, file sizes and datetimes as they are. Everything else
@@ -25,8 +25,7 @@ Accepting this RFC means:
    durations, and draw them on a duration axis. Datetime axes tick below a
    second.
 4. **Percents, thousands separators and words for missing values are read
-   too,** such as `45%`, `1,234` and `NA`, and spaces around values are
-   ignored.
+   too,** such as `45%`, `1,234` and `NA`.
 5. **Tests cover each type from each input,** from one table of cases,
    written before the changes so each change shows as a diff to it, with
    round trips of random values and comparisons with Nushell's own reader.
@@ -117,11 +116,6 @@ numbers in percent, kept apart from plain numbers. A column that reads as
 none of them stays text, with today's warning when a few words are all
 that keep it so.
 
-- **Spaces around a value are ignored** when reading it, which they aren't
-  today, so hand-written CSV such as `1, 2` reads as numbers. A cell of
-  only spaces is empty, as an empty cell is, in a column of any kind, text
-  included. Otherwise text, including a timeline's states, keeps its
-  spaces, and so do column names.
 - **A bare `0` fits a column of durations, sizes or percents,** as in `0`,
   `1.5s`, `2s`.
 - **Values with units win over names:** a column named `took_ms` holding
@@ -197,8 +191,12 @@ nearest nanosecond, so `1.001sec` is 1,001,000,000 ns; Nushell, which reads
 them as floats, makes it 1,000,999,999.
 
 Nushell's `into duration` reads `-1hr 30min` as −30 minutes, since it
-negates only the first part, so a negative duration Nushell writes doesn't
-read back correctly in Nushell. `render` reads it as written.
+negates only the first part, so a negative duration Nushell writes in CSV,
+text or a table doesn't read back correctly in Nushell. `render` reads it
+as written. Since 0.118.0, Nushell's `into string` writes a `-` on every
+part instead, as in `-1min -59sec`
+([nushell/nushell#19834](https://github.com/nushell/nushell/pull/19834)),
+which stays text, since only the first part may have a sign.
 
 `render` has its own parser, rather than jiff's friendly format, though it
 already uses jiff. jiff reads days and weeks only as a calendar span, a
@@ -243,13 +241,13 @@ whichever unit they're written in.
 
 The options RFC adds a parser for `--y-min 2sec` and `--y-max 10MB`. Cells
 use the same parser and tables of duration and size units, extended with
-the formats above.
-Flags take every duration, size and percent cells do, such as
-`--y-max 1m30s` and `--y-max 100%`, which sets the percents' panel. They
-also keep what the options RFC's parser takes and cells don't: `B` without
-a space, as in `--y-max 500B`, and a `+` or an exponent, as in
-`--y-max 1e3ms`. They don't take thousands separators or words for missing
-values, and, as in cells, `5m` isn't read: `5min` is. In Nushell, flags
+the formats above. Flags take every duration, size and percent cells do,
+such as `--y-max 1m30s` and `--y-max 100%`, which sets the percents'
+panel. They also keep what the options RFC's parser takes and cells
+don't: spaces around the value, `B` without a space, as in
+`--y-max 500B`, and a `+` or an exponent, as in `--y-max 1e3ms`. They
+don't take thousands separators or words for missing values, and, as in
+cells, `5m` isn't read: `5min` is. In Nushell, flags
 take Nushell's values, such as `90sec`, as the options RFC says, and text,
 such as `"100%"`, passed on as written, since Nushell has no percents. So
 nothing the options RFC's flags take changes.
@@ -282,8 +280,9 @@ nothing the options RFC's flags take changes.
   `unavailable`, in any case, and Excel's errors: `#N/A`, `#NULL!`,
   `#DIV/0!`, `#VALUE!`, `#REF!`, `#NAME?`, `#NUM!`, `#CALC!` and
   `#SPILL!`. A warning under the chart, one for each column, counts them
-  and names the words, as in
-  `12 cells of temperature were "unavailable" or "unknown"`. A column of
+  and lists the words, the three most common at most, as today's hint
+  does, as in `temperature has 12 missing values: unavailable, unknown`.
+  A column of
   only these words stays text, so a timeline still draws a sensor that was
   `unavailable` all day as a state. In a column of text, such as
   categories, the words are kept as written, so a category named `unknown`
@@ -298,7 +297,8 @@ nothing the options RFC's flags take changes.
 
 Not read for now: `yes`, `no`, `on` and `off` as bools, since they're also
 states; dates in formats other than ISO 8601, which are left to a
-[later RFC](#room-for-later); and currency.
+[later RFC](#room-for-later); currency; and values with spaces around
+them, as today, so ` 1` in hand-written CSV such as `1, 2` stays text.
 
 ### Units from names
 
@@ -349,11 +349,11 @@ when their names have:
   `timestamp` or `epoch`, then an optional unit, as in `created_unix`,
   `ts_unix_ms` and `startTimeUnixNano`;
 - `epoch` directly followed by a unit, as in `epoch_ms`; or
-- `ts`, `timestamp`, `date` or `at` directly followed by a unit of a
-  second or shorter, as in `timestamp_ms`, `ts_ms` and `created_at_ms`.
-  Prometheus names Unix times this way, as in `_timestamp_seconds`. With
-  a longer unit, as in `ts_min`, `ts_hour` or `date_day`, which are more
-  often a minimum or a part of a time, the name has no unit at all.
+- `ts`, `timestamp`, `date` or `at` directly followed by a unit, as in
+  `timestamp_ms`, `ts_ms` and `created_at_ms`. Prometheus names Unix
+  times this way, as in `_timestamp_seconds`. Any unit counts, so
+  `ts_min` is minutes since 1970, not a minimum, and `date_day` days
+  since 1970.
 
 The units are those of names, and `nano`, as OpenTelemetry writes it. With
 no unit, they're seconds. A value may have a fraction in any unit. `time`
@@ -371,7 +371,8 @@ value out of a datetime's range stays a plain number, with a warning.
 | `created_unix`, `unix_time`, `ts_unix` | Seconds since 1970 |
 | `ts_unix_ms`, `epoch_ms`, `epochMillis`, `timestamp_ms`, `created_at_ms` | Milliseconds since 1970 |
 | `startTimeUnixNano`, `time_unix_nano` | Nanoseconds since 1970 |
-| `unix_socket_count`, `epoch`, `epoch_time`, `timestamp`, `ts_hour`, `date_day` | Numbers |
+| `ts_min`, `ts_hour`, `date_day` | Minutes, hours and days since 1970 |
+| `unix_socket_count`, `epoch`, `epoch_time`, `timestamp` | Numbers |
 | `response_time_ms`, `process_start_time_seconds` | Durations |
 
 `epoch` alone is a training round in machine learning logs, and
@@ -464,8 +465,7 @@ says, percents included, and never warns.
   as the user may mean, and `--verbose` gives the same hint, in case they
   meant the durations.
 
-That paragraph of the options RFC is superseded, and gets a note saying so
-when this RFC is accepted.
+That paragraph of the options RFC is superseded, and says so.
 
 ### Opting out
 
@@ -524,9 +524,7 @@ rely on these rules:
 
 - **One table of cases, from every input.** A new `tests/types.rs` holds
   cases of cells and the kind and unit they read as, such as `["1.5s",
-  "1m30s", ""]` as a duration, `1,500ms` as 1500 ms, `" 1"` as a number,
-  a cell of only spaces as empty, and a state of `" on"` kept as
-  written. Each case is
+  "1m30s", ""]` as a duration, and `1,500ms` as 1500 ms. Each case is
   written as CSV, a JSON array, JSON Lines and the module's typed JSON,
   and `--explain` must give the same kind for all of them.
 - **Flags and cells read alike:** the same table's durations, sizes and
@@ -535,8 +533,9 @@ rely on these rules:
   separators or words for missing values.
 - **Text that stays text,** in the same table: `5m`, `12k`, `7B`, `1,5`,
   `1,2,3`, `00:01:30`, `10:30:00`, `1,5s`, `1h, 30m`, `5m ago`, `+1s`,
-  `P1Y`, `1.2kB / 648B`, `45%` beside `0.5`, a column of only
-  `unavailable`, and RFC 2822 dates, until a later RFC reads them.
+  `P1Y`, `1.2kB / 648B`, `-1min -59sec`, `45%` beside `0.5`, ` 1` beside
+  `2`, a column of only `unavailable`, and RFC 2822 dates, until a later
+  RFC reads them.
 - **Misreads we accept** are cases too, so a change to them shows: `1960s`
   as seconds, `80,443` as a number, and `100Mb`, which is megabits, as
   megabytes.
@@ -572,11 +571,12 @@ rely on these rules:
 - **Names:** a test in `names.rs` of names and the kind and unit each
   gives: those that give none, such as `hour`, `requests_per_s`,
   `rxpck/s`, `read_mb_s`, `unix_socket_count`, `epoch`, `timestamp`,
-  `iso_week`, `s`, `ts_min`, `ts_hour` and `date_day`; units in brackets,
+  `iso_week` and `s`; units in brackets,
   such as `Duration (ms)`, `Size [MB]` and `time (s)`; Unix times, such as
-  `timestamp_ms` and `created_at_ms`; the misreads we accept, `temp_min`,
-  `bbox_h`, `avg_hr`, `hour_of_day`, `ops_s` and
-  `process_start_time_seconds`, as durations; those today's rule splits
+  `timestamp_ms`, `created_at_ms` and `ts_hour`; the misreads we accept,
+  `temp_min`, `bbox_h`, `avg_hr`, `hour_of_day`, `ops_s` and
+  `process_start_time_seconds`, as durations, and `ts_min` as a Unix time;
+  those today's rule splits
   wrongly, such as `heapMiB` and `rss_kB`; and titles and legends of names
   that read the same without their units, such as `latency_ms` and
   `latency_s`.
@@ -666,6 +666,8 @@ changes.
   would still need code of their own.
 - **A fraction only on the last part,** as jiff reads: `1.5hr 30min` and
   `1.5h30m`, which Nushell and Go read, wouldn't be.
+- **A `-` on every part,** as Nushell 0.118's `into string` writes
+  `-1min -59sec`: Max chose to read a sign only before the first part.
 - **Reading `5m` as minutes,** as Prometheus and kubectl do: it would read
   millicores and meters as minutes.
 - **Reading bare `k`, `M` and `G` as sizes:** GNU means binary units by
@@ -706,8 +708,13 @@ changes.
 - **Guessing Unix times from the size of numbers:** ruled out by the
   architecture RFC, since milliseconds since 1970 and other large counts
   look alike.
-- **Trimming column names too,** so `--y b` finds ` b`: two names could
-  then trim to the same one.
+- **Ignoring spaces around values,** so ` 1` in hand-written CSV such as
+  `1, 2` reads as a number: Max chose to keep values as written, as
+  today.
+- **Only units of a second or shorter after `ts`, `timestamp`, `date` and
+  `at`,** so `ts_min`, `ts_hour` and `date_day`, more often a minimum or
+  a part of a time, would stay numbers: Max chose to read any unit, as
+  other names do.
 
 ## Costs
 
@@ -721,12 +728,13 @@ changes.
   be renamed.
 - **Unix times' names misread both ways:** a column that counts from an
   arbitrary start but is named like a time, such as Chrome's `ts` renamed
-  `ts_us`, draws in 1970; and Prometheus's `process_start_time_seconds`,
-  named with `time`, reads as a duration.
+  `ts_us`, or a minimum or a part of a time, such as `ts_min` or
+  `ts_hour` for an hour of the day, draws in 1970; and Prometheus's
+  `process_start_time_seconds`, named with `time`, reads as a duration.
 - **Some names spans read today stop being durations:** names that are
   only a short unit, such as `hour`, `min` and `us`; rates, such as
-  `bytes_per_s`; and names of a time with a unit longer than a second,
-  such as `ts_hour`.
+  `bytes_per_s`; and names of a time with a unit, such as `ts_ms`, which
+  are now Unix times.
 - **A crowded chart may keep different lines:** a column of `45%`, which
   today stays text and isn't drawn, is now a line, and a percent line
   doesn't add up, so the chart keeps lines in column order, not those with
@@ -755,3 +763,50 @@ changes.
   proptest.
 - **One unit table for flags, cells and names,** larger than the options
   RFC's, to keep in step with Nushell's.
+
+## Outcome
+
+Max accepted this on 2026-12-22, after two reviews by a panel of models
+and rounds of review by a fresh reader. He decided:
+
+- **Durations in Nushell's, Go's and ISO 8601's formats and in words,**
+  ISO 8601 without years, months or a sign; a fraction on any part; a
+  leading `-` negating the whole duration, and no `-` on later parts, so
+  `-1min -59sec`, as Nushell 0.118's `into string` writes it, stays text;
+  a bare `0`; `m` as minutes only beside another part; and no clock text.
+- **Sizes as the panel recommended:** units in any case, `KB` as 1000
+  bytes, `B` needing a space unless the column has a larger unit, no bare
+  suffixes or `Mi`, and bits read as bytes with no warning.
+- **A parser of `render`'s own,** compared with jiff in tests, rather than
+  a check before jiff.
+- **Names in every chart,** keeping the units spans read today, `min`,
+  `h`, `hr`, `hour` and `day` included, and accepting misreads such as
+  `temp_min`, `bbox_h` and `avg_hr`.
+- **Unix times by name:** `unix` and `epoch`, and `ts`, `timestamp`, `date`
+  and `at` followed by any unit, in seconds when there's none, with
+  fractions; a value out of range keeps the column a number, with a
+  warning. No warnings for durations over 10 years or times before 1971.
+- **`--no-detect-types` turns off names too,** and the module sends
+  dataframes as other tables.
+- **Offsets in timelines and flame charts, and ticks below a second,** in
+  this RFC, as its third pull request.
+- **Percents in a panel of their own,** titled `(%)`.
+- **Thousands separators in groups of three only.**
+- **Dates in ISO 8601 only,** with other formats left to a later RFC.
+- **Words for missing values as gaps,** with a warning that's always shown
+  and that counts them and lists the most common, as today's hint does;
+  other words keep a column text.
+- **Values kept as written,** without ignoring spaces around them.
+- **Bare numbers in ranges set only plain numbers' panel,** and the options
+  RFC's paragraph on `took_ms` points here.
+- **The polars plugin in the dev shell,** for the tests.
+- **Three pull requests:** tests and names; text, with ISO 8601 durations
+  first; then offsets and ticks.
+
+He also agreed to the smaller choices the RFC makes: names leaving out `m`,
+`d` and `week`; ISO 8601 durations in either case and with a comma before
+a fraction; offsets winning over a datetime only with both a start and an
+end; `1,500ms` as 1500 ms, with no `+` or exponent in cells; timeline
+states drawn as written; percents split at 10 times; units in brackets; a
+unit at the end of a name as a unit, not a minimum; and a bare number
+beside text with a unit never read through the column's name.
