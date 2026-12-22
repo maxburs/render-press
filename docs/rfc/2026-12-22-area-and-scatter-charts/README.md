@@ -72,11 +72,13 @@ must change its chart's name, so `areachart --help` mentions
 Kusto's scatter chart has one kind, `map`, for longitudes and latitudes, left
 for later. So `render scatterchart` takes no `--kind`.
 
-**Malformed values fail** in any column an area or scatter chart draws, such as
-`2026-13-45` among dates or a size column's `12 XB`, as the
-[types RFC](../2026-12-21-data-types/README.md) decided under the
-[principles](../../principles.md). Empty cells and words for missing values
-are well-formed, and are gaps.
+**Values that can't be read are surfaced, as the
+[types RFC](../2026-12-21-data-types/README.md) decides** under the
+[principles](../../principles.md#surface-anything-odd). A column that would
+have been picked but for a few such values, such as `2026-13-45` among dates,
+is left out with a warning naming one; a column that a flag names fails,
+naming one. Empty cells and words for missing values aren't odd, and are
+gaps.
 
 ### Picking columns for areas
 
@@ -137,7 +139,7 @@ which draws states.
 |---|---|---|
 | `default`, `unstacked` | `default`, `unstacked` | Each area from zero, overlapping |
 | `stacked` | `stacked` | Each area on top of the ones before it, the top line the total |
-| `stacked100` | `stacked100` | Stacks stretched to 100% at every x, the y axis in percent |
+| `stacked100` | `stacked100` | Each side of zero stretched to 100% at every x, the y axis in percent |
 
 **What a stack holds** depends on whether the chart has series:
 
@@ -157,8 +159,10 @@ The rules for bars carry over:
 - **Negative values stack below zero,** so positives and negatives each build
   outwards from zero. Where a series changes sign between two points, its band
   is split at the crossing, so bands never cross each other.
-- **`stacked100` leaves out negative values,** with a warning, since they
-  can't be shares, before stretching each x to 100%.
+- **In `stacked100`, each side of zero stretches on its own:** the values
+  above zero fill 0 to 100% at each x, each its share of their sum, and those
+  below zero fill 0 to −100% the same way. The axis runs from −100% only when
+  the stack has values below zero.
 - **Stacking measures that don't add up,** such as success rates or averages,
   draws the stack with a warning naming the columns, by the same name test as
   bars: names like `success_rate`, `avg_ms` or `p95_ms`, and percents, as
@@ -193,8 +197,8 @@ every x. **A stack is drawn at every x any of its series has,** and:
 - **Repeated rows can't be stacked.** Two rows with the same series and x
   would need adding up, so `render` fails, naming one, and says to summarize
   first.
-- **In `stacked100`, an x whose total is zero is a gap,** since there are no
-  shares to draw.
+- **In `stacked100`, an x where every value is zero is a gap,** since there
+  are no shares to draw. A side of zero with no values draws nothing.
 - **More than 10 series:** the 10 largest by total stack in the table's order,
   and the rest stack as one gray band at the top, `(k others)`, so the total
   and the shares stay right, as the bar chart RFC's stacks do. The warning
@@ -207,7 +211,7 @@ From the [options RFC](../2026-12-20-chart-options/README.md):
 | Flag | Unstacked | `stacked` | `stacked100` |
 |---|---|---|---|
 | `--title`, `--x-title`, `--legend`, `--y-title` | Yes | Yes | Yes |
-| `--y-min`, `--y-max` | Yes, on each panel of that kind | Yes, cutting the stacked bands | Fails: the axis is 0 to 100% |
+| `--y-min`, `--y-max` | Yes, on each panel of that kind | Yes, cutting the stacked bands | Fails: the axis is set by the shares, 0 to 100% or −100% to 100% |
 | `--y-log` | Yes, filling to the plot's bottom; values at or below zero are gaps, with a warning that counts them | Fails | Fails |
 | `--x-log` | When x is a number or a duration | The same | The same |
 
@@ -341,11 +345,11 @@ compare with other tools, as of December 2026:
 | Stacking's names | Kusto's `kind`: `default`, `unstacked`, `stacked`, `stacked100` ([areachart](https://learn.microsoft.com/en-us/kusto/query/visualization-areachart#kind-property)); Grafana's Off, Normal, 100% ([stack series](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/time-series/#stack-series)); Vega-Lite and Plot: `normalize` for 100% ([Vega-Lite](https://vega.github.io/vega-lite/docs/stack.html#normalized), [Plot](https://observablehq.github.io/plot/transforms/stack#stack-options)) | Kusto's, as bars use |
 | Where a fill starts | Zero in Vega-Lite, or the scale's minimum when zero isn't on it, such as on a log scale ([source](https://github.com/vega/vega-lite/blob/64c38b5a350b63b0817b214baec57c5cc278156d/src/compile/mark/encode/scaledZeroOrMinOrMax.ts#L10-L33)); zero in ggplot2's [`geom_area`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html) and Plot's [`areaY`](https://observablehq.github.io/plot/marks/area#areaY) | Zero, or the plot's edge nearest zero, as Vega-Lite |
 | Unstacked fill opacity | Grafana 0% until set ([source](https://github.com/grafana/grafana/blob/4e701b98e3facea52fa30a0655c2c85b47d7045c/public/app/plugins/panel/timeseries/config.ts#L28-L33)); opaque in Vega-Lite ([mark](https://vega.github.io/vega-lite/docs/mark.html#color)) and ggplot2 ([`geom_area`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html)); Plot 0.3 when the area has a line on top ([areaY](https://observablehq.github.io/plot/marks/area#areaY)) | 25%, with lines on top, close to Plot, so overlaps stay readable |
-| Stack order | First series at the bottom in Grafana and Plot ([stack options](https://observablehq.github.io/plot/transforms/stack#stack-options)); Vega-Lite sorts series by name, the first at the top, and ggplot2 puts the first at the top ([`position_stack`](https://ggplot2.tidyverse.org/reference/position_stack.html#details)) | First at the bottom, the table's order |
+| Stack order | First series at the bottom in Grafana ([source](https://github.com/grafana/grafana/blob/4e701b98e3facea52fa30a0655c2c85b47d7045c/packages/grafana-ui/src/components/uPlot/utils.ts#L240-L253)) and Plot ([stack options](https://observablehq.github.io/plot/transforms/stack#stack-options)); Vega-Lite sorts series by name, the first at the top ([source](https://github.com/vega/vega-lite/blob/64c38b5a350b63b0817b214baec57c5cc278156d/src/compile/data/stack.ts#L141-L152)), and ggplot2 puts the first at the top ([`position_stack`](https://ggplot2.tidyverse.org/reference/position_stack.html#details)) | First at the bottom, the table's order |
 | Negative values | Stacked below zero, apart from positives, value by value, in Vega-Lite, through Vega's stack transform ([source](https://github.com/vega/vega/blob/c369d3b3a6579b724570f23108c5cbc1d2977901/packages/vega-encode/src/Stack.js#L83-L100)), and Plot ([source](https://github.com/observablehq/plot/blob/fddb8ce10b4a7dc459038321178d02ffa53dc2e8/src/transforms/stack.js#L101-L109)); Grafana stacks each series above or below zero as a whole, below when most of its values are negative ([source](https://github.com/grafana/grafana/blob/4e701b98e3facea52fa30a0655c2c85b47d7045c/packages/grafana-ui/src/components/uPlot/utils.ts#L357-L373)) | As Vega-Lite and Plot, split where a series changes sign |
-| A series with no row at an x | Zero in Vega-Lite's stacked areas ([source](https://github.com/vega/vega-lite/blob/64c38b5a350b63b0817b214baec57c5cc278156d/src/compile/data/stack.ts#L231-L268)); drawn between its neighbors in ggplot2 ([`stat_align`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html#details)) and Plot; Grafana stacks it as zero where other series have a value | A gap, with a warning: zero and joining neighbors each guess, and only the table knows whether an empty bin or an unread value was meant |
-| A log scale on a stack | Vega-Lite stacks with a warning ([source](https://github.com/vega/vega-lite/blob/64c38b5a350b63b0817b214baec57c5cc278156d/src/stack.ts#L253-L259)); Grafana allows it | Fails, since the bands' heights stop adding up |
-| `stacked100` at a zero total, and negatives | Vega-Lite gives no number at a zero total and uses negatives' absolute values; Grafana draws zero; ggplot2 stretches positives and negatives each to 100%, on either side of zero ([`position_fill`](https://github.com/tidyverse/ggplot2/blob/v4.0.5/R/position-stack.R#L191-L232)) | A gap at a zero total; negatives left out with a warning, as bars do |
+| A series with no row at an x | Zero in Vega-Lite's stacked areas ([source](https://github.com/vega/vega-lite/blob/64c38b5a350b63b0817b214baec57c5cc278156d/src/compile/data/stack.ts#L231-L268)); drawn between its neighbors in ggplot2 ([`stat_align`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html#details)) and Plot; Grafana stacks it as zero where other series have a value ([source](https://github.com/grafana/grafana/blob/4e701b98e3facea52fa30a0655c2c85b47d7045c/packages/grafana-ui/src/components/uPlot/utils.ts#L246-L253)) | A gap, with a warning: zero and joining neighbors each guess, and only the table knows whether an empty bin or an unread value was meant |
+| A log scale on a stack | Vega-Lite stacks, warning only when `stack` is set explicitly ([source](https://github.com/vega/vega-lite/blob/64c38b5a350b63b0817b214baec57c5cc278156d/src/stack.ts#L254-L259)); Grafana allows it, with no check for the scale in its stacking code ([source](https://github.com/grafana/grafana/blob/4e701b98e3facea52fa30a0655c2c85b47d7045c/packages/grafana-ui/src/components/uPlot/utils.ts#L169-L292)) | Fails, since the bands' heights stop adding up |
+| `stacked100` at a zero total, and negatives | Vega-Lite gives no number at a zero total and uses negatives' absolute values ([source](https://github.com/vega/vega/blob/c369d3b3a6579b724570f23108c5cbc1d2977901/packages/vega-encode/src/Stack.js#L70-L81), [sums](https://github.com/vega/vega/blob/c369d3b3a6579b724570f23108c5cbc1d2977901/packages/vega-encode/src/Stack.js#L123-L132)); Grafana draws zero at a zero total and stretches each side of zero to 100% ([source](https://github.com/grafana/grafana/blob/4e701b98e3facea52fa30a0655c2c85b47d7045c/packages/grafana-ui/src/components/uPlot/utils.ts#L269-L292)); ggplot2 stretches positives and negatives each to 100%, on either side of zero ([`position_fill`](https://github.com/tidyverse/ggplot2/blob/v4.0.5/R/position-stack.R#L191-L232)) | Each side of zero to 100%, as ggplot2, Grafana and bars do; a gap where every value is zero |
 | A scatter's columns | Kusto: the first column is x, other numbers are y, and series combine every grouping column ([scatterchart](https://learn.microsoft.com/en-us/kusto/query/visualization-scatterchart)) | x is the first measure by type, not position; series from one column, for the reasons above |
 | Dots | Vega-Lite 0.7 opacity and 30 px², about a 3-pixel radius ([mark](https://vega.github.io/vega-lite/docs/mark.html#color)); Plot a 3-pixel radius ([dot](https://observablehq.github.io/plot/marks/dot#dot-options)); ggplot2 opaque | Vega-Lite's opacity, the line chart's 2.5-pixel dots |
 | Piles of dots | ggplot2 suggests transparency or hexagonal bins ([overplotting](https://ggplot2.tidyverse.org/reference/geom_point.html#overplotting)); Datashader adds points up per pixel ([reductions](https://datashader.org/user_guide/Inspection_Reductions.html)) | Transparency, merging per pixel if timing needs it, and bins later |
@@ -360,8 +364,8 @@ compare with other tools, as of December 2026:
 - **Stacking tests:** missing rows as gaps with a warning, empty values and
   grid gaps as
   gaps, irregular times and repeated rows failing, fewer than four times,
-  negatives below zero, a series changing sign, `stacked100` with a zero
-  total, more than 10 series, and measures that don't add up.
+  negatives below zero, a series changing sign, `stacked100` with values on both
+  sides of zero and with every value zero, more than 10 series, and measures that don't add up.
 - **Option tests:** `--y-log` failing on stacks, ranges cutting fills and
   lines, and dots outside a range.
 - **The no-text-cut-off test** from the scene RFC, over every new chart and
@@ -484,3 +488,7 @@ The bar chart RFC was then accepted, keeping the first series in the table's
 order past its cap. Areas still keep the largest series by total, as line
 charts do: charts on the x–y plane keep the largest series, and category
 charts keep the first.
+
+After the bar chart RFC changed `stacked100` to stretch each side of zero to
+100% on its own, as ggplot2 and Grafana do, area charts followed, rather than
+leaving values below zero out, so `--kind stacked100` means the same on both.
