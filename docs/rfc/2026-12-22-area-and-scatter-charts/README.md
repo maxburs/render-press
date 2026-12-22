@@ -79,8 +79,9 @@ override, and `--explain` says why. x is the first datetime, preferring names
 like `time` or `*_at`, else a sorted number or duration, else the row number.
 y is every measure not named like an ID; by is every repeating text column
 that splits rows further, since an area chart draws a summarized table, whose
-grouping columns the user chose. Panels split by kind (count, duration, size, percent)
-and by ranges more than 10 times apart, as for lines, when unstacked.
+grouping columns the user chose. Panels split by kind (count, duration,
+size, percent) and by ranges more than 10 times apart, as for lines, when
+unstacked.
 Unstacked, at most 10 areas are drawn, counting series times measures as
 lines do, keeping the largest series by total, and the rest are left out with
 a warning. Stacked, the cap is 10 bands in each stack, and the rest join a
@@ -243,8 +244,8 @@ That gives:
 
 Durations and sizes written as text, such as `1.5s` or `12 MB`, come from the
 [types RFC](../2026-12-21-data-types/README.md), and so do sizes and
-durations named with a unit, such as `payload_bytes`. This RFC only needs the x axis to take sizes,
-which the line chart's x doesn't yet.
+durations named with a unit, such as `payload_bytes`. This RFC only needs
+the x axis to take sizes, which the line chart's x doesn't yet.
 
 **Over time, a scatter isn't just a line chart without lines:** it doesn't
 sort, step or break at gaps, and draws every row as a dot. That's the chart
