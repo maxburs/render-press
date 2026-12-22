@@ -79,7 +79,7 @@ override, and `--explain` says why. x is the first datetime, preferring names
 like `time` or `*_at`, else a sorted number or duration, else the row number.
 y is every measure not named like an ID; by is every repeating text column
 that splits rows further, since an area chart draws a summarized table, whose
-grouping columns the user chose. Panels split by kind (count, duration, size)
+grouping columns the user chose. Panels split by kind (count, duration, size, percent)
 and by ranges more than 10 times apart, as for lines, when unstacked.
 Unstacked, at most 10 areas are drawn, counting series times measures as
 lines do, keeping the largest series by total, and the rest are left out with
@@ -150,7 +150,9 @@ The rules for bars carry over:
   can't be shares, before stretching each x to 100%.
 - **Stacking measures that don't add up,** such as success rates or averages,
   draws the stack with a warning naming the columns, by the same name test as
-  bars: names like `success_rate`, `avg_ms` or `p95_ms`.
+  bars: names like `success_rate`, `avg_ms` or `p95_ms`, and percents, as
+  the [types RFC](../2026-12-21-data-types/README.md) reads them. A unit at
+  the end of a name isn't one of those words, so `took_min` adds up.
 
 Areas need rules that bars don't, because series in a long table rarely share
 every x. **A stack is drawn at every x any of its series has,** and:
@@ -240,7 +242,8 @@ That gives:
 | Synthetic requests, a new fixture | `payload_bytes` | `latency_ms` | `service` |
 
 Durations and sizes written as text, such as `1.5s` or `12 MB`, come from the
-types RFC, still proposed. This RFC only needs the x axis to take sizes,
+[types RFC](../2026-12-21-data-types/README.md), and so do sizes and
+durations named with a unit, such as `payload_bytes`. This RFC only needs the x axis to take sizes,
 which the line chart's x doesn't yet.
 
 **Over time, a scatter isn't just a line chart without lines:** it doesn't
