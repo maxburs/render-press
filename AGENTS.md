@@ -11,6 +11,7 @@ Max asks you to.
 
 | Path | Contents |
 |---|---|
+| `docs/principles.md` | Rules of thumb for deciding what to build. Living. |
 | `docs/vision.md` | The example commands v0.1 worked towards. Frozen: don't update it. |
 | `docs/ideas.md` | Features we might build and the problems we know about. None is a commitment. Living. |
 | `docs/architecture.md` | A diagram of how a table becomes a chart. Living: update it in the change that adds, removes or moves a box or an arrow, so the change's diff shows the architecture before and after. |
@@ -29,6 +30,10 @@ Max asks you to.
   folder's findings. Fixing typos and links is fine, and so is a short note
   pointing to newer research. Put new findings in a new folder. Spikes don't
   need to keep working, but should say which versions they used.
+- **Check proposals against the principles.** Read
+  [docs/principles.md](docs/principles.md) before writing an RFC or a pull
+  request that changes what `render` does. If your proposal departs from a
+  principle, explain why in the RFC or pull request.
 - **RFCs are where decisions happen.** Write one for an inflection point, such
   as architecture, user-facing behavior or a new dependency, not for routine
   changes. Status is one of proposed, accepted, rejected, or superseded by a

@@ -810,3 +810,22 @@ end; `1,500ms` as 1500 ms, with no `+` or exponent in cells; timeline
 states drawn as written; percents split at 10 times; units in brackets; a
 unit at the end of a name as a unit, not a minimum; and a bare number
 beside text with a unit never read through the column's name.
+
+**Malformed data, decided later the same day.** The pull requests above also
+follow the new [principles](../../principles.md): `render` fails when data the
+chart needs is malformed, and ignores malformed values in columns the chart
+doesn't use. That changes three cases:
+
+| Input | Before | Now |
+|---|---|---|
+| A value that doesn't match the type the rest of its column, or a flag, calls for, such as `2026-13-45` among dates | The column becomes text. One bad date can switch a line chart to row numbers with no warning, and `--x day` fails without naming the bad value | Fails |
+| A CSV row with more fields than the header | Leaves out the extra fields, with a warning | Fails |
+| A span that ends before it starts | Leaves out the row, with a warning | Fails |
+
+Each error says where the bad data is. Words for missing values are still
+gaps, with their warning, and timelines still draw states as written.
+
+For columns the chart needs, this replaces "other words keep a column text".
+One question is still open, to settle with Max before building it: when
+`render` picks the columns, does a column count as needed if only its bad
+values keep it from being picked?
