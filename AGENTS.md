@@ -11,7 +11,7 @@ the user asks you to.
 
 | Path | Contents |
 |---|---|
-| `docs/principles.md` | Rules of thumb for deciding what to build. Living. |
+| `docs/principles.md` | The outcomes we want for users, the design principles that lead to them, and examples from decisions made. Living. |
 | `docs/vision.md` | The example commands v0.1 worked towards. Frozen: don't update it. |
 | `docs/ideas.md` | Features we might build and the problems we know about. None is a commitment. Living. |
 | `docs/architecture.md` | A diagram of how a table becomes a chart. Living: update it in the change that adds, removes or moves a box or an arrow, so the change's diff shows the architecture before and after. |

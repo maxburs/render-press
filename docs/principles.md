@@ -1,80 +1,121 @@
 # Principles
 
 Read before writing an RFC or a pull request that changes what `render` does.
-They're rules of thumb for what to build, not a description of what `render`
-does today. A proposal can depart from one if it says why.
+This is a tree: the outcomes we want for whoever runs `render`, the design
+principles that lead to them, and under each, decisions we've made that show
+how it applies.
 
-The examples under each are decisions already made, to show how it applies.
-They aren't rules of their own. If a principle seems to call for changing an
-accepted RFC, the RFC stands until that change is decided too.
+- For something new, start from the outcomes and work down.
+- If a principle would lead to a worse outcome, go with the outcome and say
+  why.
+- The decisions are examples, not rules. An accepted RFC stands until a change
+  to it is decided too, even if a principle here seems to say otherwise.
 
-These replace the principles in the frozen [vision](./vision.md#principles).
+This replaces the principles in the frozen [vision](./vision.md#principles).
 
-## Surface anything odd
+## A useful chart from one short command
 
-When something looks wrong with the data, or some of it can't be drawn, tell
-the user. Usually that's a warning: draw the rest, and say what was wrong and
-how much was left out, or where to find it. Fail only when there's nothing
-useful left to draw, or when what's left would mislead.
+The user shouldn't have to spell out columns, units or options. Many charts
+are looked at once, so if the first one is right, they're done.
 
-- A CSV row with too many or too few fields is still drawn, with a warning.
-- One `2026-13-45` in a column of dates may keep the column out of the chart,
-  but never without a warning.
-- A log axis leaves out values at or below zero, with a warning that
-  [counts them](./rfc/2026-12-20-chart-options/README.md#log-scales).
-- A pie with a negative value
-  [fails](./rfc/2026-12-21-bar-and-pie-charts/README.md#stacking): without
-  it, every other slice's share would be wrong.
-- An option that doesn't fit the data, such as `--y-title` on a chart with
-  several panels, [warns](./rfc/2026-12-20-chart-options/README.md#titles-and-the-legend)
-  rather than fails, so that a script doesn't break on tomorrow's data.
-- Columns the chart doesn't need, and points outside a range the user asked
-  for, aren't odd, so they're
-  [listed only with `--verbose`](./rfc/2026-12-20-chart-options/README.md#y-ranges).
+### Choose for the user
 
-## Read data liberally, but don't rework it
+Pick columns, units and defaults from the data's types and names. Flags are
+for changing a choice, not for getting a chart at all.
 
-Accept the different ways tools write the same value, when the meaning is
-clear. Beyond that, draw the table as it is. Cleaning it, summarizing raw
-events and filling in missing rows are for the user to do first, in a tool
-such as Nushell or jq. A warning or an error can show how.
-
-- `1.5s`, `1sec 500ms` and `PT1.5S` are
-  [the same duration](./rfc/2026-12-21-data-types/README.md#durations). `5m`
-  alone could be minutes or meters, so it stays text.
-- `NA` and `unavailable` are
-  [gaps in a column of numbers](./rfc/2026-12-21-data-types/README.md#other-text),
-  with a warning, but are kept as written in a column of text.
-- A bar chart of raw events, such as one row for each CI run, fails, and the
-  error [prints the Nushell and jq lines](./rfc/2026-12-21-bar-and-pie-charts/README.md#picking-columns)
-  that count them.
-- A missing row in a stacked area chart is
-  [a gap with a warning](./rfc/2026-12-22-area-and-scatter-charts/README.md#stacking),
-  not a zero, since `render` can't tell what it would have been.
-
-## Work without flags
-
-Ordinary data should draw a useful chart with no flags. Pick columns, units
-and defaults from the data's types and names, show what was picked in
-`--explain`, and let the user override it. Such rules are sometimes wrong, so
-say what they're likely to misread and how to correct it.
-
-- Every column a chart picks
-  [has a flag](./rfc/2026-12-13-first-release/README.md#4-commands) that
-  overrides it.
 - A scatter chart's x is
   [a measure before a time](./rfc/2026-12-22-area-and-scatter-charts/README.md#picking-columns-for-scatters),
   so comparing two measures doesn't need `--x` every time.
 - `took_ms` is
   [milliseconds, from its name](./rfc/2026-12-21-data-types/README.md#units-from-names).
-  `temp_min` is misread as minutes, which the RFC accepts and says to fix by
-  renaming the column.
 
-## Cite prior art for charting decisions
+### Read values however tools write them
 
-Whenever you can, say what other tools do, with links, and whether we do the
-same. That goes for how a chart looks, how its columns are picked and what its
-options are called. Going our own way is fine, but say why.
+- `1.5s`, `1sec 500ms` and `PT1.5S` are
+  [the same duration](./rfc/2026-12-21-data-types/README.md#durations).
+- `NA` and `unavailable` are
+  [gaps in a column of numbers](./rfc/2026-12-21-data-types/README.md#other-text),
+  with a warning, but are kept as written in a column of text.
+
+### When a value or unit has several likely meanings, pick the likeliest and say so
+
+If the guess is right, the user is done, and if it's wrong, the warning says
+how to correct it. Don't warn when only one meaning is likely, or the warnings
+that matter get lost.
+
+- `5m` could be minutes or meters. It's read as minutes, with a warning.
+- `temp_min` could be in minutes or a minimum. It's read as minutes, with a
+  warning. `took_ms` has one likely meaning, so it gets none.
+
+## A chart they can trust
+
+Never hide bad data without telling the user, and never show a chart that
+misleads.
+
+### Surface anything odd
+
+When something looks wrong with the data, or some of it can't be drawn, draw
+the rest with a warning. Fail only when there's nothing useful left to draw,
+or when what's left would mislead even with a warning.
+
+- A CSV row with too many or too few fields is still drawn, with a warning.
+- When most of a column is dates, one `2026-13-45` may keep the column out of
+  the chart, but never without a warning.
+- A log axis leaves out values at or below zero, with a warning that
+  [counts them](./rfc/2026-12-20-chart-options/README.md#log-scales).
+- A pie with a negative value
+  [fails](./rfc/2026-12-21-bar-and-pie-charts/README.md#stacking): without
+  it, every other slice's share would be wrong.
+- When new data gives a chart a second panel, `--y-title`
+  [warns](./rfc/2026-12-20-chart-options/README.md#titles-and-the-legend)
+  rather than breaking a script that worked yesterday.
+- Columns the chart doesn't need, and points outside a range the user asked
+  for, aren't odd, so they're
+  [listed only with `--verbose`](./rfc/2026-12-20-chart-options/README.md#y-ranges).
+
+### Draw the table as it is
+
+Choosing how to read a value is our job. Changing the data isn't: cleaning it,
+summarizing raw events and filling in missing rows are for the user to do
+first, in a tool such as Nushell or jq.
+
+- A bar chart of raw events, such as one row for each CI run,
+  [fails](./rfc/2026-12-21-bar-and-pie-charts/README.md#picking-columns)
+  rather than counting them.
+- A missing row in a stacked area chart is
+  [a gap with a warning](./rfc/2026-12-22-area-and-scatter-charts/README.md#stacking),
+  not a zero, since `render` can't tell what it would have been.
+
+## A quick fix when we're wrong
+
+Some choices will be wrong. The user should be able to see what was chosen,
+and correct it in one step.
+
+### Show what was chosen
+
+- `--explain` lists the columns picked, without drawing.
+- A column read as a duration
+  [shows its unit](./rfc/2026-12-21-data-types/README.md#units-and-axis-titles)
+  in the chart, as in `took (s)`.
+
+### Say exactly what to change
+
+When something goes wrong, say what happened and, if there is one, give the
+flag or the command that fixes it.
+
+- Every column a chart picks
+  [has a flag](./rfc/2026-12-13-first-release/README.md#4-commands) that
+  overrides it.
+- The error for a bar chart of raw events
+  [prints the Nushell and jq lines](./rfc/2026-12-21-bar-and-pie-charts/README.md#picking-columns)
+  that count them.
+
+## How we decide: cite prior art
+
+A chart that works like the ones people already know is easier to read and to
+ask for. So for charting decisions, say what other tools do, with links, and
+whether we do the same: how a chart looks, how its columns are picked and what
+its options are called. Going our own way is fine, but say why.
 
 - `barchart`, `piechart` and the values of `--kind` are
   [named as in Kusto](./rfc/2026-12-21-bar-and-pie-charts/README.md#outcome).

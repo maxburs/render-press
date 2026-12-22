@@ -77,8 +77,8 @@ for later. So `render scatterchart` takes no `--kind`.
 [principles](../../principles.md#surface-anything-odd). A column that would
 have been picked but for a few such values, such as `2026-13-45` among dates,
 is left out with a warning naming one; a column that a flag names fails,
-naming one. Empty cells and words for missing values aren't odd, and are
-gaps.
+naming one. Empty cells and words for missing values are gaps, the words with a
+warning.
 
 ### Picking columns for areas
 
