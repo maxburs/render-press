@@ -234,8 +234,15 @@ does; `--y active_users` fixes it. On tables that look alike:
 - **Text and bool categories keep the table's order:** top to bottom in a
   bar chart, left to right in a column chart, and clockwise from 12 o'clock
   in a pie. To order them otherwise, sort the table first, such as with
-  `sort-by count --reverse`. Nushell's `uniq --count` keeps the order values
-  first show in; jq's `group_by` sorts them.
+  `sort-by count --reverse`, as Kusto's
+  [render](https://learn.microsoft.com/en-us/kusto/query/render-operator)
+  page advises: "Sort the data to define the order of the x-axis."
+  [Datawrapper](https://www.datawrapper.de/developer/visualizations/d3-bars)
+  keeps the data's order too, while
+  [Vega-Lite](https://vega.github.io/vega-lite/docs/sort.html) and
+  [Observable Plot](https://observablehq.github.io/plot/features/scales#sort-mark-option)
+  sort text categories alphabetically by default. Nushell's `uniq --count`
+  keeps the order values first show in; jq's `group_by` sorts them.
 - **Dates and numbers are drawn in order,** earliest or smallest first, as
   on any axis, after the caps have kept the first ones in the table's
   order. A pie keeps the table's order for them too.
@@ -264,9 +271,10 @@ does; `--y active_users` fixes it. On tables that look alike:
   draws as many as fit at each width.
 - **A pie puts slices under 3% of the whole together,** in a gray slice,
   last, labeled `(k others)`, when at least two are that small; one small
-  slice is drawn as itself. 3% is about 11 degrees, a wedge that can be
-  seen. There's no most: a pie of 20 slices of 5% draws 20. Chart advice
-  caps pies at 5 to 7 slices
+  slice is drawn as itself. Google Charts' rest is gray too, labeled
+  `Other`; `(k others)` also says how many. 3% is about 11 degrees, a wedge
+  that can be seen. There's no most: a pie of 20 slices of 5% draws 20.
+  Chart advice caps pies at 5 to 7 slices
   ([prior art](../../research/2026-12-13-charts-in-nushell/reports/prior-art.md)),
   and tools put the smallest slices together:
   [Datawrapper](https://www.datawrapper.de/developer/visualizations/d3-pies)
@@ -283,27 +291,47 @@ does; `--y active_users` fixes it. On tables that look alike:
 |---|---|
 | `default`, the default, or `unstacked` | Each series' bar side by side in its category |
 | `stacked` | One bar for each category in each panel, its series and measures stacked from zero |
-| `stacked100` | Stacks stretched to the same length, each part its share of the stack's total, with the value axis in percent |
+| `stacked100` | Each side of zero stretched to 100%, each part its share of its side's total, with the value axis in percent |
 
 These are Kusto's values for bar, column and area charts, where `default`
 also means `unstacked`. Side by side stays the default, so `render` doesn't
 guess what's being compared. A stack holds every bar in its category and
 panel, series and measures alike, so a wide table with a column of counts
 for each result, such as `succeeded`, `failed` and `canceled`, stacks them.
-Bars stack from the axis outwards in the legend's order.
+Bars stack from the axis outwards in the legend's order, as
+[Vega-Lite](https://github.com/vega/vega-lite/blob/64c38b5a350b63b0817b214baec57c5cc278156d/src/compile/data/stack.ts#L138-L151)
+stacks horizontal bars. Vega-Lite and
+[ggplot2](https://ggplot2.tidyverse.org/reference/position_stack.html)
+stack columns the other way, the first series on top, to match a legend
+that runs down the right; `render`'s legend runs across the top, so the
+first series sits nearest the axis in both directions.
 
 - **Negative values** stand on the other side of zero. In a `stacked` stack,
-  positives stack one way from zero and negatives the other, so each side is
-  as long as its sum, and each side shows its sum at its end.
-- **Values below zero can't be shares.** `stacked100` leaves them out, with
-  a warning, and its shares are of the values above zero. A pie with any
-  fails, suggesting a bar chart, since leaving them out would change the
-  whole that every slice is a share of. Zero draws nothing, with no warning.
+  positives stack one way from zero and negatives the other, as
+  [Vega](https://github.com/vega/vega/blob/c369d3b3a6579b724570f23108c5cbc1d2977901/packages/vega-encode/src/Stack.js#L83-L99)
+  and ggplot2 stack them, so each side is as long as its sum, and each side
+  shows its sum at its end.
+- **In `stacked100`, each side of zero stretches on its own,** as in
+  ggplot2's
+  [`position_fill`](https://github.com/tidyverse/ggplot2/blob/v4.0.5/R/position-stack.R#L197-L232)
+  and
+  [Grafana's 100% stacks](https://github.com/grafana/grafana/blob/4e701b98e3facea52fa30a0655c2c85b47d7045c/packages/grafana-ui/src/components/uPlot/utils.ts#L269-L292):
+  the parts above zero fill 0 to 100%, each its share of their sum, and
+  the parts below zero fill 0 to −100% the same way, so a stack of `6`,
+  `2`, `−3` and `−1` draws 75%, 25%, −75% and −25%. The axis runs from
+  −100% only when a stack has values below zero.
+  [Vega](https://github.com/vega/vega/blob/c369d3b3a6579b724570f23108c5cbc1d2977901/packages/vega-encode/src/Stack.js#L70-L80)
+  instead divides by the sum of absolute values and draws every part on
+  one side, so the signs are lost.
+- **A pie with values below zero fails,** suggesting a bar chart, since
+  leaving them out would change the whole that every slice is a share of;
+  [Google Charts](https://github.com/google/google-visualization/blob/bf7955b75cd54d0567455173c3c3fefa5d2a1ebf/visualization/corechart/pie_chart_definer.ts#L200-L205)
+  rejects them too. Zero draws nothing, with no warning.
 - **Stacking measures that don't add up,** such as success rates, gives a
   warning.
 - **`--y-min` and `--y-max` with `stacked100` fail,** since its axis is
-  always 0 to 100%. So does `--y-log` with either stack; see
-  [The options](#the-options).
+  always 0 to 100%, or −100% to 100%. So does `--y-log` with either stack;
+  see [The options](#the-options).
 
 The area chart RFC will use the same flag and values, with `default` and
 `unstacked` meaning areas that overlap.
@@ -317,20 +345,37 @@ The area chart RFC will use the same flag and values, with `default` and
   pixels high, and the category grows to hold them, so the chart grows. A
   bar side by side shows its value at its end, and a stack its total, or
   each side's sum when it crosses zero; the value axis leaves room past the
-  longest bar for its value. When a value still doesn't fit, it's left out.
+  longest bar for its value. When a value still doesn't fit, it's left out,
+  as values are in
+  [Grafana's bar chart](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/bar-chart/),
+  which shows them when there's room;
+  [Datawrapper](https://www.datawrapper.de/developer/visualizations/d3-bars)
+  shows them too.
 - **Column charts** put text labels under the columns, shortened to each
   column's width. When a column is too narrow for one letter and "…", the
   labels are left out, and a warning suggests `render barchart`; the scene
   has no turned text to fit them. Dates on a grid go on a time axis,
   labeled as a line chart's x axis is, with each column as wide as the
-  grid's step less a gap, so a missing day shows as a gap. Other dates, and
+  grid's step less a gap, so a missing day shows as a gap, as
+  [Vega-Lite](https://vega.github.io/vega-lite/docs/bar.html) draws bars on
+  a time scale and
+  [Observable Plot](https://observablehq.github.io/plot/transforms/interval)
+  draws `rectY` with an interval. Other dates, and
   numbers, sit in even slots, in order, their labels thinned to fit as axis
   ticks are; so do dates whose grid would need more columns across than
   fit, counting each bar side by side. The value axis runs up the left,
   from zero, as a line chart's y axis does. When the chart is narrow,
   columns lose their gaps first, and are at least 2 pixels wide.
-- **Pie charts** draw a circle as tall as the plot, with a key on its right:
-  each slice's swatch, name, value and share, such as `failed  91  6.7%`.
+- **Pie charts** draw a circle as tall as the plot, its first slice starting
+  at 12 o'clock and the rest going clockwise, as in
+  [Google Charts](https://developers.google.com/chart/interactive/docs/gallery/piechart)
+  and [D3](https://d3js.org/d3-shape/pie). D3 also sorts slices largest
+  first; `render` keeps the table's order, as it does for bars. A key on
+  the pie's right, where Google Charts and
+  [Vega-Lite](https://vega.github.io/vega-lite/docs/legend.html) put
+  legends, shows each slice's swatch, name, value and share, as
+  [Grafana's pie chart](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/pie-chart/)
+  can, such as `failed  91  6.7%`.
   When the key would leave the pie less than 120 pixels across, it goes
   above the pie instead, values and shares included. `--legend top` puts it
   there anyway, and `--legend none` leaves it out. The chart grows taller
@@ -367,13 +412,24 @@ The area chart RFC will use the same flag and values, with `default` and
   one value fails, as nothing tells its rows apart.
 - **Lists and records** in cells are never picked. `--x`, `--y` or `--by`
   naming such a column fails.
-- **Rows with an empty date or number for x** can't be placed on an axis, so
-  they're left out, with a warning that counts them, as a line chart leaves
-  out rows without an x.
+- **Rows with no date or number for x,** an empty cell or a word for a
+  missing value, can't be placed on an axis, so they're left out, with a
+  warning that counts them, as a line chart leaves out rows without an x.
+- **Malformed values fail,** such as `2026-13-45` among dates in x, or
+  `about 40` among counts in a measure, and the error says where they are,
+  as the [data types RFC](../2026-12-21-data-types/README.md) decides for
+  the columns a chart uses, following the
+  [principles](../../principles.md). Values in columns it doesn't use are
+  ignored. Missing values aren't malformed: a row with no x is left out, as
+  above, and a measure with no value draws no bar.
+  That RFC leaves open whether a column counts as used when only its bad
+  values keep it from being picked. Its answer also decides what a bad
+  time or ID does to the test for events, which reads columns it doesn't
+  draw.
 - **A category named `(none)`, or a slice named like `(3 others)`,** is
   drawn as it's named. `--explain` says which slice is the rest.
-- **A category whose `stacked100` stack totals zero** draws its label and no
-  bar.
+- **A category whose `stacked100` stack has only zeros or gaps** draws its
+  label and no bar.
 - **A pie with nothing above zero** fails. A pie of one category is a whole
   circle.
 
@@ -392,14 +448,18 @@ whose key goes on the right.
 | `--legend` | `top` or `none` | `right`, the default, `top` or `none` |
 | `--y-title` | Names the value axis: under it in a bar chart, in the panel's title in a column chart | Not offered |
 | `--y-min`, `--y-max` | The value axis's range, for each kind of panel | Not offered |
-| `--y-log` | A log value axis, as Kusto offers. Bars start at its bottom, so their ends show their values but their lengths can't be compared. Fails with a stack | Not offered |
+| `--y-log` | A log value axis, as Kusto's [`yaxis=log`](https://learn.microsoft.com/en-us/kusto/query/visualization-columnchart) offers. Bars start at its bottom, so their ends show their values but their lengths can't be compared. Fails with a stack | Not offered |
 | `--x-log` | Not offered: x is categories | Not offered |
 
 - **Under `--y-log`,** the axis's bottom is the power of 10 below the
-  smallest value, so the smallest bar still shows. Values at or below zero
-  can't be drawn on it, so their bars are left out, with a warning that
-  counts them, as line charts leave out points. A stack fails, since a
-  part's length on a log axis says nothing about its value.
+  smallest value, so the smallest bar still shows and every bar runs the
+  same way.
+  [ggplot2](https://ggplot2.tidyverse.org/reference/geom_bar.html) starts
+  log bars at 1 instead, so values below 1 hang down from it. Values at or
+  below zero can't be drawn on a log axis, so their bars are left out, with
+  a warning that counts them, as line charts leave out points. A stack
+  fails, since a part's length on a log axis says nothing about its value;
+  ggplot2's docs say never to stack bars on a log scale either.
 - **They also take `--x` and `--y`.** Bar and column charts take `--by` and
   `--kind`, and pies don't.
 - **A pie's `--legend right`** is the first use of the place the options RFC
@@ -466,16 +526,18 @@ whose key goes on the right.
   errors, such as events with the lines that count them, rows nothing tells
   apart with `--by` and the lines that add them up, no category column, no
   measure, a pie with two `--y` columns, of a rate, or with values below
-  zero, and `--y-log` with a stack.
+  zero, `--y-log` with a stack, and a malformed value in x and in a
+  measure.
 - **The no-text-cut-off test** gains bar, column and pie cases with long
   category names, huge values, `(k others)`, 100 date columns and stacks,
   drawn at widths from 240 to 1,600 pixels. For the new charts it also
   checks that no two texts overlap, and that every bar drawn is at least a
   pixel thick.
-- **Snapshot tests** of each chart and `--kind` value, drawn from summaries
-  that `tests/fixtures/derived/make.nu` makes from the fixtures, such as
-  runs by pipeline and result, and openings by bridge. A plan saved from
-  Nushell draws the same as one drawn at once.
+- **Snapshot tests** of each chart and `--kind` value, and of `stacked100`
+  stacks that cross zero, such as `6`, `2`, `−3`, `−1` and `4`, `−4`, drawn
+  from summaries that `tests/fixtures/derived/make.nu` makes from the
+  fixtures, such as runs by pipeline and result, and openings by bridge. A
+  plan saved from Nushell draws the same as one drawn at once.
 - **Screenshots** of each chart in dark and light, from
   `tools/term-harness --sharp`, and once in iTerm2, in the pull request.
 - **A real task:** an agent charts Home Assistant states by entity with the
@@ -503,7 +565,10 @@ the skill and the docs up to date for what it adds, and no more:
 - **Better rules for picking columns** and telling summaries from events,
   once real tasks show where these go wrong.
 - **Histograms,** `render histogram`, binning one number column. Picking bin
-  widths is its own design.
+  widths is its own design. Kusto's
+  [render](https://learn.microsoft.com/en-us/kusto/query/render-operator)
+  has no histogram either: its users count by `bin()` and draw a column
+  chart, as `render columnchart` can draw once the table is counted.
 - **Sorting,** such as by size, and a bar for the rest, the "top 10 plus
   other" in [ideas](../../ideas.md).
 - **A flag to raise the caps,** from [ideas](../../ideas.md).
@@ -519,9 +584,19 @@ the skill and the docs up to date for what it adds, and no more:
   names, and each `--help` can lead with examples that suit it.
 - **Counting rows when the table isn't summarized:** `open ci-runs.json |
   render barchart` would count runs by pipeline and result, with no step
-  first. But tools count only when asked, as ggplot2's `geom_bar`,
-  Vega-Lite's `aggregate: count`, YouPlot's `uplot count` and Splunk's
-  `chart count by` are; Kusto, Grafana and pandas draw what they're given.
+  first. But tools count only when asked: ggplot2's
+  [`geom_bar`](https://ggplot2.tidyverse.org/reference/geom_bar.html) counts
+  rows and its `geom_col` draws the values given; YouPlot has
+  [`uplot count`](https://github.com/red-data-tools/YouPlot#count) and
+  `uplot barplot` the same way; and Vega-Lite counts with
+  [`aggregate: count`](https://vega.github.io/vega-lite/docs/aggregate.html)
+  and Splunk with
+  [`chart count by`](https://www.splunk.com/en_us/blog/tips-and-tricks/search-commands-stats-chart-and-timechart.html).
+  Kusto,
+  [Grafana](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/bar-chart/)
+  and
+  [pandas](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.plot.bar.html)
+  draw what they're given.
   A wrong guess would draw counts where measures were meant, or the
   reverse, and counting is one line in Nushell.
 - **Always adding up the measures,** as a spreadsheet's pivot chart does: no
@@ -572,6 +647,17 @@ the skill and the docs up to date for what it adds, and no more:
   another rule than categories, which keep the first in the table's order.
 - **Leaving series out of stacks too,** as side by side: simpler, but a
   stack's total and shares would be wrong.
+- **Leaving values below zero out of `stacked100`,** with a warning, and
+  taking shares of the values above zero: the axis always runs from 0 to
+  100%, but none of the tools cited here does it, and it leaves out
+  well-formed data, against the [principles](../../principles.md).
+- **Failing on values below zero in `stacked100`,** as pies do: simple, but
+  unlike a pie's slices the parts can be drawn, and ggplot2 and Grafana
+  draw them.
+- **Shares of the sum of absolute values,** as Vega takes them, but with
+  the parts below zero drawn below it: every stack is 100% long and keeps
+  its signs, but stacks start and end in different places, so they're
+  harder to compare.
 - **A fixed cap of 100 columns,** applied in the plan: a saved chart would
   draw the same bars at any width, and the layout step would add no
   warnings, but columns could be a pixel wide.
@@ -610,6 +696,8 @@ the skill and the docs up to date for what it adds, and no more:
   can leave out more columns in a narrow terminal than in a wide one.
 - **A pie can have 30 slices or more,** when each is just over 3% of the
   whole, with colors repeating past 10.
+- **A `stacked100` stack that crosses zero** has two 100%s, so 50% below
+  zero can be a smaller amount than 50% above it.
 
 ## Outcome
 
@@ -656,3 +744,11 @@ After the [data types RFC](../2026-12-21-data-types/README.md) was
 accepted the same day, its rules were linked here, and the test for what
 adds up was brought in line with it: percents don't add up, and a unit at
 the end of a name, as in `took_min`, isn't read as a minimum.
+
+Later the same day, the RFC was checked against the
+[principles](../../principles.md). It now says that malformed values in the
+columns a chart uses fail, as the data types RFC decides, and cites the
+tools that its choices about looks, picks and names follow or differ from.
+One decision changed: `stacked100` now stretches each side of zero to
+100%, as ggplot2 and Grafana do, instead of leaving values below zero out
+with a warning, which left out well-formed data.
