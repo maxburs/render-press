@@ -504,7 +504,7 @@ first step's advice to convert them, go.
 
 ### For the charts that come next
 
-The proposed RFCs for
+The RFCs for
 [bar, column and pie charts](../2026-12-21-bar-and-pie-charts/README.md)
 and [area and scatter charts](../2026-12-22-area-and-scatter-charts/README.md)
 rely on these rules:
