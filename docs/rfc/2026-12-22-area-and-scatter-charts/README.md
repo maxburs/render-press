@@ -72,6 +72,12 @@ must change its chart's name, so `areachart --help` mentions
 Kusto's scatter chart has one kind, `map`, for longitudes and latitudes, left
 for later. So `render scatterchart` takes no `--kind`.
 
+**Malformed values fail** in any column an area or scatter chart draws, such as
+`2026-13-45` among dates or a size column's `12 XB`, as the
+[types RFC](../2026-12-21-data-types/README.md) decided under the
+[principles](../../principles.md). Empty cells and words for missing values
+are well-formed, and are gaps.
+
 ### Picking columns for areas
 
 An area chart picks columns as the line chart does: `--x`, `--y` and `--by`
@@ -324,6 +330,26 @@ in the change that adds them.
   draws, and the rules for missing values in a stack.
 - The bar chart RFC edits the skill too; whichever is built second merges the
   two.
+
+### What other tools do
+
+As the [principles](../../principles.md) ask, this is how the decisions above
+compare with other tools, as of December 2026:
+
+| Decision | Other tools | `render` |
+|---|---|---|
+| Stacking's names | Kusto's `kind`: `default`, `unstacked`, `stacked`, `stacked100` ([areachart](https://learn.microsoft.com/en-us/kusto/query/visualization-areachart#kind-property)); Grafana's Off, Normal, 100% ([stack series](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/time-series/#stack-series)); Vega-Lite and Plot: `normalize` for 100% | Kusto's, as bars use |
+| Where a fill starts | Zero in Vega-Lite, or the scale's minimum when zero isn't on it, such as on a log scale ([source](https://github.com/vega/vega-lite/blob/64c38b5a350b63b0817b214baec57c5cc278156d/src/compile/mark/encode/scaledZeroOrMinOrMax.ts#L10-L33)); zero in ggplot2's [`geom_area`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html) and Plot's [`areaY`](https://observablehq.github.io/plot/marks/area#areaY) | Zero, or the plot's edge nearest zero, as Vega-Lite |
+| Unstacked fill opacity | Grafana 0% until set ([source](https://github.com/grafana/grafana/blob/4e701b98e3facea52fa30a0655c2c85b47d7045c/public/app/plugins/panel/timeseries/config.ts#L28-L33)); opaque in Vega-Lite and ggplot2; Plot 0.3 when the area has a line on top ([areaY](https://observablehq.github.io/plot/marks/area#areaY)) | 25%, with lines on top, close to Plot, so overlaps stay readable |
+| Stack order | First series at the bottom in Grafana and Plot ([stack options](https://observablehq.github.io/plot/transforms/stack#stack-options)); Vega-Lite sorts series by name, the first at the top, and ggplot2 puts the first at the top ([`position_stack`](https://ggplot2.tidyverse.org/reference/position_stack.html#details)) | First at the bottom, the table's order |
+| Negative values | Stacked below zero, apart from positives, in Vega-Lite and Plot; Grafana stacks a series above or below zero as a whole, not value by value | As Vega-Lite and Plot, split where a series changes sign |
+| A series with no row at an x | Zero in Vega-Lite's stacked areas ([source](https://github.com/vega/vega-lite/blob/64c38b5a350b63b0817b214baec57c5cc278156d/src/compile/data/stack.ts#L231-L268)); drawn between its neighbors in ggplot2 ([`stat_align`](https://ggplot2.tidyverse.org/reference/geom_ribbon.html#details)) and Plot; Grafana stacks it as zero where other series have a value | A gap, with a warning: zero and joining neighbors each guess, and only the table knows whether an empty bin or an unread value was meant |
+| A log scale on a stack | Vega-Lite stacks with a warning ([source](https://github.com/vega/vega-lite/blob/64c38b5a350b63b0817b214baec57c5cc278156d/src/stack.ts#L253-L259)); Grafana allows it | Fails, since the bands' heights stop adding up |
+| `stacked100` at a zero total, and negatives | Vega-Lite gives no number at a zero total and uses negatives' absolute values; Grafana draws zero; ggplot2 stretches positives and negatives each to 100%, on either side of zero ([`position_fill`](https://github.com/tidyverse/ggplot2/blob/v4.0.5/R/position-stack.R#L191-L232)) | A gap at a zero total; negatives left out with a warning, as bars do |
+| A scatter's columns | Kusto: the first column is x, other numbers are y, and series combine every grouping column ([scatterchart](https://learn.microsoft.com/en-us/kusto/query/visualization-scatterchart)) | x is the first measure by type, not position; series from one column, for the reasons above |
+| Dots | Vega-Lite 0.7 opacity and 30 px², about a 3-pixel radius ([mark](https://vega.github.io/vega-lite/docs/mark.html#color)); Plot a 3-pixel radius ([dot](https://observablehq.github.io/plot/marks/dot#dot-options)); ggplot2 opaque | Vega-Lite's opacity, the line chart's 2.5-pixel dots |
+| Piles of dots | ggplot2 suggests transparency or hexagonal bins ([overplotting](https://ggplot2.tidyverse.org/reference/geom_point.html#overplotting)); Datashader adds points up per pixel ([reductions](https://datashader.org/user_guide/Inspection_Reductions.html)) | Transparency, merging per pixel if timing needs it, and bins later |
+| A cap on series | None found in Kusto, Grafana, Vega-Lite or Plot | 10, as on line charts: the rest left out, with a warning, when unstacked; a `(k others)` band in a stack; gray dots on a scatter |
 
 ### Checking it
 
