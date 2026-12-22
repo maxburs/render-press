@@ -1,6 +1,6 @@
 # RFC: Bar, column and pie charts
 
-**Status:** proposed
+**Status:** accepted, 2026-12-22. See [Outcome](#outcome).
 
 `render` draws lines over time, spans in lanes and nested spans, but not
 amounts by category, such as CI runs by result, files by type, or how often
@@ -23,8 +23,8 @@ Accepting this RFC means:
 3. **Text categories keep the table's order.** Past the caps, bar and column
    charts keep the first categories in the table's order, with a warning,
    then draw dates and numbers in order. A pie keeps the table's order for
-   every kind of category, draws at most 7 slices, putting the smallest
-   together as `(k others)`, and draws only measures that add up.
+   every kind of category, puts slices under 3% of the whole together as
+   `(k others)`, and draws only measures that add up.
 4. **`--kind default|unstacked|stacked|stacked100`, as in Kusto,** sets
    whether bars stand side by side, stack, or stack to 100%. Area charts will
    take the same flag.
@@ -216,7 +216,7 @@ does; `--y active_users` fixes it. On tables that look alike:
 | The first 7 rows of `ci-runs.json` | Fails | `run_id` and the times mean events, though the text columns tell every row apart |
 | Counts: `region, status_code, count` | x=`region`, by=`status_code`, y=`count` | Region and status code tell every row apart |
 | Counts: `region, code, count` | Fails, suggesting `--by code` | `code` isn't named like a state, so nothing tells the rows of a region apart |
-| Requests: `region, service, requests`, 5 regions by 12 services | x=`region`, by=`service`, y=`requests` | Region and service tell every row apart; the 10 services with the most requests are kept |
+| Requests: `region, service, requests`, 5 regions by 12 services | x=`region`, by=`service`, y=`requests` | Region and service tell every row apart; the first 10 services are kept |
 | Runs: `pipeline, day, runs` | x=`day`, by=`pipeline`, y=`runs` | Days are binned, so they come before text |
 | Last runs: `pipeline, branch, runs, last_run` | Fails; `--by branch` draws it | `pipeline` repeats, and `last_run` isn't binned |
 | Sessions: `user_id, sessions` | x=`user_id`, y=`sessions` | An ID comes last, but nothing else is a category |
@@ -237,35 +237,37 @@ does; `--y active_users` fixes it. On tables that look alike:
 - **At most 10 bars stand side by side or stack in each category,**
   counting each measure in each series across the panels, as line charts
   draw at most 10 lines. This cap comes first, over the whole table. The
-  first 10 measures are kept, then as many series as fit, and at least one:
-  with two measures, 5 series. As in line charts, the series kept are the
-  largest by total when the first measure adds up, and otherwise the first;
-  they stay in the order they first show in. A warning names the rest.
-  Totals and shares are of the bars kept, and the warning says so when a
-  stack loses bars.
+  first 10 measures are kept, then as many of the first series as fit, and
+  at least one: with two measures, 5 series. A warning names the rest.
+  Side by side, they're left out. In a stack, the series left out stack as
+  one more gray part for each measure, `(k others)`, at the end, so totals
+  and shares stay right, as stacked areas do in the
+  [area chart RFC](../2026-12-22-area-and-scatter-charts/README.md).
 - **A bar chart draws at most 24 categories,** as timelines draw at most 24
-  lanes, and **a column chart at most 100 columns across,** counting each
-  bar that stands side by side, so with 4 series side by side, 25
-  categories. Past that, it keeps the first categories in the table's
-  order, and a warning says how many it left out, suggesting a filter, or
-  binning dates by a longer step. So a table sorted newest first keeps its
-  newest 24 days, still drawn in order. The caps don't depend on the
-  chart's size, so the plan applies them, and a chart saved in Nushell
-  keeps the same bars at any width. A bar chart grows taller to fit its
-  bars; a column chart's 100 columns each get at least a pixel at the
-  narrowest width.
-- **A pie draws at most 7 slices.** With more, it keeps the 6 largest, in
-  the table's order, and puts the rest together in a gray slice, last,
-  labeled `(k others)`. Chart advice caps pies at 5 to 7 slices
+  lanes, and grows taller to fit its bars. **A column chart draws as many
+  columns across as fit at 2 pixels each, up to 100,** counting each bar
+  that stands side by side, so at most 25 categories with 4 series side by
+  side. Past that, it keeps the first categories in the table's order, and
+  a warning says how many it left out, suggesting a filter, or binning
+  dates by a longer step. So a table sorted newest first keeps its newest
+  24 days, still drawn in order. The plan applies the fixed caps, and the
+  layout step leaves out the columns that don't fit its width, adding a
+  warning of its own. So a chart saved in Nushell keeps every bar, and
+  draws as many as fit at each width.
+- **A pie puts slices under 3% of the whole together,** in a gray slice,
+  last, labeled `(k others)`, when at least two are that small; one small
+  slice is drawn as itself. 3% is about 11 degrees, a wedge that can be
+  seen. There's no most: a pie of 20 slices of 5% draws 20. Chart advice
+  caps pies at 5 to 7 slices
   ([prior art](../../research/2026-12-13-charts-in-nushell/reports/prior-art.md)),
   and tools put the smallest slices together:
   [Datawrapper](https://www.datawrapper.de/developer/visualizations/d3-pies)
-  keeps 5 by default, and
+  keeps 5 by default,
   [Google Charts](https://developers.google.com/chart/interactive/docs/gallery/piechart)
-  those under half a degree. The measure adds up, so the rest does too.
-  Ties go to the slice that comes first in the table. Slices of zero, or
-  with no value, are left out before the cap, and a pie with values below
-  zero fails before it; see [Stacking](#stacking).
+  those under half a degree, and Grafana's old pie panel those under a share
+  the user sets. The measure adds up, so the rest does too. Slices of zero,
+  or with no value, are left out first, and a pie with values below zero
+  fails before then; see [Stacking](#stacking).
 
 ### Stacking
 
@@ -315,16 +317,16 @@ The area chart RFC will use the same flag and values, with `default` and
   labeled as a line chart's x axis is, with each column as wide as the
   grid's step less a gap, so a missing day shows as a gap. Other dates, and
   numbers, sit in even slots, in order, their labels thinned to fit as axis
-  ticks are; so do dates whose grid would need more than 100 columns
-  across, counting each bar side by side, which would leave columns too
-  thin to see. The value axis runs up the left, from zero, as a line
-  chart's y axis does. When the chart is narrow, columns lose their gaps
-  first, and are at least a pixel wide.
+  ticks are; so do dates whose grid would need more columns across than
+  fit, counting each bar side by side. The value axis runs up the left,
+  from zero, as a line chart's y axis does. When the chart is narrow,
+  columns lose their gaps first, and are at least 2 pixels wide.
 - **Pie charts** draw a circle as tall as the plot, with a key on its right:
   each slice's swatch, name, value and share, such as `failed  91  6.7%`.
   When the key would leave the pie less than 120 pixels across, it goes
   above the pie instead, values and shares included. `--legend top` puts it
-  there anyway, and `--legend none` leaves it out.
+  there anyway, and `--legend none` leaves it out. The chart grows taller
+  to fit a long key, as a bar chart grows to fit its bars.
 - **Bars and ranges.** A bar runs from zero, or from the end of the axis
   nearest zero when the range leaves zero out. It's cut at the plot's edge,
   as lines are, and a bar wholly outside the range is left out, as info
@@ -337,7 +339,8 @@ The area chart RFC will use the same flag and values, with `default` and
   panel apart by dashes, which bars don't have, so when measures share a
   panel, each measure of each series takes a color of its own instead,
   named such as `ios · active_users`; the 10 colors cover the 10 bars.
-  Slices take one color each, and the rest of a pie is gray.
+  Slices take a color each, in turn, repeating past 10 as timeline states
+  do, and the rest of a pie or a stack is gray.
 - **The legend** of a bar or column chart shows only with more than one
   series or measure, as in line charts. Its title is the series columns'
   names, joined with " · " as in line charts.
@@ -408,9 +411,12 @@ whose key goes on the right.
   whole numbers of zero or more, answers another question, whether its
   measures' totals can be ranked.
 - **The plan holds the bars' values,** already ordered and capped, so
-  drawing needs no table, and no bar is left out for lack of room. It also
-  holds the options, as other plans do. `--explain` lists the picks and
-  why, why the table counts as summarized, and what went into `(k others)`.
+  drawing needs no table. It also holds the options, as other plans do.
+  `--explain` lists the picks and why, why the table counts as summarized,
+  and what went into `(k others)`.
+- **The layout step can add warnings,** a first: a column chart's layout
+  leaves out the columns that don't fit and says so. Its warnings are
+  drawn under the chart and printed to stderr with the plan's.
 - **A filled polygon in the scene,** `Shape::Polygon { points, color,
   opacity }`, with opacity as rectangles have it, which the SVG writer
   writes as `<polygon>`; the PNG comes from the SVG, so nothing else
@@ -421,7 +427,8 @@ whose key goes on the right.
   stacks. They share smaller pieces, such as labels inside bars and row
   heights.
 - **[docs/architecture.md](../../architecture.md)** gains no boxes; its notes
-  name the new commands.
+  name the new commands, and say that a column chart's layout can leave
+  columns out.
 
 ### `--help` and the skill
 
@@ -443,7 +450,7 @@ whose key goes on the right.
   check that `y` has no unrelated numbers, such as codes or a version,
   covers every chart.
 - **Its limits** name the charts it draws, and add the caps on categories
-  and slices.
+  and how a pie puts small slices together.
 
 ### Checking it
 
@@ -543,12 +550,23 @@ the skill and the docs up to date for what it adds, and no more:
 - **A pie of one stacked bar,** adding up the series as a stack does:
   `pipeline, branch, runs` would draw runs by pipeline with no step first,
   but that adds up rows, and a pie can't show the series.
+- **A pie of at most 7 slices,** the 6 largest and the rest, as chart
+  advice and Datawrapper's 5 suggest: a pie that reads at a glance, but
+  slices well over 3% could be hidden in the rest, and which ones would
+  depend on how many there are.
 - **A pie's first 6 slices in the table's order,** as bar charts keep their
   first categories: one rule for both, but a large slice late in the table
   would be hidden in the rest.
-- **A share for the pie's rest,** as Google Charts and Grafana's old pie
-  panel put slices under a share together: no slice too thin to see, but a
-  pie could still have 20 slices.
+- **At most 10 slices as well as the share,** one for each color: colors
+  would never repeat, but large slices could again be hidden.
+- **Keeping the largest series by total,** as line charts do and the area
+  chart RFC proposes: the biggest parts stay, but series would be kept by
+  another rule than categories, which keep the first in the table's order.
+- **Leaving series out of stacks too,** as side by side: simpler, but a
+  stack's total and shares would be wrong.
+- **A fixed cap of 100 columns,** applied in the plan: a saved chart would
+  draw the same bars at any width, and the layout step would add no
+  warnings, but columns could be a pixel wide.
 - **Stacking by default:** totals read better for runs by result, but Kusto
   stands bars side by side unless asked.
 - **A histogram when a column chart is given one number column:** no new
@@ -576,7 +594,52 @@ the skill and the docs up to date for what it adds, and no more:
   preferring time names; bar and column charts take binned times, then
   text, and pies text, then binned times, in the table's order.
 - **Caps hide data, and which depends on the table's order:** past 24
-  categories in a bar chart, or 100 columns across in a column chart, the
-  first categories are kept, so keeping the largest takes a sort first.
-  Past 10 bars in a category, series are left out. The warnings say how
-  many.
+  categories in a bar chart, or as many columns as fit in a column chart,
+  the first categories are kept, so keeping the largest takes a sort first.
+  Past 10 bars in a category, the first series are kept. The warnings say
+  how many were left out.
+- **A column chart's bars depend on its width,** so the same saved chart
+  can leave out more columns in a narrow terminal than in a wide one.
+- **A pie can have 30 slices or more,** when each is just over 3% of the
+  whole, with colors repeating past 10.
+
+## Outcome
+
+Max accepted this on 2026-12-22, after a review by three models and three
+rounds of review by a fresh reader of each version. The first version
+counted rows itself when a table wasn't summarized, sorted text categories
+largest first, and stacked with `--stack none|total|percent`. He asked for
+this one instead, and decided:
+
+- **Three commands,** `barchart`, `columnchart` and `piechart`, as in
+  Kusto.
+- **No counting or adding up in `render`.** A table that isn't summarized
+  fails, and the error prints the Nushell and jq lines that summarize it.
+  Counting in `render` is left for an RFC of its own, if counting first
+  proves a burden.
+- **Simple rules for telling events from summaries,** to be improved once
+  real tasks show where they go wrong, and none based on Kusto's names,
+  such as `count_`.
+- **`--kind default|unstacked|stacked|stacked100`,** as in Kusto, with bars
+  side by side by default. The area chart RFC takes the same flag.
+- **The table's order** for text categories and series, and for what the
+  caps keep: the first categories and the first series. Dates go along the
+  axis in order.
+- **A column chart draws as many columns as fit at 2 pixels each,** up to
+  100, so its layout step leaves out the rest, with a warning.
+- **Series left out of a stack go into a gray `(k others)` part,** as in
+  the area chart RFC.
+- **A pie puts slices under 3% together** as `(k others)`, with no most.
+  It needs one row for each slice, and takes text before dates as x.
+- **`--y-log` on bars,** failing with either stack, and negative values on
+  the other side of zero.
+- **`--by` turns off the test for events.**
+- **A key beside the pie,** histograms later, three pull requests, and the
+  skill changed as proposed.
+
+He also agreed to the smaller choices the RFC makes: series in the order
+they first show in, the error counting by x and the first column named
+like a state, dates and numbers sorted after the caps, a log axis starting
+at the power of 10 below the smallest value, snapshots drawn from
+summaries that `tests/fixtures/derived/make.nu` makes, and date grids too
+wide to fit drawn in even slots.

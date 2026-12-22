@@ -30,7 +30,9 @@ Add ideas freely, and remove them once they're built or no longer wanted.
 
 ## Chart types
 
-- Bar charts: sorted categories, top 10 plus "other".
+- Bar charts sorted largest first, with a bar for the rest. The
+  [bar chart RFC](rfc/2026-12-21-bar-and-pie-charts/README.md) keeps the
+  table's order and leaves sorting to the query.
 - Icicles or flamegraphs: where time went in total, across many runs.
 - Scatter plots, histograms and heatmaps.
 - Bare `render`, which picks the chart type as well as the columns.
