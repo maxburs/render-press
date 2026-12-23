@@ -567,6 +567,19 @@ fn a_type_nushell_gave_a_column_is_kept() {
          convert it first, for example with `update value { into int }`, \
          then say what its numbers are, as in --type value=ms"
     );
+    assert_eq!(
+        given("datetime", json!("2026-01-02T10:00:00Z"), "duration"),
+        "--type value=duration: value is a datetime in Nushell\n\
+         convert it first, for example with `update value { into int }`, \
+         then say what its numbers are, as in --type value=ns"
+    );
+    // Text beside durations would fail to convert.
+    assert_eq!(
+        given("duration", json!("unavailable"), "datetime"),
+        "--type value=datetime: value is a duration in Nushell\n\
+         convert it first, for example with `update value { try { into int } }`, \
+         then say what its numbers are, as in --type value=unix-ns"
+    );
     // A number has no unit, so the flag can say what it is.
     assert_eq!(
         given("int", json!(2), "ms"),

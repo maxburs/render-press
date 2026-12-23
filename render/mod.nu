@@ -223,11 +223,13 @@ def typed-json []: list -> string {
 # at them. Text beside durations, file sizes or datetimes doesn't change it,
 # since in JSON those are bare numbers or text themselves.
 def column-type []: list -> any {
-  let types = $in | describe | str replace ' (stream)' '' | str replace -r '^list<(.*)>$' '$1'
-  | str replace -r '^oneof<(.*)>$' '$1' | split row ', '
-  if ($types | any {|t| $t not-in [int float number string bool datetime duration filesize] }) { return null }
-  if ($types | length) == 1 { return $types.0 }
-  let native = $types | where $it != string
+  let type = $in | describe | str replace ' (stream)' '' | str replace -r '^list<(.*)>$' '$1'
+  if $type !~ '^oneof<' {
+    return (if $type in [int float number string bool datetime duration filesize] { $type })
+  }
+  if $type =~ 'list|record|table' { return null }
+  let types = $type | str replace -r '^oneof<(.*)>$' '$1' | split row ', '
+  let native = $types | where $it not-in [string glob]
   if ($native | all {|t| $t not-in [datetime duration filesize] }) { return null }
   if ($native | length) == 1 { $native.0 } else { 'mixed' }
 }

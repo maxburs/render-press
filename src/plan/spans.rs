@@ -246,6 +246,16 @@ pub(crate) fn time_flags<R: SpanRole>(
     ]
 }
 
+/// The error when no column can be the start.
+pub(crate) fn no_start<R: SpanRole>(pick: &Picker<R>, cols: &[TypedColumn]) -> Error {
+    let mut message = "nothing to draw: no datetime column for the start; use --start".to_owned();
+    if cols.iter().any(|c| c.kind == Kind::Number) {
+        let flag = spelled("at", "unix");
+        message.push_str(&format!(", or for Unix times, --type, as in {flag}"));
+    }
+    pick.fail(message)
+}
+
 /// Picks the start column, if there's a datetime for it, and how spans end.
 ///
 /// An interval needs an end named like one, or a duration. Otherwise the

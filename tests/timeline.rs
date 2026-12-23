@@ -486,8 +486,14 @@ fn without_a_datetime_theres_nothing_to_draw() {
     let err = plan_text("host,took_s\na,5\nb,6\n", "").unwrap_err();
     assert_eq!(
         err.to_string(),
-        "render timeline: nothing to draw: no datetime column for the start; use --start\n\
+        "render timeline: nothing to draw: no datetime column for the start; use --start, \
+         or for Unix times, --type, as in --type at=unix\n\
          help: columns: host (string), took_s (number)"
+    );
+    let unix = plan_text("host,at\na,1797840000\n", "--start at").unwrap_err();
+    assert_eq!(
+        unix.message,
+        "--start at is a number column, not a datetime; for Unix times, add --type at=unix"
     );
     let not_a_time = plan_text("host,at\na,2026-01-01\n", "--start host").unwrap_err();
     assert_eq!(

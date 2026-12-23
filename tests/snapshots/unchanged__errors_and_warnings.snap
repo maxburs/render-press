@@ -761,7 +761,7 @@ help: columns: path (string), start (datetime)
 exit: 1
 --- stdout
 --- stderr
-render flamechart: nothing to draw: no datetime column for the start; use --start
+render flamechart: nothing to draw: no datetime column for the start; use --start, or for Unix times, --type, as in --type at=unix
 help: columns: path (string), n (number)
 
 === render flamechart --verbose --out chart.svg synthetic/run-steps.json

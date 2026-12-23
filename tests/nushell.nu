@@ -128,6 +128,8 @@ def tests [] {
         [[2sec 150] mixed]
         [[2sec 2kB 'unavailable'] mixed]
         [[2sec true] mixed]
+        [[2sec 1..2] mixed]
+        [[2sec ('150' | into glob)] duration]
         [[2026-01-02 1] mixed]
         [[2sec [1 2]] nested]
       ] {

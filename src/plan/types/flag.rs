@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 use super::almost::nu_path;
-use super::datetime::{read_datetimes, set_datetimes, unix_cell};
+use super::datetime::{datetime_cell, read_datetimes, set_datetimes, unix_cell};
 use super::misfit::Misfits;
 use super::number::{has_text_after, number_cell, parse_number, read_numbers};
 use super::{Kind, TypedColumn, bool_cell, columns_help, declared_kind, detect, is_empty, label};
@@ -203,8 +203,10 @@ impl Given {
         };
         // These don't fit whole numbers, so they need another type after.
         let then = match self.reading {
-            Reading::Duration if convert == "into int" => Some("ms"),
-            Reading::Datetime if convert == "into int" => Some("unix"),
+            Reading::Duration if declared == Kind::Datetime => Some("ns"),
+            Reading::Duration if declared == Kind::Filesize => Some("ms"),
+            Reading::Datetime if declared == Kind::Duration => Some("unix-ns"),
+            Reading::Datetime if declared == Kind::Filesize => Some("unix"),
             _ => None,
         };
         let then = then.map(|name| {
@@ -212,7 +214,11 @@ impl Given {
             format!(", then say what its numbers are, as in {flag}")
         });
         let sparse = column.cells.iter().any(Value::is_null);
-        let convert = if sparse {
+        // Datetimes are text in JSON too.
+        let is_text =
+            |c: &Value| c.is_string() && (declared != Kind::Datetime || datetime_cell(c).is_none());
+        let fails = convert != "into string" && column.cells.iter().any(is_text);
+        let convert = if sparse || fails {
             format!("try {{ {convert} }}")
         } else {
             convert.to_owned()

@@ -28,9 +28,7 @@ pub(super) fn choose(cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Error
     }
     let (start, end) = spans::pick_times(&mut pick, cols)?;
     let Some(start) = start else {
-        return Err(
-            pick.fail("nothing to draw: no datetime column for the start; use --start".to_owned())
-        );
+        return Err(spans::no_start(&pick, cols));
     };
     // Spans aren't state changes.
     if matches!(end, Ends::Changes) {

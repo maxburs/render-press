@@ -2,7 +2,7 @@
 //! rest for each role, by rules in order of preference.
 
 use super::report::{ColumnUse, Role};
-use super::types::{Kind, TypedColumn, columns_help};
+use super::types::{Kind, TypedColumn, columns_help, spelled};
 use super::{Error, names};
 
 /// The kinds that can be plotted as values.
@@ -174,12 +174,14 @@ impl<'a, R: Role> Picker<'a, R> {
                 continue;
             };
             if let Some(&i) = columns.iter().find(|&&i| !kinds.contains(&cols[i].kind)) {
-                return Err(pick.fail(format!(
-                    "--{} {} is {}, not {what}",
-                    flag.name,
-                    cols[i].name,
-                    a_kind(&cols[i])
-                )));
+                let c = &cols[i];
+                let mut message =
+                    format!("--{} {} is {}, not {what}", flag.name, c.name, a_kind(c));
+                if c.kind == Kind::Number && kinds.contains(&Kind::Datetime) {
+                    let flag = spelled(&c.name, "unix");
+                    message.push_str(&format!("; for Unix times, add {flag}"));
+                }
+                return Err(pick.fail(message));
             }
         }
         for (role, columns, _) in pick.given.iter().filter(|(_, _, shared)| !shared) {
