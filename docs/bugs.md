@@ -9,11 +9,8 @@ that fixes it. Features we might build are in the [ideas](./ideas.md).
 
 These come up in ordinary data. Most important first.
 
-- **The automatic `--by` can pick a column of numbers with a few words in
-  it,** such as a sensor's `state` with `unavailable`, splitting the chart
-  into many lines. It warns, but shouldn't pick that column at all. "Malformed
-  data and names" in the [backlog](./backlog.md) should fix this, by reading
-  such a column as numbers with gaps.
+- **Months, such as `2026-01`, are read as text,** so a line chart of monthly
+  totals is drawn by row number, with no warning.
 
 ## Rare or minor
 

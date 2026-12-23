@@ -721,6 +721,10 @@ when their names have:
   `ts_min` is minutes since 1970, with the warning for names that end in
   `min`, and `date_day` days since 1970.
 
+The [Outcome](#outcome) changes this, the `epoch` rule and the table's row for
+these names: only seconds and shorter units make a Unix time, so `ts_min`,
+`ts_hour`, `date_day` and `epoch_day` are plain numbers.
+
 The units are those of names, and `nano`, as OpenTelemetry writes it. With
 no unit, they're seconds. A value may have a fraction in any unit. `time`
 alone doesn't make a Unix time, since `response_time_ms` and
@@ -1483,3 +1487,48 @@ real tables, or in none.
 | Times of day | Durations, with a warning that gives a Nushell line for datetimes | The warning gives `--type at=datetime`, which draws them on today's date, with a warning that says so |
 | `1,234` beside `1,5` | 1.234, with a warning | The same. The warning gives a Nushell line, and a flag that settles it for any rows is in [ideas.md](../../ideas.md#inputs) |
 | Pull requests | Three | Five, after the [picking RFC's](../2026-12-22-picking-columns/README.md): `--type`; malformed data and names; formats; offsets and ticks; less common formats |
+
+**Settled while building malformed data and names.** These two change the
+body's rules:
+
+- **A unit in a name makes a Unix time only if it's seconds, milliseconds,
+  microseconds or nanoseconds,** decided 2026-12-22. Names that would give a
+  Unix time but have a longer unit, such as `ts_min`, `ts_hour`, `date_day`
+  and `epoch_day`, give plain numbers, not durations, with no warning.
+  `epoch_day` is included so that one rule covers every such name. Durations
+  such as `took_min` are unchanged.
+
+  The body read these names as minutes, hours and days since 1970, and
+  accepted that a minimum or a part of a time would be drawn in 1970. Trying
+  it showed how easily that misleads: `ts_hour` with hours of the day was
+  drawn around 1 January 1970, and `date_day` with days of the month as dates
+  in January 1970, both with no warning. `ts_min` with the minimum of a Unix
+  time in seconds did warn, but was drawn over 3,000 years from now, and
+  `--type` had no way to say that a column really was minutes since 1970.
+
+  The cost is that real counts of minutes, hours, days or weeks since 1970 are
+  drawn as plain numbers, such as 20440 for a day in December 2025, until
+  they're converted to seconds. That's easier to notice than a wrong date.
+- **`Is the unit right?` is asked only when most of the numbers in a column
+  named like a Unix time are out of a datetime's range.** The body asks it for
+  any value out of range. One bad value among good ones isn't a wrong unit, so
+  its warning gives `--type ts_s=unix`, which draws the rest.
+
+The body doesn't say these:
+
+- **A `--type` that repeats the name's unit doesn't change the title.**
+  `--type took_min=min`, which the warning about `took_min` suggests, still
+  gives `took (min)`. With another unit, as in `took_min=s`, the title keeps
+  the whole name, since its `min` isn't the unit.
+- **A unit can't start inside a word in capitals, or come from an acronym's
+  plural.** Otherwise `STATUS` would end in `US`, microseconds, and `GPUs` in
+  `Us`. A longer unit after an acronym still counts, as in `TTLSeconds` and
+  `RSSKiB`.
+- **A column that mixes Nushell's types,** such as `[2sec, 150]`, is left
+  out, with a warning that gives a Nushell line, `update value { into string
+  }`, and the `--type` to use with it.
+- **CSV rows with too few fields get one warning,** which counts them and
+  gives the first one's line.
+- **A column of numbers named with a unit,** such as `status_s`, doesn't color
+  a timeline's spans, even though it's named like a state, since it's a
+  duration.

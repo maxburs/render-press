@@ -14,8 +14,10 @@ another [RFC](docs/rfc/2026-12-20-scene/README.md) decided, as the base for
 the next charts and chart options. Every chart takes a title, an x axis title
 and a choice of legend, and line charts a y axis title, a range and log
 scales, as an [RFC](docs/rfc/2026-12-20-chart-options/README.md) decided.
-`--type` says how to read a column, as in `--type took=ms`. It's the first
-step of the [data types RFC](docs/rfc/2026-12-21-data-types/README.md).
+It reads units from columns' names, takes a `--type` that says how to read a
+column, and says when it leaves out a column because some values don't fit.
+Those are the first two of five steps in the
+[data types RFC](docs/rfc/2026-12-21-data-types/README.md).
 What's next is in the [backlog](docs/backlog.md), in order. What else might be
 built is in the [ideas](docs/ideas.md), and what we know is broken is in the
 [bugs](docs/bugs.md). The decisions and the research behind them are in
@@ -97,9 +99,15 @@ Every chart takes `--title`, `--x-title` to rename the x axis, and
 `--y-min` and `--y-max` for the y axis's range. These take one value each, not
 a list, and are repeated for each kind of measure, such as
 `--y-max 100 --y-max 2sec`; in Nushell, they take a list. `--y-log` and
-`--x-log` draw an axis on a log scale. `render --help` and
-`render <chart> --help` say how it reads tables and picks columns, what each
-flag does, what it does when it can't draw inline, and when it warns.
+`--x-log` draw an axis on a log scale.
+
+Numbers in columns named like `took_ms` or `size_mb` are durations or file
+sizes, and those named like `ts_ms` are Unix times. `--type` says what a column
+holds when its name doesn't, as in `--type took=ms`, or when its name misleads.
+
+`render --help` and `render <chart> --help` say how it reads tables and picks
+columns, what each flag does, what it does when it can't draw inline, and when
+it warns.
 
 ## Where to look
 

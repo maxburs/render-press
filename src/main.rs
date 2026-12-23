@@ -21,16 +21,19 @@ Lines, from a file or stdin. It picks the columns itself, so shape the table
 first, by selecting, renaming or filtering columns, and use flags only when it
 picks wrong. `render <COMMAND> --help` says how each chart picks.
 
-A column of text is read as numbers, bools or ISO 8601 dates if more than half
-of its values are. Empty cells, and words for a missing value, such as
-unavailable or N/A, are gaps. If any other value doesn't fit, such as error
-among numbers, render doesn't pick the column. If it would have, it warns, with
-the value and the --type that draws the rest.
+Empty cells, and words for a missing value, such as unavailable or N/A, are
+gaps. A column of text is read as numbers, bools or ISO 8601 dates if more than
+half of its other values are. A month alone, such as 2026-01, isn't a date. If
+any value doesn't fit, such as error among numbers, render doesn't pick the
+column, and warns if it would have. Using the column for numbers or times, as
+in --y load, is then an error. Both messages give the first value that doesn't
+fit, and the --type that draws the others.
 
 Numbers in a column whose name ends in a unit, such as took_ms, size_mb or
-Duration (s), are durations or file sizes. In one named like ts_ms,
-created_at_ms or start_unix, they're times since 1970. --no-detect-types turns
-this off, and keeps text as text.
+Duration (s), are durations or file sizes. A rate, such as read_mb_s, stays a
+number. In a column named like ts_ms, created_at_ms or start_unix, numbers are
+Unix times, counted from 1970. --no-detect-types ignores units in names, and
+keeps text as text.
 
 If render reads a column wrongly, or as text, say what it holds with --type, as
 in --type took=ms,day=datetime. The types are:

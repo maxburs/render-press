@@ -21,10 +21,14 @@ differ by chart, with examples.
    on stdin, filtered to what the user asked about. A wide table, with a
    column for each series, works as it is; drop columns that aren't series,
    such as a total. Fix only what `render` can't: flatten nested records, and
-   count raw events per hour or day for a line chart. Don't convert what
-   `--type` can read, such as Unix times, text like `150ms` or bare
-   milliseconds: say what the columns hold, as in
-   `--type at=unix,ping=duration,took=ms`. `render --help` lists the types.
+   count raw events per hour or day for a line chart. Don't convert units or
+   Unix times: `render` reads them from names such as `took_ms`, `size_mb` and
+   `created_at_ms`. For other names, and text like `150ms`, say what the
+   columns hold, as in `--type at=unix,ping=duration,took=ms`.
+   `render --help` lists the types. Timelines and flame charts can't draw
+   offsets from the start of a run yet, so if `start_ms` holds those, add them
+   to the run's start time. If it holds Unix times, give
+   `--type start_ms=unix-ms`.
 2. To give the user a chart, always write a file with `--out`, in a scratch
    folder such as `/tmp` unless the user asks to keep it. You can't see the
    terminal, so don't draw inline. To read stdin, leave out the file name; `-`
@@ -49,9 +53,10 @@ differ by chart, with examples.
    and `--y-max` set its range, such as `--y-max 100` for a percentage, and
    `--y-log` draws it on a log scale, for values that span powers of 10, such
    as latencies. `--x-log` does the same for an x of numbers or durations.
-4. Look at the image if you can, then give the user its path. Pass on any
-   warnings from stderr: they say what the chart left out, and what in the
-   data could mislead.
+4. If a warning or an error suggests a fix, such as a `--type`, check it
+   against the data and rerun. Then look at the image if you can, give the
+   user its path, and pass on the warnings that are left: they say what the
+   chart left out, and what in the data could mislead.
 5. Only if it helps, such as when you give the user a command to rerun: the
    same command without `--out` draws the chart inline in iTerm2, kitty or VS
    Code's terminal. In Nushell, with the module set up, the commands take a
@@ -63,22 +68,29 @@ differ by chart, with examples.
 
 - Only these three charts. For a bar, pie, scatter or histogram chart, use
   another tool if you have one, or say that `render` can't draw it.
-- Times must be ISO 8601 text, such as `2026-01-02T10:00:00Z`, or Nushell
-  datetimes, unless `--type` says they're Unix times (`at=unix`) or times of
-  day (`at=datetime`, drawn on today's date).
+- Times can be ISO 8601 text, such as `2026-01-02T10:00:00Z` or `2026-01-02`,
+  Nushell datetimes, or Unix times named like `ts_ms`. For Unix times with
+  other names, give `--type at=unix` for seconds or `at=unix-ms` for
+  milliseconds. For times of day, give `--type at=datetime`, which draws them
+  on today's date. A month alone, such as `2026-01`, is read as text, with no
+  warning, so add a day: `2026-01-01`.
 - Times without an offset are drawn as written, so spans across a daylight
   saving change come out wrong. Keep offsets such as `Z` or `-07:00`: `render`
   draws those in the local time zone, the one `TZ` names or else the system's,
   so `TZ=UTC` gives UTC.
-- A line chart draws a number column such as `took_ms` as plain numbers
-  (`--y-max 2000`). With `--type took_ms=ms`, they're durations
-  (`--y-max 2sec`).
+- Numbers named with a unit, such as `took_ms`, are durations or file sizes,
+  so their range needs a unit too: `--y-max 2sec`. A bare `--y-max 2000` is
+  for plain numbers.
+- If the end of a name only looks like a unit, as in `temp_min` for a minimum,
+  give `--type temp_min=number`.
 - `--type` reads durations and sizes with one unit, such as `90s` or `4 MB`,
   but not `1m30s`, `5m` or the `4G` that `du -h` prints. Convert those
   first, to `90s`, `5min` and `4GiB`.
-- One word, such as `unavailable`, in a column of numbers or times makes the
-  whole column text (`render` warns if only a few values do this). Give the
-  column's type, as in `--type load=number`, to leave out just those values.
+- If a value doesn't fit its column, such as `error` among numbers, `render`
+  doesn't pick the column, and using it for numbers or times, as in
+  `--y load`, is an error. Give the column's type, as in `--type load=number`,
+  to leave out just those values. Empty cells, and words such as
+  `unavailable`, are gaps.
 - It draws at most 10 lines, 24 rows of timeline lanes and 64 rows of flame
   chart, and warns about what it left out. Filter or aggregate to show the
   rest.
