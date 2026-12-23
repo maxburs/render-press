@@ -33,9 +33,11 @@ Accepting this RFC means:
 6. **A filled shape in the scene,** for pie slices, which area charts will
    also use.
 
-The charts `render` draws now stay the same. The work starts once the flags
-from the [options RFC](../2026-12-20-chart-options/README.md) have landed,
-since these charts take them.
+The charts `render` draws now stay the same. The work starts once the
+flags from the [options RFC](../2026-12-20-chart-options/README.md) and the
+module from the [picking RFC](../2026-12-22-picking-columns/README.md) have
+landed, since these charts take the flags and pick their columns with the
+module.
 
 ## Why
 
@@ -82,7 +84,11 @@ kind, but kept in a column of text, so a category named `unknown` stays.
 Categories are the values of the x column. Series split each category's bar
 into one bar for each value of the `--by` columns, as series split a line
 chart into lines. Each bar is a value from the table: one row and measure.
-Bar and column charts pick columns in the same way, and `--help` would say:
+Unless a flag names its columns, each role is picked by rules in order of
+preference, written for the
+[picking RFC's](../2026-12-22-picking-columns/README.md) module, so
+`--explain` gives the reason for each column `render` picked itself. Bar and
+column charts pick columns in the same way, and `--help` would say:
 
 ```text
 How it picks columns, unless flags name them:
@@ -124,7 +130,9 @@ once real tasks show where they go wrong. In more detail:
   whose values never repeat, such as a file name or a message, can't be a
   series. Columns named like states are the exception, since their values
   come from a short list: in a small summary, each status code may show
-  only once.
+  only once. Series read their cells as written, as `--by` does, so a
+  `status` of codes with an `error` among them is still a series, and
+  `error` is one of its values.
 - **Columns named like states aren't measures,** even when they're numbers,
   such as HTTP status codes.
 - **A table is summarized if x and the series tell every row apart,** and a
@@ -161,6 +169,11 @@ once real tasks show where they go wrong. In more detail:
     group-by region --to-table | update items { get count | math sum } | rename region count
     jq 'group_by(.region) | map({region: .[0].region, count: map(.count) | add})'
   ```
+
+  The suggestion skips a column left out for bad values, since `--type` is
+  the fix there, not `--by`. With one bad date in `day, pipeline, runs`,
+  where pipelines repeat, x is `pipeline`, so the error suggests no `--by`
+  and ends with the warning that gives `--type day=datetime`.
 - **An empty category or series is a value of its own,** `(none)`, as in
   timelines. An empty measure draws no bar, and adds nothing to its stack.
 - **Measures that differ get their own panels,** as in line charts: those of
@@ -183,6 +196,18 @@ go on from there, and the test for events ignores a time it names. `--by`
 fixes the series, numbers included, and turns off the test for events.
 Either way, x and the series must still tell every row apart. `--y` fixes
 the measures.
+
+`--x` and `--by` don't fail on a bad value, as `--y` does: like the data
+types RFC's other flags that take text, they read a column with bad values
+as written, since any text can be a category. So one bad value in a column
+of dates or numbers that `--x` names makes every value text, drawn in the
+table's order rather than earliest or smallest first, with a warning that
+names it and gives the `--type` that puts the rest back in order:
+
+```text
+day is drawn as text, in the table's order: 1 value isn't a datetime, on
+line 4: 2026-13-45. To draw the rest by date: --type day=datetime
+```
 
 The summary line says what was picked, as for other charts: `barchart:
 x=pipeline, y=count, by=result, 12 rows`.
@@ -416,17 +441,22 @@ The area chart RFC will use the same flag and values, with `default` and
   missing value, can't be placed on an axis, so they're left out, with a
   warning that counts them, as a line chart leaves out rows without an x.
 - **A column that only its bad values keep from being picked is left
-  out,** with a warning that names a bad value, as the
-  [data types RFC](../2026-12-21-data-types/README.md#outcome) decides,
-  following the [principles](../../principles.md#surface-anything-odd).
+  out,** with a warning that names a bad value and the `--type` that keeps
+  the column, as the
+  [data types RFC](../2026-12-21-data-types/README.md#outcome) decides and
+  the [picking RFC](../2026-12-22-picking-columns/README.md#values-that-dont-fit)
+  builds, following the [principles](../../principles.md#surface-anything-odd).
   That's a column where more than half the values read as one kind, such
-  as `2026-13-45` among dates, or `about 40` among counts. It isn't drawn
+  as `2026-13-45` among dates, or `about 40` among counts. It isn't picked
   as text instead. So a bad date sends x on to the next column it would
   pick, and a bad count leaves that measure out. If that leaves no x or no
-  measure, the chart fails as it would without one, and the warning still
-  names the bad value. A column that a flag names fails instead, if it
-  can't be read as the kind its role needs, naming the bad value, as
-  `--y runs` does with `about 40`. Bad values in a column the chart
+  measure, the chart fails as it would without one, followed by the
+  warning. A measure that `--y` names fails instead, naming the bad value,
+  as `--y runs` does with `about 40`. The rules for series, and the columns
+  that `--x` and `--by` name, read cells as written, so they take a column
+  with bad values, `--x` with a warning; see
+  [Picking columns](#picking-columns). The rules for x don't, so x picked
+  by itself skips the column, as above. Bad values in a column the chart
   wouldn't pick anyway are ignored. Missing values aren't bad values: a
   row with no x is left out, as above, and a measure with no value draws
   no bar.
@@ -481,18 +511,21 @@ whose key goes on the right.
 
 - **`src/charts/barchart/`** plans and draws bar and column charts, and its
   plan records the direction. **`src/charts/piechart/`** plans and draws
-  pies. Picking x, the series and the measures, the test for a summarized
-  table and its error, ordering and the caps are shared, in
-  `src/plan/categories.rs`. The test for regular times moves from the line
-  chart to `src/plan/times.rs`, to be shared, and `src/plan/names.rs` gains
-  names of rates and averages. Whether a measure adds up is a new test, by
+  pies. The rules for picking x, the series and the measures, given to
+  `src/plan/pick.rs`, the test for a summarized table and its error,
+  ordering and the caps are shared, in `src/plan/categories.rs`. The test
+  for regular times moves from the line chart to `src/plan/times.rs`, as
+  the helper that says whether times are binned, unless the area chart's
+  pull request has moved it there first. `src/plan/names.rs` gains names
+  of rates and averages. Whether a measure adds up is a new test, by
   its kind and name: the line chart's `adds_up`, which takes durations,
   file sizes and whole numbers of zero or more, answers another question,
   whether its measures' totals can be ranked.
 - **The plan holds the bars' values,** already ordered and capped, so
   drawing needs no table. It also holds the options, as other plans do.
-  `--explain` lists the picks and why, why the table counts as summarized,
-  and what went into `(k others)`.
+  `--explain` says why each column was picked, in the `picked` line that
+  every chart gains from the picking RFC, and adds why the table counts as
+  summarized and what went into `(k others)`.
 - **The layout step can add warnings,** a first: a column chart's layout
   leaves out the columns that don't fit and says so. Its warnings are
   drawn under the chart and printed to stderr with the plan's.
@@ -541,8 +574,13 @@ whose key goes on the right.
   value. Bad values also get tests of their own: a bad date in the column
   x would be, which sends x on with a warning that names it; a bad count
   in a measure, which is left out with a warning; a bad value in a column
-  the chart wouldn't pick, which gets no warning; and a bad time in Home
-  Assistant's history, which still fails as events.
+  the chart wouldn't pick, which gets no warning; a bad time in Home
+  Assistant's history, which still fails as events; a bad date in the
+  column `--x` names, drawn as text in the table's order with a warning;
+  a `status` of codes with an `error`, which is still a series; and
+  `day, pipeline, runs` with a bad date and repeating pipelines, whose
+  error suggests no `--by` and ends with the warning that gives
+  `--type day=datetime`.
 - **The no-text-cut-off test** gains bar, column and pie cases with long
   category names, huge values, `(k others)`, 100 date columns and stacks,
   drawn at widths from 240 to 1,600 pixels. For the new charts it also
@@ -561,15 +599,24 @@ whose key goes on the right.
 
 ### Delivery
 
-Three pull requests, after the options flags land, each commit passing
-`tools/check.nu` with a GPT review, and each bringing the module, `--help`,
-the skill and the docs up to date for what it adds, and no more:
+Three pull requests, after the options flags and the
+[picking RFC's](../2026-12-22-picking-columns/README.md#delivery) pull
+request land, each commit passing `tools/check.nu` with a GPT review, and
+each bringing the module, `--help`, the skill and the docs up to date for
+what it adds, and no more:
 
 1. **Bar and column charts, side by side,** with panels and the options:
    the shared category planning and the tests of its picks first, then
    drawing.
 2. **Stacking,** `--kind`.
 3. **Pie charts:** the polygon shape, then the pie and its key.
+
+Bad values, percents and units read from names come with the
+[data types RFC's](../2026-12-21-data-types/README.md#delivery) pull
+requests, which are built at the same time. Until then every column's
+values fit its kind. So what needs a pull request here and one of theirs
+comes with whichever of the two merges second: the order warning for
+`--x`, the tests of bad values, and percents and units in what adds up.
 
 ## Room for later
 
@@ -769,3 +816,17 @@ and a column that a flag names fails if it can't be read as its role
 needs. One decision changed: `stacked100` now stretches each side of zero
 to 100%, as ggplot2 and Grafana do, instead of leaving values below zero
 out with a warning, though they can be drawn.
+
+After the [picking RFC](../2026-12-22-picking-columns/README.md) was
+accepted the same day, the picks were written as its rules, and the work
+starts once its pull request merges. Its `picked` line in `--explain` says
+why each column was picked, so this RFC's pull requests don't add that.
+The rules for series, and the columns that `--x` and `--by` name, now read
+cells as written, as the data types RFC's flags that take text do, so of
+the flags only `--y` still fails on a bad value. One decision
+was added: a bad value in a column of dates or numbers that `--x` names
+makes every value text, drawn in the table's order, with a warning that
+names it and gives the `--type` that puts the rest back in order. Failing,
+leaving out the row, and drawing with no warning were the other choices.
+The error's `--by` suggestion skips columns left out for bad values,
+since `--type` is the fix there.
