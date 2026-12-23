@@ -25,6 +25,10 @@ longer wanted.
   dashes, but has only 4, so a fifth measure looks like the first, and lone
   points, drawn as dots, have no dash at all. A number `--y-max` or `--y-log`
   puts every number in one panel, which makes this more likely.
+- A tiny duration such as `--y-min 1e-323ns` becomes 0 in a panel in seconds,
+  as a float can't hold it once converted.
+- An option's value that starts with a dash, as in `--title '-5%'`, fails with
+  a tip that doesn't work. `--title='-5%'` works.
 - A SIGTERM while `render` asks the terminal for its colors leaves the
   terminal in raw mode. Ctrl-C is fine: it arrives as a key, and is handled.
 - In iTerm2 on AC power, a chart's colors look a little different from the
