@@ -21,6 +21,16 @@ pub(crate) struct Area {
     pub(crate) bottom: f64,
 }
 
+#[cfg(test)]
+impl Area {
+    /// Whether the two overlap by more than a pixel each way, as a font's
+    /// lines can by less without touching.
+    pub(crate) fn overlaps(&self, other: &Area) -> bool {
+        self.right.min(other.right) - self.left.max(other.left) > 1.0
+            && self.bottom.min(other.bottom) - self.top.max(other.top) > 1.0
+    }
+}
+
 /// A line of text, placed: shortened with `…` to the room it had, with its
 /// anchor at `at`.
 #[derive(Debug, Clone, PartialEq)]
@@ -34,6 +44,23 @@ pub(crate) struct Label {
 }
 
 impl Label {
+    /// The texts drawn in a scene, as they were placed.
+    #[cfg(test)]
+    pub(crate) fn drawn(scene: &crate::kit::scene::Scene) -> Vec<Label> {
+        use crate::kit::scene::Shape;
+        let label = |shape: &Shape| match shape {
+            Shape::Text {
+                text,
+                at,
+                anchor,
+                size,
+                ..
+            } => Some(Label::new(text, *at, *anchor, *size, f64::INFINITY)),
+            _ => None,
+        };
+        scene.shapes.iter().filter_map(label).collect()
+    }
+
     /// `text` at `size`, shortened to at most `room` wide, with its
     /// `anchor` at `at`.
     pub(crate) fn new(text: &str, at: (f64, f64), anchor: Anchor, size: f64, room: f64) -> Label {

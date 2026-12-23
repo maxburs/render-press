@@ -104,7 +104,9 @@ impl XAxis {
         };
         let mut labels = Vec::new();
         // Leave room for the last tick label, which is centered on its tick.
-        for _ in 0..2 {
+        // Shortening the axis moves the tick by less, so it can take a few
+        // passes.
+        for _ in 0..12 {
             x.range = (left, right - fade);
             labels = ticks(&x);
             let overflow = labels.last().map_or(0.0, |(v, l)| {
@@ -205,7 +207,7 @@ pub(crate) fn nice_step(span: f64, count: usize) -> f64 {
 }
 
 /// The next round step below `step`: 5 after 10, 2 after 5, 1 after 2.
-fn finer(step: f64) -> f64 {
+pub(crate) fn finer(step: f64) -> f64 {
     let power = 10f64.powf(step.log10().floor());
     match (step / power).round() as u32 {
         5 => 2.0 * power,
@@ -521,13 +523,20 @@ pub(crate) fn format_number(v: f64, step: f64) -> String {
 
 /// Labels for the ticks `values`, `step` apart, that fit in `room` at
 /// `size` if they can: written out, or, if any is too wide for that, all
-/// in scientific notation, such as `2.5e60`.
+/// in scientific notation where it's shorter, such as `2.5e60`.
 pub(crate) fn number_labels(values: &[f64], step: f64, room: f64, size: f64) -> Vec<String> {
+    let widest =
+        |labels: &[String]| (labels.iter().map(|l| font::width(l, size))).fold(0.0, f64::max);
     let full: Vec<String> = values.iter().map(|&v| format_number(v, step)).collect();
-    if full.iter().all(|l| font::width(l, size) <= room) {
+    if widest(&full) <= room {
         return full;
     }
-    values.iter().map(|&v| scientific(v, step)).collect()
+    let short: Vec<String> = values.iter().map(|&v| scientific(v, step)).collect();
+    if widest(&short) < widest(&full) {
+        short
+    } else {
+        full
+    }
 }
 
 /// A number in scientific notation, with as many digits as `step` needs.

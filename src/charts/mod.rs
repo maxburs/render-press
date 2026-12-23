@@ -226,13 +226,12 @@ mod tests {
         }
     }
 
-    /// Every text drawn fits in the image, however narrow it is and however
-    /// long the names, titles and numbers it shows.
+    /// Every text drawn fits in the image and clear of the others, however
+    /// narrow it is and however long the names, titles and numbers it shows.
     #[test]
-    fn no_text_is_cut_off() {
+    fn no_text_is_cut_off_or_overlaps() {
         use crate::draw::layout::Label;
         use crate::draw::{Height, Theme};
-        use crate::kit::scene::{Shape, font};
 
         let long = "the_platform_that_each_user_was_using_when_they_first_signed_in";
         let lines = |by: &[&str]| {
@@ -268,6 +267,11 @@ mod tests {
                 lines(&[]),
             ),
             ("step,value\n1,-1.5e-7\n2,3e-7\n".to_owned(), lines(&[])),
+            // Only one time to put labels around.
+            (
+                "time,value\n2026-01-01T10:00:00Z,5\n".to_owned(),
+                lines(&[]),
+            ),
             (
                 format!(
                     "{long}_lane,{long}_start,{long}_end,{long}\n\
@@ -332,30 +336,21 @@ mod tests {
                     height: Height::Auto,
                 };
                 let scene = plan.scene(&style);
-                for shape in &scene.shapes {
-                    let Shape::Text {
-                        text,
-                        at,
-                        anchor,
-                        size,
-                        ..
-                    } = shape
-                    else {
-                        continue;
-                    };
-                    let label = Label {
-                        text: text.clone(),
-                        at: *at,
-                        anchor: *anchor,
-                        size: *size,
-                        width: font::width(text, *size),
-                    };
-                    let b = label.bounds();
+                let labels = Label::drawn(&scene);
+                for (i, label) in labels.iter().enumerate() {
+                    let (text, b) = (&label.text, label.bounds());
                     let inside = b.left >= 0.0
                         && b.top >= 0.0
                         && b.right <= scene.width
                         && b.bottom <= scene.height;
                     assert!(inside, "{text:?} is cut off at width {width}: {b:?}");
+                    for other in &labels[..i] {
+                        assert!(
+                            !b.overlaps(&other.bounds()),
+                            "{text:?} overlaps {:?} at width {width}: {b:?}",
+                            other.text
+                        );
+                    }
                 }
             }
         }

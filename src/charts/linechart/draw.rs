@@ -499,19 +499,21 @@ fn x_domain(plan: &LinePlan) -> (f64, f64) {
     }
     let pad = match plan.x {
         X::Datetime { .. } => DAY_MS / 2.0,
+        // Adding 1 to a number this large can leave it as it was.
+        _ if low.abs() > 1e15 => low.abs() / 10.0,
         _ => 1.0,
     };
     if low > high {
         (0.0, 2.0 * pad)
     } else if low == high {
-        (low - pad, high + pad)
+        ((low - pad).max(f64::MIN), (high + pad).min(f64::MAX))
     } else {
         (low, high)
     }
 }
 
-/// As many x ticks as fit without their labels touching. On a log scale,
-/// labels wider than `room` are in scientific notation.
+/// As many x ticks as fit without their labels touching. Numbers wider than
+/// `room` are in scientific notation.
 fn fit_ticks(plan: &LinePlan, x: Scale, room: f64) -> Vec<(f64, String)> {
     let (low, high) = x.domain;
     if x.log {
@@ -547,16 +549,20 @@ fn fit_ticks(plan: &LinePlan, x: Scale, room: f64) -> Vec<(f64, String)> {
                 if whole {
                     step = step.max(1.0);
                 }
-                axes::number_ticks(low, high, step)
-                    .into_iter()
-                    .map(|v| (v, axes::format_number(v, step)))
-                    .collect()
+                let mut ticks = axes::number_ticks(low, high, step);
+                if ticks.is_empty() {
+                    // The step is wider than the axis, so it can miss it.
+                    step = axes::finer(step);
+                    ticks = axes::number_ticks(low, high, step);
+                }
+                let labels = axes::number_labels(&ticks, step, room, FONT);
+                ticks.into_iter().zip(labels).collect()
             }
         }
     };
     let sample = match &plan.x {
         X::Datetime { format, .. } => font::width(&calendar.label(low as i64, format), FONT),
-        _ => font::width(&axes::format_number(high, 1.0), FONT),
+        _ => font::width(&axes::number_labels(&[high], 1.0, room, FONT)[0], FONT),
     };
     axes::fit_ticks(&x, sample, FONT, make)
 }
@@ -657,8 +663,176 @@ fn clip(
 
 #[cfg(test)]
 mod tests {
-    use super::clip;
-    use crate::draw::axes::Scale;
+    use super::*;
+    use crate::charts::linechart::{Flags, Quantity};
+    use crate::charts::{self, Plan, Request};
+    use crate::kit::scene::Shape;
+    use crate::plan::Options;
+
+    /// A random table and flags: a few rows of dates, times or numbers with
+    /// one to three measures or two series, some cells empty, and ranges that
+    /// end on a value.
+    fn random_chart(mut seed: u64) -> (String, Flags) {
+        let mut next = |below: u64| {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (seed >> 33) % below
+        };
+        let (rows, x, series) = (1 + next(10), next(8), next(3) == 0);
+        // Half of the sizes are too large to write out.
+        let (x, size) = (x % 4, if x < 4 { 1.5 } else { 1.5e98 });
+        let measures = if series { 1 } else { 1 + next(3) };
+        let scales: Vec<i32> = (0..measures).map(|_| next(10) as i32 - 3).collect();
+        let (irregular, negative) = (next(2) == 0, next(4) == 0);
+        let mut data = ["day", "time", "size", "step"][x as usize].to_owned();
+        for m in 0..measures {
+            data += &format!(",m{m}");
+        }
+        data += if series { ",team\n" } else { "\n" };
+        let (mut at, mut values) = (0, Vec::new());
+        for row in 0..rows {
+            at += if irregular { 1 + next(40) } else { 1 };
+            data += &match x {
+                0 => format!("2026-{:02}-{:02}", 1 + at / 28 % 12, 1 + at % 28),
+                1 => format!("2026-03-01T{:02}:{:02}:00Z", at / 60 % 24, at % 60),
+                2 => format!("{:e}", at as f64 * size),
+                _ => format!("{}", at * 1000),
+            };
+            for scale in &scales {
+                let size = next(1000) as f64 * 10f64.powi(*scale);
+                let value = if negative && next(2) == 0 {
+                    -size
+                } else {
+                    size
+                };
+                let empty = next(8) == 0;
+                data += &if empty {
+                    ",".to_owned()
+                } else {
+                    format!(",{value}")
+                };
+                if !empty {
+                    values.push(value);
+                }
+            }
+            data += match (series, row % 2) {
+                (false, _) => "\n",
+                (true, 0) => ",red\n",
+                (true, _) => ",blue\n",
+            };
+        }
+        let mut end = || match next(3) {
+            0 if !values.is_empty() => {
+                vec![Quantity::Number(values[next(values.len() as u64) as usize])]
+            }
+            _ => Vec::new(),
+        };
+        let (y_min, y_max) = (end(), end());
+        let flags = Flags {
+            y_min,
+            y_max,
+            y_log: next(3) == 0,
+            x_log: x >= 2 && next(3) == 0,
+            ..Default::default()
+        };
+        (data, flags)
+    }
+
+    /// How far `p` is from the line from `a` to `b`.
+    fn distance(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let length = dx * dx + dy * dy;
+        let t = if length == 0.0 {
+            0.0
+        } else {
+            (((p.0 - a.0) * dx + (p.1 - a.1) * dy) / length).clamp(0.0, 1.0)
+        };
+        (p.0 - a.0 - t * dx).hypot(p.1 - a.1 - t * dy)
+    }
+
+    #[test]
+    fn random_charts_label_their_axes_and_draw_every_point_in_range() {
+        // Numbers no shorter in scientific notation, and one x near the
+        // largest float.
+        let known = ["x,y\n1234567894.5,1\n1234567899,2\n", "x,y\n-1.7e308,5\n"];
+        let known = known.map(|data| (data.to_owned(), Flags::default()));
+        let mut drawn = 0;
+        // Making room for seed 1837's only x label takes several passes.
+        let seeds = (0..300).chain([1837]);
+        for (data, flags) in seeds.map(random_chart).chain(known) {
+            let table = crate::input::read(data.as_bytes()).unwrap();
+            let request = Request::Linechart(flags.clone());
+            // Some ranges are backwards, or have no value a log scale shows.
+            let Ok(Plan::Linechart(plan)) = charts::plan(table, &request, Options::default())
+            else {
+                continue;
+            };
+            drawn += 1;
+            for (width, height) in [
+                (240, Height::Auto),
+                (400, Height::AtMost(120)),
+                (800, Height::Auto),
+                (1600, Height::Fill(416)),
+            ] {
+                let theme = Theme::Light;
+                let style = Style {
+                    theme,
+                    width,
+                    height,
+                };
+                let about = format!("at width {width}, {flags:?}\n{data}");
+                let looks = Looks::new(&plan, theme);
+                let layout = layout(&plan, &looks, &[], &style, &theme::colors(theme));
+                assert!(!layout.axis.ticks.is_empty(), "no x labels: {about}");
+                for panel in &layout.panels {
+                    assert!(panel.ticks.len() >= 2, "too few y labels: {about}");
+                }
+                let scene = draw(&plan, &[], &style);
+                let labels = Label::drawn(&scene);
+                for (i, a) in labels.iter().enumerate() {
+                    for b in &labels[..i] {
+                        assert!(
+                            !a.bounds().overlaps(&b.bounds()),
+                            "{:?} overlaps {:?}: {about}",
+                            a.text,
+                            b.text
+                        );
+                    }
+                }
+                for line in &plan.lines {
+                    let panel = &layout.panels[looks.panel_of(line.measure).unwrap()];
+                    let (min, max) = plan.y_range(line.measure);
+                    let color = looks.color_of(line);
+                    for p in line.segments.iter().flatten().chain(&line.dots) {
+                        if min.is_some_and(|min| p[1] < min) || max.is_some_and(|max| p[1] > max) {
+                            continue;
+                        }
+                        let at = (layout.axis.x.map(p[0]), panel.y.map(p[1]));
+                        assert!(
+                            (0.0..=f64::from(width)).contains(&at.0)
+                                && (0.0..=scene.height).contains(&at.1),
+                            "{p:?} is off the image: {about}"
+                        );
+                        let shown = scene.shapes.iter().any(|shape| match shape {
+                            Shape::Dot {
+                                at: dot, color: c, ..
+                            } => *c == color && distance(at, *dot, *dot) < 1.0,
+                            Shape::Path {
+                                points, color: c, ..
+                            } => {
+                                *c == color
+                                    && points.windows(2).any(|w| distance(at, w[0], w[1]) < 1.0)
+                            }
+                            _ => false,
+                        });
+                        assert!(shown, "{p:?} isn't drawn: {about}");
+                    }
+                }
+            }
+        }
+        assert!(drawn > 200, "only {drawn} of the charts could be drawn");
+    }
 
     fn linear(a: f64, b: f64) -> f64 {
         b - a
