@@ -30,20 +30,20 @@ series, works as it is. Measures whose units or ranges differ get their own
 panels, which share the x axis. Irregular times, as from sensors that report
 on change, are drawn as steps.
 
---y-min and --y-max set a panel's range by the kind of its measures: a number,
-such as 100 or -5, sets the numbers' panel; a duration, such as 2sec or 500ms,
-the durations'; and a file size, such as 10MB or 2GiB, the file sizes'.
-Repeat them for more than one kind. A bare 0 sets every kind not given a value
-of its own. A --y-max with no unit, such as 2000, is for plain numbers, and
-puts them all in one panel. Numbers named with a unit, such as took_ms, are
-durations or file sizes, so they need one with a unit: --y-max 2000ms or
---y-max 2sec. Lines are cut where they leave the range; --verbose counts the
-points past it.
+--y-min and --y-max set the range of one kind of measure: a number, such as
+100 or -5, sets plain numbers'; a duration, such as 2sec or 500ms, durations';
+and a file size, such as 10MB or 2GiB, file sizes'. Repeat them for more than
+one kind. A bare 0 sets every kind not given a value of its own. A --y-max puts
+all measures of its kind in one panel, however far apart they are. Numbers
+named with a unit, such as took_ms, are durations or file sizes, so their range
+needs a unit too: --y-max 2000ms or --y-max 2sec. Lines are cut where they
+leave the range; --verbose counts the points past it.
 
 --y-log and --x-log draw an axis on a log scale, for values that span powers
-of 10. With --y-log, every panel but a bool's is on one, and the numbers share
-a panel. --x-log needs an x of numbers or durations. A log scale can't show
-values at or below 0, so they're left out, with a warning that counts them.
+of 10. With --y-log, every panel but a bool's is on one, and all measures of a
+kind share a panel. --x-log needs an x of numbers or durations. A log scale
+can't show values at or below 0, so they're left out, with a warning that
+counts them.
 
 Examples:
   render linechart daily-users.csv

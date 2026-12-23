@@ -199,11 +199,11 @@ impl Axes {
         (end(&self.y_min), end(&self.y_max))
     }
 
-    /// Whether every number shares a panel: a number `--y-max` sets each
-    /// one's top, and a log scale shows each one's size, which is what
-    /// splitting them by size gave them.
-    pub(crate) fn one_number_panel(&self) -> bool {
-        self.y_log || self.y_max.get(Kind::Number).is_some()
+    /// Whether every measure of a kind shares a panel: a `--y-max` for the
+    /// kind sets each one's top, and a log scale shows each one's size, which
+    /// is what splitting them by size gave them.
+    pub(crate) fn one_panel(&self, kind: Kind) -> bool {
+        self.y_log || self.y_max.get(kind).is_some()
     }
 
     /// Warnings about options that have nothing to apply to: a range end
@@ -722,7 +722,7 @@ mod tests {
             "--y-min 0 isn't above 0, as a log scale needs"
         );
         assert!(log(&[Number(0.5)], &[Number(2.0)]).is_ok());
-        // Numbers then share one panel.
-        assert!(log(&[], &[]).unwrap().one_number_panel());
+        // Measures of a kind then share one panel.
+        assert!(log(&[], &[]).unwrap().one_panel(Kind::Number));
     }
 }

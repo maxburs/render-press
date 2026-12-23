@@ -16,8 +16,8 @@ use super::{Error, Zone, names, report};
 
 /// The most lines drawn: series times measures.
 const MAX_LINES: usize = 10;
-/// Plain numbers share an axis when their largest values are within this
-/// factor of each other.
+/// Measures of a kind share an axis when their largest values are within
+/// this factor of each other.
 const SHARE_RATIO: f64 = 10.0;
 /// Why a measure past the line limit is ignored. The warning names these, so
 /// `--verbose` doesn't print them again.
@@ -957,17 +957,12 @@ fn axis_groups(
         .collect();
     let mut by_top: Vec<usize> = (0..y.len()).collect();
     by_top.sort_by(|&a, &b| tops[b].total_cmp(&tops[a]));
-    let one_number_panel = axes.one_number_panel();
     let mut groups: Vec<(Kind, f64, Vec<usize>)> = Vec::new();
     for m in by_top {
         let kind = measures[m].kind;
         // A measure that's all zero can share any axis of its kind.
         let shares = |g: &&mut (Kind, f64, Vec<usize>)| {
-            g.0 == kind
-                && (kind != Kind::Number
-                    || one_number_panel
-                    || tops[m] == 0.0
-                    || g.1 <= tops[m] * SHARE_RATIO)
+            g.0 == kind && (axes.one_panel(kind) || tops[m] == 0.0 || g.1 <= tops[m] * SHARE_RATIO)
         };
         match groups.iter_mut().find(shares) {
             Some(group) => group.2.push(m),

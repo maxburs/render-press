@@ -433,6 +433,26 @@ fn measures_more_than_ten_times_apart_get_their_own_panels() {
 }
 
 #[test]
+fn durations_far_apart_get_panels_in_their_own_units() {
+    let csv = "date,db_ms,job_s\n2026-01-01,40,90\n2026-01-02,55,110\n";
+    let plan = |y_max: &[Quantity]| {
+        let plan = explain(&plan_csv(csv, ranged(None, &[], y_max)).unwrap());
+        (plan["panels"].clone(), plan["units"].clone())
+    };
+    assert_eq!(
+        plan(&[]),
+        ("job_s | db_ms".into(), "db_ms: ms, job_s: s".into())
+    );
+    // The top given for durations is every one's.
+    assert_eq!(
+        plan(&[Quantity::Duration(60e9)]),
+        ("db_ms, job_s".into(), "db_ms: s, job_s: s".into())
+    );
+    // A number's isn't.
+    assert_eq!(plan(&[Quantity::Number(60.0)]).0, "job_s | db_ms");
+}
+
+#[test]
 fn durations_and_file_sizes_get_units() {
     let json = r#"{"render-press": "table", "columns": [
         {"name": "date", "type": "datetime"},
