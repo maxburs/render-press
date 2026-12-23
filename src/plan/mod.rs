@@ -9,6 +9,7 @@
 //! it back to be drawn. Its warnings come from what it holds, so they go
 //! wherever it goes and are drawn with it.
 
+pub(crate) mod axes;
 pub(crate) mod names;
 pub(crate) mod pick;
 pub(crate) mod report;
@@ -16,6 +17,7 @@ pub(crate) mod spans;
 pub(crate) mod times;
 pub(crate) mod typed;
 pub(crate) mod units;
+pub(crate) mod xy;
 
 use std::fmt;
 

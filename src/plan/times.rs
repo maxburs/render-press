@@ -1,4 +1,7 @@
-//! How a time axis is labeled, for every chart kind with one.
+//! How a time axis is labeled, for every chart kind with one, and whether
+//! times are evenly spaced.
+
+use std::collections::HashMap;
 
 use super::Zone;
 
@@ -38,4 +41,29 @@ pub(crate) fn local_warning(column: &str, count: usize, zone: Option<&Zone>) -> 
         "{column} has {count} {values} with no offset, read as {} time",
         zone.name()
     ))
+}
+
+/// The step of a regular grid that sorted, distinct times lie on, if they
+/// do: the most common step among the first 501, spanning no more than 1.25
+/// steps per time, with under a fifth of the grid missing.
+pub(crate) fn grid_step(times: &[i64]) -> Option<i64> {
+    if times.len() < 4 {
+        return None;
+    }
+    let mut counts: HashMap<i64, (usize, usize)> = HashMap::new();
+    for (i, w) in times[..times.len().min(501)].windows(2).enumerate() {
+        counts.entry(w[1] - w[0]).or_insert((0, i)).0 += 1;
+    }
+    // Ties go to the step seen first latest, as the prototype's sort did.
+    let (&step, _) = counts.iter().max_by_key(|(_, v)| **v)?;
+    let span = times[times.len() - 1] - times[0];
+    if span as f64 / step as f64 > times.len() as f64 * 1.25 {
+        return None;
+    }
+    if times.iter().any(|t| (t - times[0]) % step != 0) {
+        return None;
+    }
+    let grid = span / step + 1;
+    let missing = grid - times.len() as i64;
+    (missing as f64 <= grid as f64 / 5.0).then_some(step)
 }

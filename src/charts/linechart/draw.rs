@@ -1,8 +1,7 @@
 //! Draws a line chart plan: a legend, stacked panels that share the x axis,
 //! and the x axis under the last panel.
 
-use super::options::Axes;
-use super::plan::{Line, LinePlan, Measure, X};
+use super::plan::LinePlan;
 use crate::draw::axes::{self, Scale, XAxis};
 use crate::draw::layout::{Area, EDGE, LABEL_SHARE, Label};
 use crate::draw::legend::Legend;
@@ -13,8 +12,10 @@ use crate::draw::{Height, Style, Theme};
 use crate::kit::color::Rgb;
 use crate::kit::scene::font;
 use crate::kit::scene::{self as canvas, Anchor, Canvas, Scene};
+use crate::plan::axes::Axes;
 use crate::plan::times::DAY_MS;
 use crate::plan::units::Unit;
+use crate::plan::xy::{Line, Measure, X};
 use crate::plan::{Kind, Zone};
 
 /// Text size in CSS pixels.

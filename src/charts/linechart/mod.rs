@@ -1,5 +1,4 @@
 pub(crate) mod draw;
-pub(crate) mod options;
 pub(crate) mod plan;
 
 pub use crate::plan::units::Quantity;
@@ -10,8 +9,8 @@ use super::common::ChartOptions;
 use crate::draw::Style;
 use crate::kit::scene::Scene;
 use crate::plan::Error;
+use crate::plan::axes::Axes;
 use crate::plan::typed::TypedTable;
-use options::Axes;
 
 const HELP: &str = "\
 How it picks columns, unless flags name them:
