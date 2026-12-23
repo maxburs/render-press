@@ -15,6 +15,7 @@ pub(crate) mod legend;
 pub(crate) mod theme;
 pub(crate) mod title;
 pub(crate) mod warnings;
+pub(crate) mod xy;
 
 use std::str::FromStr;
 
