@@ -2,6 +2,8 @@ name: CI
 
 on:
   push:
+    # Only main, as a pull request already runs these checks on its branch.
+    branches: [main]
     # Docs-only changes can't break anything CI checks; README.md isn't
     # ignored, because the Nushell tests run its install steps.
     paths-ignore: ["docs/**"]
