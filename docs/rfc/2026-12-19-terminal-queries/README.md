@@ -332,7 +332,7 @@ back, and all 58 were read intact afterwards. `RENDER_NO_QUERIES=1` and
 small chart: 52 ms against 13 ms, and 8–56 ms over 10 pairs of runs of the
 release build. Two problems showed up. On AC power, a chart's colors look a
 little different from the same colors in iTerm2's text, as
-[ideas](../../ideas.md#known-problems) describes. And 4 lines typed during a
+[bugs](../../bugs.md) describes. And 4 lines typed during a
 loop of 20 charts were echoed 10 to 14 times in all, until `render` looked for
 waiting keys before switching to raw mode, as above: after that, 4 times, as
 with `RENDER_NO_QUERIES=1`.

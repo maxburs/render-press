@@ -1,42 +1,12 @@
 # Ideas
 
-Features we might build and the problems we know about. None of it is a
-plan: some ideas are speculative, and many may never be built. What we've
-decided to build is in the [backlog](./backlog.md). What `render` does today
-is in `render --help` and the [README](../README.md); what v0.1 set out to
-build is in its [RFC](./rfc/2026-12-13-first-release/README.md). Add ideas
-freely, and remove them once they move to the backlog, are built or are no
-longer wanted.
-
-## Known problems
-
-- The automatic `--by` can pick a column of numbers with a few words in it,
-  such as a sensor's `state` with `unavailable`, splitting the chart into
-  many lines. It warns, but shouldn't pick that column at all.
-- A timeline that reaches the year 9999, such as a placeholder end date, gets
-  about 80 overlapping year ticks.
-- The x axis writes numbers out in full, where the y axis switches to
-  scientific notation, so for huge numbers such as 1e60 it leaves out the
-  ticks whose labels don't fit, which on a narrow chart is all of them.
-- Numbers too far apart for a 64-bit float, such as −1e308 and 1e308 in one
-  column, overflow their axis's scale: a line chart draws the line, but no
-  ticks on that axis.
-- A line chart with series tells measures that share a panel apart by their
-  dashes, but has only 4, so a fifth measure looks like the first, and lone
-  points, drawn as dots, have no dash at all. A number `--y-max` or `--y-log`
-  puts every number in one panel, which makes this more likely.
-- A tiny duration such as `--y-min 1e-323ns` becomes 0 in a panel in seconds,
-  as a float can't hold it once converted.
-- An option's value that starts with a dash, as in `--title '-5%'`, fails with
-  a tip that doesn't work. `--title='-5%'` works.
-- A SIGTERM while `render` asks the terminal for its colors leaves the
-  terminal in raw mode. Ctrl-C is fine: it arrives as a key, and is handled.
-- In iTerm2 on AC power, a chart's colors look a little different from the
-  same palette colors in text: iTerm2 converts images from sRGB to the
-  display's colors, but draws text and backgrounds with the values it reports.
-  On a MacBook's P3 screen, a red, `#be5c5d`, showed as `#b16160` in a chart.
-  On battery they matched, probably because iTerm2 turns its GPU renderer off
-  there unless set otherwise.
+Features we might build. None of it is a plan: some ideas are speculative, and
+many may never be built. What we've decided to build is in the
+[backlog](./backlog.md), and what doesn't work as it should is in
+[bugs](./bugs.md). What `render` does today is in `render --help` and the
+[README](../README.md); what v0.1 set out to build is in its
+[RFC](./rfc/2026-12-13-first-release/README.md). Add ideas freely, and remove
+them once they move to the backlog, are built or are no longer wanted.
 
 ## Chart types
 

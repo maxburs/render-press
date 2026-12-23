@@ -13,7 +13,8 @@ unless the user asks you to.
 |---|---|
 | `docs/principles.md` | The outcomes we want for users, the design principles that lead to them, and examples from decisions made. Living. |
 | `docs/vision.md` | The example commands v0.1 worked towards. Frozen: don't update it. |
-| `docs/ideas.md` | Features we might build and the problems we know about. None is a commitment. Living. |
+| `docs/ideas.md` | Features we might build. None is a commitment. Living. |
+| `docs/bugs.md` | Bugs we know about and haven't fixed. Living. |
 | `docs/backlog.md` | The pull requests we've decided on and haven't merged, in order. Living. |
 | `docs/architecture.md` | A diagram of how a table becomes a chart. Living: update it in the change that adds, removes or moves a box or an arrow, so the change's diff shows the architecture before and after. |
 | `docs/research/YYYY-MM-DD-slug/` | One investigation: `README.md` with the findings, and optionally `prompt.md` (the questions asked), `reports/` (detailed sources) and `spikes/` (prototypes and experiments). |
@@ -39,6 +40,8 @@ unless the user asks you to.
   decisions it affects.
 - **Work goes from idea to RFC to backlog to pull request.**
   - *Idea:* anything we might build goes in [docs/ideas.md](docs/ideas.md).
+    A bug you don't fix right away goes in [docs/bugs.md](docs/bugs.md), and
+    comes out in the change that fixes it.
   - *RFC:* decides whether and how to build it. Small changes don't need one,
     nor a row in the backlog if they're built right away, and
     [Workflow](#workflow) says when they can go straight to main.

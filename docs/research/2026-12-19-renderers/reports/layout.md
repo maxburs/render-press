@@ -141,7 +141,7 @@ session records and commit messages show these:
 | **Flame chart rows cut** (2026-12-14) | planning cut deep levels, and rows had a minimum height | `6bf8ebc`: up to 64 rows, and rows without labels as thin as 5 px | no: a cap in planning and a row-height rule |
 | **Labels shortened, wrapped or left out when they'd have fit** | `font::width` used ab_glyph, which ignores Inter's GPOS kerning, so text measured wider than resvg draws it | `8da74bc`, on the branch `agents/measure-text-widths-with-harfrust`, not yet merged | no: an engine uses whatever measure function it's given |
 | **Long warnings cut with `…`** | by design: two lines per warning (`MAX_LINES`) | — | no |
-| **About 80 overlapping year ticks** to the year 9999 ([ideas.md](../../../ideas.md#known-problems)) | the coarsest time tick is 100 years | open | no: a tick rule |
+| **About 80 overlapping year ticks** to the year 9999 ([ideas.md, since fixed](https://github.com/maxburs/render-press/blob/b26d55b/docs/ideas.md#known-problems)) | the coarsest time tick is 100 years | open | no: a tick rule |
 | **Legend entries, panel titles, axis titles clipped** (found here) | drawn with no width to fit | open | it would give each one a width, but shortening it is still ours |
 
 I couldn't find a commit or session note about "bars getting cut off" other
