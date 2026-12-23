@@ -202,13 +202,14 @@ impl Given {
             _ => "into int",
         };
         // These don't fit whole numbers, so they need another type after.
-        let then = match self.reading {
-            Reading::Duration if declared == Kind::Datetime => Some("ns"),
-            Reading::Duration if declared == Kind::Filesize => Some("ms"),
-            Reading::Datetime if declared == Kind::Duration => Some("unix-ns"),
-            Reading::Datetime if declared == Kind::Filesize => Some("unix"),
+        let then = match (declared, self.reading) {
+            (Kind::Datetime, _) if to == Kind::Duration => Some("ns"),
+            (Kind::Duration, _) if to == Kind::Datetime => Some("unix-ns"),
+            (Kind::Filesize, Reading::Duration) => Some("ms"),
+            (Kind::Filesize, Reading::Datetime) => Some("unix"),
             _ => None,
         };
+        let then = then.filter(|name| !self.name.eq_ignore_ascii_case(name));
         let then = then.map(|name| {
             let flag = spelled(&self.column, name);
             format!(", then say what its numbers are, as in {flag}")

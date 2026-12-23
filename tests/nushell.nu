@@ -131,7 +131,8 @@ def tests [] {
         [[2sec 1..2] mixed]
         [[2sec ('150' | into glob)] duration]
         [[2026-01-02 1] mixed]
-        [[2sec [1 2]] nested]
+        [[2sec [1 2]] mixed]
+        [[1 [1 2]] nested]
       ] {
         # The name gives a unit only to numbers.
         let table = $case.values | enumerate | each {|r| {x: $r.index, y: $r.index, elapsed_ms: $r.item} }

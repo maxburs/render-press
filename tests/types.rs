@@ -575,8 +575,8 @@ fn a_type_nushell_gave_a_column_is_kept() {
     );
     // Text beside durations would fail to convert.
     assert_eq!(
-        given("duration", json!("unavailable"), "datetime"),
-        "--type value=datetime: value is a duration in Nushell\n\
+        given("duration", json!("unavailable"), "unix"),
+        "--type value=unix: value is a duration in Nushell\n\
          convert it first, for example with `update value { try { into int } }`, \
          then say what its numbers are, as in --type value=unix-ns"
     );
