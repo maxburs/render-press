@@ -576,6 +576,19 @@ fn points_past_the_range_are_counted_in_the_axis_unit() {
     let request = ranged(None, &[Quantity::Duration(1.23456e9)], &[]);
     let plan = plan_csv(TOOK, request).unwrap();
     assert_eq!(plan.info(), ["1 point of took below 1.235 s"]);
+    // Measures sharing a panel write an end alike, from all its points:
+    // 1.235 s would put b's point at 1.2347 s below it.
+    let both = r#"{"render-press": "table",
+      "columns": [{"name": "run", "type": "int"},
+        {"name": "a", "type": "duration"}, {"name": "b", "type": "duration"}],
+      "rows": [{"run": 1, "a": 1000000000, "b": 1000000000},
+        {"run": 2, "a": 2000000000, "b": 1234700000}]}"#;
+    let request = ranged(None, &[Quantity::Duration(1.23456e9)], &[]);
+    let plan = plan_csv(both, request).unwrap();
+    assert_eq!(
+        plan.info(),
+        ["1 point of a below 1.2346 s", "1 point of b below 1.2346 s"]
+    );
 }
 
 #[test]

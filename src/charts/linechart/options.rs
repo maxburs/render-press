@@ -300,9 +300,40 @@ pub(crate) fn ends_in_unit(
     ys: &[f64],
     unit: Option<Unit>,
 ) -> [Option<String>; 2] {
+    match unit {
+        Some(unit) => ends_in(ends, ys, unit, [unit, unit]),
+        None => ends.map(|end| end.map(exact)),
+    }
+}
+
+/// As `ends_in_unit`, for a log axis, which has no one unit: each end is in
+/// the unit that suits it, as a linear axis would pick for it, such as
+/// `4.722 min` for `283333333333` nanoseconds.
+pub(crate) fn ends_in_own_units(
+    ends: [Option<f64>; 2],
+    ys: &[f64],
+    unit: Option<Unit>,
+) -> [Option<String>; 2] {
     let Some(unit) = unit else {
         return ends.map(|end| end.map(exact));
     };
+    let own = |end: Option<f64>| {
+        end.map_or(unit, |v| {
+            let base = v.abs() * unit.size();
+            if Unit::DURATIONS.contains(&unit) {
+                Unit::for_duration(base)
+            } else {
+                Unit::for_filesize(base)
+            }
+        })
+    };
+    ends_in(ends, ys, unit, ends.map(own))
+}
+
+/// `ends` and `ys`, in `unit`, with each end written in its own unit in
+/// `to`. The written ends are checked against `ys` and each other in
+/// `unit`, and are written exactly in it where no rounding holds.
+fn ends_in(ends: [Option<f64>; 2], ys: &[f64], unit: Unit, to: [Unit; 2]) -> [Option<String>; 2] {
     // The points nearest each end: below `min` and not, then above `max`
     // and not.
     let mut nearest = [None::<f64>; 4];
@@ -326,6 +357,8 @@ pub(crate) fn ends_in_unit(
         }
     }
     let [below, from_min, above, to_max] = nearest;
+    // How many of `unit` each end's unit is.
+    let scale = to.map(|to| to.size() / unit.size());
     let digits = |v: f64, digits: i32| {
         if v == 0.0 || !(1e-6..1e15).contains(&v.abs()) {
             return exact(v);
@@ -338,10 +371,28 @@ pub(crate) fn ends_in_unit(
             fixed
         }
     };
+    // A written end read back in `unit`, by `Quantity::parse` where it's in
+    // another, as a flag's value would be.
+    let read = |i: usize, t: &str| -> Option<f64> {
+        if to[i] == unit {
+            return t.parse().ok();
+        }
+        let q = Quantity::parse(&format!("{t} {}", to[i].name())).ok()?;
+        Some(q.value() / unit.size())
+    };
     let true_of = |texts: &[Option<String>; 2]| {
-        let [low, high] = texts
-            .each_ref()
-            .map(|t| t.as_deref().and_then(|t| t.parse().ok()));
+        let mut back = [None::<f64>; 2];
+        for i in 0..2 {
+            if let (Some(text), Some(end)) = (&texts[i], ends[i]) {
+                // An end that isn't 0 mustn't read as 0, which isn't on a
+                // log axis.
+                match read(i, text) {
+                    Some(v) if v != 0.0 || end == 0.0 => back[i] = Some(v),
+                    _ => return false,
+                }
+            }
+        }
+        let [low, high] = back;
         let low_holds = low.is_none_or(|end: f64| {
             below.is_none_or(|v| v < end) && from_min.is_none_or(|v| v >= end)
         });
@@ -350,11 +401,15 @@ pub(crate) fn ends_in_unit(
         });
         low_holds && high_holds && low.zip(high).is_none_or(|(low, high)| low < high)
     };
-    let texts = (4..=17)
-        .map(|n| ends.map(|end| end.map(|v| digits(v, n))))
+    (4..=17)
+        .map(|n| std::array::from_fn(|i| ends[i].map(|v| digits(v / scale[i], n))))
         .find(true_of)
-        .unwrap_or_else(|| ends.map(|end| end.map(exact)));
-    texts.map(|text| text.map(|t| format!("{t} {}", unit.name())))
+        .map_or_else(
+            || ends.map(|end| end.map(|v| format!("{} {}", exact(v), unit.name()))),
+            |texts: [Option<String>; 2]| {
+                std::array::from_fn(|i| texts[i].as_ref().map(|t| format!("{t} {}", to[i].name())))
+            },
+        )
 }
 
 fn plural(kind: Kind) -> &'static str {
@@ -471,6 +526,38 @@ mod tests {
                 Some(Unit::Seconds)
             ),
             [None, Some("1.2344 s".to_owned())]
+        );
+        // A log axis has no one unit, so each end gets the one that suits
+        // it.
+        let ns = Some(Unit::Nanoseconds);
+        assert_eq!(
+            ends_in_own_units([None, Some(283_333_333_333.0)], &[3e11], ns),
+            [None, Some("4.722 min".to_owned())]
+        );
+        assert_eq!(
+            ends_in_own_units([Some(1e5), Some(7.2e12)], &[], ns),
+            [Some("0.1 ms".to_owned()), Some("2 h".to_owned())]
+        );
+        // Ends in different units still don't read the same, and are checked
+        // against the points in nanoseconds.
+        assert_eq!(
+            ends_in_own_units([Some(999_990_000.0), Some(1_000_100_000.0)], &[], ns),
+            [Some("999.99 ms".to_owned()), Some("1.0001 s".to_owned())]
+        );
+        let above = 9_000_000_000_000_001.0;
+        assert_eq!(
+            ends_in_own_units([Some(9_000_000_000_000_002.0), None], &[above], ns),
+            [Some("2500.0000000000005 h".to_owned()), None]
+        );
+        // Read back as a flag would be: `1.001 s` is 1,001,000,000 ns, which
+        // isn't above it.
+        assert_eq!(
+            ends_in_own_units([None, Some(1_000_990_000.0)], &[1e9, 1_001_000_000.0], ns),
+            [None, Some("1.00099 s".to_owned())]
+        );
+        assert_eq!(
+            ends_in_own_units([None, Some(1e-323)], &[1.0, 2.0], ns),
+            [None, Some("1e-323 ns".to_owned())]
         );
     }
 

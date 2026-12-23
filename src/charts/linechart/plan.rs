@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 
 use crate::charts::Report;
 use crate::charts::common::ChartOptions;
-use crate::charts::linechart::options::{Axes, ends_in_unit, text};
+use crate::charts::linechart::options::{Axes, ends_in_own_units, ends_in_unit};
 use crate::plan::columns::Columns;
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::times::{DAY_MS, time_format, zone_name};
@@ -915,23 +915,27 @@ impl LinePlan {
     /// For each measure and end, how many of its points lie past the end,
     /// such as `5 points of latency below 1 s`.
     fn clipped(&self) -> Vec<String> {
+        let ys = |m: usize| {
+            (self.lines.iter())
+                .filter(move |l| l.measure == m)
+                .flat_map(|l| l.segments.iter().flatten().chain(&l.dots))
+                .map(|p| p[1])
+        };
         let mut notes = Vec::new();
         for (m, measure) in self.y.iter().enumerate() {
             let (min, max) = self.y_range(m);
-            let ys: Vec<f64> = self
-                .lines
-                .iter()
-                .filter(|l| l.measure == m)
-                .flat_map(|l| l.segments.iter().flatten().chain(&l.dots))
-                .map(|p| p[1])
-                .collect();
-            let below = min.map_or(0, |end| ys.iter().filter(|&&v| v < end).count());
-            let above = max.map_or(0, |end| ys.iter().filter(|&&v| v > end).count());
-            // A log axis has no one unit, so its ends have their own.
+            let below = min.map_or(0, |end| ys(m).filter(|&v| v < end).count());
+            let above = max.map_or(0, |end| ys(m).filter(|&v| v > end).count());
+            // Written from every point of the panel, so its measures'
+            // notes give an end the same digits.
+            let panel: Vec<f64> = (self.panels.iter()).find(|p| p.contains(&m)).map_or_else(
+                || ys(m).collect(),
+                |p| p.iter().flat_map(|&n| ys(n)).collect(),
+            );
             let ends = if self.axes.y_log {
-                [min, max].map(|end| end.map(|v| text(measure.kind, v)))
+                ends_in_own_units([min, max], &panel, measure.unit)
             } else {
-                ends_in_unit([min, max], &ys, measure.unit)
+                ends_in_unit([min, max], &panel, measure.unit)
             };
             let counts = [("below", below), ("above", above)];
             for ((word, n), end) in counts.into_iter().zip(ends) {

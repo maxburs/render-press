@@ -374,7 +374,10 @@ a bare `0` works, empty titles, and long log durations labeled in seconds.
 - **Values in messages are written short.** Given ends are written in the
   largest unit that keeps them all exact to 3 decimals, such as `--y-min 130
   s isn't below --y-max 125 s`, not `2.1666666666666665 min`, or exactly in
-  nanoseconds or bytes where no unit does. The `--verbose` counts keep the
-  axis's unit, rounded to 4 significant digits, such as `above 2.083 min`,
-  or more where fewer would put a point on the other side of an end or
-  bring the two ends together.
+  nanoseconds or bytes where no unit does. In the `--verbose` counts, the
+  ends are in the axis's unit and rounded to 4 significant digits, such as
+  `above 2.083 min`. They get more digits where fewer would put any of the
+  panel's points on the other side of an end or bring the two ends
+  together, so measures that share a panel write an end alike. A log axis
+  has no one unit, so there each end is in the unit a linear axis would
+  pick for it.
