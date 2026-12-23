@@ -239,14 +239,17 @@ pub(crate) fn pick_times<R: SpanRole>(
     if duration_given && !pick.given(R::END).is_empty() {
         return Err(pick.fail("give --end or --duration, not both".to_owned()));
     }
-    let datetime = Rule::of(&[Kind::Datetime]);
+    let datetime = Rule::of(&[Kind::Datetime], "a datetime");
     let named_end = datetime
         .clone()
-        .named(names::is_end)
+        .named(names::is_end, "an end")
         .leaving(R::START, &datetime);
-    let duration = Rule::of(&[Kind::Duration, Kind::Number])
-        .unless_named(names::is_id)
-        .that(|c| unit_of(c).is_some());
+    let duration = Rule::of(
+        &[Kind::Duration, Kind::Number],
+        "a duration or a number named with its unit",
+    )
+    .unless_named(names::is_id)
+    .that(|c| unit_of(c).is_some());
     let end = if duration_given {
         None
     } else {
@@ -267,12 +270,12 @@ pub(crate) fn pick_times<R: SpanRole>(
     };
 
     let mut starts = vec![
-        datetime.clone().named(names::is_start),
-        datetime.clone().named(names::is_time),
+        datetime.clone().named(names::is_start, "a start"),
+        datetime.clone().named(names::is_time, "a time"),
         datetime.clone(),
     ];
     if matches!(ends, Ends::Changes) {
-        starts.insert(0, datetime.named(names::is_change));
+        starts.insert(0, datetime.named(names::is_change, "a change"));
     }
     Ok((pick.first(R::START, &starts), ends))
 }
@@ -288,8 +291,8 @@ fn unit_of(c: &TypedColumn) -> Option<f64> {
 
 /// A column named like a state, whose values color the spans.
 pub(crate) fn state<R>() -> Rule<R> {
-    Rule::of(&[Kind::String, Kind::Number, Kind::Bool])
-        .named(names::is_state)
+    Rule::of(&[Kind::String, Kind::Number, Kind::Bool], "a column")
+        .named(names::is_state, "a state")
         .unless_named(names::is_id)
 }
 

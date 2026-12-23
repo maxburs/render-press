@@ -17,6 +17,7 @@ expression: "snapshot(&fixture(\"synthetic/daily-users.csv\"))"
     "units": "",
     "types": "date: datetime, platform: string, release: number, active_users: number",
     "converted": "date, release, active_users",
+    "picked": "date (a datetime named like a time), platform (text that splits the lines), release (a measure), active_users (a measure)",
     "ignored": "",
     "panels": "active_users | release",
     "spacing": "every 1 day",

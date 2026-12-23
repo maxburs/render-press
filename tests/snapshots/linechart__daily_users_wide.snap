@@ -17,6 +17,7 @@ expression: "snapshot(&fixture(\"synthetic/daily-users-wide.json\"))"
     "units": "",
     "types": "date: datetime, web: number, mobile: number, desktop: number, tablet: number",
     "converted": "date",
+    "picked": "date (a datetime named like a time), web (a measure), mobile (a measure), desktop (a measure), tablet (a measure)",
     "ignored": "",
     "panels": "web, mobile, desktop, tablet",
     "spacing": "every 1 day",

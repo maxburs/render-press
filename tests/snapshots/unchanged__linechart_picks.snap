@@ -29,8 +29,8 @@ exit: 0
     "by": [],
     "columns": [
       {"column":"seen","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
-      {"column":"date","kind":"datetime","converted":true,"use":"x"},
-      {"column":"v","kind":"number","converted":true,"use":"y"}
+      {"column":"date","kind":"datetime","converted":true,"use":"x","picked":"a datetime named like a time"},
+      {"column":"v","kind":"number","converted":true,"use":"y","picked":"a measure"}
     ],
     "panels": [
       [0]
@@ -63,6 +63,7 @@ exit: 0
   "units": "",
   "types": "seen: datetime, date: datetime, v: number",
   "converted": "seen, date, v",
+  "picked": "date (a datetime named like a time), v (a measure)",
   "ignored": "seen (another datetime)",
   "panels": "v",
   "spacing": "too few times to check",
@@ -110,8 +111,8 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"v","kind":"number","converted":true,"use":"y"},
-      {"column":"seen","kind":"datetime","converted":true,"use":"x"},
+      {"column":"v","kind":"number","converted":true,"use":"y","picked":"a measure"},
+      {"column":"seen","kind":"datetime","converted":true,"use":"x","picked":"a datetime"},
       {"column":"due","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}}
     ],
     "panels": [
@@ -145,6 +146,7 @@ exit: 0
   "units": "",
   "types": "v: number, seen: datetime, due: datetime",
   "converted": "v, seen, due",
+  "picked": "v (a measure), seen (a datetime)",
   "ignored": "due (another datetime)",
   "panels": "v",
   "spacing": "too few times to check",
@@ -193,9 +195,9 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"step","kind":"number","converted":true,"use":"y"},
-      {"column":"v","kind":"number","converted":true,"use":"y"},
-      {"column":"seen","kind":"datetime","converted":true,"use":"x"}
+      {"column":"step","kind":"number","converted":true,"use":"y","picked":"a measure"},
+      {"column":"v","kind":"number","converted":true,"use":"y","picked":"a measure"},
+      {"column":"seen","kind":"datetime","converted":true,"use":"x","picked":"a datetime"}
     ],
     "panels": [
       [0,1]
@@ -229,6 +231,7 @@ exit: 0
   "units": "",
   "types": "step: number, v: number, seen: datetime",
   "converted": "step, v, seen",
+  "picked": "step (a measure), v (a measure), seen (a datetime)",
   "ignored": "",
   "panels": "step, v",
   "spacing": "too few times to check",
@@ -282,9 +285,9 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"load","kind":"number","converted":true,"use":"y"},
-      {"column":"step","kind":"number","converted":true,"use":"x"},
-      {"column":"v","kind":"number","converted":true,"use":"y"}
+      {"column":"load","kind":"number","converted":true,"use":"y","picked":"a measure"},
+      {"column":"step","kind":"number","converted":true,"use":"x","picked":"a sorted number or duration"},
+      {"column":"v","kind":"number","converted":true,"use":"y","picked":"a measure"}
     ],
     "panels": [
       [0,1]
@@ -316,6 +319,7 @@ exit: 0
   "units": "",
   "types": "load: number, step: number, v: number",
   "converted": "load, step, v",
+  "picked": "load (a measure), step (a sorted number or duration), v (a measure)",
   "ignored": "",
   "panels": "load, v",
   "spacing": "not checked",
@@ -369,8 +373,8 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"v","kind":"number","converted":true,"use":"y"},
-      {"column":"elapsed","kind":"duration","converted":false,"use":"x"}
+      {"column":"v","kind":"number","converted":true,"use":"y","picked":"a measure"},
+      {"column":"elapsed","kind":"duration","converted":false,"use":"x","picked":"a sorted number or duration"}
     ],
     "panels": [
       [0]
@@ -401,6 +405,7 @@ exit: 0
   "units": "elapsed: s",
   "types": "v: number, elapsed: duration",
   "converted": "v",
+  "picked": "v (a measure), elapsed (a sorted number or duration)",
   "ignored": "",
   "panels": "v",
   "spacing": "not checked",
@@ -447,8 +452,8 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"a","kind":"number","converted":true,"use":"y"},
-      {"column":"b","kind":"number","converted":true,"use":"y"}
+      {"column":"a","kind":"number","converted":true,"use":"y","picked":"a measure"},
+      {"column":"b","kind":"number","converted":true,"use":"y","picked":"a measure"}
     ],
     "panels": [
       [0,1]
@@ -480,6 +485,7 @@ exit: 0
   "units": "",
   "types": "a: number, b: number",
   "converted": "a, b",
+  "picked": "a (a measure), b (a measure)",
   "ignored": "",
   "panels": "a, b",
   "spacing": "not checked",
@@ -532,8 +538,8 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"size","kind":"filesize","converted":false,"use":"y"},
-      {"column":"v","kind":"number","converted":true,"use":"y"}
+      {"column":"size","kind":"filesize","converted":false,"use":"y","picked":"a measure"},
+      {"column":"v","kind":"number","converted":true,"use":"y","picked":"a measure"}
     ],
     "panels": [
       [0],
@@ -566,6 +572,7 @@ exit: 0
   "units": "size: kB",
   "types": "size: filesize, v: number",
   "converted": "v",
+  "picked": "size (a measure), v (a measure)",
   "ignored": "",
   "panels": "size | v",
   "spacing": "not checked",
@@ -617,7 +624,7 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"step","kind":"number","converted":true,"use":"y"}
+      {"column":"step","kind":"number","converted":true,"use":"y","picked":"a measure"}
     ],
     "panels": [
       [0]
@@ -648,6 +655,7 @@ exit: 0
   "units": "",
   "types": "step: number",
   "converted": "step",
+  "picked": "step (a measure)",
   "ignored": "",
   "panels": "step",
   "spacing": "not checked",
@@ -693,7 +701,7 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"step","kind":"number","converted":true,"use":"y"},
+      {"column":"step","kind":"number","converted":true,"use":"y","picked":"a measure"},
       {"column":"run_id","kind":"number","converted":true,"use":{"ignored":"named like an ID"}}
     ],
     "panels": [
@@ -725,6 +733,7 @@ exit: 0
   "units": "",
   "types": "step: number, run_id: number",
   "converted": "step, run_id",
+  "picked": "step (a measure)",
   "ignored": "run_id (named like an ID)",
   "panels": "step",
   "spacing": "not checked",
@@ -772,8 +781,8 @@ exit: 0
     "by": [],
     "columns": [
       {"column":"run_id","kind":"number","converted":true,"use":{"ignored":"named like an ID"}},
-      {"column":"step","kind":"number","converted":true,"use":"x"},
-      {"column":"v","kind":"number","converted":true,"use":"y"}
+      {"column":"step","kind":"number","converted":true,"use":"x","picked":"a sorted number or duration"},
+      {"column":"v","kind":"number","converted":true,"use":"y","picked":"a measure"}
     ],
     "panels": [
       [0]
@@ -804,6 +813,7 @@ exit: 0
   "units": "",
   "types": "run_id: number, step: number, v: number",
   "converted": "run_id, step, v",
+  "picked": "step (a sorted number or duration), v (a measure)",
   "ignored": "run_id (named like an ID)",
   "panels": "v",
   "spacing": "not checked",
@@ -849,7 +859,7 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"step","kind":"number","converted":true,"use":"y"},
+      {"column":"step","kind":"number","converted":true,"use":"y","picked":"a measure"},
       {"column":"up","kind":"bool","converted":true,"use":{"ignored":"a bool beside measures"}}
     ],
     "panels": [
@@ -881,6 +891,7 @@ exit: 0
   "units": "",
   "types": "step: number, up: bool",
   "converted": "step, up",
+  "picked": "step (a measure)",
   "ignored": "up (a bool beside measures)",
   "panels": "step",
   "spacing": "not checked",
@@ -929,9 +940,9 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"when_id","kind":"datetime","converted":true,"use":"x"},
-      {"column":"up","kind":"bool","converted":true,"use":"y"},
-      {"column":"ready_id","kind":"bool","converted":true,"use":"y"}
+      {"column":"when_id","kind":"datetime","converted":true,"use":"x","picked":"a datetime"},
+      {"column":"up","kind":"bool","converted":true,"use":"y","picked":"a bool"},
+      {"column":"ready_id","kind":"bool","converted":true,"use":"y","picked":"a bool"}
     ],
     "panels": [
       [0,1]
@@ -965,6 +976,7 @@ exit: 0
   "units": "",
   "types": "when_id: datetime, up: bool, ready_id: bool",
   "converted": "when_id, up, ready_id",
+  "picked": "when_id (a datetime), up (a bool), ready_id (a bool)",
   "ignored": "",
   "panels": "up, ready_id",
   "spacing": "too few times to check",
@@ -1019,9 +1031,9 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"a","kind":"number","converted":true,"use":"x"},
-      {"column":"b","kind":"number","converted":true,"use":"y"},
-      {"column":"t","kind":"duration","converted":false,"use":"y"},
+      {"column":"a","kind":"number","converted":true,"use":"x","picked":"a sorted number or duration"},
+      {"column":"b","kind":"number","converted":true,"use":"y","picked":"a measure"},
+      {"column":"t","kind":"duration","converted":false,"use":"y","picked":"a measure"},
       {"column":"key_id","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
       {"column":"env","kind":"string","converted":false,"use":{"ignored":"one value"}}
     ],
@@ -1056,6 +1068,7 @@ exit: 0
   "units": "t: ms",
   "types": "a: number, b: number, t: duration, key_id: string, env: string",
   "converted": "a, b",
+  "picked": "a (a sorted number or duration), b (a measure), t (a measure)",
   "ignored": "key_id (unique labels), env (one value)",
   "panels": "b | t",
   "spacing": "not checked",
@@ -1110,8 +1123,8 @@ exit: 0
     "by": ["a"],
     "columns": [
       {"column":"a","kind":"number","converted":true,"use":"by"},
-      {"column":"b","kind":"number","converted":true,"use":"x"},
-      {"column":"t","kind":"duration","converted":false,"use":"y"},
+      {"column":"b","kind":"number","converted":true,"use":"x","picked":"a sorted number or duration"},
+      {"column":"t","kind":"duration","converted":false,"use":"y","picked":"a measure"},
       {"column":"key_id","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
       {"column":"env","kind":"string","converted":false,"use":{"ignored":"one value"}}
     ],
@@ -1146,6 +1159,7 @@ exit: 0
   "units": "t: ms",
   "types": "a: number, b: number, t: duration, key_id: string, env: string",
   "converted": "a, b",
+  "picked": "b (a sorted number or duration), t (a measure)",
   "ignored": "key_id (unique labels), env (one value)",
   "panels": "t",
   "spacing": "not checked",
@@ -1209,10 +1223,10 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"date","kind":"datetime","converted":true,"use":"x","picked":"a datetime named like a time"},
       {"column":"run_id","kind":"number","converted":true,"use":{"ignored":"named like an ID"}},
-      {"column":"up","kind":"bool","converted":true,"use":"y"},
-      {"column":"ready","kind":"bool","converted":true,"use":"y"}
+      {"column":"up","kind":"bool","converted":true,"use":"y","picked":"a bool"},
+      {"column":"ready","kind":"bool","converted":true,"use":"y","picked":"a bool"}
     ],
     "panels": [
       [0,1]
@@ -1246,6 +1260,7 @@ exit: 0
   "units": "",
   "types": "date: datetime, run_id: number, up: bool, ready: bool",
   "converted": "date, run_id, up, ready",
+  "picked": "date (a datetime named like a time), up (a bool), ready (a bool)",
   "ignored": "run_id (named like an ID)",
   "panels": "up, ready",
   "spacing": "too few times to check",
@@ -1296,7 +1311,7 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"up","kind":"bool","converted":true,"use":"y"}
+      {"column":"up","kind":"bool","converted":true,"use":"y","picked":"a bool"}
     ],
     "panels": [
       [0]
@@ -1327,6 +1342,7 @@ exit: 0
   "units": "",
   "types": "up: bool",
   "converted": "up",
+  "picked": "up (a bool)",
   "ignored": "",
   "panels": "up",
   "spacing": "not checked",
@@ -1374,7 +1390,7 @@ exit: 0
     "by": [],
     "columns": [
       {"column":"step","kind":"number","converted":true,"use":"x"},
-      {"column":"up","kind":"bool","converted":true,"use":"y"}
+      {"column":"up","kind":"bool","converted":true,"use":"y","picked":"a bool"}
     ],
     "panels": [
       [0]
@@ -1405,6 +1421,7 @@ exit: 0
   "units": "",
   "types": "step: number, up: bool",
   "converted": "step, up",
+  "picked": "up (a bool)",
   "ignored": "",
   "panels": "up",
   "spacing": "not checked",
@@ -1470,7 +1487,7 @@ exit: 0
     "by": [],
     "columns": [
       {"column":"run_id","kind":"number","converted":true,"use":"x"},
-      {"column":"v","kind":"number","converted":true,"use":"y"}
+      {"column":"v","kind":"number","converted":true,"use":"y","picked":"a measure"}
     ],
     "panels": [
       [0]
@@ -1501,6 +1518,7 @@ exit: 0
   "units": "",
   "types": "run_id: number, v: number",
   "converted": "run_id, v",
+  "picked": "v (a measure)",
   "ignored": "",
   "panels": "v",
   "spacing": "not checked",
@@ -1547,7 +1565,7 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"step","kind":"number","converted":true,"use":"x"},
+      {"column":"step","kind":"number","converted":true,"use":"x","picked":"a sorted number or duration"},
       {"column":"v","kind":"number","converted":true,"use":"y"},
       {"column":"w","kind":"number","converted":true,"use":{"ignored":"not needed"}}
     ],
@@ -1580,6 +1598,7 @@ exit: 0
   "units": "",
   "types": "step: number, v: number, w: number",
   "converted": "step, v, w",
+  "picked": "step (a sorted number or duration)",
   "ignored": "w (not needed)",
   "panels": "v",
   "spacing": "not checked",
@@ -1657,6 +1676,7 @@ exit: 0
   "units": "",
   "types": "step: number, v: number",
   "converted": "step, v",
+  "picked": "",
   "ignored": "v (not needed)",
   "panels": "step",
   "spacing": "not checked",
@@ -1704,7 +1724,7 @@ exit: 0
     "by": [],
     "columns": [
       {"column":"step","kind":"number","converted":true,"use":"y"},
-      {"column":"v","kind":"number","converted":true,"use":"x"}
+      {"column":"v","kind":"number","converted":true,"use":"x","picked":"a sorted number or duration"}
     ],
     "panels": [
       [0]
@@ -1735,6 +1755,7 @@ exit: 0
   "units": "",
   "types": "step: number, v: number",
   "converted": "step, v",
+  "picked": "v (a sorted number or duration)",
   "ignored": "",
   "panels": "step",
   "spacing": "not checked",
@@ -1812,6 +1833,7 @@ exit: 0
   "units": "",
   "types": "step: number, run_id: number",
   "converted": "step, run_id",
+  "picked": "",
   "ignored": "step (not needed)",
   "panels": "run_id",
   "spacing": "not checked",
@@ -1858,7 +1880,7 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"step","kind":"number","converted":true,"use":"x"},
+      {"column":"step","kind":"number","converted":true,"use":"x","picked":"a sorted number or duration"},
       {"column":"v","kind":"number","converted":true,"use":{"ignored":"not needed"}},
       {"column":"up","kind":"bool","converted":true,"use":"y"}
     ],
@@ -1891,6 +1913,7 @@ exit: 0
   "units": "",
   "types": "step: number, v: number, up: bool",
   "converted": "step, v, up",
+  "picked": "step (a sorted number or duration)",
   "ignored": "v (not needed)",
   "panels": "up",
   "spacing": "not checked",
@@ -1968,6 +1991,7 @@ exit: 0
   "units": "",
   "types": "step: number, up: bool",
   "converted": "step, up",
+  "picked": "",
   "ignored": "step (not needed)",
   "panels": "up",
   "spacing": "not checked",
@@ -2050,6 +2074,7 @@ exit: 0
   "units": "t: s, n: kB",
   "types": "date: datetime, t: duration, n: filesize, b: bool",
   "converted": "date, b",
+  "picked": "",
   "ignored": "date (another datetime)",
   "panels": "n | b",
   "spacing": "not checked",
@@ -2103,7 +2128,7 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"date","kind":"datetime","converted":true,"use":"x","picked":"a datetime named like a time"},
       {"column":"t","kind":"duration","converted":false,"use":"y"},
       {"column":"n","kind":"filesize","converted":false,"use":"y"},
       {"column":"b","kind":"bool","converted":true,"use":{"ignored":"not needed"}}
@@ -2141,6 +2166,7 @@ exit: 0
   "units": "n: kB, t: s",
   "types": "date: datetime, t: duration, n: filesize, b: bool",
   "converted": "date, b",
+  "picked": "date (a datetime named like a time)",
   "ignored": "b (not needed)",
   "panels": "t | n",
   "spacing": "too few times to check",
@@ -2192,7 +2218,7 @@ exit: 0
     ],
     "by": ["status"],
     "columns": [
-      {"column":"step","kind":"number","converted":true,"use":"y"},
+      {"column":"step","kind":"number","converted":true,"use":"y","picked":"a measure"},
       {"column":"status","kind":"number","converted":true,"use":"by"}
     ],
     "panels": [
@@ -2225,6 +2251,7 @@ exit: 0
   "units": "",
   "types": "step: number, status: number",
   "converted": "step, status",
+  "picked": "step (a measure)",
   "ignored": "",
   "panels": "step",
   "spacing": "not checked",
@@ -2279,9 +2306,9 @@ exit: 0
     ],
     "by": ["status"],
     "columns": [
-      {"column":"step","kind":"number","converted":true,"use":"x"},
+      {"column":"step","kind":"number","converted":true,"use":"x","picked":"a sorted number or duration"},
       {"column":"status","kind":"number","converted":true,"use":"by"},
-      {"column":"v","kind":"number","converted":true,"use":"y"}
+      {"column":"v","kind":"number","converted":true,"use":"y","picked":"a measure"}
     ],
     "panels": [
       [0]
@@ -2313,6 +2340,7 @@ exit: 0
   "units": "",
   "types": "step: number, status: number, v: number",
   "converted": "step, status, v",
+  "picked": "step (a sorted number or duration), v (a measure)",
   "ignored": "",
   "panels": "v",
   "spacing": "not checked",
@@ -2366,7 +2394,7 @@ exit: 0
     ],
     "by": ["status"],
     "columns": [
-      {"column":"step","kind":"number","converted":true,"use":"y"},
+      {"column":"step","kind":"number","converted":true,"use":"y","picked":"a measure"},
       {"column":"status","kind":"number","converted":true,"use":"by"},
       {"column":"up","kind":"bool","converted":true,"use":{"ignored":"a bool beside measures"}}
     ],
@@ -2400,6 +2428,7 @@ exit: 0
   "units": "",
   "types": "step: number, status: number, up: bool",
   "converted": "step, status, up",
+  "picked": "step (a measure)",
   "ignored": "up (a bool beside measures)",
   "panels": "step",
   "spacing": "not checked",
@@ -2487,6 +2516,7 @@ exit: 0
   "units": "",
   "types": "step: number, status: number, up: bool",
   "converted": "step, status, up",
+  "picked": "",
   "ignored": "step (not needed)",
   "panels": "up",
   "spacing": "not checked",
@@ -2540,7 +2570,7 @@ exit: 0
     ],
     "by": ["run_id"],
     "columns": [
-      {"column":"step","kind":"number","converted":true,"use":"y"},
+      {"column":"step","kind":"number","converted":true,"use":"y","picked":"a measure"},
       {"column":"run_id","kind":"number","converted":true,"use":"by"}
     ],
     "panels": [
@@ -2573,6 +2603,7 @@ exit: 0
   "units": "",
   "types": "step: number, run_id: number",
   "converted": "step, run_id",
+  "picked": "step (a measure)",
   "ignored": "",
   "panels": "step",
   "spacing": "not checked",
@@ -2629,8 +2660,8 @@ exit: 0
     "by": ["date"],
     "columns": [
       {"column":"date","kind":"datetime","converted":true,"use":"by"},
-      {"column":"seen","kind":"datetime","converted":true,"use":"x"},
-      {"column":"v","kind":"number","converted":true,"use":"y"}
+      {"column":"seen","kind":"datetime","converted":true,"use":"x","picked":"a datetime"},
+      {"column":"v","kind":"number","converted":true,"use":"y","picked":"a measure"}
     ],
     "panels": [
       [0]
@@ -2663,6 +2694,7 @@ exit: 0
   "units": "",
   "types": "date: datetime, seen: datetime, v: number",
   "converted": "date, seen, v",
+  "picked": "seen (a datetime), v (a measure)",
   "ignored": "",
   "panels": "v",
   "spacing": "too few times to check",
@@ -2713,12 +2745,12 @@ exit: 0
     ],
     "by": ["region"],
     "columns": [
-      {"column":"date","kind":"datetime","converted":true,"use":"x"},
-      {"column":"region","kind":"string","converted":false,"use":"by"},
+      {"column":"date","kind":"datetime","converted":true,"use":"x","picked":"a datetime named like a time"},
+      {"column":"region","kind":"string","converted":false,"use":"by","picked":"text that splits the lines"},
       {"column":"zone","kind":"string","converted":false,"use":{"ignored":"doesn't split the lines further"}},
       {"column":"host","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
       {"column":"env","kind":"string","converted":false,"use":{"ignored":"one value"}},
-      {"column":"v","kind":"number","converted":true,"use":"y"}
+      {"column":"v","kind":"number","converted":true,"use":"y","picked":"a measure"}
     ],
     "panels": [
       [0]
@@ -2752,6 +2784,7 @@ exit: 0
   "units": "",
   "types": "date: datetime, region: string, zone: string, host: string, env: string, v: number",
   "converted": "date, v",
+  "picked": "date (a datetime named like a time), region (text that splits the lines), v (a measure)",
   "ignored": "zone (doesn't split the lines further), host (unique labels), env (one value)",
   "panels": "v",
   "spacing": "too few times to check",
@@ -2808,9 +2841,9 @@ exit: 0
     ],
     "by": ["device_id"],
     "columns": [
-      {"column":"date","kind":"datetime","converted":true,"use":"x"},
-      {"column":"device_id","kind":"string","converted":false,"use":"by"},
-      {"column":"v","kind":"number","converted":true,"use":"y"}
+      {"column":"date","kind":"datetime","converted":true,"use":"x","picked":"a datetime named like a time"},
+      {"column":"device_id","kind":"string","converted":false,"use":"by","picked":"text that splits the lines"},
+      {"column":"v","kind":"number","converted":true,"use":"y","picked":"a measure"}
     ],
     "panels": [
       [0]
@@ -2844,6 +2877,7 @@ exit: 0
   "units": "",
   "types": "date: datetime, device_id: string, v: number",
   "converted": "date, v",
+  "picked": "date (a datetime named like a time), device_id (text that splits the lines), v (a measure)",
   "ignored": "",
   "panels": "v",
   "spacing": "too few times to check",
@@ -2901,12 +2935,12 @@ exit: 0
     ],
     "by": ["zone"],
     "columns": [
-      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"date","kind":"datetime","converted":true,"use":"x","picked":"a datetime named like a time"},
       {"column":"region","kind":"string","converted":false,"use":{"ignored":"not needed"}},
       {"column":"zone","kind":"string","converted":false,"use":"by"},
       {"column":"host","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
       {"column":"env","kind":"string","converted":false,"use":{"ignored":"one value"}},
-      {"column":"v","kind":"number","converted":true,"use":"y"}
+      {"column":"v","kind":"number","converted":true,"use":"y","picked":"a measure"}
     ],
     "panels": [
       [0]
@@ -2940,6 +2974,7 @@ exit: 0
   "units": "",
   "types": "date: datetime, region: string, zone: string, host: string, env: string, v: number",
   "converted": "date, v",
+  "picked": "date (a datetime named like a time), v (a measure)",
   "ignored": "region (not needed), host (unique labels), env (one value)",
   "panels": "v",
   "spacing": "too few times to check",
@@ -2997,12 +3032,12 @@ exit: 0
     ],
     "by": ["region","env"],
     "columns": [
-      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"date","kind":"datetime","converted":true,"use":"x","picked":"a datetime named like a time"},
       {"column":"region","kind":"string","converted":false,"use":"by"},
       {"column":"zone","kind":"string","converted":false,"use":{"ignored":"not needed"}},
       {"column":"host","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
       {"column":"env","kind":"string","converted":false,"use":"by"},
-      {"column":"v","kind":"number","converted":true,"use":"y"}
+      {"column":"v","kind":"number","converted":true,"use":"y","picked":"a measure"}
     ],
     "panels": [
       [0]
@@ -3036,6 +3071,7 @@ exit: 0
   "units": "",
   "types": "date: datetime, region: string, zone: string, host: string, env: string, v: number",
   "converted": "date, v",
+  "picked": "date (a datetime named like a time), v (a measure)",
   "ignored": "zone (not needed), host (unique labels)",
   "panels": "v",
   "spacing": "too few times to check",
@@ -3093,8 +3129,8 @@ exit: 0
     ],
     "by": ["region"],
     "columns": [
-      {"column":"date","kind":"datetime","converted":true,"use":"x"},
-      {"column":"region","kind":"string","converted":false,"use":"by"},
+      {"column":"date","kind":"datetime","converted":true,"use":"x","picked":"a datetime named like a time"},
+      {"column":"region","kind":"string","converted":false,"use":"by","picked":"text that splits the lines"},
       {"column":"zone","kind":"string","converted":false,"use":{"ignored":"doesn't split the lines further"}},
       {"column":"host","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
       {"column":"env","kind":"string","converted":false,"use":{"ignored":"one value"}},
@@ -3132,6 +3168,7 @@ exit: 0
   "units": "",
   "types": "date: datetime, region: string, zone: string, host: string, env: string, v: number",
   "converted": "date, v",
+  "picked": "date (a datetime named like a time), region (text that splits the lines)",
   "ignored": "zone (doesn't split the lines further), host (unique labels), env (one value)",
   "panels": "v",
   "spacing": "too few times to check",
@@ -3186,14 +3223,14 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"date","kind":"datetime","converted":true,"use":"x","picked":"a datetime named like a time"},
       {"column":"tags","kind":"nested","converted":false,"use":{"ignored":"nested"}},
       {"column":"code","kind":"mixed","converted":false,"use":{"ignored":"mixed"}},
       {"column":"note","kind":"empty","converted":false,"use":{"ignored":"empty"}},
       {"column":"run_id","kind":"number","converted":false,"use":{"ignored":"named like an ID"}},
       {"column":"due","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
       {"column":"up","kind":"bool","converted":false,"use":{"ignored":"a bool beside measures"}},
-      {"column":"v","kind":"number","converted":false,"use":"y"}
+      {"column":"v","kind":"number","converted":false,"use":"y","picked":"a measure"}
     ],
     "panels": [
       [0]
@@ -3226,6 +3263,7 @@ exit: 0
   "units": "",
   "types": "date: datetime, tags: nested, code: mixed, note: empty, run_id: number, due: datetime, up: bool, v: number",
   "converted": "date, due",
+  "picked": "date (a datetime named like a time), v (a measure)",
   "ignored": "tags (nested), code (mixed), note (empty), run_id (named like an ID), due (another datetime), up (a bool beside measures)",
   "panels": "v",
   "spacing": "too few times to check",
@@ -3312,6 +3350,7 @@ exit: 0
   "units": "",
   "types": "date: datetime, tags: nested, code: mixed, note: empty, run_id: number, due: datetime, up: bool, v: number",
   "converted": "date, due",
+  "picked": "",
   "ignored": "tags (nested), code (mixed), run_id (named like an ID), due (another datetime), up (not needed)",
   "panels": "v",
   "spacing": "too few times to check",
@@ -3359,14 +3398,14 @@ exit: 0
     ],
     "by": ["tags"],
     "columns": [
-      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"date","kind":"datetime","converted":true,"use":"x","picked":"a datetime named like a time"},
       {"column":"tags","kind":"nested","converted":false,"use":"by"},
       {"column":"code","kind":"mixed","converted":false,"use":{"ignored":"mixed"}},
       {"column":"note","kind":"empty","converted":false,"use":{"ignored":"empty"}},
       {"column":"run_id","kind":"number","converted":false,"use":{"ignored":"named like an ID"}},
       {"column":"due","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
       {"column":"up","kind":"bool","converted":false,"use":{"ignored":"a bool beside measures"}},
-      {"column":"v","kind":"number","converted":false,"use":"y"}
+      {"column":"v","kind":"number","converted":false,"use":"y","picked":"a measure"}
     ],
     "panels": [
       [0]
@@ -3400,6 +3439,7 @@ exit: 0
   "units": "",
   "types": "date: datetime, tags: nested, code: mixed, note: empty, run_id: number, due: datetime, up: bool, v: number",
   "converted": "date, due",
+  "picked": "date (a datetime named like a time), v (a measure)",
   "ignored": "code (mixed), note (empty), run_id (named like an ID), due (another datetime), up (a bool beside measures)",
   "panels": "v",
   "spacing": "too few times to check",
@@ -3464,19 +3504,19 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"date","kind":"datetime","converted":true,"use":"x","picked":"a datetime named like a time"},
       {"column":"a","kind":"number","converted":true,"use":{"ignored":"over the line limit"}},
       {"column":"b","kind":"number","converted":true,"use":{"ignored":"over the line limit"}},
-      {"column":"c","kind":"number","converted":true,"use":"y"},
-      {"column":"d","kind":"number","converted":true,"use":"y"},
-      {"column":"e","kind":"number","converted":true,"use":"y"},
-      {"column":"f","kind":"number","converted":true,"use":"y"},
-      {"column":"g","kind":"number","converted":true,"use":"y"},
-      {"column":"h","kind":"number","converted":true,"use":"y"},
-      {"column":"i","kind":"number","converted":true,"use":"y"},
-      {"column":"j","kind":"number","converted":true,"use":"y"},
-      {"column":"k","kind":"number","converted":true,"use":"y"},
-      {"column":"l","kind":"number","converted":true,"use":"y"}
+      {"column":"c","kind":"number","converted":true,"use":"y","picked":"a measure"},
+      {"column":"d","kind":"number","converted":true,"use":"y","picked":"a measure"},
+      {"column":"e","kind":"number","converted":true,"use":"y","picked":"a measure"},
+      {"column":"f","kind":"number","converted":true,"use":"y","picked":"a measure"},
+      {"column":"g","kind":"number","converted":true,"use":"y","picked":"a measure"},
+      {"column":"h","kind":"number","converted":true,"use":"y","picked":"a measure"},
+      {"column":"i","kind":"number","converted":true,"use":"y","picked":"a measure"},
+      {"column":"j","kind":"number","converted":true,"use":"y","picked":"a measure"},
+      {"column":"k","kind":"number","converted":true,"use":"y","picked":"a measure"},
+      {"column":"l","kind":"number","converted":true,"use":"y","picked":"a measure"}
     ],
     "panels": [
       [0,1,2,3,4,5,6,7,8,9]
@@ -3518,6 +3558,7 @@ exit: 0
   "units": "",
   "types": "date: datetime, a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number",
   "converted": "date, a, b, c, d, e, f, g, h, i, j, k, l",
+  "picked": "date (a datetime named like a time), c (a measure), d (a measure), e (a measure), f (a measure), g (a measure), h (a measure), i (a measure), j (a measure), k (a measure), l (a measure)",
   "ignored": "a (over the line limit), b (over the line limit)",
   "panels": "c, d, e, f, g, h, i, j, k, l",
   "spacing": "too few times to check",
@@ -3628,7 +3669,7 @@ exit: 0
     ],
     "by": [],
     "columns": [
-      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"date","kind":"datetime","converted":true,"use":"x","picked":"a datetime named like a time"},
       {"column":"a","kind":"number","converted":true,"use":{"ignored":"over the line limit"}},
       {"column":"b","kind":"number","converted":true,"use":"y"},
       {"column":"c","kind":"number","converted":true,"use":"y"},
@@ -3682,6 +3723,7 @@ exit: 0
   "units": "",
   "types": "date: datetime, a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number",
   "converted": "date, a, b, c, d, e, f, g, h, i, j, k, l",
+  "picked": "date (a datetime named like a time)",
   "ignored": "a (over the line limit), l (not needed)",
   "panels": "b, c, d, e, f, g, h, i, j, k",
   "spacing": "too few times to check",

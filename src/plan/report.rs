@@ -27,17 +27,21 @@ pub(crate) struct ColumnUse<R> {
     pub(crate) converted: bool,
     #[serde(rename = "use")]
     pub(crate) role: R,
+    /// Why it was picked for its role, unless a flag named it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) picked: Option<String>,
     #[serde(default, skip_serializing_if = "Caveats::is_empty")]
     pub(crate) caveats: Caveats,
 }
 
 impl<R> ColumnUse<R> {
-    pub(crate) fn new(c: &TypedColumn, role: R) -> Self {
+    pub(crate) fn new(c: &TypedColumn, role: R, picked: Option<String>) -> Self {
         ColumnUse {
             column: c.name.clone(),
             kind: c.kind,
             converted: c.converted,
             role,
+            picked,
             caveats: c.caveats.clone(),
         }
     }
@@ -62,8 +66,8 @@ pub(crate) fn ignored_info<R: Role>(columns: &[ColumnUse<R>], unless: &[&str]) -
     (!names.is_empty()).then(|| format!("ignored: {}", names.join(", ")))
 }
 
-/// Adds the columns' types, those converted from text, and those ignored,
-/// to `--explain`'s output.
+/// Adds the columns' types, those converted from text, those picked without
+/// a flag, and those ignored, to `--explain`'s output.
 pub(crate) fn explain_columns<R: Role>(out: &mut Map<String, Value>, columns: &[ColumnUse<R>]) {
     let join = |items: Vec<String>| items.join(", ");
     let types = columns
@@ -75,13 +79,13 @@ pub(crate) fn explain_columns<R: Role>(out: &mut Map<String, Value>, columns: &[
         "converted".into(),
         json!(join(converted.map(|c| c.column.clone()).collect())),
     );
+    let reason = |(column, why): (&str, &str)| format!("{column} ({why})");
+    let picked = columns
+        .iter()
+        .filter_map(|c| Some((c.column.as_str(), c.picked.as_deref()?)));
+    out.insert("picked".into(), json!(join(picked.map(reason).collect())));
     let ignored = ignored(columns).into_iter();
-    out.insert(
-        "ignored".into(),
-        json!(join(
-            ignored.map(|(c, why)| format!("{c} ({why})")).collect()
-        )),
-    );
+    out.insert("ignored".into(), json!(join(ignored.map(reason).collect())));
 }
 
 /// The warnings every chart starts with, in this order: what reading the

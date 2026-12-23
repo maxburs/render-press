@@ -39,7 +39,8 @@ exit: 0
         "column": "type",
         "kind": "string",
         "converted": false,
-        "use": "by"
+        "use": "by",
+        "picked": "text whose values repeat"
       },
       {
         "column": "name",
@@ -53,19 +54,22 @@ exit: 0
         "column": "started_at",
         "kind": "datetime",
         "converted": true,
-        "use": "start"
+        "use": "start",
+        "picked": "a datetime named like a start"
       },
       {
         "column": "finished_at",
         "kind": "datetime",
         "converted": true,
-        "use": "end"
+        "use": "end",
+        "picked": "a datetime named like an end"
       },
       {
         "column": "result",
         "kind": "string",
         "converted": false,
-        "use": "color"
+        "use": "color",
+        "picked": "a column named like a state"
       }
     ],
     "zone": {
@@ -308,6 +312,7 @@ exit: 0
   "time_labels": "%H:%M",
   "types": "id: number, parent_id: number, type: string, name: string, started_at: datetime, finished_at: datetime, result: string",
   "converted": "started_at, finished_at",
+  "picked": "type (text whose values repeat), started_at (a datetime named like a start), finished_at (a datetime named like an end), result (a column named like a state)",
   "ignored": "id (named like an ID), parent_id (named like an ID), name (not needed)",
   "lanes": [
     {

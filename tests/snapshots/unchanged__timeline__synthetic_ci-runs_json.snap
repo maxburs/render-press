@@ -31,7 +31,8 @@ exit: 0
         "column": "pipeline",
         "kind": "string",
         "converted": false,
-        "use": "by"
+        "use": "by",
+        "picked": "text whose values repeat"
       },
       {
         "column": "branch",
@@ -45,13 +46,15 @@ exit: 0
         "column": "started_at",
         "kind": "datetime",
         "converted": true,
-        "use": "start"
+        "use": "start",
+        "picked": "a datetime named like a start"
       },
       {
         "column": "finished_at",
         "kind": "datetime",
         "converted": true,
-        "use": "end"
+        "use": "end",
+        "picked": "a datetime named like an end"
       },
       {
         "column": "duration_s",
@@ -65,7 +68,8 @@ exit: 0
         "column": "result",
         "kind": "string",
         "converted": false,
-        "use": "color"
+        "use": "color",
+        "picked": "a column named like a state"
       },
       {
         "column": "trigger",
@@ -6979,6 +6983,7 @@ exit: 0
   "time_labels": "%b %d",
   "types": "run_id: number, pipeline: string, branch: string, started_at: datetime, finished_at: datetime, duration_s: number, result: string, trigger: string",
   "converted": "started_at, finished_at",
+  "picked": "pipeline (text whose values repeat), started_at (a datetime named like a start), finished_at (a datetime named like an end), result (a column named like a state)",
   "ignored": "run_id (named like an ID), branch (not needed), duration_s (not needed), trigger (not needed)",
   "lanes": [
     {

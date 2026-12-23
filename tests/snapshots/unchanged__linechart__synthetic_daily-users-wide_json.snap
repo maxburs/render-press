@@ -46,31 +46,36 @@ exit: 0
         "column": "date",
         "kind": "datetime",
         "converted": true,
-        "use": "x"
+        "use": "x",
+        "picked": "a datetime named like a time"
       },
       {
         "column": "web",
         "kind": "number",
         "converted": false,
-        "use": "y"
+        "use": "y",
+        "picked": "a measure"
       },
       {
         "column": "mobile",
         "kind": "number",
         "converted": false,
-        "use": "y"
+        "use": "y",
+        "picked": "a measure"
       },
       {
         "column": "desktop",
         "kind": "number",
         "converted": false,
-        "use": "y"
+        "use": "y",
+        "picked": "a measure"
       },
       {
         "column": "tablet",
         "kind": "number",
         "converted": false,
-        "use": "y"
+        "use": "y",
+        "picked": "a measure"
       }
     ],
     "panels": [
@@ -505,6 +510,7 @@ exit: 0
   "units": "",
   "types": "date: datetime, web: number, mobile: number, desktop: number, tablet: number",
   "converted": "date",
+  "picked": "date (a datetime named like a time), web (a measure), mobile (a measure), desktop (a measure), tablet (a measure)",
   "ignored": "",
   "panels": "web, mobile, desktop, tablet",
   "spacing": "every 1 day",

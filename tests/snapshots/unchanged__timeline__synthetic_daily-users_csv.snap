@@ -22,13 +22,15 @@ exit: 0
         "column": "date",
         "kind": "datetime",
         "converted": true,
-        "use": "start"
+        "use": "start",
+        "picked": "a datetime named like a time"
       },
       {
         "column": "platform",
         "kind": "string",
         "converted": false,
-        "use": "color"
+        "use": "color",
+        "picked": "text that differs within a lane"
       },
       {
         "column": "release",
@@ -95,6 +97,7 @@ exit: 0
   "time_labels": "%b %d",
   "types": "date: datetime, platform: string, release: number, active_users: number",
   "converted": "date, release, active_users",
+  "picked": "date (a datetime named like a time), platform (text that differs within a lane)",
   "ignored": "release (not needed), active_users (not needed)",
   "lanes": [
     {

@@ -408,3 +408,21 @@ The decisions:
   makes the column text, drawn in the table's order, with a warning. Failing,
   and leaving out the row, were the other choices: `--type day=datetime`
   already leaves it out.
+
+Three things were settled while building it. The first and last add to the
+changes in output above:
+
+- **A line chart whose `--by` names a number may change even where it
+  didn't fail.** x takes a sorted number or duration only if that leaves a
+  measure for y, and the one `--by` names no longer counts. In a table of a
+  sorted `step`, a numeric `status` and a bool `up`, `--by status` drew `up`
+  against `step`. It now draws `step` against the row number, and `--x step`
+  brings back the old chart. Keeping it would have taken an exception for
+  bools, one more rule to explain. Where x becomes the row number, `--x-log`
+  now fails, as row numbers have no log scale.
+- **The plan stores why each column was picked,** in `picked` beside the
+  column's `use`. `--explain` only prints it, as it does the reasons for
+  ignoring a column. The field is optional, so older saved plans still draw.
+- **Columns are told apart by position, not name,** as two can share one.
+  Before, when a line chart left out a column for being over the line limit,
+  `--explain` gave any other column of that name the same reason.

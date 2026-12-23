@@ -55,12 +55,10 @@ pub(super) fn choose(cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Error
 /// match, or else a path.
 fn choose_nesting(pick: &mut Picker<Role>, cols: &[TypedColumn]) -> Result<Nesting, Error> {
     let name_of = |i: usize| cols[i].name.as_str();
-    let ids = pick.matching(&Rule::of(&[
-        Kind::Empty,
-        Kind::Number,
-        Kind::String,
-        Kind::Mixed,
-    ]));
+    let ids = pick.matching(&Rule::of(
+        &[Kind::Empty, Kind::Number, Kind::String, Kind::Mixed],
+        "an ID",
+    ));
     let id_for = |parent: usize| {
         let ids = || ids.iter().copied().filter(|&i| i != parent);
         ids()
@@ -94,7 +92,7 @@ fn choose_nesting(pick: &mut Picker<Role>, cols: &[TypedColumn]) -> Result<Nesti
     } else if let Some(pair) = parents().find_map(|parent| Some((id_for(parent)?, parent))) {
         pair
     } else {
-        let path = Rule::of(&[Kind::String, Kind::Nested]).named(is_path);
+        let path = Rule::of(&[Kind::String, Kind::Nested], "a column").named(is_path, "a path");
         return pick.first(Role::Path, &[path]).map(Nesting::Path).ok_or_else(|| {
             pick.fail(
                 "nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline"
@@ -103,10 +101,19 @@ fn choose_nesting(pick: &mut Picker<Role>, cols: &[TypedColumn]) -> Result<Nesti
         });
     };
     if id_given.is_none() {
-        pick.take(Role::Id, id);
+        let why = if is_parent_of(name_of(parent), name_of(id)) {
+            format!("an ID whose name matches {}", name_of(parent))
+        } else {
+            "a column named like an ID".to_owned()
+        };
+        pick.take(Role::Id, id, why);
     }
     if parent_given.is_none() {
-        pick.take(Role::Parent, parent);
+        pick.take(
+            Role::Parent,
+            parent,
+            "an ID named like a parent's".to_owned(),
+        );
     }
     Ok(Nesting::Ids { id, parent })
 }
@@ -121,26 +128,30 @@ fn choose_name(pick: &mut Picker<Role>, cols: &[TypedColumn]) -> Option<usize> {
     }
     let name_of = |i: usize| cols[i].name.as_str();
     let labels = pick.matching(
-        &Rule::of(&[Kind::String])
+        &Rule::of(&[Kind::String], "a label")
             .unless_named(names::is_state)
             .unless_named(names::is_id),
     );
     let labels = || labels.iter().copied();
-    let name = labels()
-        .filter(|&i| is_name(name_of(i)))
-        .max_by_key(|&i| {
-            (
-                names::words(name_of(i)).len() == 1,
-                cols[i].distinct,
-                Reverse(i),
-            )
-        })
-        .or_else(|| {
-            labels()
-                .filter(|&i| !is_category(name_of(i)) && !is_path(name_of(i)))
-                .max_by_key(|&i| (cols[i].distinct, Reverse(i)))
-        })?;
-    pick.take(Role::Name, name);
+    let named = labels().filter(|&i| is_name(name_of(i))).max_by_key(|&i| {
+        (
+            names::words(name_of(i)).len() == 1,
+            cols[i].distinct,
+            Reverse(i),
+        )
+    });
+    let fullest = || {
+        labels()
+            .filter(|&i| !is_category(name_of(i)) && !is_path(name_of(i)))
+            .max_by_key(|&i| (cols[i].distinct, Reverse(i)))
+    };
+    let (name, why) = named.map(|i| (i, "text named like a name")).or_else(|| {
+        Some((
+            fullest()?,
+            "text that could be a name, with the most different values",
+        ))
+    })?;
+    pick.take(Role::Name, name, why.to_owned());
     Some(name)
 }
 

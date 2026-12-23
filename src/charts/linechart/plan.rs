@@ -613,17 +613,21 @@ fn choose(
         Flag::new(Role::By, "by", by),
     ];
     let mut pick = Picker::new("linechart", cols, &flags)?;
-    let measure = Rule::of(MEASURES).unless_named(names::is_id);
-    let bools = Rule::of(&[Kind::Bool]);
+    let datetime = Rule::of(&[Kind::Datetime], "a datetime");
+    let measure = Rule::of(MEASURES, "a measure").unless_named(names::is_id);
+    let bools = Rule::of(&[Kind::Bool], "a bool");
     let x = pick.first(
         Role::X,
         &[
-            Rule::of(&[Kind::Datetime]).named(names::is_time),
-            Rule::of(&[Kind::Datetime]),
-            Rule::of(&[Kind::Number, Kind::Duration])
-                .unless_named(names::is_id)
-                .that(TypedColumn::is_sorted)
-                .leaving(Role::Y, &measure),
+            datetime.clone().named(names::is_time, "a time"),
+            datetime,
+            Rule::of(
+                &[Kind::Number, Kind::Duration],
+                "a sorted number or duration",
+            )
+            .unless_named(names::is_id)
+            .that(TypedColumn::is_sorted)
+            .leaving(Role::Y, &measure),
         ],
     );
     let (y_given, by_given) = (!y.is_empty(), !by.is_empty());
@@ -634,7 +638,8 @@ fn choose(
     }
 
     // by: text whose values repeat, each kept if it splits the rows further.
-    let repeats = Rule::of(&[Kind::String]).that(|c| c.distinct > 1 && !c.unique());
+    let repeats = Rule::of(&[Kind::String], "text whose values repeat")
+        .that(|c| c.distinct > 1 && !c.unique());
     let mut by = pick.given(Role::By).to_vec();
     if !by_given {
         let mut groups = vec![0; rows];
@@ -642,7 +647,7 @@ fn choose(
         for i in pick.matching(&repeats) {
             let (split, n) = split_groups(&groups, &cols[i].cells);
             if n > count {
-                pick.take(Role::By, i);
+                pick.take(Role::By, i, "text that splits the lines".to_owned());
                 by.push(i);
                 groups = split;
                 count = n;

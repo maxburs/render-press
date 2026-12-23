@@ -17,6 +17,7 @@ expression: "snapshot(&fixture(\"seattle/fremont-bridge.csv\"))"
     "units": "",
     "types": "date: datetime, fremont_bridge: number, fremont_bridge_nb: number, fremont_bridge_sb: number",
     "converted": "date, fremont_bridge, fremont_bridge_nb, fremont_bridge_sb",
+    "picked": "date (a datetime named like a time), fremont_bridge (a measure), fremont_bridge_nb (a measure), fremont_bridge_sb (a measure)",
     "ignored": "",
     "panels": "fremont_bridge, fremont_bridge_nb, fremont_bridge_sb",
     "spacing": "every 1 h",

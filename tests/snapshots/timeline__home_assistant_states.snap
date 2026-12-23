@@ -16,6 +16,7 @@ expression: "snapshot(&fixture(\"derived/ha-states.json\"))"
     "time_labels": "%b %d",
     "types": "entity_id: string, state: string, attributes: nested, last_changed: datetime, last_updated: datetime",
     "converted": "last_changed, last_updated",
+    "picked": "entity_id (text whose values repeat), state (a column named like a state), last_changed (a datetime named like a change)",
     "ignored": "attributes (nested), last_updated (another datetime)",
     "lanes": [
       {

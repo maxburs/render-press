@@ -17,6 +17,7 @@ expression: "snapshot(&fixture(\"synthetic/ci-runs.json\"))"
     "units": "",
     "types": "run_id: number, pipeline: string, branch: string, started_at: datetime, finished_at: datetime, duration_s: number, result: string, trigger: string",
     "converted": "started_at, finished_at",
+    "picked": "pipeline (text that splits the lines), branch (text that splits the lines), started_at (a datetime named like a time), duration_s (a measure), result (text that splits the lines), trigger (text that splits the lines)",
     "ignored": "run_id (named like an ID), finished_at (another datetime)",
     "panels": "duration_s",
     "spacing": "irregular",

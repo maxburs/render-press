@@ -376,7 +376,7 @@ fn choose(rows: usize, cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Err
     // Lanes and colors come from the columns left, whose values repeat. But
     // a column named like a state colors the spans even if no value repeats,
     // as in a short history where each change is to a new state.
-    let text = Rule::of(&[Kind::String]).that(|c| !c.unique());
+    let text = Rule::of(&[Kind::String], "text whose values repeat").that(|c| !c.unique());
     let lane = text.clone().unless_named(names::is_state);
     let mut color = pick.first(Role::Color, &[spans::state()]);
     let by_given = pick.given(Role::By);
@@ -391,13 +391,19 @@ fn choose(rows: usize, cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Err
     };
     if color.is_none() {
         // Another label or bool that tells apart the rows of each lane.
-        let bools = pick.matching(&Rule::of(&[Kind::Bool])).into_iter();
+        let bools = pick
+            .matching(&Rule::of(&[Kind::Bool], "a bool"))
+            .into_iter();
         let lanes = groups(rows, cols, &by, None);
         color = (pick.matching(&text).into_iter())
             .chain(bools.filter(|&i| repeats(&cols[i])))
             .find(|&i| groups(rows, cols, &by, Some(i)) > lanes.max(1));
         if let Some(i) = color {
-            pick.take(Role::Color, i);
+            let what = match cols[i].kind {
+                Kind::Bool => "a bool",
+                _ => "text",
+            };
+            pick.take(Role::Color, i, format!("{what} that differs within a lane"));
         }
     }
     if changes && color.is_none() {

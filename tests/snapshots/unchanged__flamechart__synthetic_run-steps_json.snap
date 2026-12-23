@@ -28,13 +28,15 @@ exit: 0
         "column": "id",
         "kind": "number",
         "converted": false,
-        "use": "id"
+        "use": "id",
+        "picked": "an ID whose name matches parent_id"
       },
       {
         "column": "parent_id",
         "kind": "number",
         "converted": false,
-        "use": "parent"
+        "use": "parent",
+        "picked": "an ID named like a parent's"
       },
       {
         "column": "type",
@@ -48,25 +50,29 @@ exit: 0
         "column": "name",
         "kind": "string",
         "converted": false,
-        "use": "name"
+        "use": "name",
+        "picked": "text named like a name"
       },
       {
         "column": "started_at",
         "kind": "datetime",
         "converted": true,
-        "use": "start"
+        "use": "start",
+        "picked": "a datetime named like a start"
       },
       {
         "column": "finished_at",
         "kind": "datetime",
         "converted": true,
-        "use": "end"
+        "use": "end",
+        "picked": "a datetime named like an end"
       },
       {
         "column": "result",
         "kind": "string",
         "converted": false,
-        "use": "color"
+        "use": "color",
+        "picked": "a column named like a state"
       }
     ],
     "zone": {
@@ -402,6 +408,7 @@ exit: 0
   "time_labels": "%H:%M",
   "types": "id: number, parent_id: number, type: string, name: string, started_at: datetime, finished_at: datetime, result: string",
   "converted": "started_at, finished_at",
+  "picked": "id (an ID whose name matches parent_id), parent_id (an ID named like a parent's), name (text named like a name), started_at (a datetime named like a start), finished_at (a datetime named like an end), result (a column named like a state)",
   "ignored": "type (not needed)",
   "spans": 33,
   "added": 0,

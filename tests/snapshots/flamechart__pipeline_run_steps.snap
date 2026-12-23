@@ -17,6 +17,7 @@ expression: snapshot(&run_steps())
     "time_labels": "%H:%M",
     "types": "id: number, parent_id: number, type: string, name: string, started_at: datetime, finished_at: datetime, result: string",
     "converted": "started_at, finished_at",
+    "picked": "id (an ID whose name matches parent_id), parent_id (an ID named like a parent's), name (text named like a name), started_at (a datetime named like a start), finished_at (a datetime named like an end), result (a column named like a state)",
     "ignored": "type (not needed)",
     "spans": 33,
     "added": 0,

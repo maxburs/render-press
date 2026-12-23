@@ -24,8 +24,8 @@ exit: 0
     "by": [],
     "color": null,
     "columns": [
-      {"column":"ended_at","kind":"datetime","converted":true,"use":"end"},
-      {"column":"started_at","kind":"datetime","converted":true,"use":"start"}
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"end","picked":"a datetime named like an end"},
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -57,6 +57,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "ended_at: datetime, started_at: datetime",
   "converted": "ended_at, started_at",
+  "picked": "ended_at (a datetime named like an end), started_at (a datetime named like a start)",
   "ignored": "",
   "lanes": [
     {
@@ -98,8 +99,8 @@ exit: 0
     "by": [],
     "color": "state",
     "columns": [
-      {"column":"ended_at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"state","kind":"string","converted":false,"use":"color"}
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a time"},
+      {"column":"state","kind":"string","converted":false,"use":"color","picked":"a column named like a state"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -134,6 +135,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "ended_at: datetime, state: string",
   "converted": "ended_at",
+  "picked": "ended_at (a datetime named like a time), state (a column named like a state)",
   "ignored": "",
   "lanes": [
     {
@@ -187,8 +189,8 @@ exit: 0
     "by": [],
     "color": null,
     "columns": [
-      {"column":"ended_at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration"}
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a time"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -220,6 +222,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "ended_at: datetime, took_ms: number",
   "converted": "ended_at, took_ms",
+  "picked": "ended_at (a datetime named like a time), took_ms (a duration or a number named with its unit)",
   "ignored": "",
   "lanes": [
     {
@@ -263,10 +266,10 @@ exit: 0
     "by": ["task"],
     "color": null,
     "columns": [
-      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"ended_at","kind":"datetime","converted":true,"use":"end"},
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"end","picked":"a datetime named like an end"},
       {"column":"took_ms","kind":"number","converted":true,"use":{"ignored":"not needed"}},
-      {"column":"task","kind":"string","converted":false,"use":"by"}
+      {"column":"task","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"}
     ],
     "zone": null,
     "format": "%H:%M",
@@ -299,6 +302,7 @@ exit: 0
   "time_labels": "%H:%M",
   "types": "started_at: datetime, ended_at: datetime, took_ms: number, task: string",
   "converted": "started_at, ended_at, took_ms",
+  "picked": "started_at (a datetime named like a start), ended_at (a datetime named like an end), task (text whose values repeat)",
   "ignored": "took_ms (not needed)",
   "lanes": [
     {
@@ -347,10 +351,10 @@ exit: 0
     "by": ["path"],
     "color": null,
     "columns": [
-      {"column":"path","kind":"string","converted":false,"use":"by"},
+      {"column":"path","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"},
       {"column":"took_s","kind":"number","converted":true,"use":{"ignored":"not needed"}},
-      {"column":"end_id","kind":"datetime","converted":true,"use":"end"},
-      {"column":"seen","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end_id","kind":"datetime","converted":true,"use":"end","picked":"a datetime named like an end"},
+      {"column":"seen","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"end","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}}
     ],
     "zone": null,
@@ -383,6 +387,7 @@ exit: 0
   "time_labels": "%b %d",
   "types": "path: string, took_s: number, end_id: datetime, seen: datetime, end: datetime",
   "converted": "took_s, end_id, seen, end",
+  "picked": "path (text whose values repeat), end_id (a datetime named like an end), seen (a datetime)",
   "ignored": "took_s (not needed), end (another datetime)",
   "lanes": [
     {
@@ -425,9 +430,9 @@ exit: 0
     "by": ["path"],
     "color": null,
     "columns": [
-      {"column":"path","kind":"string","converted":false,"use":"by"},
+      {"column":"path","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"},
       {"column":"took_s","kind":"number","converted":true,"use":{"ignored":"not needed"}},
-      {"column":"end_id","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end_id","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"seen","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
       {"column":"end","kind":"datetime","converted":true,"use":"end"}
     ],
@@ -461,6 +466,7 @@ exit: 0
   "time_labels": "%b %d",
   "types": "path: string, took_s: number, end_id: datetime, seen: datetime, end: datetime",
   "converted": "took_s, end_id, seen, end",
+  "picked": "path (text whose values repeat), end_id (a datetime)",
   "ignored": "took_s (not needed), seen (another datetime)",
   "lanes": [
     {
@@ -503,9 +509,9 @@ exit: 0
     "by": [],
     "color": null,
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"n","kind":"number","converted":true,"use":{"ignored":"not needed"}},
-      {"column":"spent","kind":"duration","converted":false,"use":"duration"},
+      {"column":"spent","kind":"duration","converted":false,"use":"duration","picked":"a duration or a number named with its unit"},
       {"column":"took_ms","kind":"number","converted":true,"use":{"ignored":"not needed"}}
     ],
     "zone": null,
@@ -538,6 +544,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, n: number, spent: duration, took_ms: number",
   "converted": "at, n, took_ms",
+  "picked": "at (a datetime), spent (a duration or a number named with its unit)",
   "ignored": "n (not needed), took_ms (not needed)",
   "lanes": [
     {
@@ -580,8 +587,8 @@ exit: 0
     "by": [],
     "color": null,
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
       {"column":"spent","kind":"duration","converted":false,"use":{"ignored":"not needed"}}
     ],
     "zone": null,
@@ -614,6 +621,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, took_ms: number, spent: duration",
   "converted": "at, took_ms",
+  "picked": "at (a datetime), took_ms (a duration or a number named with its unit)",
   "ignored": "spent (not needed)",
   "lanes": [
     {
@@ -656,9 +664,9 @@ exit: 0
     "by": [],
     "color": null,
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"wait_id","kind":"duration","converted":false,"use":{"ignored":"named like an ID"}},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration"}
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -690,6 +698,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, wait_id: duration, took_ms: number",
   "converted": "at, took_ms",
+  "picked": "at (a datetime), took_ms (a duration or a number named with its unit)",
   "ignored": "wait_id (named like an ID)",
   "lanes": [
     {
@@ -732,11 +741,11 @@ exit: 0
     "by": ["path"],
     "color": "status_s",
     "columns": [
-      {"column":"path","kind":"string","converted":false,"use":"by"},
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"path","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"t","kind":"duration","converted":false,"use":{"ignored":"not needed"}},
       {"column":"result","kind":"filesize","converted":false,"use":{"ignored":"not needed"}},
-      {"column":"status_s","kind":"number","converted":true,"use":"color"},
+      {"column":"status_s","kind":"number","converted":true,"use":"color","picked":"a column named like a state"},
       {"column":"d_id","kind":"duration","converted":false,"use":"duration"}
     ],
     "zone": null,
@@ -772,6 +781,7 @@ exit: 0
   "time_labels": "%H:%M",
   "types": "path: string, at: datetime, t: duration, result: filesize, status_s: number, d_id: duration",
   "converted": "at, status_s",
+  "picked": "path (text whose values repeat), at (a datetime), status_s (a column named like a state)",
   "ignored": "t (not needed), result (not needed)",
   "lanes": [
     {
@@ -826,10 +836,10 @@ exit: 0
     "color": null,
     "columns": [
       {"column":"path","kind":"string","converted":false,"use":{"ignored":"one value"}},
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"t","kind":"duration","converted":false,"use":"by"},
       {"column":"result","kind":"filesize","converted":false,"use":{"ignored":"not needed"}},
-      {"column":"status_s","kind":"number","converted":true,"use":"duration"},
+      {"column":"status_s","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
       {"column":"d_id","kind":"duration","converted":false,"use":{"ignored":"named like an ID"}}
     ],
     "zone": null,
@@ -862,6 +872,7 @@ exit: 0
   "time_labels": "%H:%M",
   "types": "path: string, at: datetime, t: duration, result: filesize, status_s: number, d_id: duration",
   "converted": "at, status_s",
+  "picked": "at (a datetime), status_s (a duration or a number named with its unit)",
   "ignored": "path (one value), result (not needed), d_id (named like an ID)",
   "lanes": [
     {
@@ -904,11 +915,11 @@ exit: 0
     "by": ["path"],
     "color": "t",
     "columns": [
-      {"column":"path","kind":"string","converted":false,"use":"by"},
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"path","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"t","kind":"duration","converted":false,"use":"color"},
       {"column":"result","kind":"filesize","converted":false,"use":{"ignored":"not needed"}},
-      {"column":"status_s","kind":"number","converted":true,"use":"duration"},
+      {"column":"status_s","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
       {"column":"d_id","kind":"duration","converted":false,"use":{"ignored":"named like an ID"}}
     ],
     "zone": null,
@@ -943,6 +954,7 @@ exit: 0
   "time_labels": "%H:%M",
   "types": "path: string, at: datetime, t: duration, result: filesize, status_s: number, d_id: duration",
   "converted": "at, status_s",
+  "picked": "path (text whose values repeat), at (a datetime), status_s (a duration or a number named with its unit)",
   "ignored": "result (not needed), d_id (named like an ID)",
   "lanes": [
     {
@@ -992,10 +1004,10 @@ exit: 0
     "by": ["task"],
     "color": null,
     "columns": [
-      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
       {"column":"ended_at","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
       {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
-      {"column":"task","kind":"string","converted":false,"use":"by"}
+      {"column":"task","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"}
     ],
     "zone": null,
     "format": "%H:%M",
@@ -1028,6 +1040,7 @@ exit: 0
   "time_labels": "%H:%M",
   "types": "started_at: datetime, ended_at: datetime, took_ms: number, task: string",
   "converted": "started_at, ended_at, took_ms",
+  "picked": "started_at (a datetime named like a start), task (text whose values repeat)",
   "ignored": "ended_at (another datetime)",
   "lanes": [
     {
@@ -1077,7 +1090,7 @@ exit: 0
     "color": null,
     "columns": [
       {"column":"due","kind":"datetime","converted":true,"use":"end"},
-      {"column":"at","kind":"datetime","converted":true,"use":"start"}
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -1109,6 +1122,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "due: datetime, at: datetime",
   "converted": "due, at",
+  "picked": "at (a datetime)",
   "ignored": "",
   "lanes": [
     {
@@ -1151,7 +1165,7 @@ exit: 0
     "by": [],
     "color": null,
     "columns": [
-      {"column":"ended_at","kind":"datetime","converted":true,"use":"end"},
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"end","picked":"a datetime named like an end"},
       {"column":"seen","kind":"datetime","converted":true,"use":"start"}
     ],
     "zone": null,
@@ -1184,6 +1198,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "ended_at: datetime, seen: datetime",
   "converted": "ended_at, seen",
+  "picked": "ended_at (a datetime named like an end)",
   "ignored": "",
   "lanes": [
     {
@@ -1229,8 +1244,8 @@ exit: 0
     "columns": [
       {"column":"started_at","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
       {"column":"ended_at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
-      {"column":"task","kind":"string","converted":false,"use":"by"}
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"task","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -1263,6 +1278,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "started_at: datetime, ended_at: datetime, took_ms: number, task: string",
   "converted": "started_at, ended_at, took_ms",
+  "picked": "took_ms (a duration or a number named with its unit), task (text whose values repeat)",
   "ignored": "started_at (another datetime)",
   "lanes": [
     {
@@ -1311,8 +1327,8 @@ exit: 0
     "color": "state",
     "columns": [
       {"column":"created_at","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
-      {"column":"last_changed","kind":"datetime","converted":true,"use":"start"},
-      {"column":"state","kind":"string","converted":false,"use":"color"}
+      {"column":"last_changed","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a change"},
+      {"column":"state","kind":"string","converted":false,"use":"color","picked":"a column named like a state"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -1347,6 +1363,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "created_at: datetime, last_changed: datetime, state: string",
   "converted": "created_at, last_changed",
+  "picked": "last_changed (a datetime named like a change), state (a column named like a state)",
   "ignored": "created_at (another datetime)",
   "lanes": [
     {
@@ -1400,8 +1417,8 @@ exit: 0
     "color": "state",
     "columns": [
       {"column":"time","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
-      {"column":"created","kind":"datetime","converted":true,"use":"start"},
-      {"column":"state","kind":"string","converted":false,"use":"color"}
+      {"column":"created","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
+      {"column":"state","kind":"string","converted":false,"use":"color","picked":"a column named like a state"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -1436,6 +1453,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "time: datetime, created: datetime, state: string",
   "converted": "time, created",
+  "picked": "created (a datetime named like a start), state (a column named like a state)",
   "ignored": "time (another datetime)",
   "lanes": [
     {
@@ -1489,8 +1507,8 @@ exit: 0
     "color": "state",
     "columns": [
       {"column":"seen","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
-      {"column":"time","kind":"datetime","converted":true,"use":"start"},
-      {"column":"state","kind":"string","converted":false,"use":"color"}
+      {"column":"time","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a time"},
+      {"column":"state","kind":"string","converted":false,"use":"color","picked":"a column named like a state"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -1525,6 +1543,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "seen: datetime, time: datetime, state: string",
   "converted": "seen, time",
+  "picked": "time (a datetime named like a time), state (a column named like a state)",
   "ignored": "seen (another datetime)",
   "lanes": [
     {
@@ -1577,9 +1596,9 @@ exit: 0
     "by": [],
     "color": "state",
     "columns": [
-      {"column":"seen","kind":"datetime","converted":true,"use":"start"},
+      {"column":"seen","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"due","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
-      {"column":"state","kind":"string","converted":false,"use":"color"}
+      {"column":"state","kind":"string","converted":false,"use":"color","picked":"a column named like a state"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -1614,6 +1633,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "seen: datetime, due: datetime, state: string",
   "converted": "seen, due",
+  "picked": "seen (a datetime), state (a column named like a state)",
   "ignored": "due (another datetime)",
   "lanes": [
     {
@@ -1669,8 +1689,8 @@ exit: 0
     "columns": [
       {"column":"changed","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
       {"column":"time","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
-      {"column":"started","kind":"datetime","converted":true,"use":"start"},
-      {"column":"ended","kind":"datetime","converted":true,"use":"end"}
+      {"column":"started","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
+      {"column":"ended","kind":"datetime","converted":true,"use":"end","picked":"a datetime named like an end"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -1702,6 +1722,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "changed: datetime, time: datetime, started: datetime, ended: datetime",
   "converted": "changed, time, started, ended",
+  "picked": "started (a datetime named like a start), ended (a datetime named like an end)",
   "ignored": "changed (another datetime), time (another datetime)",
   "lanes": [
     {
@@ -1745,8 +1766,8 @@ exit: 0
     "color": null,
     "columns": [
       {"column":"seen","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
-      {"column":"time","kind":"datetime","converted":true,"use":"start"},
-      {"column":"ended","kind":"datetime","converted":true,"use":"end"}
+      {"column":"time","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a time"},
+      {"column":"ended","kind":"datetime","converted":true,"use":"end","picked":"a datetime named like an end"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -1778,6 +1799,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "seen: datetime, time: datetime, ended: datetime",
   "converted": "seen, time, ended",
+  "picked": "time (a datetime named like a time), ended (a datetime named like an end)",
   "ignored": "seen (another datetime)",
   "lanes": [
     {
@@ -1820,9 +1842,9 @@ exit: 0
     "by": [],
     "color": null,
     "columns": [
-      {"column":"changed","kind":"datetime","converted":true,"use":"start"},
+      {"column":"changed","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"seen","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
-      {"column":"ended","kind":"datetime","converted":true,"use":"end"}
+      {"column":"ended","kind":"datetime","converted":true,"use":"end","picked":"a datetime named like an end"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -1854,6 +1876,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "changed: datetime, seen: datetime, ended: datetime",
   "converted": "changed, seen, ended",
+  "picked": "changed (a datetime), ended (a datetime named like an end)",
   "ignored": "seen (another datetime)",
   "lanes": [
     {
@@ -1895,9 +1918,9 @@ exit: 0
     "by": ["end"],
     "color": "status",
     "columns": [
-      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
       {"column":"end","kind":"datetime","converted":true,"use":"by"},
-      {"column":"status","kind":"string","converted":false,"use":"color"}
+      {"column":"status","kind":"string","converted":false,"use":"color","picked":"a column named like a state"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -1932,6 +1955,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "start: datetime, end: datetime, status: string",
   "converted": "start, end",
+  "picked": "start (a datetime named like a start), status (a column named like a state)",
   "ignored": "",
   "lanes": [
     {
@@ -1985,8 +2009,8 @@ exit: 0
     "color": "status",
     "columns": [
       {"column":"start","kind":"datetime","converted":true,"use":"by"},
-      {"column":"end","kind":"datetime","converted":true,"use":"start"},
-      {"column":"status","kind":"string","converted":false,"use":"color"}
+      {"column":"end","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"status","kind":"string","converted":false,"use":"color","picked":"a column named like a state"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -2022,6 +2046,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "start: datetime, end: datetime, status: string",
   "converted": "start, end",
+  "picked": "end (a datetime), status (a column named like a state)",
   "ignored": "",
   "lanes": [
     {
@@ -2080,9 +2105,9 @@ exit: 0
     "by": ["device"],
     "color": "state",
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"device","kind":"string","converted":false,"use":"by"},
-      {"column":"state","kind":"string","converted":false,"use":"color"}
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"device","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"},
+      {"column":"state","kind":"string","converted":false,"use":"color","picked":"a column named like a state"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -2117,6 +2142,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, device: string, state: string",
   "converted": "at",
+  "picked": "at (a datetime), device (text whose values repeat), state (a column named like a state)",
   "ignored": "",
   "lanes": [
     {
@@ -2170,10 +2196,10 @@ exit: 0
     "by": ["task"],
     "color": "status",
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
-      {"column":"task","kind":"string","converted":false,"use":"by"},
-      {"column":"status","kind":"number","converted":true,"use":"color"}
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"task","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"},
+      {"column":"status","kind":"number","converted":true,"use":"color","picked":"a column named like a state"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -2208,6 +2234,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, took_ms: number, task: string, status: number",
   "converted": "at, took_ms, status",
+  "picked": "at (a datetime), took_ms (a duration or a number named with its unit), task (text whose values repeat), status (a column named like a state)",
   "ignored": "",
   "lanes": [
     {
@@ -2260,9 +2287,9 @@ exit: 0
     "by": ["task"],
     "color": "state",
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"task","kind":"string","converted":false,"use":"by"},
-      {"column":"state","kind":"bool","converted":true,"use":"color"}
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"task","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"},
+      {"column":"state","kind":"bool","converted":true,"use":"color","picked":"a column named like a state"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -2297,6 +2324,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, task: string, state: bool",
   "converted": "at, state",
+  "picked": "at (a datetime), task (text whose values repeat), state (a column named like a state)",
   "ignored": "",
   "lanes": [
     {
@@ -2350,9 +2378,9 @@ exit: 0
     "by": ["task"],
     "color": null,
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
-      {"column":"task","kind":"string","converted":false,"use":"by"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"task","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"},
       {"column":"status_id","kind":"number","converted":true,"use":{"ignored":"named like an ID"}}
     ],
     "zone": null,
@@ -2385,6 +2413,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, took_ms: number, task: string, status_id: number",
   "converted": "at, took_ms, status_id",
+  "picked": "at (a datetime), took_ms (a duration or a number named with its unit), task (text whose values repeat)",
   "ignored": "status_id (named like an ID)",
   "lanes": [
     {
@@ -2428,10 +2457,10 @@ exit: 0
     "by": ["task"],
     "color": "status_id",
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
-      {"column":"task","kind":"string","converted":false,"use":"by"},
-      {"column":"status_id","kind":"string","converted":false,"use":"color"}
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"task","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"},
+      {"column":"status_id","kind":"string","converted":false,"use":"color","picked":"text that differs within a lane"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -2466,6 +2495,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, took_ms: number, task: string, status_id: string",
   "converted": "at, took_ms",
+  "picked": "at (a datetime), took_ms (a duration or a number named with its unit), task (text whose values repeat), status_id (text that differs within a lane)",
   "ignored": "",
   "lanes": [
     {
@@ -2519,8 +2549,8 @@ exit: 0
     "by": [],
     "color": "mode",
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"mode","kind":"string","converted":false,"use":"color"}
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"mode","kind":"string","converted":false,"use":"color","picked":"text that differs within a lane"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -2555,6 +2585,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, mode: string",
   "converted": "at",
+  "picked": "at (a datetime), mode (text that differs within a lane)",
   "ignored": "",
   "lanes": [
     {
@@ -2608,8 +2639,8 @@ exit: 0
     "by": [],
     "color": "up",
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"up","kind":"bool","converted":true,"use":"color"}
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"up","kind":"bool","converted":true,"use":"color","picked":"a bool that differs within a lane"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -2644,6 +2675,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, up: bool",
   "converted": "at, up",
+  "picked": "at (a datetime), up (a bool that differs within a lane)",
   "ignored": "",
   "lanes": [
     {
@@ -2698,10 +2730,10 @@ exit: 0
     "by": ["task"],
     "color": "up",
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
-      {"column":"up","kind":"bool","converted":true,"use":"color"},
-      {"column":"task","kind":"string","converted":false,"use":"by"}
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"up","kind":"bool","converted":true,"use":"color","picked":"a bool that differs within a lane"},
+      {"column":"task","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -2737,6 +2769,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, took_ms: number, up: bool, task: string",
   "converted": "at, took_ms, up",
+  "picked": "at (a datetime), took_ms (a duration or a number named with its unit), up (a bool that differs within a lane), task (text whose values repeat)",
   "ignored": "",
   "lanes": [
     {
@@ -2797,10 +2830,10 @@ exit: 0
     "by": ["device"],
     "color": "mode",
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"up","kind":"bool","converted":true,"use":{"ignored":"not needed"}},
-      {"column":"device","kind":"string","converted":false,"use":"by"},
-      {"column":"mode","kind":"string","converted":false,"use":"color"}
+      {"column":"device","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"},
+      {"column":"mode","kind":"string","converted":false,"use":"color","picked":"text that differs within a lane"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -2836,6 +2869,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, up: bool, device: string, mode: string",
   "converted": "at, up",
+  "picked": "at (a datetime), device (text whose values repeat), mode (text that differs within a lane)",
   "ignored": "up (not needed)",
   "lanes": [
     {
@@ -2896,10 +2930,10 @@ exit: 0
     "by": ["device"],
     "color": "up",
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"device","kind":"string","converted":false,"use":"by"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"device","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"},
       {"column":"room","kind":"string","converted":false,"use":{"ignored":"not needed"}},
-      {"column":"up","kind":"bool","converted":true,"use":"color"}
+      {"column":"up","kind":"bool","converted":true,"use":"color","picked":"a bool that differs within a lane"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -2935,6 +2969,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, device: string, room: string, up: bool",
   "converted": "at, up",
+  "picked": "at (a datetime), device (text whose values repeat), up (a bool that differs within a lane)",
   "ignored": "room (not needed)",
   "lanes": [
     {
@@ -2994,8 +3029,8 @@ exit: 0
     "by": [],
     "color": "device",
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"device","kind":"string","converted":false,"use":"color"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"device","kind":"string","converted":false,"use":"color","picked":"text that differs within a lane"},
       {"column":"status_id","kind":"string","converted":false,"use":{"ignored":"not needed"}}
     ],
     "zone": null,
@@ -3031,6 +3066,7 @@ exit: 0
   "time_labels": "%b %d",
   "types": "at: datetime, device: string, status_id: string",
   "converted": "at",
+  "picked": "at (a datetime), device (text that differs within a lane)",
   "ignored": "status_id (not needed)",
   "lanes": [
     {
@@ -3084,9 +3120,9 @@ exit: 0
     "by": ["device"],
     "color": "status_id",
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"device","kind":"string","converted":false,"use":"by"},
-      {"column":"status_id","kind":"string","converted":false,"use":"color"}
+      {"column":"status_id","kind":"string","converted":false,"use":"color","picked":"text that differs within a lane"}
     ],
     "zone": null,
     "format": "%b %d",
@@ -3122,6 +3158,7 @@ exit: 0
   "time_labels": "%b %d",
   "types": "at: datetime, device: string, status_id: string",
   "converted": "at",
+  "picked": "at (a datetime), status_id (text that differs within a lane)",
   "ignored": "",
   "lanes": [
     {
@@ -3220,10 +3257,10 @@ exit: 0
     "by": ["task"],
     "color": null,
     "columns": [
-      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"ended_at","kind":"datetime","converted":true,"use":"end"},
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"end","picked":"a datetime named like an end"},
       {"column":"took_ms","kind":"number","converted":true,"use":{"ignored":"not needed"}},
-      {"column":"task","kind":"string","converted":false,"use":"by"}
+      {"column":"task","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"}
     ],
     "zone": null,
     "format": "%H:%M",
@@ -3256,6 +3293,7 @@ exit: 0
   "time_labels": "%H:%M",
   "types": "started_at: datetime, ended_at: datetime, took_ms: number, task: string",
   "converted": "started_at, ended_at, took_ms",
+  "picked": "started_at (a datetime named like a start), ended_at (a datetime named like an end), task (text whose values repeat)",
   "ignored": "took_ms (not needed)",
   "lanes": [
     {
@@ -3305,10 +3343,10 @@ exit: 0
     "by": ["task"],
     "color": null,
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
       {"column":"env","kind":"string","converted":false,"use":{"ignored":"one value"}},
-      {"column":"task","kind":"string","converted":false,"use":"by"}
+      {"column":"task","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -3341,6 +3379,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, took_ms: number, env: string, task: string",
   "converted": "at, took_ms",
+  "picked": "at (a datetime), took_ms (a duration or a number named with its unit), task (text whose values repeat)",
   "ignored": "env (one value)",
   "lanes": [
     {
@@ -3389,9 +3428,9 @@ exit: 0
     "by": ["env"],
     "color": null,
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
-      {"column":"env","kind":"string","converted":false,"use":"by"}
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"env","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -3423,6 +3462,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, took_ms: number, env: string",
   "converted": "at, took_ms",
+  "picked": "at (a datetime), took_ms (a duration or a number named with its unit), env (text whose values repeat)",
   "ignored": "",
   "lanes": [
     {
@@ -3465,8 +3505,8 @@ exit: 0
     "by": [],
     "color": null,
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
       {"column":"task","kind":"string","converted":false,"use":{"ignored":"unique labels"}}
     ],
     "zone": null,
@@ -3499,6 +3539,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, took_ms: number, task: string",
   "converted": "at, took_ms",
+  "picked": "at (a datetime), took_ms (a duration or a number named with its unit)",
   "ignored": "task (unique labels)",
   "lanes": [
     {
@@ -3542,9 +3583,9 @@ exit: 0
     "by": [],
     "color": "result",
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
-      {"column":"result","kind":"string","converted":false,"use":"color"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"result","kind":"string","converted":false,"use":"color","picked":"a column named like a state"},
       {"column":"status","kind":"string","converted":false,"use":{"ignored":"one value"}}
     ],
     "zone": null,
@@ -3580,6 +3621,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, took_ms: number, result: string, status: string",
   "converted": "at, took_ms",
+  "picked": "at (a datetime), took_ms (a duration or a number named with its unit), result (a column named like a state)",
   "ignored": "status (one value)",
   "lanes": [
     {
@@ -3634,8 +3676,8 @@ exit: 0
     "by": ["state"],
     "color": "device",
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"device","kind":"string","converted":false,"use":"color"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"device","kind":"string","converted":false,"use":"color","picked":"text that differs within a lane"},
       {"column":"state","kind":"string","converted":false,"use":"by"}
     ],
     "zone": null,
@@ -3672,6 +3714,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, device: string, state: string",
   "converted": "at",
+  "picked": "at (a datetime), device (text that differs within a lane)",
   "ignored": "",
   "lanes": [
     {
@@ -3731,7 +3774,7 @@ exit: 0
     "by": ["device","mode"],
     "color": null,
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
       {"column":"device","kind":"string","converted":false,"use":"by"},
       {"column":"mode","kind":"string","converted":false,"use":"by"}
@@ -3767,6 +3810,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, took_ms: number, device: string, mode: string",
   "converted": "at, took_ms",
+  "picked": "at (a datetime)",
   "ignored": "",
   "lanes": [
     {
@@ -3816,11 +3860,11 @@ exit: 0
     "by": ["b","a"],
     "color": "d",
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"a","kind":"string","converted":false,"use":"by"},
       {"column":"b","kind":"string","converted":false,"use":"by"},
       {"column":"c","kind":"string","converted":false,"use":{"ignored":"not needed"}},
-      {"column":"d","kind":"string","converted":false,"use":"color"}
+      {"column":"d","kind":"string","converted":false,"use":"color","picked":"text that differs within a lane"}
     ],
     "zone": null,
     "format": "%b %d",
@@ -3857,6 +3901,7 @@ exit: 0
   "time_labels": "%b %d",
   "types": "at: datetime, a: string, b: string, c: string, d: string",
   "converted": "at",
+  "picked": "at (a datetime), d (text that differs within a lane)",
   "ignored": "c (not needed)",
   "lanes": [
     {
@@ -3923,8 +3968,8 @@ exit: 0
     "by": ["mode"],
     "color": "device",
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"device","kind":"string","converted":false,"use":"color"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"device","kind":"string","converted":false,"use":"color","picked":"text that differs within a lane"},
       {"column":"mode","kind":"string","converted":false,"use":"by"}
     ],
     "zone": null,
@@ -3961,6 +4006,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, device: string, mode: string",
   "converted": "at",
+  "picked": "at (a datetime), device (text that differs within a lane)",
   "ignored": "",
   "lanes": [
     {
@@ -4021,7 +4067,7 @@ exit: 0
     "by": [],
     "color": "device",
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"device","kind":"string","converted":false,"use":"color"},
       {"column":"state","kind":"string","converted":false,"use":{"ignored":"not needed"}}
     ],
@@ -4058,6 +4104,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, device: string, state: string",
   "converted": "at",
+  "picked": "at (a datetime)",
   "ignored": "state (not needed)",
   "lanes": [
     {
@@ -4112,9 +4159,9 @@ exit: 0
     "by": ["mode"],
     "color": "device",
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"device","kind":"string","converted":false,"use":"color"},
-      {"column":"mode","kind":"string","converted":false,"use":"by"}
+      {"column":"mode","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -4150,6 +4197,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, device: string, mode: string",
   "converted": "at",
+  "picked": "at (a datetime), mode (text whose values repeat)",
   "ignored": "",
   "lanes": [
     {
@@ -4210,10 +4258,10 @@ exit: 0
     "by": ["task"],
     "color": "took_ms",
     "columns": [
-      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
       {"column":"ended_at","kind":"datetime","converted":true,"use":"end"},
       {"column":"took_ms","kind":"number","converted":true,"use":"color"},
-      {"column":"task","kind":"string","converted":false,"use":"by"}
+      {"column":"task","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"}
     ],
     "zone": null,
     "format": "%H:%M",
@@ -4248,6 +4296,7 @@ exit: 0
   "time_labels": "%H:%M",
   "types": "started_at: datetime, ended_at: datetime, took_ms: number, task: string",
   "converted": "started_at, ended_at, took_ms",
+  "picked": "started_at (a datetime named like a start), task (text whose values repeat)",
   "ignored": "",
   "lanes": [
     {
@@ -4302,8 +4351,8 @@ exit: 0
     "by": ["task"],
     "color": "mode",
     "columns": [
-      {"column":"at","kind":"datetime","converted":true,"use":"start"},
-      {"column":"took_ms","kind":"number","converted":false,"use":"duration"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
+      {"column":"took_ms","kind":"number","converted":false,"use":"duration","picked":"a duration or a number named with its unit"},
       {"column":"tags","kind":"nested","converted":false,"use":{"ignored":"nested"}},
       {"column":"code","kind":"mixed","converted":false,"use":{"ignored":"mixed"}},
       {"column":"note","kind":"empty","converted":false,"use":{"ignored":"empty"}},
@@ -4312,8 +4361,8 @@ exit: 0
       {"column":"up","kind":"bool","converted":false,"use":{"ignored":"not needed"}},
       {"column":"host","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
       {"column":"env","kind":"string","converted":false,"use":{"ignored":"one value"}},
-      {"column":"task","kind":"string","converted":false,"use":"by"},
-      {"column":"mode","kind":"string","converted":false,"use":"color"},
+      {"column":"task","kind":"string","converted":false,"use":"by","picked":"text whose values repeat"},
+      {"column":"mode","kind":"string","converted":false,"use":"color","picked":"text that differs within a lane"},
       {"column":"n","kind":"number","converted":false,"use":{"ignored":"not needed"}}
     ],
     "zone": null,
@@ -4350,6 +4399,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, took_ms: number, tags: nested, code: mixed, note: empty, run_id: number, due: datetime, up: bool, host: string, env: string, task: string, mode: string, n: number",
   "converted": "at, due",
+  "picked": "at (a datetime), took_ms (a duration or a number named with its unit), task (text whose values repeat), mode (text that differs within a lane)",
   "ignored": "tags (nested), code (mixed), note (empty), run_id (named like an ID), due (another datetime), up (not needed), host (unique labels), env (one value), n (not needed)",
   "lanes": [
     {
@@ -4456,6 +4506,7 @@ exit: 0
   "time_labels": "%H:%M:%S",
   "types": "at: datetime, took_ms: number, tags: nested, code: mixed, note: empty, run_id: number, due: datetime, up: bool, host: string, env: string, task: string, mode: string, n: number",
   "converted": "at, due",
+  "picked": "",
   "ignored": "tags (nested), run_id (named like an ID), due (another datetime), up (not needed), host (unique labels), env (one value), task (not needed), mode (not needed), n (not needed)",
   "lanes": [
     {

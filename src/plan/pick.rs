@@ -74,24 +74,32 @@ enum Test {
     That(fn(&TypedColumn) -> bool),
 }
 
-/// What a column must be for a role to pick it.
+/// What a column must be for a role to pick it, and the words that say so
+/// in `--explain`.
 #[derive(Clone)]
 pub(crate) struct Rule<R> {
     kinds: &'static [Kind],
+    words: String,
     tests: Vec<Test>,
     leaving: Option<(R, Box<Rule<R>>)>,
 }
 
 impl<R> Rule<R> {
-    pub(crate) fn of(kinds: &'static [Kind]) -> Self {
+    /// A column of one of these kinds. `words` describe a column that
+    /// matches the whole rule, but for its name: `a measure`.
+    pub(crate) fn of(kinds: &'static [Kind], words: &str) -> Self {
         Rule {
             kinds,
+            words: words.to_owned(),
             tests: Vec::new(),
             leaving: None,
         }
     }
 
-    pub(crate) fn named(mut self, like: fn(&str) -> bool) -> Self {
+    /// Only if its name is like `what`: `a time`, so that the words become
+    /// `a datetime named like a time`.
+    pub(crate) fn named(mut self, like: fn(&str) -> bool, what: &str) -> Self {
+        self.words = format!("{} named like {what}", self.words);
         self.tests.push(Test::Named(like));
         self
     }
@@ -124,8 +132,16 @@ pub(crate) struct Picker<'a, R> {
     cols: &'a [TypedColumn],
     /// Each flag's role, the columns it names, and whether it shares them.
     given: Vec<(R, Vec<usize>, bool)>,
-    /// The role that took each column; a column no role took is free.
-    taken: Vec<Option<R>>,
+    /// What each column is used for; one no role took is free.
+    taken: Vec<Option<Taken<R>>>,
+}
+
+/// The role that took a column, and why it was picked, unless a flag named
+/// it.
+#[derive(Clone)]
+struct Taken<R> {
+    role: R,
+    why: Option<String>,
 }
 
 impl<'a, R: Role> Picker<'a, R> {
@@ -168,7 +184,10 @@ impl<'a, R: Role> Picker<'a, R> {
         }
         for (role, columns, _) in pick.given.iter().filter(|(_, _, shared)| !shared) {
             for &i in columns {
-                pick.taken[i] = Some(role.clone());
+                pick.taken[i] = Some(Taken {
+                    role: role.clone(),
+                    why: None,
+                });
             }
         }
         Ok(pick)
@@ -192,9 +211,12 @@ impl<'a, R: Role> Picker<'a, R> {
         if let Some(&i) = self.given(role.clone()).first() {
             return Some(i);
         }
-        let i = (rules.iter())
-            .find_map(|rule| (0..self.cols.len()).find(|&i| self.matches(rule, i)))?;
-        self.take(role, i);
+        let columns = 0..self.cols.len();
+        let (i, why) = rules.iter().find_map(|rule| {
+            let i = columns.clone().find(|&i| self.matches(rule, i))?;
+            Some((i, rule.words.clone()))
+        })?;
+        self.take(role, i, why);
         Some(i)
     }
 
@@ -208,7 +230,7 @@ impl<'a, R: Role> Picker<'a, R> {
             let mut columns = Vec::new();
             for i in 0..self.cols.len() {
                 if self.matches(rule, i) {
-                    self.take(role.clone(), i);
+                    self.take(role.clone(), i, rule.words.clone());
                     columns.push(i);
                 }
             }
@@ -226,10 +248,12 @@ impl<'a, R: Role> Picker<'a, R> {
             .collect()
     }
 
-    /// Takes a free column the chart chose.
-    pub(crate) fn take(&mut self, role: R, column: usize) {
+    /// Takes a free column the chart chose, with the reason for
+    /// `--explain`.
+    pub(crate) fn take(&mut self, role: R, column: usize, why: String) {
         debug_assert!(self.free(column), "a column has one role");
-        self.taken[column] = Some(role);
+        let why = Some(why);
+        self.taken[column] = Some(Taken { role, why });
     }
 
     /// An error for this chart, with help listing the table's columns.
@@ -245,13 +269,16 @@ impl<'a, R: Role> Picker<'a, R> {
     pub(crate) fn done(mut self) -> Picked<R> {
         for (role, columns, _) in self.given.iter().filter(|(_, _, shared)| *shared) {
             for &i in columns {
-                self.taken[i].get_or_insert_with(|| role.clone());
+                self.taken[i].get_or_insert_with(|| Taken {
+                    role: role.clone(),
+                    why: None,
+                });
             }
         }
         Picked {
             chart: self.chart,
             help: columns_help(self.cols),
-            roles: self.taken,
+            taken: self.taken,
         }
     }
 
@@ -284,21 +311,24 @@ impl<'a, R: Role> Picker<'a, R> {
 pub(crate) struct Picked<R> {
     chart: &'static str,
     help: String,
-    roles: Vec<Option<R>>,
+    taken: Vec<Option<Taken<R>>>,
 }
 
 impl<R: Role> Picked<R> {
     /// Ignores a column and says why, such as a line past the limit.
     pub(crate) fn leave_out(&mut self, column: usize, why: &str) {
-        self.roles[column] = Some(R::ignoring(why.to_owned()));
+        self.taken[column] = Some(Taken {
+            role: R::ignoring(why.to_owned()),
+            why: None,
+        });
     }
 
     /// How every column was used, once the plan is done with them.
     pub(crate) fn report(self, cols: &[TypedColumn]) -> Vec<ColumnUse<R>> {
-        (cols.iter().zip(self.roles))
-            .map(|(c, role)| {
-                let role = role.unwrap_or_else(|| R::ignoring(why_ignored(c).to_owned()));
-                ColumnUse::new(c, role)
+        (cols.iter().zip(self.taken))
+            .map(|(c, taken)| match taken {
+                Some(Taken { role, why }) => ColumnUse::new(c, role, why),
+                None => ColumnUse::new(c, R::ignoring(why_ignored(c).to_owned()), None),
             })
             .collect()
     }
@@ -391,23 +421,18 @@ mod tests {
     }
 
     fn measure() -> Rule<Role> {
-        Rule::of(MEASURES).unless_named(names::is_id)
+        Rule::of(MEASURES, "a measure").unless_named(names::is_id)
     }
 
     #[test]
     fn an_earlier_rule_beats_an_earlier_column() {
         let cols = columns("seen,date,due\n2026-01-01,2026-01-01,2026-01-01\n");
-        let any = || Rule::of(&[Kind::Datetime]);
+        let any = || Rule::of(&[Kind::Datetime], "a datetime");
+        let time = || any().named(names::is_time, "a time");
         let mut pick = picker(&cols, &[]);
-        assert_eq!(
-            pick.first(Role::X, &[any().named(names::is_time), any()]),
-            Some(1)
-        );
+        assert_eq!(pick.first(Role::X, &[time(), any()]), Some(1));
         // Then the first in the table, and a column is only picked once.
-        assert_eq!(
-            pick.first(Role::Y, &[any().named(names::is_time), any()]),
-            Some(0)
-        );
+        assert_eq!(pick.first(Role::Y, &[time(), any()]), Some(0));
         assert_eq!(pick.first(Role::By, &[any()]), Some(2));
         assert_eq!(pick.first(Role::Color, &[any()]), None);
         assert_eq!(roles(pick, &cols), [Role::Y, Role::X, Role::By]);
@@ -449,11 +474,11 @@ mod tests {
     #[test]
     fn all_takes_every_match_of_the_earliest_rule_with_one() {
         let cols = columns("n,up,run_id,m,on\n1,true,3,4,false\n");
-        let rules = [measure(), Rule::of(&[Kind::Bool])];
+        let rules = [measure(), Rule::of(&[Kind::Bool], "a bool")];
         assert_eq!(picker(&cols, &[]).all(Role::Y, &rules), [0, 3]);
         // With the measures taken, the next rule has its turn.
         let mut pick = picker(&cols, &[Flag::new(Role::X, "x", Some("m"))]);
-        pick.take(Role::By, 0);
+        pick.take(Role::By, 0, String::new());
         assert_eq!(pick.all(Role::Y, &rules), [1, 4]);
         assert!(pick.all(Role::Color, &rules).is_empty());
     }
@@ -461,12 +486,12 @@ mod tests {
     #[test]
     fn a_chart_can_choose_among_the_free_matches() {
         let cols = columns("a,b,c\nx,x,x\nx,y,x\n");
-        let text = Rule::of(&[Kind::String]);
+        let text = Rule::of(&[Kind::String], "text");
         let unique = text.clone().that(TypedColumn::unique);
         let mut pick = picker(&cols, &[]);
         assert_eq!(pick.matching(&text), [0, 1, 2]);
         assert_eq!(pick.matching(&unique), [1]);
-        pick.take(Role::X, 1);
+        pick.take(Role::X, 1, String::new());
         assert_eq!(pick.matching(&text), [0, 2]);
         assert!(pick.matching(&unique).is_empty());
     }
@@ -525,6 +550,38 @@ mod tests {
         assert_eq!(pick.fail("no name".to_owned()).to_string(), message);
         let picked = pick.done();
         assert_eq!(picked.fail("no name".to_owned()).to_string(), message);
+    }
+
+    #[test]
+    fn reasons_for_picking_a_column() {
+        let cols = columns("n,date,seen,up,m,k\n1,2026-01-01,2026-01-01,true,2,3\n");
+        let flags = [
+            Flag::new(Role::By, "by", Some("n")),
+            Flag::new(Role::Color, "color", Some("m")).shared(),
+        ];
+        let mut pick = picker(&cols, &flags);
+        let datetime = Rule::of(&[Kind::Datetime], "a datetime");
+        let time = datetime.clone().named(names::is_time, "a time");
+        let bools = Rule::of(&[Kind::Bool], "a bool").unless_named(names::is_id);
+        pick.first(Role::By, &[measure()]);
+        pick.first(Role::X, &[time, datetime]);
+        pick.all(Role::Y, &[measure(), bools]);
+        pick.take(Role::Color, 3, "chosen by the chart".to_owned());
+        let mut picked = pick.done();
+        picked.leave_out(5, "one too many");
+        let report = picked.report(&cols);
+        let why: Vec<_> = report.iter().map(|c| c.picked.as_deref()).collect();
+        assert_eq!(
+            why,
+            [
+                None, // named by a flag
+                Some("a datetime named like a time"),
+                None, // ignored
+                Some("chosen by the chart"),
+                Some("a measure"), // though --color shares it
+                None,              // left out after it was picked
+            ]
+        );
     }
 
     #[test]

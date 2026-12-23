@@ -54,19 +54,22 @@ exit: 0
         "column": "entityname",
         "kind": "string",
         "converted": false,
-        "use": "by"
+        "use": "by",
+        "picked": "text that splits the lines"
       },
       {
         "column": "entityid",
         "kind": "number",
         "converted": true,
-        "use": "y"
+        "use": "y",
+        "picked": "a measure"
       },
       {
         "column": "opendatetime",
         "kind": "datetime",
         "converted": true,
-        "use": "x"
+        "use": "x",
+        "picked": "a datetime"
       },
       {
         "column": "closedatetime",
@@ -80,19 +83,22 @@ exit: 0
         "column": "minutesopen",
         "kind": "number",
         "converted": true,
-        "use": "y"
+        "use": "y",
+        "picked": "a measure"
       },
       {
         "column": "latitude",
         "kind": "number",
         "converted": true,
-        "use": "y"
+        "use": "y",
+        "picked": "a measure"
       },
       {
         "column": "longitude",
         "kind": "number",
         "converted": true,
-        "use": "y"
+        "use": "y",
+        "picked": "a measure"
       }
     ],
     "panels": [
@@ -3257,6 +3263,7 @@ exit: 0
   "units": "",
   "types": "entitytype: string, entityname: string, entityid: number, opendatetime: datetime, closedatetime: datetime, minutesopen: number, latitude: number, longitude: number",
   "converted": "entityid, opendatetime, closedatetime, minutesopen, latitude, longitude",
+  "picked": "entityname (text that splits the lines), entityid (a measure), opendatetime (a datetime), minutesopen (a measure), latitude (a measure), longitude (a measure)",
   "ignored": "entitytype (one value), closedatetime (another datetime)",
   "panels": "minutesopen, longitude | entityid, latitude",
   "spacing": "irregular",

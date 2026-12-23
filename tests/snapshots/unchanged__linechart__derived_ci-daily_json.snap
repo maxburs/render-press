@@ -31,19 +31,22 @@ exit: 0
         "column": "day",
         "kind": "datetime",
         "converted": true,
-        "use": "x"
+        "use": "x",
+        "picked": "a datetime"
       },
       {
         "column": "pipeline",
         "kind": "string",
         "converted": false,
-        "use": "by"
+        "use": "by",
+        "picked": "text that splits the lines"
       },
       {
         "column": "success_rate",
         "kind": "number",
         "converted": false,
-        "use": "y"
+        "use": "y",
+        "picked": "a measure"
       }
     ],
     "panels": [
@@ -364,6 +367,7 @@ exit: 0
   "units": "",
   "types": "day: datetime, pipeline: string, success_rate: number",
   "converted": "day",
+  "picked": "day (a datetime), pipeline (text that splits the lines), success_rate (a measure)",
   "ignored": "",
   "panels": "success_rate",
   "spacing": "every 1 day",

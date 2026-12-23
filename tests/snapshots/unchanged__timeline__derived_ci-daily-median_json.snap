@@ -23,13 +23,15 @@ exit: 0
         "column": "day",
         "kind": "datetime",
         "converted": true,
-        "use": "start"
+        "use": "start",
+        "picked": "a datetime"
       },
       {
         "column": "pipeline",
         "kind": "string",
         "converted": false,
-        "use": "by"
+        "use": "by",
+        "picked": "text whose values repeat"
       },
       {
         "column": "success_rate",
@@ -43,7 +45,8 @@ exit: 0
         "column": "median_s",
         "kind": "number",
         "converted": false,
-        "use": "duration"
+        "use": "duration",
+        "picked": "a duration or a number named with its unit"
       }
     ],
     "zone": null,
@@ -1002,6 +1005,7 @@ exit: 0
   "time_labels": "%b %d",
   "types": "day: datetime, pipeline: string, success_rate: number, median_s: number",
   "converted": "day",
+  "picked": "day (a datetime), pipeline (text whose values repeat), median_s (a duration or a number named with its unit)",
   "ignored": "success_rate (not needed)",
   "lanes": [
     {

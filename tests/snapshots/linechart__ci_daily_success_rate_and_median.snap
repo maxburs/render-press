@@ -17,6 +17,7 @@ expression: "snapshot(&fixture(\"derived/ci-daily-median.json\"))"
     "units": "",
     "types": "day: datetime, pipeline: string, success_rate: number, median_s: number",
     "converted": "day",
+    "picked": "day (a datetime), pipeline (text that splits the lines), success_rate (a measure), median_s (a measure)",
     "ignored": "",
     "panels": "median_s | success_rate",
     "spacing": "every 1 day",

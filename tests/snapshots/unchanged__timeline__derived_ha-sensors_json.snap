@@ -22,13 +22,15 @@ exit: 0
         "column": "entity_id",
         "kind": "string",
         "converted": false,
-        "use": "by"
+        "use": "by",
+        "picked": "text whose values repeat"
       },
       {
         "column": "state",
         "kind": "number",
         "converted": false,
-        "use": "color"
+        "use": "color",
+        "picked": "a column named like a state"
       },
       {
         "column": "state_class",
@@ -66,7 +68,8 @@ exit: 0
         "column": "last_changed",
         "kind": "datetime",
         "converted": true,
-        "use": "start"
+        "use": "start",
+        "picked": "a datetime named like a change"
       },
       {
         "column": "last_updated",
@@ -8715,6 +8718,7 @@ exit: 0
   "time_labels": "%b %d",
   "types": "entity_id: string, state: number, state_class: string, unit_of_measurement: string, device_class: string, friendly_name: string, last_changed: datetime, last_updated: datetime",
   "converted": "last_changed, last_updated",
+  "picked": "entity_id (text whose values repeat), state (a column named like a state), last_changed (a datetime named like a change)",
   "ignored": "state_class (one value), unit_of_measurement (not needed), device_class (not needed), friendly_name (not needed), last_updated (another datetime)",
   "lanes": [
     {

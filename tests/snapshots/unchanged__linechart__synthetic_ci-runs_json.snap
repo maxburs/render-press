@@ -41,19 +41,22 @@ exit: 0
         "column": "pipeline",
         "kind": "string",
         "converted": false,
-        "use": "by"
+        "use": "by",
+        "picked": "text that splits the lines"
       },
       {
         "column": "branch",
         "kind": "string",
         "converted": false,
-        "use": "by"
+        "use": "by",
+        "picked": "text that splits the lines"
       },
       {
         "column": "started_at",
         "kind": "datetime",
         "converted": true,
-        "use": "x"
+        "use": "x",
+        "picked": "a datetime named like a time"
       },
       {
         "column": "finished_at",
@@ -67,19 +70,22 @@ exit: 0
         "column": "duration_s",
         "kind": "number",
         "converted": false,
-        "use": "y"
+        "use": "y",
+        "picked": "a measure"
       },
       {
         "column": "result",
         "kind": "string",
         "converted": false,
-        "use": "by"
+        "use": "by",
+        "picked": "text that splits the lines"
       },
       {
         "column": "trigger",
         "kind": "string",
         "converted": false,
-        "use": "by"
+        "use": "by",
+        "picked": "text that splits the lines"
       }
     ],
     "panels": [
@@ -1377,6 +1383,7 @@ exit: 0
   "units": "",
   "types": "run_id: number, pipeline: string, branch: string, started_at: datetime, finished_at: datetime, duration_s: number, result: string, trigger: string",
   "converted": "started_at, finished_at",
+  "picked": "pipeline (text that splits the lines), branch (text that splits the lines), started_at (a datetime named like a time), duration_s (a measure), result (text that splits the lines), trigger (text that splits the lines)",
   "ignored": "run_id (named like an ID), finished_at (another datetime)",
   "panels": "duration_s",
   "spacing": "irregular",

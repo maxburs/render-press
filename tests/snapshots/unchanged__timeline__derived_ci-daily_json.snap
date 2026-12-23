@@ -22,13 +22,15 @@ exit: 0
         "column": "day",
         "kind": "datetime",
         "converted": true,
-        "use": "start"
+        "use": "start",
+        "picked": "a datetime"
       },
       {
         "column": "pipeline",
         "kind": "string",
         "converted": false,
-        "use": "color"
+        "use": "color",
+        "picked": "text that differs within a lane"
       },
       {
         "column": "success_rate",
@@ -230,6 +232,7 @@ exit: 0
   "time_labels": "%b %d",
   "types": "day: datetime, pipeline: string, success_rate: number",
   "converted": "day",
+  "picked": "day (a datetime), pipeline (text that differs within a lane)",
   "ignored": "success_rate (not needed)",
   "lanes": [
     {
