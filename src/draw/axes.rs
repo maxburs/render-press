@@ -115,15 +115,19 @@ impl XAxis {
             }
             right = (right - overflow).floor();
         }
-        let ticks = labels
-            .into_iter()
-            .filter_map(|(v, text)| {
-                let at = x.map(v);
-                let label =
-                    Label::new(&text, (at, bottom + TICK), Anchor::Top, FONT, f64::INFINITY);
-                label.inside(width).then_some((v, label))
-            })
-            .collect();
+        // Labels outside the image are left out, then any that would still
+        // touch the one before, which the fewest ticks can leave.
+        let mut ticks: Vec<(f64, Label)> = Vec::new();
+        for (v, text) in labels {
+            let at = x.map(v);
+            let label = Label::new(&text, (at, bottom + TICK), Anchor::Top, FONT, f64::INFINITY);
+            let fits = ticks
+                .last()
+                .is_none_or(|(_, last)| apart(at - last.at.0, last.width, label.width));
+            if label.inside(width) && fits {
+                ticks.push((v, label));
+            }
+        }
         let center = ((left + right) / 2.0, bottom + TICK + ROW);
         let title = (!title.is_empty()).then(|| {
             let mut label = Label::new(title, center, Anchor::Top, FONT, f64::INFINITY);
@@ -173,13 +177,19 @@ pub(crate) fn fit_ticks(
         let ticks = make(count);
         let fits = ticks.windows(2).all(|w| {
             let room = x.map(w[1].0) - x.map(w[0].0);
-            room >= (font::width(&w[0].1, size) + font::width(&w[1].1, size)) / 2.0 + 12.0
+            apart(room, font::width(&w[0].1, size), font::width(&w[1].1, size))
         });
         if fits || count <= 2 {
             return ticks;
         }
         count -= 1;
     }
+}
+
+/// Whether labels `a` and `b` pixels wide, centered `room` apart, leave
+/// space between them.
+fn apart(room: f64, a: f64, b: f64) -> bool {
+    room >= (a + b) / 2.0 + 12.0
 }
 
 /// The round step, 1, 2 or 5 times a power of ten, that cuts `span` into at
@@ -744,6 +754,22 @@ mod tests {
         let ticks = number_ticks(-2e-7, 3e-7, 1e-7);
         let labels = number_labels(&ticks, 1e-7, 40.0, 12.0);
         assert_eq!(labels, ["−2e−7", "−1e−7", "0", "1e−7", "2e−7", "3e−7"]);
+    }
+
+    #[test]
+    fn x_labels_that_would_touch_are_left_out_after_those_outside_the_image() {
+        let kept = |at: &'static [f64]| -> Vec<f64> {
+            let axis = XAxis::new(((0.0, 100.0), false), (8.0, 100.0), 400.0, 0.0, "", |_| {
+                at.iter()
+                    .map(|&v| (v, "1,000,000,000".to_owned()))
+                    .collect()
+            });
+            axis.ticks.iter().map(|(v, _)| *v).collect()
+        };
+        assert_eq!(kept(&[40.0, 45.0, 70.0]), [40.0, 70.0]);
+        // The first hangs off the image, so the one that would touch it
+        // stays.
+        assert_eq!(kept(&[0.0, 10.0, 50.0]), [10.0, 50.0]);
     }
 
     #[test]
