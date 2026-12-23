@@ -23,20 +23,26 @@ const TEXT: &[(&[&str], &str)] = &[
     (&["45%", "0.5"], "string"),
     (&["NaN", "1"], "number"),
     // Durations
-    (&["1.5s", "1m30s", ""], "string"),
-    (&["150 ms", "1.5 s"], "string"),
-    (&["1,500ms", "20ms"], "string"),
-    (&["1sec 500ms", "-2sec"], "string"),
-    (&["-1min -59sec", "2sec"], "string"),
-    (&["0", "1.5s", "2s"], "string"),
+    (&["1.5s", "1m30s", ""], "duration"),
+    (&["150 ms", "1.5 s", "2 hours"], "duration"),
+    (&["1,500ms", "1,234ms"], "string"),
+    (&["1sec 500ms", "-2sec"], "duration"),
+    (&["-1min -59sec", "2sec"], "duration"),
+    (&["0", "1.5s", "2s"], "duration"),
     (&["150", "1.5s"], "string"),
-    (&["PT1M30S", "P1DT2H"], "string"),
-    (&["00:01:30", "25:00:00"], "string"),
-    (&["5m", "10m"], "string"),
-    (&["5m", "45s"], "string"),
+    (&["PT1M30S", "P1DT2H", "p2w", "PT5M"], "duration"),
+    (&["00:01:30", "25:00:00"], "duration"),
+    (&["5m", "10m"], "duration"),
+    (&["5m", "45s"], "duration"),
     (&["1h, 30m", "2h"], "string"),
     (&["+1s", "1s -5s"], "string"),
     (&["5m ago", "1h ago"], "string"),
+    (&["1min -59sec", "5ms10h", "1s1s", "1e3ms"], "string"),
+    (&["-1min 59sec -3ms", "1s-5ms", "--5ms"], "string"),
+    (&["P1M", "P1Y", "1 day 01:02:03", "00:60:00"], "string"),
+    (&["5m", "2", "10m"], "duration"),
+    (&["0", "1", "2s"], "number"),
+    (&["0", "0", "0", "1.5s", "error"], "duration"),
     // Sizes
     (&["1.5GB", "512 B"], "string"),
     (&["512", "1.5M"], "string"),
@@ -55,7 +61,7 @@ const TEXT: &[(&[&str], &str)] = &[
     (&["2026-01-02", "3"], "string"),
     (&["01/02/2026", "02/02/2026"], "string"),
     (&["Fri, 02 Jan 2026 10:00:00 +0000"], "string"),
-    (&["10:30:00", "11:30:00"], "string"),
+    (&["10:30:00", "11:30:00"], "duration"),
     (&["05:23", "06:10"], "string"),
     (&["20260102", "20260103"], "number"),
     // Bools
@@ -88,7 +94,7 @@ const VALUES: &[(&str, Option<&str>, &str, &str)] = &[
     (r#"[true, "false"]"#, None, "bool", "bool"),
     (r#"[true, "maybe"]"#, None, "mixed", "string"),
     ("[1, true]", None, "mixed", "string"),
-    (r#"[0, "1.5s"]"#, None, "mixed", "string"),
+    (r#"[0, "1.5s"]"#, None, "duration", "duration"),
     (r#"[512, "1.5M"]"#, None, "mixed", "string"),
     (r#"[150, "1.5s"]"#, None, "mixed", "string"),
     (r#"[21.5, 22, "unavailable"]"#, None, "number", "number"),
@@ -265,7 +271,7 @@ const GIVEN: &[(&str, &str, &str, &str)] = &[
         "duration",
         r#"["90s", "5min", 0, null, 7, "2GB", "5m", "1m30s"]"#,
         "duration (from --type)",
-        "1.5 5 0 - - - - - min",
+        "1.5 5 0 - - - 5 1.5 min",
     ),
     (
         "filesize",
@@ -513,6 +519,87 @@ fn flags_in(message: &str) -> Vec<String> {
 }
 
 #[test]
+fn duration_warnings_offer_working_readings() {
+    for (sample, clear, other) in [
+        ("5m", "45s", "number (from --type)"),
+        ("10:30:00", "25:00:00", "datetime (from --type)"),
+        ("000:30:00", "25:00:00", "datetime (from --type)"),
+    ] {
+        let text = csv(&[json!(sample)]);
+        let plan = drawn(&text, "x", "value", typed(&[])).unwrap();
+        let warnings = plan.warnings();
+        let [warning] = warnings.as_slice() else {
+            panic!("expected one warning for {sample}");
+        };
+        let flags = flags_in(warning);
+        assert_eq!(flags.len(), 2);
+        for (flag, expected) in flags.iter().zip(["duration (from --type)", other]) {
+            assert_eq!(kind(&text, typed(&[flag])), expected);
+            let (x, y) = if expected.starts_with("datetime") {
+                ("value", "y")
+            } else {
+                ("x", "value")
+            };
+            let plan = drawn(&text, x, y, typed(&[flag])).unwrap();
+            assert_eq!(plan.warnings().len(), usize::from(x == "value"));
+        }
+        let text = csv(&[json!(sample), json!(clear)]);
+        assert!(
+            drawn(&text, "x", "value", typed(&[]))
+                .unwrap()
+                .warnings()
+                .is_empty()
+        );
+    }
+}
+
+#[test]
+fn repeated_intervals_that_separate_shared_times_name_lines() {
+    let text = "time,interval,load\n2026-01-01,5s,1\n2026-01-01,1m,2\n\
+                2026-01-02,5s,3\n2026-01-02,1m,4\n";
+    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["by"], "interval");
+    let text = text
+        .replace("2026-01-02,5s", "2026-01-03,5s")
+        .replace("2026-01-02,1m", "2026-01-04,1m")
+        .replacen("2026-01-01,1m", "2026-01-02,1m", 1);
+    let plan = drawn_with(&text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["by"], "interval");
+
+    let text = "time,took\n2026-01-01,10ms\n2026-01-01,20ms\n\
+                2026-01-02,10ms\n2026-01-02,20ms\n";
+    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["y"], "took");
+}
+
+#[test]
+fn malformed_number_notation_is_not_a_unit_to_drop() {
+    for cell in ["0xFF", "1e+"] {
+        let text = csv(&[json!(cell)]);
+        assert!(drawn(&text, "x", "value", typed(&["value=number"])).is_err());
+    }
+}
+
+#[test]
+fn duration_syntax_matches_between_cells_and_ranges() {
+    use render_press::charts::linechart::Quantity;
+
+    for text in ["1.001s", "1h30m", "PT5M", "00:01:30", "5m"] {
+        let Quantity::Duration(nanos) = Quantity::parse(text).unwrap() else {
+            panic!("range did not read {text} as duration");
+        };
+        let csv = csv(&[json!(text)]);
+        let plan = drawn(&csv, "x", "value", Options::default()).unwrap();
+        let serialized = serde_json::to_value(&plan).unwrap();
+        let unit = serialized["y"][0]["unit"].as_str().unwrap();
+        assert_eq!(
+            Quantity::parse(&format!("{}{unit}", points(&plan)[0].1)).unwrap(),
+            Quantity::Duration(nanos)
+        );
+    }
+}
+
+#[test]
 fn a_name_that_may_not_end_in_a_unit_gets_a_warning_with_flags_that_settle_it() {
     for (name, warning, readings) in [
         (
@@ -680,12 +767,12 @@ const MISTAKES: &[(&str, &str, &str)] = &[
     (
         "tok=ms",
         "--type tok=ms: no column named 'tok'",
-        "columns: day (string), took (number), at (number), load (string), spread (string)",
+        "columns: day (string), took (number), at (number), load (string), spread (duration)",
     ),
     (
         "my col=ms",
         "--type 'my col=ms': no column named 'my col'",
-        "columns: day (string), took (number), at (number), load (string), spread (string)",
+        "columns: day (string), took (number), at (number), load (string), spread (duration)",
     ),
     (
         "took=ms,took=s",

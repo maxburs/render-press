@@ -873,6 +873,28 @@ pub(crate) fn choose(
     );
     let y_given = pick.given(Role::Y).to_vec();
     let by_given = !by.is_empty();
+    let interval = if !by_given && let Some(x) = x {
+        let shared = sharing_x(&vec![0; rows], &cols[x]);
+        let most = shared.iter().map(Vec::len).max().unwrap_or(0);
+        let rule = Rule::of(&[Kind::Duration], "intervals that split the lines")
+            .that(|c| c.text_quantity() && !c.unique() && c.distinct > 1);
+        let measures = pick.matching(&measure);
+        let interval = pick.matching(&rule).into_iter().find(|&i| {
+            (!y_given.is_empty() || measures.iter().any(|&j| j != i))
+                && (names::has_word(&cols[i].name, &["interval"])
+                    || (cols[i].distinct <= most && differs(&cols[i], &shared)))
+        });
+        if let Some(i) = interval {
+            pick.take(
+                Role::By,
+                i,
+                "intervals that tell apart rows that share an x".to_owned(),
+            );
+        }
+        interval
+    } else {
+        None
+    };
     let y = pick.all(Role::Y, &[measure, bools.clone()]);
     if y.is_empty() {
         return Err(pick
@@ -886,9 +908,12 @@ pub(crate) fn choose(
         .that(|c| c.distinct > 1 && !c.unique());
     let repeats = (written.clone()).that(|c| c.fits() || names::is_id(&c.name));
     let mut by = pick.given(Role::By).to_vec();
+    by.extend(interval);
     if !by_given {
-        let mut groups = vec![0; rows];
-        let mut count = 1;
+        let initial = vec![0; rows];
+        let (mut groups, mut count) = interval
+            .map(|i| split_groups(&initial, &cols[i].cells))
+            .unwrap_or((initial, 1));
         for i in pick.matching(&repeats) {
             let (split, n) = split_groups(&groups, &cols[i].cells);
             if n > count {
