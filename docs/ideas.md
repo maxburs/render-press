@@ -19,8 +19,12 @@ longer wanted.
   scientific notation, so for huge numbers such as 1e60 it leaves out the
   ticks whose labels don't fit, which on a narrow chart is all of them.
 - Numbers too far apart for a 64-bit float, such as −1e308 and 1e308 in one
-  column, overflow their axis's scale: the chart draws no lines or bars
-  for them, and no ticks on that axis.
+  column, overflow their axis's scale: a line chart draws the line, but no
+  ticks on that axis.
+- A line chart with series tells measures that share a panel apart by their
+  dashes, but has only 4, so a fifth measure looks like the first, and lone
+  points, drawn as dots, have no dash at all. A number `--y-max` or `--y-log`
+  puts every number in one panel, which makes this more likely.
 - A SIGTERM while `render` asks the terminal for its colors leaves the
   terminal in raw mode. Ctrl-C is fine: it arrives as a key, and is handled.
 - In iTerm2 on AC power, a chart's colors look a little different from the

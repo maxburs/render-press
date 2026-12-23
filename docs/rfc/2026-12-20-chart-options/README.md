@@ -356,3 +356,23 @@ a bare `0` works, empty titles, and long log durations labeled in seconds.
 - **A range set only by a bare `0` is checked against the kinds the chart
   has:** `--y-min 0 --y-max 0` fails on a chart of numbers, as 0 isn't below
   0, but draws a chart of only bools, which ranges don't set.
+- **`--y-log` fails when it leaves nothing to draw,** as `--x-log` does,
+  rather than drawing an empty panel from 1 to 10 under an x axis made up
+  for it. A panel with nothing above 0 still draws empty beside others that
+  have points. On a chart of only bools, `--y-log` warns that it matches no
+  panel.
+- **Ticks get a finer step when a given end leaves fewer than two on the
+  axis:** `--y-min 51 --y-max 99` on a short panel gets ticks at 60 and 80,
+  where the step of 50 chosen for its height left none between those ends.
+  Where the finer step gives more ticks than fit, they're thinned, keeping
+  at least two. A log axis does the same where fewer than two of its 1-2-5
+  ticks fit.
+- **A point on a given end that its line only touches is drawn as a dot,**
+  rather than left out with the parts of the line outside the range.
+- **Values in messages are written short.** Given ends are written in the
+  largest unit that keeps them all exact to 3 decimals, such as `--y-min 130
+  s isn't below --y-max 125 s`, not `2.1666666666666665 min`, or exactly in
+  nanoseconds or bytes where no unit does. The `--verbose` counts keep the
+  axis's unit, rounded to 4 significant digits, such as `above 2.083 min`,
+  or more where fewer would put a point on the other side of an end or
+  bring the two ends together.
