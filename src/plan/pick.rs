@@ -309,7 +309,7 @@ impl<'a, R: Role> Picker<'a, R> {
 
 /// The columns a chart picked, once it's free to change them.
 pub(crate) struct Picked<R> {
-    chart: &'static str,
+    pub(crate) chart: &'static str,
     help: String,
     taken: Vec<Option<Taken<R>>>,
 }

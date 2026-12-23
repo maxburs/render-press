@@ -90,6 +90,7 @@ impl Chart for Flags {
 
     fn plan(&self, table: TypedTable) -> Result<LinePlan, Error> {
         let axes = Axes::new(
+            "linechart",
             self.y_title.as_deref(),
             (&self.y_min, &self.y_max),
             self.y_log,

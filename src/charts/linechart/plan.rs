@@ -163,26 +163,430 @@ pub(crate) struct Line {
 }
 
 impl Line {
-    fn points(&self) -> usize {
-        self.segments.iter().map(Vec::len).sum::<usize>() + self.dots.len()
+    pub(crate) fn points(&self) -> impl Iterator<Item = &[f64; 2]> + Clone {
+        self.segments.iter().flatten().chain(&self.dots)
     }
 }
 
 pub(crate) fn plan(
-    mut table: TypedTable,
+    table: TypedTable,
     x: Option<&str>,
     y: &[String],
     by: &[String],
     axes: Axes,
 ) -> Result<LinePlan, Error> {
-    let mut roles = choose(table.rows, &table.columns, x, y, by)?;
-    let rows_without_x = roles.x.map_or(0, |i| {
-        table.columns[i]
-            .values
+    let roles = choose("linechart", table.rows, &table.columns, x, y, by)?;
+    let rows = Rows::new(table, roles, &axes)?;
+    let (x_log_left_out, y_log_left_out) = rows.left_out_by_log();
+    let (measures, panels) = rows.panels(&axes)?;
+    let (lines, spacing) = rows.lines(&measures);
+    let x = rows.x(lines.iter().flat_map(Line::points).map(|p| p[0]));
+    let steps = spacing == Spacing::Irregular || measures.iter().all(|m| m.kind == Kind::Bool);
+    let Rows {
+        table,
+        roles,
+        without_x,
+        measures_left_out: y_left_out,
+        series_left_out: left_out,
+        ..
+    } = rows;
+    let cols = &table.columns;
+    Ok(LinePlan {
+        rows: table.rows,
+        rows_without_x: without_x,
+        x,
+        y: measures,
+        by: roles.by.iter().map(|&i| cols[i].name.clone()).collect(),
+        columns: roles.picked.report(cols),
+        panels,
+        lines,
+        left_out,
+        y_left_out,
+        spacing,
+        steps,
+        input_warnings: table.warnings,
+        options: ChartOptions::default(),
+        axes,
+        x_log_left_out,
+        y_log_left_out,
+    })
+}
+
+/// The rows of a table that can be drawn on the x–y plane, with each one's x
+/// and series. Draws at most MAX_LINES lines, but still has the others' rows.
+pub(crate) struct Rows {
+    pub(crate) table: TypedTable,
+    pub(crate) roles: Roles,
+    /// How many rows have an empty x.
+    pub(crate) without_x: usize,
+    /// The names of the measures and series left out to draw at most
+    /// MAX_LINES lines.
+    pub(crate) measures_left_out: Vec<String>,
+    pub(crate) series_left_out: Vec<String>,
+    /// For each column, the rows whose value a log scale can't show.
+    log_left_out: Vec<Vec<usize>>,
+    /// Each row's x: a duration in `x_unit`, a datetime in milliseconds.
+    xs: Vec<Option<f64>>,
+    x_unit: Option<Unit>,
+    /// The zone an x of datetimes is shown in, or `None` as in `X`.
+    zone: Option<Zone>,
+    /// The series, in the order first seen among rows that have an x, and
+    /// each one's index by its name.
+    series_names: Vec<String>,
+    index: HashMap<String, usize>,
+    /// Each row's series, or `None` if it has no x.
+    series_of: Vec<Option<usize>>,
+    /// Whether each series is drawn.
+    kept: Vec<bool>,
+    /// The rows of the series drawn.
+    drawn: Vec<usize>,
+}
+
+impl Rows {
+    /// Fails if there's nothing to draw, or a log scale can't show x.
+    pub(crate) fn new(mut table: TypedTable, roles: Roles, axes: &Axes) -> Result<Rows, Error> {
+        let without_x = roles.x.map_or(0, |i| {
+            table.columns[i]
+                .values
+                .iter()
+                .filter(|v| v.is_none())
+                .count()
+        });
+        let log_left_out = leave_out_undrawable(&mut table, &roles, axes)?;
+        let cols = &table.columns;
+        let x_col = roles.x.map(|i| &cols[i]);
+        let zone = x_col
+            .filter(|c| c.kind == Kind::Datetime && !c.naive)
+            .map(|_| table.zone.clone());
+
+        // A log scale keeps durations in nanoseconds, labeling each tick in its
+        // own unit.
+        let x_unit = x_col.filter(|c| c.kind == Kind::Duration).map(|c| {
+            if axes.x_log {
+                Unit::Nanoseconds
+            } else {
+                Unit::for_duration(largest(c.values.iter().flatten().copied()))
+            }
+        });
+        let xs: Vec<Option<f64>> = match x_col {
+            None => (0..table.rows).map(|i| Some(i as f64)).collect(),
+            Some(c) => {
+                let size = match c.kind {
+                    Kind::Datetime => 1000.0,
+                    _ => x_unit.map_or(1.0, Unit::size),
+                };
+                c.values.iter().map(|v| v.map(|v| v / size)).collect()
+            }
+        };
+
+        let mut series_names: Vec<String> = Vec::new();
+        let mut series_of: Vec<Option<usize>> = vec![None; table.rows];
+        let mut index: HashMap<String, usize> = HashMap::new();
+        for row in (0..table.rows).filter(|&r| xs[r].is_some()) {
+            let name = roles.series_name(cols, row);
+            let next = series_names.len();
+            let s = *index.entry(name).or_insert_with_key(|name| {
+                series_names.push(name.clone());
+                next
+            });
+            series_of[row] = Some(s);
+        }
+        let kept = vec![true; series_names.len()];
+        let drawn = (0..table.rows)
+            .filter(|&r| series_of[r].is_some())
+            .collect();
+        let mut rows = Rows {
+            table,
+            roles,
+            without_x,
+            measures_left_out: Vec::new(),
+            series_left_out: Vec::new(),
+            log_left_out,
+            xs,
+            x_unit,
+            zone,
+            series_names,
+            index,
+            series_of,
+            kept,
+            drawn,
+        };
+        rows.keep_largest();
+        Ok(rows)
+    }
+
+    /// Keeps at most MAX_LINES lines, counting each measure in each series.
+    fn keep_largest(&mut self) {
+        let cols = &self.table.columns;
+        let y_left_out = keep_measures(&mut self.roles.y, cols);
+        for &i in &y_left_out {
+            self.roles.picked.leave_out(i, OVER_LIMIT);
+        }
+        self.measures_left_out = y_left_out.iter().map(|&i| cols[i].name.clone()).collect();
+        self.series_left_out = self.keep_series();
+    }
+
+    /// Keeps as many series as MAX_LINES leaves room for: the largest by
+    /// total when the first measure adds up, otherwise the first seen.
+    /// Returns the names of the rest.
+    fn keep_series(&mut self) -> Vec<String> {
+        let Rows {
+            table,
+            roles,
+            series_names,
+            series_of,
+            kept,
+            drawn,
+            ..
+        } = self;
+        let cols = &table.columns;
+        let room = (MAX_LINES / roles.y.len()).max(1);
+        let mut left_out = Vec::new();
+        if series_names.len() > room {
+            let first = &cols[roles.y[0]];
+            let present = || {
+                first
+                    .values
+                    .iter()
+                    .zip(series_of.iter())
+                    .filter_map(|(v, s)| Some((*v, (*s)?)))
+            };
+            let mut order: Vec<usize> = (0..series_names.len()).collect();
+            if adds_up(first) {
+                let mut totals = vec![0.0; series_names.len()];
+                for (v, s) in present() {
+                    totals[s] += v.unwrap_or(0.0);
+                }
+                order.sort_by(|&a, &b| totals[b].total_cmp(&totals[a]));
+            }
+            // Series with no points, as a log scale can leave, go last.
+            let mut has_points = vec![false; series_names.len()];
+            for (r, s) in series_of.iter().enumerate() {
+                if let Some(s) = *s
+                    && roles.y.iter().any(|&i| cols[i].values[r].is_some())
+                {
+                    has_points[s] = true;
+                }
+            }
+            order.sort_by_key(|&s| !has_points[s]);
+            for &s in &order[room..] {
+                kept[s] = false;
+                left_out.push(series_names[s].clone());
+            }
+            drawn.retain(|&r| series_of[r].is_some_and(|s| kept[s]));
+        }
+        left_out
+    }
+
+    /// What a log scale left out of the lines drawn: how many rows for their
+    /// x, and how many points of each measure, empty if there are none.
+    pub(crate) fn left_out_by_log(&self) -> (usize, Vec<usize>) {
+        let Rows {
+            table,
+            roles,
+            log_left_out,
+            index,
+            kept,
+            drawn,
+            ..
+        } = self;
+        let cols = &table.columns;
+        let x_log_left_out = roles.x.map_or(0, |i| {
+            log_left_out[i]
+                .iter()
+                .filter(|&&r| {
+                    index
+                        .get(&roles.series_name(cols, r))
+                        .is_none_or(|&s| kept[s])
+                })
+                .count()
+        });
+        let mut is_drawn = vec![false; table.rows];
+        for &r in drawn {
+            is_drawn[r] = true;
+        }
+        let mut y_log_left_out: Vec<usize> = roles
+            .y
             .iter()
-            .filter(|v| v.is_none())
-            .count()
-    });
+            .map(|&i| log_left_out[i].iter().filter(|&&r| is_drawn[r]).count())
+            .collect();
+        if y_log_left_out.iter().all(|&n| n == 0) {
+            y_log_left_out.clear();
+        }
+        (x_log_left_out, y_log_left_out)
+    }
+
+    /// The measures, in their units, and the panels they're drawn in: see
+    /// `axis_groups`. Fails if a range given can't be drawn.
+    pub(crate) fn panels(&self, axes: &Axes) -> Result<(Vec<Measure>, Vec<Vec<usize>>), Error> {
+        let (roles, cols) = (&self.roles, &self.table.columns);
+        let mut measures: Vec<Measure> = roles
+            .y
+            .iter()
+            .map(|&i| Measure {
+                column: cols[i].name.clone(),
+                kind: cols[i].kind,
+                unit: None,
+            })
+            .collect();
+        axes.check(roles.picked.chart, |kind| {
+            measures.iter().any(|m| m.kind == kind)
+        })?;
+        let panels = axis_groups(&roles.y, cols, &self.drawn, &mut measures, axes);
+        Ok((measures, panels))
+    }
+
+    /// Whether the times drawn are evenly spaced, and whether that's in
+    /// local time rather than in UTC.
+    fn spacing(&self) -> (Spacing, bool) {
+        let Rows {
+            series_names,
+            series_of,
+            kept,
+            drawn,
+            ..
+        } = self;
+        let calendar = self.zone.clone().unwrap_or_default();
+        let mut local_grid = false;
+        let spacing = match self.roles.x.map(|i| &self.table.columns[i]) {
+            Some(c) if c.kind == Kind::Datetime => {
+                // A daily series is regular in local time even across a
+                // daylight saving change, when a day is 23 or 25 hours long.
+                let times = |local: bool, rows: &mut dyn Iterator<Item = &usize>| {
+                    let mut t: Vec<i64> = rows
+                        .map(|&r| c.values[r].unwrap() as i64)
+                        .map(|t| if local { calendar.wall(t) } else { t })
+                        .collect();
+                    t.sort_unstable();
+                    t.dedup();
+                    t
+                };
+                const DAY_US: i64 = 86_400_000_000;
+                let all = times(false, &mut drawn.iter());
+                let found = grid_step(&all).map(|step| (step, false)).or_else(|| {
+                    let step = grid_step(&times(true, &mut drawn.iter()))?;
+                    (step >= DAY_US).then_some((step, true))
+                });
+                match found {
+                    None if all.len() < 4 => Spacing::Few,
+                    None => Spacing::Irregular,
+                    Some((step, local)) => {
+                        local_grid = local;
+                        let all = times(local, &mut drawn.iter());
+                        let grid = ((all[all.len() - 1] - all[0]) / step + 1) as usize;
+                        let gaps = (0..series_names.len())
+                            .filter(|&s| kept[s])
+                            .map(|s| {
+                                let mut rows = drawn.iter().filter(|&&r| series_of[r] == Some(s));
+                                grid - times(local, &mut rows).len()
+                            })
+                            .sum();
+                        Spacing::Regular {
+                            step: step as f64 / 1000.0,
+                            gaps,
+                        }
+                    }
+                }
+            }
+            _ => Spacing::Unchecked,
+        };
+        (spacing, local_grid)
+    }
+
+    /// A line per measure for each series kept, broken at gaps in regular
+    /// times, and how those times are spaced.
+    pub(crate) fn lines(&self, measures: &[Measure]) -> (Vec<Line>, Spacing) {
+        let Rows {
+            roles,
+            xs,
+            series_names,
+            series_of,
+            kept,
+            drawn,
+            ..
+        } = self;
+        let cols = &self.table.columns;
+        let calendar = self.zone.clone().unwrap_or_default();
+        let (spacing, local_grid) = self.spacing();
+        // Lines break at gaps in the times the grid was found in.
+        let break_after = match spacing {
+            Spacing::Regular { step, .. } => Some(step * 1.5),
+            _ => None,
+        };
+        let grid_x = |x: f64| {
+            if local_grid {
+                calendar.wall((x * 1000.0) as i64) as f64 / 1000.0
+            } else {
+                x
+            }
+        };
+
+        let mut rows_of: Vec<Vec<usize>> = vec![Vec::new(); series_names.len()];
+        for &r in drawn {
+            rows_of[series_of[r].unwrap()].push(r);
+        }
+        let mut lines = Vec::new();
+        for (s, rows) in rows_of.iter_mut().enumerate().filter(|(s, _)| kept[*s]) {
+            rows.sort_by(|&a, &b| xs[a].unwrap().total_cmp(&xs[b].unwrap()));
+            for (m, &i) in roles.y.iter().enumerate() {
+                let size = measures[m].unit.map_or(1.0, Unit::size);
+                let points: Vec<(f64, Option<f64>)> = rows
+                    .iter()
+                    .map(|&r| (xs[r].unwrap(), cols[i].values[r].map(|v| v / size)))
+                    .collect();
+                let (segments, dots) = split_line(&points, break_after, grid_x);
+                lines.push(Line {
+                    series: (!roles.by.is_empty()).then(|| series_names[s].clone()),
+                    measure: m,
+                    segments,
+                    dots,
+                });
+            }
+        }
+        (lines, spacing)
+    }
+
+    /// The x axis of a chart with points at `xs`, which set how its times
+    /// are labeled.
+    pub(crate) fn x(&self, xs: impl Iterator<Item = f64> + Clone) -> X {
+        let x_col = self.roles.x.map(|i| &self.table.columns[i]);
+        let calendar = self.zone.clone().unwrap_or_default();
+        match x_col {
+            Some(c) if c.kind == Kind::Datetime => {
+                // From the points, as the axis is: a lone one is drawn a day
+                // wide, half each side.
+                let span = xs.clone().fold(f64::NEG_INFINITY, f64::max)
+                    - xs.clone().fold(f64::INFINITY, f64::min);
+                let span = if span > 0.0 { span } else { DAY_MS };
+                let dates_only = xs.clone().all(|t| calendar.starts_day(t));
+                X::Datetime {
+                    column: c.name.clone(),
+                    zone: self.zone.clone(),
+                    format: time_format(span, dates_only).to_owned(),
+                }
+            }
+            Some(c) => match self.x_unit {
+                Some(unit) => X::Duration {
+                    column: c.name.clone(),
+                    unit,
+                },
+                None => X::Number {
+                    column: c.name.clone(),
+                },
+            },
+            None => X::Row,
+        }
+    }
+}
+
+/// Leaves out what can't be drawn: rows with no x, and values a log scale
+/// can't show, returning the rows those left out of each column. Fails if
+/// that leaves nothing.
+fn leave_out_undrawable(
+    table: &mut TypedTable,
+    roles: &Roles,
+    axes: &Axes,
+) -> Result<Vec<Vec<usize>>, Error> {
     // Whether a row has both an x and a value: a point to draw. A chart
     // with none fails, saying what left them out.
     let rows = table.rows;
@@ -203,7 +607,7 @@ pub(crate) fn plan(
     // each column.
     let mut log_left_out: Vec<Vec<usize>> = vec![Vec::new(); table.columns.len()];
     let x_log = if axes.x_log {
-        let i = log_x(&roles, &table.columns)?;
+        let i = log_x(roles, &table.columns)?;
         log_left_out[i] = at_or_below_zero(&mut table.columns[i]);
         Some(i)
     } else {
@@ -270,260 +674,7 @@ pub(crate) fn plan(
                 .fail(format!("--y-log leaves nothing to draw: {why}")));
         }
     }
-    let cols = &table.columns;
-    let y_left_out = keep_measures(&mut roles.y, cols);
-    for &i in &y_left_out {
-        roles.picked.leave_out(i, OVER_LIMIT);
-    }
-    let x_col = roles.x.map(|i| &cols[i]);
-    let x_kind = x_col.map(|c| c.kind);
-
-    // A log scale keeps durations in nanoseconds, labeling each tick in its
-    // own unit.
-    let x_unit = x_col.filter(|c| c.kind == Kind::Duration).map(|c| {
-        if axes.x_log {
-            Unit::Nanoseconds
-        } else {
-            Unit::for_duration(largest(c.values.iter().flatten().copied()))
-        }
-    });
-    let xs: Vec<Option<f64>> = match x_col {
-        None => (0..table.rows).map(|i| Some(i as f64)).collect(),
-        Some(c) => {
-            let size = match c.kind {
-                Kind::Datetime => 1000.0,
-                _ => x_unit.map_or(1.0, Unit::size),
-            };
-            c.values.iter().map(|v| v.map(|v| v / size)).collect()
-        }
-    };
-
-    // Series, in the order first seen among rows that have an x.
-    let series_name = |row: usize| {
-        roles
-            .by
-            .iter()
-            .map(|&i| label(&cols[i].cells[row]))
-            .collect::<Vec<_>>()
-            .join(" · ")
-    };
-    let mut series_names: Vec<String> = Vec::new();
-    let mut series_of: Vec<Option<usize>> = vec![None; table.rows];
-    let mut index: HashMap<String, usize> = HashMap::new();
-    for row in (0..table.rows).filter(|&r| xs[r].is_some()) {
-        let name = series_name(row);
-        let next = series_names.len();
-        let s = *index.entry(name).or_insert_with_key(|name| {
-            series_names.push(name.clone());
-            next
-        });
-        series_of[row] = Some(s);
-    }
-
-    // At most MAX_LINES lines: the largest series by total when the first
-    // measure adds up, otherwise the first seen.
-    let room = (MAX_LINES / roles.y.len()).max(1);
-    let mut kept = vec![true; series_names.len()];
-    let mut left_out = Vec::new();
-    if series_names.len() > room {
-        let first = &cols[roles.y[0]];
-        let present = || {
-            first
-                .values
-                .iter()
-                .zip(&series_of)
-                .filter_map(|(v, s)| Some((*v, (*s)?)))
-        };
-        let mut order: Vec<usize> = (0..series_names.len()).collect();
-        if adds_up(first) {
-            let mut totals = vec![0.0; series_names.len()];
-            for (v, s) in present() {
-                totals[s] += v.unwrap_or(0.0);
-            }
-            order.sort_by(|&a, &b| totals[b].total_cmp(&totals[a]));
-        }
-        // Series with no points, as a log scale can leave, go last.
-        let mut has_points = vec![false; series_names.len()];
-        for (r, s) in series_of.iter().enumerate() {
-            if let Some(s) = *s
-                && roles.y.iter().any(|&i| cols[i].values[r].is_some())
-            {
-                has_points[s] = true;
-            }
-        }
-        order.sort_by_key(|&s| !has_points[s]);
-        for &s in &order[room..] {
-            kept[s] = false;
-            left_out.push(series_names[s].clone());
-        }
-    }
-    let drawn: Vec<usize> = (0..table.rows)
-        .filter(|&r| series_of[r].is_some_and(|s| kept[s]))
-        .collect();
-    // What a log scale left out of the lines drawn.
-    let x_log_left_out = roles.x.map_or(0, |i| {
-        log_left_out[i]
-            .iter()
-            .filter(|&&r| index.get(&series_name(r)).is_none_or(|&s| kept[s]))
-            .count()
-    });
-    let mut is_drawn = vec![false; table.rows];
-    for &r in &drawn {
-        is_drawn[r] = true;
-    }
-    let mut y_log_left_out: Vec<usize> = roles
-        .y
-        .iter()
-        .map(|&i| log_left_out[i].iter().filter(|&&r| is_drawn[r]).count())
-        .collect();
-    if y_log_left_out.iter().all(|&n| n == 0) {
-        y_log_left_out.clear();
-    }
-
-    let mut measures: Vec<Measure> = roles
-        .y
-        .iter()
-        .map(|&i| Measure {
-            column: cols[i].name.clone(),
-            kind: cols[i].kind,
-            unit: None,
-        })
-        .collect();
-    axes.check(|kind| measures.iter().any(|m| m.kind == kind))?;
-    let panels = axis_groups(&roles.y, cols, &drawn, &mut measures, &axes);
-
-    let zone = x_col
-        .filter(|c| c.kind == Kind::Datetime && !c.naive)
-        .map(|_| table.zone.clone());
-    let calendar = zone.clone().unwrap_or_default();
-    let mut local_grid = false;
-    let spacing = match x_col {
-        Some(c) if c.kind == Kind::Datetime => {
-            // A daily series is regular in local time even across a
-            // daylight saving change, when a day is 23 or 25 hours long.
-            let times = |local: bool, rows: &mut dyn Iterator<Item = &usize>| {
-                let mut t: Vec<i64> = rows
-                    .map(|&r| c.values[r].unwrap() as i64)
-                    .map(|t| if local { calendar.wall(t) } else { t })
-                    .collect();
-                t.sort_unstable();
-                t.dedup();
-                t
-            };
-            const DAY_US: i64 = 86_400_000_000;
-            let all = times(false, &mut drawn.iter());
-            let found = grid_step(&all).map(|step| (step, false)).or_else(|| {
-                let step = grid_step(&times(true, &mut drawn.iter()))?;
-                (step >= DAY_US).then_some((step, true))
-            });
-            match found {
-                None if all.len() < 4 => Spacing::Few,
-                None => Spacing::Irregular,
-                Some((step, local)) => {
-                    local_grid = local;
-                    let all = times(local, &mut drawn.iter());
-                    let grid = ((all[all.len() - 1] - all[0]) / step + 1) as usize;
-                    let gaps = (0..series_names.len())
-                        .filter(|&s| kept[s])
-                        .map(|s| {
-                            let mut rows = drawn.iter().filter(|&&r| series_of[r] == Some(s));
-                            grid - times(local, &mut rows).len()
-                        })
-                        .sum();
-                    Spacing::Regular {
-                        step: step as f64 / 1000.0,
-                        gaps,
-                    }
-                }
-            }
-        }
-        _ => Spacing::Unchecked,
-    };
-    // Lines break at gaps in the times the grid was found in.
-    let break_after = match spacing {
-        Spacing::Regular { step, .. } => Some(step * 1.5),
-        _ => None,
-    };
-    let grid_x = |x: f64| {
-        if local_grid {
-            calendar.wall((x * 1000.0) as i64) as f64 / 1000.0
-        } else {
-            x
-        }
-    };
-
-    let mut rows_of: Vec<Vec<usize>> = vec![Vec::new(); series_names.len()];
-    for &r in &drawn {
-        rows_of[series_of[r].unwrap()].push(r);
-    }
-    let mut lines = Vec::new();
-    for (s, rows) in rows_of.iter_mut().enumerate().filter(|(s, _)| kept[*s]) {
-        rows.sort_by(|&a, &b| xs[a].unwrap().total_cmp(&xs[b].unwrap()));
-        for (m, &i) in roles.y.iter().enumerate() {
-            let size = measures[m].unit.map_or(1.0, Unit::size);
-            let points: Vec<(f64, Option<f64>)> = rows
-                .iter()
-                .map(|&r| (xs[r].unwrap(), cols[i].values[r].map(|v| v / size)))
-                .collect();
-            let (segments, dots) = split_line(&points, break_after, grid_x);
-            lines.push(Line {
-                series: (!roles.by.is_empty()).then(|| series_names[s].clone()),
-                measure: m,
-                segments,
-                dots,
-            });
-        }
-    }
-
-    let x_out = match (x_col, x_kind) {
-        (Some(c), Some(Kind::Datetime)) => {
-            // From the points, as the axis is: a lone one is drawn a day
-            // wide, half each side.
-            let point_x = || {
-                lines
-                    .iter()
-                    .flat_map(|l| l.segments.iter().flatten().chain(&l.dots))
-                    .map(|p| p[0])
-            };
-            let span = point_x().fold(f64::NEG_INFINITY, f64::max)
-                - point_x().fold(f64::INFINITY, f64::min);
-            let span = if span > 0.0 { span } else { DAY_MS };
-            let dates_only = point_x().all(|t| calendar.starts_day(t));
-            X::Datetime {
-                column: c.name.clone(),
-                zone: zone.clone(),
-                format: time_format(span, dates_only).to_owned(),
-            }
-        }
-        (Some(c), Some(Kind::Duration)) => X::Duration {
-            column: c.name.clone(),
-            unit: x_unit.unwrap(),
-        },
-        (Some(c), _) => X::Number {
-            column: c.name.clone(),
-        },
-        (None, _) => X::Row,
-    };
-    let steps = spacing == Spacing::Irregular || measures.iter().all(|m| m.kind == Kind::Bool);
-    Ok(LinePlan {
-        rows: table.rows,
-        rows_without_x,
-        x: x_out,
-        y: measures,
-        by: roles.by.iter().map(|&i| cols[i].name.clone()).collect(),
-        columns: roles.picked.report(cols),
-        panels,
-        lines,
-        left_out,
-        y_left_out: y_left_out.iter().map(|&i| cols[i].name.clone()).collect(),
-        spacing,
-        steps,
-        input_warnings: table.warnings,
-        options: ChartOptions::default(),
-        axes,
-        x_log_left_out,
-        y_log_left_out,
-    })
+    Ok(log_left_out)
 }
 
 /// Empties a column's values at or below 0, which a log scale can't show,
@@ -562,11 +713,23 @@ fn log_x(roles: &Roles, cols: &[TypedColumn]) -> Result<usize, Error> {
     }
 }
 
-struct Roles {
-    x: Option<usize>,
-    y: Vec<usize>,
-    by: Vec<usize>,
-    picked: Picked<Role>,
+/// The columns picked for each role, by index.
+pub(crate) struct Roles {
+    pub(crate) x: Option<usize>,
+    pub(crate) y: Vec<usize>,
+    pub(crate) by: Vec<usize>,
+    pub(crate) picked: Picked<Role>,
+}
+
+impl Roles {
+    /// The name of a row's series.
+    fn series_name(&self, cols: &[TypedColumn], row: usize) -> String {
+        self.by
+            .iter()
+            .map(|&i| label(&cols[i].cells[row]))
+            .collect::<Vec<_>>()
+            .join(" · ")
+    }
 }
 
 /// Whether a measure's values add up to a total that ranks it: durations,
@@ -594,7 +757,9 @@ fn keep_measures(y: &mut Vec<usize>, cols: &[TypedColumn]) -> Vec<usize> {
     left_out
 }
 
-fn choose(
+/// Picks the columns, as `--help` says, or as the flags name them.
+pub(crate) fn choose(
+    chart: &'static str,
     rows: usize,
     cols: &[TypedColumn],
     x: Option<&str>,
@@ -612,7 +777,7 @@ fn choose(
         ),
         Flag::new(Role::By, "by", by),
     ];
-    let mut pick = Picker::new("linechart", cols, &flags)?;
+    let mut pick = Picker::new(chart, cols, &flags)?;
     let datetime = Rule::of(&[Kind::Datetime], "a datetime");
     let measure = Rule::of(MEASURES, "a measure").unless_named(names::is_id);
     let bools = Rule::of(&[Kind::Bool], "a bool");
@@ -819,7 +984,7 @@ fn largest(values: impl Iterator<Item = f64>) -> f64 {
 
 /// Why a measure past the line limit is ignored. The warning names these, so
 /// `--verbose` doesn't print them again.
-const OVER_LIMIT: &str = "over the line limit";
+pub(crate) const OVER_LIMIT: &str = "over the line limit";
 
 impl LinePlan {
     fn x_name(&self) -> &str {
@@ -950,7 +1115,7 @@ impl Report for LinePlan {
                     l.insert("series".into(), json!(series));
                 }
                 l.insert("y".into(), json!(self.y[line.measure].column));
-                l.insert("points".into(), json!(line.points()));
+                l.insert("points".into(), json!(line.points().count()));
                 l.insert("segments".into(), json!(line.segments.len()));
                 l.insert("dots".into(), json!(line.dots.len()));
                 Value::Object(l)

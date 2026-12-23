@@ -1,5 +1,5 @@
-//! The options only a line chart takes: the y axis's title and range, and
-//! log scales.
+//! The options of a chart on the x–y plane's axes: the y axis's title and
+//! range, and log scales.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -56,7 +56,8 @@ impl Ends {
 
     /// The values of a flag, one for each kind; a bare 0 gives way to
     /// another number.
-    fn new(flag: &str, values: &[Quantity]) -> Result<Ends, Error> {
+    fn new(chart: &'static str, flag: &str, values: &[Quantity]) -> Result<Ends, Error> {
+        let error = |message: String| error(chart, message);
         let mut ends = Ends::default();
         for &value in values {
             if !value.value().is_finite() {
@@ -129,6 +130,7 @@ impl Axes {
     }
 
     pub(crate) fn new(
+        chart: &'static str,
         y_title: Option<&str>,
         (y_min, y_max): (&[Quantity], &[Quantity]),
         y_log: bool,
@@ -136,21 +138,26 @@ impl Axes {
     ) -> Result<Axes, Error> {
         let axes = Axes {
             y_title: y_title.map(str::to_owned),
-            y_min: Ends::new("--y-min", y_min)?,
-            y_max: Ends::new("--y-max", y_max)?,
+            y_min: Ends::new(chart, "--y-min", y_min)?,
+            y_max: Ends::new(chart, "--y-max", y_max)?,
             y_log,
             x_log,
         };
         // A range given for one kind is checked now. One that only bare
         // zeros give is checked once the chart's kinds are known.
         let given = |kind| axes.y_min.own(kind).is_some() || axes.y_max.own(kind).is_some();
-        axes.check(given)?;
+        axes.check(chart, given)?;
         Ok(axes)
     }
 
     /// Checks the range of each kind `drawn` picks goes up and can be
     /// drawn.
-    pub(crate) fn check(&self, drawn: impl Fn(Kind) -> bool) -> Result<(), Error> {
+    pub(crate) fn check(
+        &self,
+        chart: &'static str,
+        drawn: impl Fn(Kind) -> bool,
+    ) -> Result<(), Error> {
+        let error = |message: String| error(chart, message);
         for (kind, _) in KINDS.into_iter().filter(|(kind, _)| drawn(*kind)) {
             for (flag, ends) in [("--y-min", &self.y_min), ("--y-max", &self.y_max)] {
                 if let Some(v) = ends.get(kind)
@@ -419,9 +426,9 @@ fn plural(kind: Kind) -> &'static str {
         .map_or("values", |(_, name)| name)
 }
 
-fn error(message: String) -> Error {
+fn error(chart: &'static str, message: String) -> Error {
     Error {
-        chart: "linechart",
+        chart,
         message,
         help: None,
     }
@@ -434,7 +441,14 @@ mod tests {
 
     #[test]
     fn a_bare_zero_sets_the_kinds_without_a_value_of_their_own() {
-        let axes = Axes::new(None, (&[Number(0.0), Duration(1e9)], &[]), false, false).unwrap();
+        let axes = Axes::new(
+            "linechart",
+            None,
+            (&[Number(0.0), Duration(1e9)], &[]),
+            false,
+            false,
+        )
+        .unwrap();
         assert_eq!(
             axes.y_range(Kind::Duration, Some(Unit::Seconds)),
             (Some(1.0), None)
@@ -445,13 +459,13 @@ mod tests {
         assert_eq!(axes.y_min.get(Kind::Bool), None);
         // It gives way to another number, in either order.
         for values in [[Number(0.0), Number(5.0)], [Number(5.0), Number(0.0)]] {
-            let axes = Axes::new(None, (&values, &[]), false, false).unwrap();
+            let axes = Axes::new("linechart", None, (&values, &[]), false, false).unwrap();
             assert_eq!(axes.y_min.get(Kind::Number), Some(5.0));
         }
         // And never warns of kinds the chart doesn't have.
-        let zero = Axes::new(None, (&[Number(0.0)], &[]), false, false).unwrap();
+        let zero = Axes::new("linechart", None, (&[Number(0.0)], &[]), false, false).unwrap();
         assert_eq!(zero.warnings(&[Kind::Bool], 1), [] as [String; 0]);
-        let five = Axes::new(None, (&[Number(5.0)], &[]), false, false).unwrap();
+        let five = Axes::new("linechart", None, (&[Number(5.0)], &[]), false, false).unwrap();
         assert_eq!(
             five.warnings(&[Kind::Bool], 1),
             ["--y-min 5 matches no panel: the chart has no numbers"]
@@ -563,7 +577,7 @@ mod tests {
 
     #[test]
     fn a_log_scale_on_a_chart_of_only_bools_warns() {
-        let log = Axes::new(None, (&[], &[]), true, false).unwrap();
+        let log = Axes::new("linechart", None, (&[], &[]), true, false).unwrap();
         assert_eq!(
             log.warnings(&[Kind::Bool, Kind::Bool], 1),
             ["--y-log matches no panel: the chart has only bools"]
@@ -577,7 +591,7 @@ mod tests {
     #[test]
     fn each_kind_takes_one_value_and_a_range_that_goes_up() {
         let fails = |min: &[Quantity], max: &[Quantity]| {
-            Axes::new(None, (min, max), false, false).unwrap_err()
+            Axes::new("linechart", None, (min, max), false, false).unwrap_err()
         };
         let two = fails(&[Filesize(1e6), Filesize(2e6)], &[]);
         assert_eq!(
@@ -590,6 +604,7 @@ mod tests {
         assert_eq!(up.message, "--y-min 1 s isn't below --y-max 0 s");
         assert!(
             Axes::new(
+                "linechart",
                 None,
                 (&[Number(-5.0)], &[Number(-1.0), Duration(1e9)]),
                 false,
@@ -606,20 +621,28 @@ mod tests {
     #[test]
     fn bare_zeros_at_both_ends_fail_only_for_a_kind_drawn() {
         let axes = Axes::new(
+            "linechart",
             None,
             (&[Number(0.0), Number(-5.0)], &[Number(0.0), Duration(2e9)]),
             false,
             false,
         );
         let axes = axes.unwrap();
-        assert!(axes.check(|kind| kind != Kind::Filesize).is_ok());
-        let sizes = axes.check(|kind| kind == Kind::Filesize).unwrap_err();
+        assert!(
+            axes.check("linechart", |kind| kind != Kind::Filesize)
+                .is_ok()
+        );
+        let sizes = axes
+            .check("linechart", |kind| kind == Kind::Filesize)
+            .unwrap_err();
         assert_eq!(sizes.message, "--y-min 0 B isn't below --y-max 0 B");
     }
 
     #[test]
     fn a_log_scale_needs_given_ends_above_0() {
-        let log = |min: &[Quantity], max: &[Quantity]| Axes::new(None, (min, max), true, false);
+        let log = |min: &[Quantity], max: &[Quantity]| {
+            Axes::new("linechart", None, (min, max), true, false)
+        };
         let below = log(&[Duration(-1e9)], &[]).unwrap_err();
         assert_eq!(
             below.message,
@@ -628,8 +651,13 @@ mod tests {
         // A bare 0 fails only for a kind drawn, as it does without a log
         // scale.
         let zero = log(&[Number(0.0), Duration(1e6)], &[]).unwrap();
-        assert!(zero.check(|kind| kind == Kind::Duration).is_ok());
-        let numbers = zero.check(|kind| kind == Kind::Number).unwrap_err();
+        assert!(
+            zero.check("linechart", |kind| kind == Kind::Duration)
+                .is_ok()
+        );
+        let numbers = zero
+            .check("linechart", |kind| kind == Kind::Number)
+            .unwrap_err();
         assert_eq!(
             numbers.message,
             "--y-min 0 isn't above 0, as a log scale needs"
