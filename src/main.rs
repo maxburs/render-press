@@ -23,7 +23,8 @@ picks wrong. `render <COMMAND> --help` says how each chart picks.
 
 Empty cells, and words for a missing value, such as unavailable or N/A, are
 gaps. A text column is read as numbers, bools, ISO 8601 dates or durations
-when more than half of its non-gap values fit. Durations include 1.5s, 1h 2m,
+when more than half of its non-gap values fit. Percents such as 45% use their
+own axis; set its range with --y-max 100%. Durations include 1.5s, 1h 2m,
 PT5M and 00:01:30. If a duration column could mean something else, such as
 minutes versus meters (5m), render warns and suggests a --type. A month alone,
 such as 2026-01, stays text. If
@@ -44,6 +45,7 @@ in --type took=ms,day=datetime. The types are:
   number              45%, 21.5 °C or 12k. A k, M, G, B or T right after a
                       number multiplies it, so 512B is 512 billion; other text
                       after the numbers, such as %, is dropped if most have it
+  percent             percents such as 45%, or bare numbers in percent
   duration            durations, such as 1m30s, 5m or PT5M
   filesize            file sizes, such as 4 MB, 10MiB or 12K; bare numbers are bytes
   ms, min, MB, ...    the same, with bare numbers in this unit: ns, us, ms, s,

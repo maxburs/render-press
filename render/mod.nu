@@ -22,8 +22,8 @@ export def "render linechart" [
   --x-title: string     # names the x axis, in place of its column's name; "" leaves it out
   --legend: string      # where the legend goes: top, or none to leave it out
   --y-title: string     # names the y axis of a chart with one panel, in place of its measures' names; "" leaves it out
-  --y-min: any          # where the y axis starts: a number, duration or file size, or a list with one of each kind, such as [0 2sec]
-  --y-max: any          # where the y axis ends: a number, duration or file size, or a list with one of each kind, such as [100 2sec]
+  --y-min: any          # where the y axis starts: a number, duration, file size or percent, or a list such as [0 2sec]
+  --y-max: any          # where the y axis ends: a number, duration, file size or percent, or a list such as [100 2sec '75%']
   --y-log               # draw the y axis on a log scale, leaving out values at or below 0
   --x-log               # draw the x axis on a log scale, leaving out rows with x at or below 0
   --explain             # return the chosen columns instead of a chart

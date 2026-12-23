@@ -75,6 +75,16 @@ def tests [] {
       | render linechart --explain
       assert ($plan | to json | str contains 'duration')
     }
+    "native values keep their kinds and roles after to csv": {||
+      let table = [[tick elapsed output healthy]; [1 (-90sec) 1.5MB true] [2 2200ms 2MB false]]
+      let native = $table | render linechart --x tick --y [elapsed output healthy] --explain
+      let csv = $table | to csv | ^render linechart --x tick --y elapsed,output,healthy --explain | from json
+      assert equal ($native | select x y types units) ($csv | select x y types units)
+    }
+    "percentage range text reaches its own panel": {||
+      let plan = [[tick cpu]; [1 '24%'] [2 '45%']] | render linechart --y-max '75%' --explain
+      assert equal $plan.options.y_max '75%'
+    }
     "a list of numbers is a table": {||
       let plan = [3 1 4 1 5] | render linechart --explain
       assert (($plan | describe) starts-with record)

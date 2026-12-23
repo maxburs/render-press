@@ -12,7 +12,7 @@ use crate::plan::Options;
 use crate::plan::units::{Quantity, Scale};
 
 /// The types, as an error lists them.
-const TYPES: &str = "types: number, duration, filesize, datetime, bool or string; \
+const TYPES: &str = "types: number, percent, duration, filesize, datetime, bool or string; \
      the unit of bare numbers, such as ms, s, min, h, day, B, MB or MiB; \
      or, for Unix times, unix, unix-ms, unix-us or unix-ns";
 
@@ -20,6 +20,7 @@ const TYPES: &str = "types: number, duration, filesize, datetime, bool or string
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Reading {
     Number,
+    Percent,
     Duration,
     Filesize,
     /// Durations or sizes, with bare numbers in this unit.
@@ -35,6 +36,7 @@ impl Reading {
     fn named(name: &str) -> Option<Reading> {
         Some(match name.to_ascii_lowercase().as_str() {
             "number" => Reading::Number,
+            "percent" => Reading::Percent,
             "duration" => Reading::Duration,
             "filesize" => Reading::Filesize,
             "datetime" => Reading::Datetime,
@@ -51,6 +53,7 @@ impl Reading {
     fn kind(self) -> Kind {
         match self {
             Reading::Number => Kind::Number,
+            Reading::Percent => Kind::Percent,
             Reading::Duration => Kind::Duration,
             Reading::Filesize => Kind::Filesize,
             Reading::Unit(unit) => unit.kind,
@@ -202,6 +205,9 @@ impl Given {
     /// How `--explain` says where the type came from: `ms, from --type`,
     /// or `from --type` when the type's name is the kind's.
     fn explained(&self) -> String {
+        if self.reading == Reading::Percent {
+            return "%, from --type".to_owned();
+        }
         if self.name.eq_ignore_ascii_case(self.reading.kind().name()) {
             "from --type".to_owned()
         } else {
@@ -282,6 +288,12 @@ impl Given {
         typed.given = Some(self.explained());
         match self.reading {
             Reading::Number => (typed.values, typed.integers) = read_numbers(&cells),
+            Reading::Percent => {
+                typed.values = cells
+                    .iter()
+                    .map(|c| super::percent::cell(c, true))
+                    .collect();
+            }
             Reading::Duration | Reading::Filesize | Reading::Unit(_) => {
                 let unit = match self.reading {
                     Reading::Unit(unit) => Some(unit),

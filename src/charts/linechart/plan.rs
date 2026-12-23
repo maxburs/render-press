@@ -120,7 +120,7 @@ impl LinePlan {
     /// The y range given for a measure, in its unit.
     pub(crate) fn y_range(&self, measure: usize) -> (Option<f64>, Option<f64>) {
         let m = &self.y[measure];
-        self.axes.y_range(m.kind, m.unit)
+        self.axes.y_range(m.kind(), m.unit)
     }
 
     /// For each measure and end, how many of its points lie past the end,
@@ -196,7 +196,11 @@ impl Report for LinePlan {
             .iter()
             .filter_map(|m| Some(format!("{}: {}", m.column, m.unit?.name())));
         let x_unit = match &self.x {
-            X::Duration { column, unit, .. } => Some(format!("{column}: {}", unit.name())),
+            X::Duration { column, unit, .. }
+            | X::Number {
+                column,
+                unit: Some(unit),
+            } => Some(format!("{column}: {}", unit.name())),
             _ => None,
         };
         out.insert(

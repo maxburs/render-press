@@ -323,7 +323,13 @@ pub(crate) fn pick_times<R: SpanRole>(
 /// A column named like a state, whose values color the spans.
 pub(crate) fn state<R>() -> Rule<R> {
     Rule::of(
-        &[Kind::String, Kind::Number, Kind::Bool, Kind::Duration],
+        &[
+            Kind::String,
+            Kind::Number,
+            Kind::Bool,
+            Kind::Duration,
+            Kind::Percent,
+        ],
         "a column",
     )
     .named(names::is_state, "a state")

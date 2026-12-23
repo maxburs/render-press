@@ -82,7 +82,12 @@ pub(crate) fn explain_columns<R: Role>(out: &mut Map<String, Value>, columns: &[
     let join = |items: Vec<String>| items.join(", ");
     let types = columns.iter().map(|c| {
         let given = (c.given.as_ref()).map_or(String::new(), |how| format!(" ({how})"));
-        format!("{}: {}{given}", c.column, c.kind.name())
+        if c.kind == Kind::Percent {
+            let how = c.given.as_deref().unwrap_or("%");
+            format!("{}: number ({how})", c.column)
+        } else {
+            format!("{}: {}{given}", c.column, c.kind.name())
+        }
     });
     out.insert("types".into(), json!(join(types.collect())));
     let converted = columns.iter().filter(|c| c.converted);

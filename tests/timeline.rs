@@ -669,4 +669,10 @@ fn states_are_drawn_as_written() {
             "{flags}"
         );
     }
+
+    let csv = "time,reading\n2026-01-01T00:00,45%\n2026-01-01T01:00,50%\n2026-01-01T02:00,45%\n";
+    let plan = plan_text(csv, "").unwrap();
+    assert_eq!(plan.explain()["color"], "reading");
+    let said = plan.explain().to_string();
+    assert!(said.contains(r#""45%""#) && said.contains(r#""50%""#));
 }
