@@ -278,6 +278,7 @@ pub(crate) fn no_start<R: SpanRole>(pick: &Picker<R>, cols: &[TypedColumn]) -> E
 /// last_updated, where neither is an end.
 pub(crate) fn pick_times<R: SpanRole>(
     pick: &mut Picker<R>,
+    is_length: fn(&TypedColumn) -> bool,
 ) -> Result<(Option<usize>, Ends), Error> {
     let duration_given = !pick.given(R::DURATION).is_empty();
     if duration_given && !pick.given(R::END).is_empty() {
@@ -290,6 +291,8 @@ pub(crate) fn pick_times<R: SpanRole>(
         .leaving(R::START, &datetime);
     // An offset, such as `end_ms`, isn't a length.
     let duration = Rule::of(&[Kind::Duration], "a duration")
+        .that(|c| !c.text_quantity() || !names::is_state(&c.name))
+        .that(is_length)
         .unless_named(names::is_id)
         .unless_named(names::is_start)
         .unless_named(names::is_end);
@@ -319,10 +322,20 @@ pub(crate) fn pick_times<R: SpanRole>(
 
 /// A column named like a state, whose values color the spans.
 pub(crate) fn state<R>() -> Rule<R> {
-    Rule::of(&[Kind::String, Kind::Number, Kind::Bool], "a column")
-        .named(names::is_state, "a state")
-        .unless_named(names::is_id)
-        .as_written()
+    Rule::of(
+        &[
+            Kind::String,
+            Kind::Number,
+            Kind::Bool,
+            Kind::Duration,
+            Kind::Percent,
+        ],
+        "a column",
+    )
+    .named(names::is_state, "a state")
+    .that(|c| c.kind != Kind::Duration || c.text_quantity())
+    .unless_named(names::is_id)
+    .as_written()
 }
 
 /// `, on line 4`, or `, first on line 4` for the first of several rows, for

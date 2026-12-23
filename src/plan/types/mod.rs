@@ -3,10 +3,13 @@
 //! empty cells and words for missing values. Shared by every chart kind.
 
 mod datetime;
+mod duration;
 mod flag;
 mod misfit;
 mod names;
 mod number;
+mod percent;
+mod size;
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -17,6 +20,8 @@ use serde_json::Value;
 use super::{Error, Options, Zone};
 use crate::kit::table::{Column, Places, Table};
 use datetime::{datetime_cell, set_datetimes};
+use duration::Duration;
+pub(crate) use duration::parse as duration_text;
 pub(crate) use flag::spelled;
 pub(crate) use misfit::{LeavesOut, left_out};
 use misfit::{Misfits, Missing};
@@ -24,6 +29,9 @@ use names::Doubt;
 pub(crate) use names::Named;
 pub(crate) use number::{Decimal, parse_number};
 use number::{is_integer, number_cell};
+pub(crate) use percent::parse as percent_text;
+use size::Size;
+pub(crate) use size::{parse as size_text, rounded as whole_size};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -32,6 +40,7 @@ pub(crate) enum Kind {
     Nested,
     Datetime,
     Number,
+    Percent,
     Duration,
     Filesize,
     Bool,
@@ -46,6 +55,7 @@ impl Kind {
             Kind::Nested => "nested",
             Kind::Datetime => "datetime",
             Kind::Number => "number",
+            Kind::Percent => "percent",
             Kind::Duration => "duration",
             Kind::Filesize => "filesize",
             Kind::Bool => "bool",
@@ -111,7 +121,7 @@ impl TypedColumn {
 
     /// The column with its cells, as they were read.
     fn with_cells(mut self, cells: Vec<Value>) -> TypedColumn {
-        if self.kind == Kind::String || self.caveats.misfits.is_some() {
+        if self.kind == Kind::String || self.text_quantity() || self.caveats.misfits.is_some() {
             let present = cells.iter().filter(|c| !is_empty(c));
             let distinct: HashSet<Cow<str>> = present
                 .map(|c| c.as_str().map_or_else(|| label(c).into(), Cow::from))
@@ -153,6 +163,13 @@ impl TypedColumn {
         self.distinct == self.present
     }
 
+    pub(crate) fn text_quantity(&self) -> bool {
+        self.converted
+            && self.named.is_none()
+            && self.given.is_none()
+            && matches!(self.kind, Kind::Duration | Kind::Filesize | Kind::Percent)
+    }
+
     /// No value is below the one before it, passing over empty cells.
     pub(crate) fn is_sorted(&self) -> bool {
         self.values.iter().flatten().is_sorted()
@@ -173,7 +190,7 @@ pub(crate) struct Caveats {
     pub(crate) misfits: Option<Misfits>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) missing: Option<Missing>,
-    /// The name gave the unit, but may not end in one.
+    /// The values or name could mean something other than their inferred kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) doubt: Option<Doubt>,
     /// Nushell typed the column as durations, sizes or datetimes beside
@@ -363,6 +380,7 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
     if typed.present == 0 {
         return typed.with_cells(cells);
     }
+    let mut has_size_text = false;
     match declared.as_deref().and_then(declared_kind) {
         Some(kind) => {
             typed.kind = kind;
@@ -374,14 +392,47 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
             read(&mut typed, &cells, fits, &options.zone);
         }
         None => {
-            typed.kind = infer(&cells, options);
-            read(&mut typed, &cells, |_| true, &options.zone);
+            let sizes = if options.detect_types {
+                Size::column(&cells)
+            } else {
+                Vec::new()
+            };
+            has_size_text = cells
+                .iter()
+                .zip(&sizes)
+                .any(|(c, size)| size.is_some() && number_cell(c).is_none());
+            typed.kind = infer(&cells, options, sizes.iter().flatten().count());
+            match typed.kind {
+                Kind::Duration => {
+                    let values: Vec<_> = cells.iter().map(Duration::cell).collect();
+                    typed.caveats.doubt = Duration::doubt(&values);
+                    typed.values = values
+                        .into_iter()
+                        .map(|v| v.map(|d| d.nanos as f64))
+                        .collect();
+                }
+                Kind::Filesize => {
+                    typed.caveats.doubt = Size::doubt(&sizes, &cells);
+                    typed.values = sizes
+                        .into_iter()
+                        .map(|v| v.map(|s| s.bytes as f64))
+                        .collect();
+                }
+                _ => read(&mut typed, &cells, |_| true, &options.zone),
+            }
             let text = |(c, v): (&Value, &Option<f64>)| c.is_string() && v.is_some();
             typed.converted = cells.iter().zip(&typed.values).any(text);
         }
     }
     if typed.kind == Kind::Number
         && options.detect_types
+        && !has_size_text
+        && !cells.iter().any(|c| {
+            c.as_str().is_some_and(|s| {
+                let text = trimmed(s);
+                duration_text(text).is_some() || percent_text(text).is_some()
+            })
+        })
         && let Some(named) = unit
     {
         named.read(&mut typed, &cells, &options.zone);
@@ -412,6 +463,7 @@ fn read(typed: &mut TypedColumn, cells: &[Value], fits: impl Fn(&Value) -> bool,
             set_datetimes(typed, parsed, zone);
         }
         Kind::Bool => typed.values = cells.iter().map(bool_cell).collect(),
+        Kind::Percent => typed.values = cells.iter().map(|c| percent::cell(c, false)).collect(),
         Kind::Empty | Kind::Nested | Kind::String | Kind::Mixed => {}
     }
 }
@@ -443,14 +495,14 @@ fn declared_kind(declared: &str) -> Option<Kind> {
 /// its values read as, or else text if they all are. Empty cells and words
 /// for missing values don't count. Without type detection, it's the one
 /// JSON type all its values have.
-fn infer(cells: &[Value], options: &Options) -> Kind {
+fn infer(cells: &[Value], options: &Options, sizes: usize) -> Kind {
     if cells.iter().any(|c| c.is_array() || c.is_object()) {
         return Kind::Nested;
     }
     let detect = options.detect_types;
     let ignored = if detect { is_gap } else { is_empty };
     let (mut values, mut texts) = (0, 0);
-    let (mut datetimes, mut numbers, mut bools) = (0, 0, 0);
+    let (mut datetimes, mut numbers, mut percents, mut durations, mut bools) = (0, 0, 0, 0, 0);
     for cell in cells.iter().filter(|c| !ignored(c)) {
         values += 1;
         let is_text = cell.is_string();
@@ -460,6 +512,8 @@ fn infer(cells: &[Value], options: &Options) -> Kind {
         }
         datetimes += usize::from(datetime_cell(cell).is_some());
         numbers += usize::from(number_cell(cell).is_some());
+        percents += usize::from(detect && percent::cell(cell, false).is_some());
+        durations += usize::from(detect && Duration::cell(cell).is_some());
         bools += usize::from(bool_cell(cell).is_some());
     }
     let enough = if detect {
@@ -467,13 +521,26 @@ fn infer(cells: &[Value], options: &Options) -> Kind {
     } else {
         values.max(1)
     };
-    match () {
-        () if datetimes >= enough => Kind::Datetime,
-        () if numbers >= enough => Kind::Number,
-        () if bools >= enough => Kind::Bool,
-        () if texts == values => Kind::String,
-        () => Kind::Mixed,
-    }
+    [
+        (Kind::Datetime, datetimes),
+        (Kind::Number, numbers),
+        (Kind::Percent, percents),
+        (Kind::Duration, durations),
+        (Kind::Filesize, sizes),
+        (Kind::Bool, bools),
+    ]
+    .into_iter()
+    .rev()
+    .max_by_key(|&(_, count)| count)
+    .filter(|&(_, count)| count >= enough)
+    .map_or(
+        if texts == values {
+            Kind::String
+        } else {
+            Kind::Mixed
+        },
+        |(kind, _)| kind,
+    )
 }
 
 fn bool_cell(cell: &Value) -> Option<f64> {

@@ -21,10 +21,11 @@ differ by chart, with examples.
    on stdin, filtered to what the user asked about. A wide table, with a
    column for each series, works as it is; drop columns that aren't series,
    such as a total. Fix only what `render` can't: flatten nested records, and
-   count raw events per hour or day for a line chart. Don't convert units or
-   Unix times: `render` reads them from names such as `took_ms`, `size_mb` and
-   `created_at_ms`. For other names, and text like `150ms`, say what the
-   columns hold, as in `--type at=unix,ping=duration,took=ms`.
+   count raw events per hour or day for a line chart. `render` reads durations
+   (`150ms`, `PT5M`, `00:01:30`), sizes (`12 MB`, `128Mi`), percents (`45%`)
+   and comma-grouped numbers (`1,234`). It also reads units and Unix times
+   from names such as `took_ms`, `size_mb` and `created_at_ms`. If the reading
+   is wrong, use `--type`, as in `--type at=unix,took=ms`.
    `render --help` lists the types. Timelines and flame charts can't draw
    offsets from the start of a run yet, so if `start_ms` holds those, add them
    to the run's start time. If it holds Unix times, give
@@ -50,7 +51,7 @@ differ by chart, with examples.
    prints the title in place of the summary. `--x-title` renames the x axis,
    or leaves its title out with `--x-title ''`, and `--legend none` leaves
    out the legend. In a line chart, `--y-title` names the y axis, `--y-min`
-   and `--y-max` set its range, such as `--y-max 100` for a percentage, and
+   and `--y-max` set its range, such as `--y-max 100%` for a percent column, and
    `--y-log` draws it on a log scale, for values that span powers of 10, such
    as latencies. `--x-log` does the same for an x of numbers or durations.
 4. If a warning or an error suggests a fix, such as a `--type`, check it
@@ -83,9 +84,8 @@ differ by chart, with examples.
   for plain numbers.
 - If the end of a name only looks like a unit, as in `bbox_h` for a height, give
   `--type bbox_h=number`.
-- `--type` reads durations and sizes with one unit, such as `90s` or `4 MB`,
-  but not `1m30s`, `5m` or the `4G` that `du -h` prints. Convert those
-  first, to `90s`, `5min` and `4GiB`.
+- Bare size suffixes such as `1.5G` are decimal; GNU `du -h` uses binary units.
+  Use bytes from `du -b` or `df -B1`, or typed sizes from Nushell's `ls` or `du`.
 - If a value doesn't fit its column, such as `error` among numbers, `render`
   doesn't pick the column, and using it for numbers or times, as in
   `--y load`, is an error. Give the column's type, as in `--type load=number`,

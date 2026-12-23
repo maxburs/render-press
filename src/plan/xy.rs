@@ -30,6 +30,8 @@ pub(crate) enum X {
     Row,
     Number {
         column: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unit: Option<Unit>,
     },
     Duration {
         column: String,
@@ -52,7 +54,7 @@ impl X {
     pub(crate) fn column(&self) -> Option<&str> {
         match self {
             X::Row => None,
-            X::Number { column } | X::Duration { column, .. } | X::Datetime { column, .. } => {
+            X::Number { column, .. } | X::Duration { column, .. } | X::Datetime { column, .. } => {
                 Some(column)
             }
         }
@@ -76,7 +78,7 @@ pub(crate) struct Measure {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     title: Option<String>,
     pub(crate) kind: Kind,
-    /// The unit of a duration's or file size's values.
+    /// The unit of a duration, file size or percentage.
     pub(crate) unit: Option<Unit>,
     /// The unit in the column's name, if its values were read in it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -84,6 +86,14 @@ pub(crate) struct Measure {
 }
 
 impl Measure {
+    pub(crate) fn kind(&self) -> Kind {
+        if self.unit == Some(Unit::Percent) {
+            Kind::Percent
+        } else {
+            self.kind
+        }
+    }
+
     /// What titles and legends call the measure.
     pub(crate) fn title(&self) -> &str {
         self.title.as_ref().unwrap_or(&self.column)
@@ -303,7 +313,8 @@ impl Rows {
     }
 
     /// Keeps as many series as MAX_LINES leaves room for: the largest by
-    /// total when the first measure adds up, otherwise the first seen.
+    /// total when the first measure adds up and none is a percent,
+    /// otherwise the first seen.
     /// Returns the names of the rest.
     fn keep_series(&mut self) -> Vec<String> {
         let Rows {
@@ -328,7 +339,7 @@ impl Rows {
                     .filter_map(|(v, s)| Some((*v, (*s)?)))
             };
             let mut order: Vec<usize> = (0..series_names.len()).collect();
-            if adds_up(first) {
+            if adds_up(first) && roles.y.iter().all(|&i| cols[i].kind != Kind::Percent) {
                 let mut totals = vec![0.0; series_names.len()];
                 for (v, s) in present() {
                     totals[s] += v.unwrap_or(0.0);
@@ -399,16 +410,20 @@ impl Rows {
         let mut measures: Vec<Measure> = roles
             .y
             .iter()
-            .map(|&i| Measure {
-                column: cols[i].name.clone(),
-                title: self.without_unit(i),
-                kind: cols[i].kind,
-                unit: None,
-                named: cols[i].named.as_ref().map(|n| n.unit.name.to_owned()),
+            .map(|&i| {
+                let c = &cols[i];
+                let percent = c.kind == Kind::Percent;
+                Measure {
+                    column: c.name.clone(),
+                    title: self.without_unit(i),
+                    kind: if percent { Kind::Number } else { c.kind },
+                    unit: percent.then_some(Unit::Percent),
+                    named: c.named.as_ref().map(|n| n.unit.name.to_owned()),
+                }
             })
             .collect();
         axes.check(roles.picked.chart, |kind| {
-            measures.iter().any(|m| m.kind == kind)
+            measures.iter().any(|m| m.kind() == kind)
         })?;
         let panels = axis_groups(&roles.y, cols, &self.drawn, &mut measures, axes);
         Ok((measures, panels))
@@ -644,6 +659,7 @@ impl Rows {
                 },
                 None => X::Number {
                     column: c.name.clone(),
+                    unit: (c.kind == Kind::Percent).then_some(Unit::Percent),
                 },
             },
             None => X::Row,
@@ -844,11 +860,17 @@ pub(crate) fn choose(
 ) -> Result<Roles, Error> {
     let flags = [
         Flag::new(Role::X, "x", x).takes(
-            &[Kind::Datetime, Kind::Number, Kind::Duration],
+            &[Kind::Datetime, Kind::Number, Kind::Duration, Kind::Percent],
             "a datetime, number or duration",
         ),
         Flag::new(Role::Y, "y", y).takes(
-            &[Kind::Number, Kind::Duration, Kind::Filesize, Kind::Bool],
+            &[
+                Kind::Number,
+                Kind::Duration,
+                Kind::Filesize,
+                Kind::Bool,
+                Kind::Percent,
+            ],
             "a number, duration, file size or bool",
         ),
         Flag::new(Role::By, "by", by).as_written(),
@@ -863,7 +885,7 @@ pub(crate) fn choose(
             datetime.clone().named(names::is_time, "a time"),
             datetime,
             Rule::of(
-                &[Kind::Number, Kind::Duration],
+                &[Kind::Number, Kind::Duration, Kind::Percent],
                 "a sorted number or duration",
             )
             .unless_named(names::is_id)
@@ -873,14 +895,9 @@ pub(crate) fn choose(
     );
     let y_given = pick.given(Role::Y).to_vec();
     let by_given = !by.is_empty();
-    let y = pick.all(Role::Y, &[measure, bools.clone()]);
-    if y.is_empty() {
-        return Err(pick
-            .fail("nothing to plot: no number, duration or file-size column; use --y".to_owned()));
-    }
-
     // by: text whose values repeat, each kept if it splits the rows further.
-    // IDs that are mostly numbers, such as 1, 2 and A, are text too.
+    // IDs that are mostly numbers, such as 1, 2 and A, are text too. Text
+    // can't be a measure, so it's picked before the measures.
     let written = Rule::of(&[Kind::String], "text whose values repeat")
         .as_written()
         .that(|c| c.distinct > 1 && !c.unique());
@@ -898,18 +915,48 @@ pub(crate) fn choose(
                 count = n;
             }
         }
-        // Then other numbers with a few words, such as sizes 38, 40 and XL,
-        // if they tell apart the rows that would share an x in a line.
-        let words = pick.matching(&written.that(|c| !c.fits()));
-        if let Some(x) = x.filter(|_| !words.is_empty()) {
-            let shared = sharing_x(&groups, &cols[x]);
-            let most = shared.iter().map(Vec::len).max().unwrap_or(0);
-            let tells_apart = |&i: &usize| cols[i].distinct <= most && differs(&cols[i], &shared);
-            if let Some(i) = words.into_iter().find(tells_apart) {
+        if let Some(x) = x {
+            // Then other numbers with a few words, such as sizes 38, 40 and
+            // XL, if they tell apart the rows that would share an x in a line.
+            let words = pick.matching(&written.that(|c| !c.fits()));
+            if let Some(i) = telling_apart(cols, &sharing_x(&groups, &cols[x]), words) {
                 pick.take(Role::By, i, "tells apart rows that share an x".to_owned());
+                by.push(i);
+                groups = split_groups(&groups, &cols[i].cells).0;
+            }
+            // Then durations, sizes or percents read from text, such as 1m
+            // and 5m or 50% and 99%, if rows still share an x and a measure
+            // is left. A column named like an interval needn't tell them all
+            // apart, unless text has already split the lines.
+            let shared = sharing_x(&groups, &cols[x]);
+            let rule = Rule::of(
+                &[Kind::Duration, Kind::Filesize, Kind::Percent],
+                "quantities that split the lines",
+            )
+            .that(|c| c.text_quantity() && !c.unique() && c.distinct > 1);
+            let measures = pick.matching(&measure);
+            let interval = |i: usize| {
+                (!shared.is_empty() || by.is_empty())
+                    && names::has_word(&cols[i].name, &["interval"])
+            };
+            let quantity = (pick.matching(&rule).into_iter()).find(|&i| {
+                (!y_given.is_empty() || measures.iter().any(|&j| j != i))
+                    && (interval(i) || telling_apart(cols, &shared, [i]).is_some())
+            });
+            if let Some(i) = quantity {
+                pick.take(
+                    Role::By,
+                    i,
+                    "quantities that tell apart rows that share an x".to_owned(),
+                );
                 by.push(i);
             }
         }
+    }
+    let y = pick.all(Role::Y, &[measure, bools.clone()]);
+    if y.is_empty() {
+        return Err(pick
+            .fail("nothing to plot: no number, duration or file-size column; use --y".to_owned()));
     }
 
     let mut left = Vec::new();
@@ -948,6 +995,17 @@ fn split_groups(groups: &[usize], cells: &[Value]) -> (Vec<usize>, usize) {
         })
         .collect();
     (split, ids.len())
+}
+
+/// The first of `columns` that tells apart the rows of each group in `shared`,
+/// with no more different values than the largest such group has rows.
+fn telling_apart(
+    cols: &[TypedColumn],
+    shared: &[Vec<usize>],
+    columns: impl IntoIterator<Item = usize>,
+) -> Option<usize> {
+    let most = shared.iter().map(Vec::len).max()?;
+    (columns.into_iter()).find(|&i| cols[i].distinct <= most && differs(&cols[i], shared))
 }
 
 /// The rows of each group that share an x, where more than one does.
@@ -989,7 +1047,7 @@ fn axis_groups(
     by_top.sort_by(|&a, &b| tops[b].total_cmp(&tops[a]));
     let mut groups: Vec<(Kind, f64, Vec<usize>)> = Vec::new();
     for m in by_top {
-        let kind = measures[m].kind;
+        let kind = measures[m].kind();
         // A measure that's all zero can share any axis of its kind.
         let shares = |g: &&mut (Kind, f64, Vec<usize>)| {
             g.0 == kind && (axes.one_panel(kind) || tops[m] == 0.0 || g.1 <= tops[m] * SHARE_RATIO)
@@ -1016,6 +1074,7 @@ fn axis_groups(
                 Kind::Filesize if axes.y_log => Some(Unit::Bytes),
                 Kind::Duration => Some(Unit::for_duration(top)),
                 Kind::Filesize => Some(Unit::for_filesize(top)),
+                Kind::Percent => Some(Unit::Percent),
                 _ => None,
             };
             members.sort_unstable();

@@ -75,6 +75,26 @@ def tests [] {
       | render linechart --explain
       assert ($plan | to json | str contains 'duration')
     }
+    "native values keep their kinds and roles after to csv": {||
+      let table = [[tick elapsed output healthy]; [1 (-90sec) 1.5MB true] [2 2200ms 2MB false]]
+      let native = $table | render linechart --x tick --y [elapsed output healthy] --explain
+      let csv = $table | to csv | ^render linechart --x tick --y elapsed,output,healthy --explain | from json
+      assert equal ($native | select x y types units) ($csv | select x y types units)
+      let native_points = $table | render linechart --x tick --y [elapsed output healthy] | get plan | from json | get lines
+      let csv_points = $table | to csv | ^render linechart --x tick --y elapsed,output,healthy --plan | from json | get plan | from json | get lines
+      assert equal $native_points $csv_points
+    }
+    "duration and size texts shared with Nushell read alike": {||
+      let table = [[tick elapsed output]; [1 '1min 30sec' '1.25GiB'] [2 '00:01:30' '512 B'] [3 '1.25hr' '1.5M']]
+      let native = $table | update elapsed { into duration } | update output { into filesize }
+      let interpreted = $table | render linechart --x tick | get plan | from json | get lines
+      let as_native = $native | render linechart --x tick | get plan | from json | get lines
+      assert equal $interpreted $as_native
+    }
+    "percentage range text reaches its own panel": {||
+      let plan = [[tick cpu]; [1 '24%'] [2 '45%']] | render linechart --y-max '75%' --explain
+      assert equal $plan.options.y_max '75%'
+    }
     "a list of numbers is a table": {||
       let plan = [3 1 4 1 5] | render linechart --explain
       assert (($plan | describe) starts-with record)

@@ -22,8 +22,14 @@ first, by selecting, renaming or filtering columns, and use flags only when it
 picks wrong. `render <COMMAND> --help` says how each chart picks.
 
 Empty cells, and words for a missing value, such as unavailable or N/A, are
-gaps. A column of text is read as numbers, bools or ISO 8601 dates if more than
-half of its other values are. A month alone, such as 2026-01, isn't a date. If
+gaps. A text column is read as numbers, percents, durations, file sizes,
+bools or ISO 8601 dates when more than half of its non-gap values fit.
+Durations include 1.5s, 1h 2m, PT5M and 00:01:30; sizes include 12 MB and
+128Mi. Percents such as 45% use their own axis; set its range with --y-max
+100%. Cells take comma groups of three, as in 1,234 or 1,234 MB; ranges do
+not. Where a reading is ambiguous, such as 5m (minutes or meters) or 12K
+(sizes or counts), render warns and suggests a --type. A month alone, such
+as 2026-01, stays text. If
 any value doesn't fit, such as error among numbers, render doesn't pick the
 column, and warns if it would have. Using the column for numbers or times, as
 in --y load, is then an error. Both messages give the first value that doesn't
@@ -41,8 +47,9 @@ in --type took=ms,day=datetime. The types are:
   number              45%, 21.5 °C or 12k. A k, M, G, B or T right after a
                       number multiplies it, so 512B is 512 billion; other text
                       after the numbers, such as %, is dropped if most have it
-  duration, filesize  one number and one unit, such as 1.5min or 4 MB, but not
-                      1m30s, 5m or 4G
+  percent             percents such as 45%, or bare numbers in percent
+  duration            durations, such as 1m30s, 5m or PT5M
+  filesize            file sizes, such as 4 MB, 10MiB or 12K; bare numbers are bytes
   ms, min, MB, ...    the same, with bare numbers in this unit: ns, us, ms, s,
                       min, h, day or wk; or B, kB, MB, KiB, MiB and so on
   datetime            ISO 8601, or a time of day such as 10:30, on today's date

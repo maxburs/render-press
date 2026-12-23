@@ -17,12 +17,15 @@ How it picks columns, unless flags name them:
   --x   the first datetime, preferring names like time, date or *_at; else a
         number or duration already sorted in the input, if another measure is
         left for y; else the row number
-  --y   every number, duration and file size left, except columns named like
+  --y   every number, percent, duration and file size left, except columns named like
         IDs (id, uuid, *_id); bools, drawn as steps, only if there's nothing
         else
   --by  text columns whose values repeat, each kept if it splits the rows
         further: one line for each value. A column of numbers with a few words
-        is used if it's named like an ID, or tells apart rows that share an x
+        is used if it's named like an ID, or tells apart rows that share an x.
+        Then durations, sizes or percents written as text, such as 5m or 99%,
+        if they tell apart rows that still share an x, or are named like an
+        interval
 
 It draws at most 10 lines, counting each measure in each series. When it
 leaves some out, it keeps those with the largest totals if they're counts,
@@ -33,7 +36,8 @@ on change, are drawn as steps.
 
 --y-min and --y-max set the range of one kind of measure: a number, such as
 100 or -5, sets plain numbers'; a duration, such as 2sec or 500ms, durations';
-and a file size, such as 10MB or 2GiB, file sizes'. Repeat them for more than
+and a file size, such as 10MB or 2GiB, file sizes'. Use 100% for a percent
+panel. Repeat them for more than
 one kind. A bare 0 sets every kind not given a value of its own. A --y-max puts
 all measures of its kind in one panel, however far apart they are. Numbers
 named with a unit, such as took_ms, are durations or file sizes, so their range

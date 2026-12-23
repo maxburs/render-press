@@ -6,12 +6,13 @@ use super::types::{Kind, TypedColumn, columns_help, left_out, spelled};
 use super::{Error, names};
 
 /// The kinds that can be plotted as values.
-pub(crate) const MEASURES: &[Kind] = &[Kind::Number, Kind::Duration, Kind::Filesize];
+pub(crate) const MEASURES: &[Kind] = &[Kind::Number, Kind::Duration, Kind::Filesize, Kind::Percent];
 /// The kinds whose cells can be names: everything but lists and records.
 pub(crate) const LABELS: &[Kind] = &[
     Kind::Empty,
     Kind::Datetime,
     Kind::Number,
+    Kind::Percent,
     Kind::Duration,
     Kind::Filesize,
     Kind::Bool,
@@ -197,15 +198,23 @@ impl<'a, R: Role> Picker<'a, R> {
             let Some((kinds, what)) = flag.takes else {
                 continue;
             };
-            let takes = |c: &TypedColumn| reads(kinds, flag.as_written, c);
+            let takes = |c: &TypedColumn| {
+                reads(kinds, flag.as_written, c)
+                    || (flag.as_written && kinds.contains(&Kind::String) && c.text_quantity())
+            };
             if let Some(c) = columns.iter().map(|&i| &cols[i]).find(|c| !takes(c)) {
                 let mut message =
                     format!("--{} {} is {}, not {what}", flag.name, c.name, a_kind(c));
                 if let Some(unix) = c.unix_type()
                     && kinds.contains(&Kind::Datetime)
                 {
-                    let flag = spelled(&c.name, unix);
-                    message.push_str(&format!("; for Unix times, add {flag}"));
+                    let fix = spelled(&c.name, unix);
+                    if c.asked {
+                        message
+                            .push_str(&format!("; for Unix times, replace its --type with {fix}"));
+                    } else {
+                        message.push_str(&format!("; for Unix times, add {fix}"));
+                    }
                 } else if c.kind == Kind::Number && kinds == [Kind::Duration] {
                     let flag = spelled(&c.name, "ms");
                     message.push_str(&format!("; give its unit, as in {flag}"));

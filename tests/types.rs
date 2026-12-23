@@ -14,36 +14,55 @@ const TEXT: &[(&[&str], &str)] = &[
     (&["41", "-1.5", "+.5", "2.", "1e3", ""], "number"),
     (&["0", "007"], "number"),
     (&[" 2", "1", "\t"], "number"),
-    (&["1,234", "2,500,000"], "string"),
+    (&["1,234", "2,500,000", "-12,345,678.9", "80,443"], "number"),
     (&["1,2,3", "4,5,6"], "string"),
     (&["1.234,5", "2.000,1"], "string"),
+    (&["0,125", "1,5", "1 234", "01,234"], "string"),
     (&["1_000", "2_000"], "string"),
     (&["$5", "$1.50"], "string"),
-    (&["45%", "50%"], "string"),
+    (&["45%", "50%", "-3.5 %", "0"], "number (%)"),
     (&["45%", "0.5"], "string"),
+    (&["45%", "50%", "0.5"], "number (%)"),
     (&["NaN", "1"], "number"),
     // Durations
-    (&["1.5s", "1m30s", ""], "string"),
-    (&["150 ms", "1.5 s"], "string"),
-    (&["1,500ms", "20ms"], "string"),
-    (&["1sec 500ms", "-2sec"], "string"),
-    (&["-1min -59sec", "2sec"], "string"),
-    (&["0", "1.5s", "2s"], "string"),
+    (&["1.5s", "1m30s", ""], "duration"),
+    (&["150 ms", "1.5 s", "2 hours"], "duration"),
+    (&["1,500ms", "1,234ms", "1,234s500ms"], "duration"),
+    (&["1,234%", "1,345.6%"], "number (%)"),
+    (&["1sec 500ms", "-2sec"], "duration"),
+    (&["-1min -59sec", "2sec"], "duration"),
+    (&["0", "1.5s", "2s"], "duration"),
     (&["150", "1.5s"], "string"),
-    (&["PT1M30S", "P1DT2H"], "string"),
-    (&["00:01:30", "25:00:00"], "string"),
-    (&["5m", "10m"], "string"),
-    (&["5m", "45s"], "string"),
+    (&["PT1M30S", "P1DT2H", "p2w", "PT5M"], "duration"),
+    (&["00:01:30", "25:00:00"], "duration"),
+    (&["5m", "10m"], "duration"),
+    (&["5m", "45s"], "duration"),
     (&["1h, 30m", "2h"], "string"),
     (&["+1s", "1s -5s"], "string"),
     (&["5m ago", "1h ago"], "string"),
+    (&["1min -59sec", "5ms10h", "1s1s", "1e3ms"], "string"),
+    (&["-1min 59sec -3ms", "1s-5ms", "--5ms"], "string"),
+    (&["P1M", "P1Y", "1 day 01:02:03", "00:60:00"], "string"),
+    (&["PT1,234S", "00:00:01,5"], "string"),
+    (&["5m", "2", "10m"], "duration"),
+    (&["0", "1", "2s"], "number"),
+    (&["0", "0", "0", "1.5s", "error"], "duration"),
     // Sizes
-    (&["1.5GB", "512 B"], "string"),
-    (&["512", "1.5M"], "string"),
-    (&["128Mi", "1Gi"], "string"),
-    (&["12K", "2K"], "string"),
+    (&["1.5GB", "512 B"], "filesize"),
+    (&["1,234 MB", "2,345kB"], "filesize"),
+    (&["512", "1.5M"], "filesize"),
+    (&["128Mi", "1Gi"], "filesize"),
+    (&["12K", "2K"], "filesize"),
+    (&["0B", "0B"], "filesize"),
+    (&["1.2kB", "648B", "208b"], "filesize"),
+    (&["648B", "350M"], "string"),
+    (&["100mb"], "filesize"),
+    (&["0", "12 MB"], "filesize"),
+    (&["5m", "12K", "2K"], "filesize"),
     (&["7B", "1.2B"], "string"),
     (&["100mb", "100Mb"], "string"),
+    (&["720p", "1080p"], "string"),
+    (&["1.5P", "2P"], "filesize"),
     (&["1.2kB / 648B", "0B / 0B"], "string"),
     // Dates and times
     (&["2026-01-02", "2026-01-02 10:00", ""], "datetime"),
@@ -55,7 +74,7 @@ const TEXT: &[(&[&str], &str)] = &[
     (&["2026-01-02", "3"], "string"),
     (&["01/02/2026", "02/02/2026"], "string"),
     (&["Fri, 02 Jan 2026 10:00:00 +0000"], "string"),
-    (&["10:30:00", "11:30:00"], "string"),
+    (&["10:30:00", "11:30:00"], "duration"),
     (&["05:23", "06:10"], "string"),
     (&["20260102", "20260103"], "number"),
     // Bools
@@ -88,8 +107,9 @@ const VALUES: &[(&str, Option<&str>, &str, &str)] = &[
     (r#"[true, "false"]"#, None, "bool", "bool"),
     (r#"[true, "maybe"]"#, None, "mixed", "string"),
     ("[1, true]", None, "mixed", "string"),
-    (r#"[0, "1.5s"]"#, None, "mixed", "string"),
-    (r#"[512, "1.5M"]"#, None, "mixed", "string"),
+    (r#"[0, "1.5s"]"#, None, "duration", "duration"),
+    (r#"[0, "45%"]"#, None, "number (%)", "number (%)"),
+    (r#"[512, "1.5M"]"#, None, "filesize", "filesize"),
     (r#"[150, "1.5s"]"#, None, "mixed", "string"),
     (r#"[21.5, 22, "unavailable"]"#, None, "number", "number"),
     (r#"[1, 2, "bad"]"#, None, "number", "number"),
@@ -226,6 +246,12 @@ fn declared_types_are_kept() {
 /// and the values drawn, in the axis's unit, with `-` for a gap.
 const GIVEN: &[(&str, &str, &str, &str)] = &[
     (
+        "percent",
+        r#"[0.5, "45%"]"#,
+        "number (%, from --type)",
+        "0.5 45 %",
+    ),
+    (
         "number",
         r#"["12.5k", "12K", "3M", "1G", "2B", "1T", 7]"#,
         "number (from --type)",
@@ -259,13 +285,13 @@ const GIVEN: &[(&str, &str, &str, &str)] = &[
         "number",
         r#"["1,234", "2026-01-02", "1.2.3", true, 5]"#,
         "number (from --type)",
-        "- - - - 5",
+        "1234 - - - 5",
     ),
     (
         "duration",
         r#"["90s", "5min", 0, null, 7, "2GB", "5m", "1m30s"]"#,
         "duration (from --type)",
-        "1.5 5 0 - - - - - min",
+        "1.5 5 0 - - - 5 1.5 min",
     ),
     (
         "filesize",
@@ -513,6 +539,285 @@ fn flags_in(message: &str) -> Vec<String> {
 }
 
 #[test]
+fn duration_warnings_offer_working_readings() {
+    for (sample, clear, other) in [
+        ("5m", "45s", "number (from --type)"),
+        ("10:30:00", "25:00:00", "datetime (from --type)"),
+        ("000:30:00", "25:00:00", "datetime (from --type)"),
+    ] {
+        let text = csv(&[json!(sample)]);
+        let plan = drawn(&text, "x", "value", typed(&[])).unwrap();
+        let warnings = plan.warnings();
+        let [warning] = warnings.as_slice() else {
+            panic!("expected one warning for {sample}");
+        };
+        let flags = flags_in(warning);
+        assert_eq!(flags.len(), 2);
+        for (flag, expected) in flags.iter().zip(["duration (from --type)", other]) {
+            assert_eq!(kind(&text, typed(&[flag])), expected);
+            let (x, y) = if expected.starts_with("datetime") {
+                ("value", "y")
+            } else {
+                ("x", "value")
+            };
+            let plan = drawn(&text, x, y, typed(&[flag])).unwrap();
+            assert_eq!(plan.warnings().len(), usize::from(x == "value"));
+        }
+        let text = csv(&[json!(sample), json!(clear)]);
+        assert!(
+            drawn(&text, "x", "value", typed(&[]))
+                .unwrap()
+                .warnings()
+                .is_empty()
+        );
+    }
+}
+
+#[test]
+fn repeated_intervals_that_separate_shared_times_name_lines() {
+    let text = "time,interval,load\n2026-01-01,5s,1\n2026-01-01,1m,2\n\
+                2026-01-02,5s,3\n2026-01-02,1m,4\n";
+    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["by"], "interval");
+    let text = text
+        .replace("2026-01-02,5s", "2026-01-03,5s")
+        .replace("2026-01-02,1m", "2026-01-04,1m")
+        .replacen("2026-01-01,1m", "2026-01-02,1m", 1);
+    let plan = drawn_with(&text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["by"], "interval");
+
+    let text = "time,took\n2026-01-01,10ms\n2026-01-01,20ms\n\
+                2026-01-02,10ms\n2026-01-02,20ms\n";
+    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["y"], "took");
+}
+
+#[test]
+fn sizes_and_percents_that_separate_shared_times_name_lines() {
+    for (column, a, b) in [("network", "4G", "5G"), ("quantile", "50%", "99%")] {
+        let text = format!(
+            "time,{column},load\n2026-01-01,{a},1\n2026-01-01,{b},2\n\
+             2026-01-02,{a},3\n2026-01-02,{b},4\n"
+        );
+        let plan = drawn_with(&text, linechart::Flags::default(), Options::default()).unwrap();
+        assert_eq!(plan.explain()["by"], column);
+        assert_eq!(plan.explain()["y"], "load");
+    }
+
+    let text = "time,res,load\n2026-01-01,720p,1\n2026-01-02,1080p,2\n";
+    let plan = drawn(text, "time", "res", typed(&["res=filesize"])).unwrap();
+    assert_eq!(
+        points(&plan),
+        [(1767225600000.0, 720.0), (1767312000000.0, 1080.0)]
+    );
+}
+
+#[test]
+fn the_first_quantity_that_splits_the_lines_names_them() {
+    let text = "time,took,interval,load\n2026-01-01,10ms,5s,1\n2026-01-01,20ms,5s,2\n\
+                2026-01-02,10ms,1m,3\n2026-01-02,20ms,1m,4\n";
+    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["by"], "took");
+}
+
+#[test]
+fn text_that_separates_shared_times_comes_before_quantities() {
+    let text = "time,pod,cpu,mem\n2026-01-01,api,250m,128Mi\n2026-01-01,web,100m,64Mi\n\
+                2026-01-02,api,250m,130Mi\n2026-01-02,web,100m,66Mi\n";
+    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["by"], "pod");
+    assert_eq!(plan.explain()["y"], "cpu, mem");
+
+    let text = "time,job,took,load\n2026-01-01,a,1m,1\n2026-01-01,b,2m,2\n\
+                2026-01-02,a,1m,3\n2026-01-02,b,2m,4\n";
+    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["by"], "job");
+}
+
+#[test]
+fn malformed_number_notation_is_not_a_unit_to_drop() {
+    for cell in ["0xFF", "1e+", "1,234e,5"] {
+        let text = csv(&[json!(cell)]);
+        assert!(drawn(&text, "x", "value", typed(&["value=number"])).is_err());
+    }
+}
+
+#[test]
+fn duration_syntax_matches_between_cells_and_ranges() {
+    use render_press::charts::linechart::Quantity;
+
+    for text in ["1.001s", "1h30m", "PT5M", "00:01:30", "5m"] {
+        let Quantity::Duration(nanos) = Quantity::parse(text).unwrap() else {
+            panic!("range did not read {text} as duration");
+        };
+        let csv = csv(&[json!(text)]);
+        let plan = drawn(&csv, "x", "value", Options::default()).unwrap();
+        let serialized = serde_json::to_value(&plan).unwrap();
+        let unit = serialized["y"][0]["unit"].as_str().unwrap();
+        assert_eq!(
+            Quantity::parse(&format!("{}{unit}", points(&plan)[0].1)).unwrap(),
+            Quantity::Duration(nanos)
+        );
+    }
+}
+
+#[test]
+fn size_warnings_offer_working_readings() {
+    let text = csv(&[json!("12.5k"), json!("2G")]);
+    let plan = drawn(&text, "x", "value", typed(&[])).unwrap();
+    let warnings = plan.warnings();
+    let [warning] = warnings.as_slice() else {
+        panic!("expected one warning, got {warnings:?}");
+    };
+    let flags = flags_in(warning);
+    assert_eq!(flags, ["value=filesize", "value=number"]);
+    for (flag, expected) in flags
+        .iter()
+        .zip(["filesize (from --type)", "number (from --type)"])
+    {
+        let plan = drawn(&text, "x", "value", typed(&[flag])).unwrap();
+        assert_eq!(kind(&text, typed(&[flag])), expected);
+        assert!(plan.warnings().is_empty(), "{flag}");
+    }
+    let text = csv(&[json!("12K"), json!("1.5GB")]);
+    assert!(
+        drawn(&text, "x", "value", typed(&[]))
+            .unwrap()
+            .warnings()
+            .is_empty()
+    );
+    let mass = csv(&[json!("45g"), json!("50g")]);
+    assert_eq!(
+        values("value", "number", &mass, 2, typed(&["value=number"])),
+        "45 50"
+    );
+    let mixed = csv(&[json!("12g"), json!("12t")]);
+    let plan = drawn(&mixed, "x", "value", typed(&[])).unwrap();
+    assert_eq!(
+        flags_in(&plan.warnings()[0]),
+        ["value=filesize", "value=string"]
+    );
+    assert_eq!(
+        kind(&mixed, typed(&["value=string"])),
+        "string (from --type)"
+    );
+}
+
+#[test]
+fn sizes_from_text_and_ranges_use_the_same_units() {
+    use render_press::charts::linechart::Quantity;
+
+    for (text, bytes, shown) in [
+        ("12.5k", 12_500.0, "12.5 kB"),
+        ("128Mi", 134_217_728.0, "134.217728 MB"),
+        ("1.001kB", 1001.0, "1.001 kB"),
+    ] {
+        assert_eq!(Quantity::parse(text), Ok(Quantity::Filesize(bytes)));
+        assert_eq!(
+            values("value", "filesize", &csv(&[json!(text)]), 1, typed(&[])),
+            shown
+        );
+    }
+    assert_eq!(Quantity::parse("500B"), Ok(Quantity::Filesize(500.0)));
+    assert_eq!(
+        Quantity::parse("100Mb"),
+        Ok(Quantity::Filesize(100_000_000.0))
+    );
+    assert_eq!(Quantity::parse("0.0015K"), Quantity::parse("0.0015kB"));
+}
+
+#[test]
+fn formatted_sizes_and_durations_override_names_but_do_not_convert_bare_numbers() {
+    for (name, with_unit, kind) in [
+        ("took_ms", "1.5s", "duration"),
+        ("heap_MiB", "3GB", "filesize"),
+    ] {
+        let text = csv(&[json!("1"), json!("2"), json!(with_unit)]).replace("value", name);
+        assert_eq!(kind_of(name, &text, typed(&[])), "number");
+        let text = csv(&[json!(with_unit), json!(with_unit), json!("2")]).replace("value", name);
+        assert_eq!(kind_of(name, &text, typed(&[])), kind);
+        assert!(drawn(&text, "x", name, typed(&[])).is_err());
+    }
+}
+
+#[test]
+fn percents_keep_their_scale_and_share_only_comparable_percent_panels() {
+    use render_press::charts::linechart::Quantity;
+
+    let text = "x,raw,cpu,peer,errors\n0,80,40%,50%,2.5%\n1,90,80%,60%,0.5%\n";
+    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["panels"], "raw | cpu, peer | errors");
+    let ranged = linechart::Flags {
+        y_max: vec![Quantity::parse("100%").unwrap()],
+        ..Default::default()
+    };
+    let plan = drawn_with(text, ranged, Options::default()).unwrap();
+    assert_eq!(plan.explain()["panels"], "raw | cpu, peer, errors");
+    let serialized = serde_json::to_value(&plan).unwrap();
+    assert_eq!(serialized["y"][1]["kind"], "number");
+    assert_eq!(serialized["y"][1]["unit"], "%");
+    assert_eq!(serialized["axes"]["y_max"]["percent"], 100.0);
+
+    let plan = drawn(
+        "cpu,load\n45%,3\n50%,4\n",
+        "cpu",
+        "load",
+        Options::default(),
+    )
+    .unwrap();
+    assert_eq!(plan.explain()["x_kind"], "number");
+    assert_eq!(plan.explain()["units"], "cpu: %");
+    assert_eq!(points(&plan), [(45.0, 3.0), (50.0, 4.0)]);
+}
+
+#[test]
+fn lines_arent_ranked_by_total_when_one_is_a_percent() {
+    let text = "x,cpu,a,b,c,d,e,f,g,h,i,j\n0,1%,1,2,3,4,5,6,7,8,9,10\n\
+                1,2%,2,4,6,8,10,12,14,16,18,20\n";
+    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["y"], "cpu, a, b, c, d, e, f, g, h, i");
+
+    let text = "x,raw,cpu,label\n0,1,1%,a\n0,2,2%,b\n0,3,3%,c\n0,4,4%,d\n0,5,5%,e\n0,6,6%,f\n";
+    let flags = linechart::Flags {
+        x: Some("x".into()),
+        by: vec!["label".into()],
+        ..Default::default()
+    };
+    let plan = drawn_with(text, flags, Options::default()).unwrap();
+    assert_eq!(plan.explain()["left_out"], "f");
+}
+
+#[test]
+fn grouped_values_read_as_written_but_range_flags_require_plain_digits() {
+    use render_press::charts::linechart::Quantity;
+
+    for (text, kind, drawn) in [
+        ("1,234", "number", "1234"),
+        ("1,500ms", "duration", "1.5 s"),
+        ("1,234 MB", "filesize", "1.234 GB"),
+        ("1,234%", "number (%)", "1234 %"),
+    ] {
+        assert_eq!(
+            values("value", kind, &csv(&[json!(text)]), 1, typed(&[])),
+            drawn
+        );
+        assert!(
+            Quantity::parse(text)
+                .unwrap_err()
+                .contains("without separators")
+        );
+    }
+
+    let text = csv(&[json!("1,234"), json!("2,345"), json!("1,5")]);
+    let plan = drawn_with(&text, linechart::Flags::default(), typed(&[])).unwrap();
+    assert!(plan.warnings()[0].contains("1,5"));
+    assert_eq!(
+        values("value", "number", &text, 3, typed(&["value=number"])),
+        "1234 2345 -"
+    );
+}
+
+#[test]
 fn a_name_that_may_not_end_in_a_unit_gets_a_warning_with_flags_that_settle_it() {
     for (name, warning, readings) in [
         (
@@ -592,8 +897,8 @@ fn malformed_values_in_a_column_named_with_a_unit_suggest_its_unit() {
         ),
         (
             "heap_MiB",
-            r#"["1", "2", "3GB"]"#,
-            "1 value isn't a number, on line 4: 3GB",
+            r#"["1", "2", "error"]"#,
+            "1 value isn't a number, on line 4: error",
             "To draw the rest: --type heap_MiB=MiB",
         ),
         (
@@ -680,12 +985,12 @@ const MISTAKES: &[(&str, &str, &str)] = &[
     (
         "tok=ms",
         "--type tok=ms: no column named 'tok'",
-        "columns: day (string), took (number), at (number), load (string), spread (string)",
+        "columns: day (string), took (number), at (number), load (string), spread (duration)",
     ),
     (
         "my col=ms",
         "--type 'my col=ms': no column named 'my col'",
-        "columns: day (string), took (number), at (number), load (string), spread (string)",
+        "columns: day (string), took (number), at (number), load (string), spread (duration)",
     ),
     (
         "took=ms,took=s",
@@ -695,7 +1000,7 @@ const MISTAKES: &[(&str, &str, &str)] = &[
     (
         "took=meters",
         "--type took=meters: no type named 'meters'",
-        "types: number, duration, filesize, datetime, bool or string; the unit of bare numbers, \
+        "types: number, percent, duration, filesize, datetime, bool or string; the unit of bare numbers, \
          such as ms, s, min, h, day, B, MB or MiB; or, for Unix times, unix, unix-ms, unix-us or \
          unix-ns",
     ),

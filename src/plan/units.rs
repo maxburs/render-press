@@ -10,6 +10,8 @@ use super::types::{Decimal, Kind, parse_number};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Unit {
+    #[serde(rename = "%")]
+    Percent,
     #[serde(rename = "ns")]
     Nanoseconds,
     #[serde(rename = "µs")]
@@ -41,6 +43,7 @@ pub(crate) enum Unit {
 impl Unit {
     pub(crate) fn name(self) -> &'static str {
         match self {
+            Unit::Percent => "%",
             Unit::Nanoseconds => "ns",
             Unit::Microseconds => "µs",
             Unit::Milliseconds => "ms",
@@ -60,6 +63,7 @@ impl Unit {
     /// Nanoseconds or bytes in one of this unit.
     pub(crate) fn size(self) -> f64 {
         match self {
+            Unit::Percent => 1.0,
             Unit::Nanoseconds => 1.0,
             Unit::Microseconds => 1e3,
             Unit::Milliseconds => 1e6,
@@ -142,6 +146,7 @@ impl Unit {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Quantity {
     Number(f64),
+    Percent(f64),
     Duration(f64),
     Filesize(f64),
 }
@@ -207,8 +212,16 @@ impl Scale {
     /// or something else, and of a lone `b` and `B`, only `B` is bytes.
     pub(crate) fn named(name: &str) -> Option<Scale> {
         let lower = name.to_lowercase();
-        let short = match lower.as_str() {
+        match lower.as_str() {
             "b" if name == "b" => return None,
+            "bytes" => return Some(Scale::BYTES),
+            _ => {}
+        }
+        Scale::duration(&lower).or_else(|| Scale::filesize(&lower))
+    }
+
+    fn duration(unit: &str) -> Option<Scale> {
+        let short = match unit {
             "nsec" | "nanos" | "nanosecond" | "nanoseconds" => "ns",
             "µs" | "μs" | "usec" | "micros" | "microsecond" | "microseconds" => "us",
             "msec" | "millis" | "millisecond" | "milliseconds" => "ms",
@@ -217,29 +230,50 @@ impl Scale {
             "hr" | "hrs" | "hour" | "hours" => "h",
             "days" => "day",
             "wks" | "weeks" => "wk",
-            "bytes" => "b",
-            other => other,
-        };
-        let duration = DURATIONS.into_iter().find(|u| u.name == short);
-        duration.or_else(|| Scale::filesize(short))
-    }
-
-    /// The duration unit written `unit` after a number, as Nushell writes
-    /// them, or `s` or `h`.
-    fn duration(unit: &str) -> Option<Scale> {
-        let short = match unit {
-            "µs" | "μs" => "us",
-            "sec" => "s",
-            "hr" => "h",
             other => other,
         };
         DURATIONS.into_iter().find(|u| u.name == short)
     }
 
+    pub(crate) fn duration_text(unit: &str) -> Option<Scale> {
+        Scale::duration(match unit {
+            "m" => "min",
+            "d" => "day",
+            "week" => "wk",
+            other => other,
+        })
+    }
+
+    pub(crate) fn decimal(self, digits: &str) -> Option<Decimal> {
+        let mut decimal = Decimal::new(digits)?.times(self.times.1);
+        decimal.exponent = decimal.exponent.checked_add(self.times.0)?;
+        Some(decimal)
+    }
+
     /// The file size unit named `unit`, in any case, as Nushell takes them.
-    fn filesize(unit: &str) -> Option<Scale> {
+    pub(crate) fn filesize(unit: &str) -> Option<Scale> {
         let named = |u: &Scale| u.name.eq_ignore_ascii_case(unit);
         FILESIZES.into_iter().find(named)
+    }
+
+    /// The scale of a suffix without `B`, and whether it's binary.
+    pub(crate) fn abbreviated_filesize(unit: &str) -> Option<(Scale, bool)> {
+        let index = match unit {
+            "k" | "K" => 1,
+            "M" => 2,
+            "g" | "G" => 3,
+            "t" | "T" => 4,
+            "p" | "P" => 5,
+            "e" | "E" => 6,
+            "Ki" => 7,
+            "Mi" => 8,
+            "Gi" => 9,
+            "Ti" => 10,
+            "Pi" => 11,
+            "Ei" => 12,
+            _ => return None,
+        };
+        Some((FILESIZES[index], index >= 7))
     }
 
     /// The unit as a sentence names it: `milliseconds`, `bytes` or `MB`.
@@ -286,28 +320,39 @@ impl Quantity {
     /// file size unit, such as `1.5sec`, `500 ms`, `10MiB` or `2KB`.
     pub fn parse(text: &str) -> Result<Quantity, String> {
         let text = text.trim();
+        if text.contains(',') {
+            return Err(
+                "write numbers without separators, such as 1000, and repeat the flag for \
+                 more than one value"
+                    .into(),
+            );
+        }
+        if let Some(percent) = crate::plan::types::percent_text(text) {
+            return Ok(Quantity::Percent(percent));
+        }
+        if let Some(duration) = crate::plan::types::duration_text(text) {
+            // Keep the existing flag precision for a single value with a unit.
+            if !duration.single_part {
+                return Ok(Quantity::Duration(duration.nanos as f64));
+            }
+        }
         let digits = text.trim_end_matches(char::is_alphabetic);
         let unit = &text[digits.len()..];
         let digits = digits.trim_end();
         let Some(n) = parse_number(digits) else {
-            if text.contains(',') {
-                return Err(
-                    "write numbers without separators, such as 1000, and repeat the flag for \
-                     more than one value"
-                        .into(),
-                );
-            }
             return Err(
-                "expected a number, a duration such as 2sec, or a file size such as 10MB".into(),
+                "expected a number, a percent such as 100%, a duration such as 2sec, or a file size such as 10MB".into(),
             );
         };
         // None for an unknown unit, and Some(None) for a value too large.
         let found = if unit.is_empty() {
             Some(Some(Quantity::Number(n)))
-        } else if let Some(unit) = Scale::duration(unit) {
+        } else if let Some(unit) = Scale::duration_text(unit) {
             Some(unit.of(digits).map(Quantity::Duration))
         } else {
-            Scale::filesize(unit).map(|unit| unit.of(digits).map(Quantity::Filesize))
+            Scale::filesize(unit)
+                .or_else(|| Scale::abbreviated_filesize(unit).map(|(scale, _)| scale))
+                .map(|unit| unit.of(digits).map(Quantity::Filesize))
         };
         let mantissa = digits.split(['e', 'E']).next().unwrap_or_default();
         let nonzero = mantissa.bytes().any(|b| matches!(b, b'1'..=b'9'));
@@ -333,22 +378,33 @@ impl Quantity {
             Value::Number(n) => Cow::Owned(n.to_string()),
             _ => return None,
         };
-        match (Quantity::parse(&text).ok()?, kind) {
-            (Quantity::Duration(v), Kind::Duration) | (Quantity::Filesize(v), Kind::Filesize) => {
-                Some(v)
+        if kind == Kind::Duration {
+            if let Some(duration) = crate::plan::types::duration_text(&text) {
+                return Some(duration.nanos as f64);
             }
-            (Quantity::Number(v), _) => match unit {
+            let v = parse_number(&text)?;
+            return match unit {
                 Some(unit) => unit.of(&text),
                 None => (v == 0.0).then_some(0.0),
-            },
-            _ => None,
+            };
+        }
+        if let Some(size) = crate::plan::types::size_text(&text, true) {
+            return Some(size.bytes as f64);
+        }
+        let v = parse_number(&text)?;
+        match unit {
+            Some(unit) => crate::plan::types::whole_size(&text, unit).map(|size| size as f64),
+            None => (v == 0.0).then_some(0.0),
         }
     }
 
     /// The number, nanoseconds or bytes.
     pub(crate) fn value(self) -> f64 {
         match self {
-            Quantity::Number(v) | Quantity::Duration(v) | Quantity::Filesize(v) => v,
+            Quantity::Number(v)
+            | Quantity::Percent(v)
+            | Quantity::Duration(v)
+            | Quantity::Filesize(v) => v,
         }
     }
 }

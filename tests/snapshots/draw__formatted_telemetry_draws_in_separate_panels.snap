@@ -1,0 +1,245 @@
+---
+source: tests/draw.rs
+expression: svg
+---
+<svg width="800" height="957" viewBox="0 0 800 957" xmlns="http://www.w3.org/2000/svg" stroke-linejoin="round" font-family="sans-serif">
+<rect x="0" y="0" width="800" height="957" opacity="1" fill="#FFFFFF"/>
+<line x1="47" y1="178" x2="782" y2="178" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="128" x2="782" y2="128" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="78" x2="782" y2="78" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="28" x2="782" y2="28" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="28" x2="47" y2="178" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="108.5" y1="28" x2="108.5" y2="178" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="169.5" y1="28" x2="169.5" y2="178" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="231" y1="28" x2="231" y2="178" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="292" y1="28" x2="292" y2="178" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="353.5" y1="28" x2="353.5" y2="178" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="414.5" y1="28" x2="414.5" y2="178" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="476" y1="28" x2="476" y2="178" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="537" y1="28" x2="537" y2="178" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="598.5" y1="28" x2="598.5" y2="178" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="659.5" y1="28" x2="659.5" y2="178" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="721" y1="28" x2="721" y2="178" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="782" y1="28" x2="782" y2="178" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="28" x2="47" y2="178" stroke="#888888" stroke-width="1"/>
+<line x1="47" y1="178" x2="782" y2="178" stroke="#888888" stroke-width="1"/>
+<text x="42" y="178" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+0
+</text>
+<text x="42" y="128" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+1
+</text>
+<text x="42" y="78" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+2
+</text>
+<text x="42" y="28" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+3
+</text>
+<text x="8" y="13" dy="0.5ex" text-anchor="start" font-size="12" fill="#333333">
+elapsed (s)
+</text>
+<line x1="47" y1="362" x2="782" y2="362" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="324.5" x2="782" y2="324.5" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="287" x2="782" y2="287" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="249.5" x2="782" y2="249.5" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="212" x2="782" y2="212" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="212" x2="47" y2="362" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="108.5" y1="212" x2="108.5" y2="362" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="169.5" y1="212" x2="169.5" y2="362" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="231" y1="212" x2="231" y2="362" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="292" y1="212" x2="292" y2="362" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="353.5" y1="212" x2="353.5" y2="362" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="414.5" y1="212" x2="414.5" y2="362" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="476" y1="212" x2="476" y2="362" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="537" y1="212" x2="537" y2="362" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="598.5" y1="212" x2="598.5" y2="362" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="659.5" y1="212" x2="659.5" y2="362" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="721" y1="212" x2="721" y2="362" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="782" y1="212" x2="782" y2="362" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="212" x2="47" y2="362" stroke="#888888" stroke-width="1"/>
+<line x1="47" y1="362" x2="782" y2="362" stroke="#888888" stroke-width="1"/>
+<text x="42" y="362" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+0.0
+</text>
+<text x="42" y="324.5" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+0.5
+</text>
+<text x="42" y="287" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+1.0
+</text>
+<text x="42" y="249.5" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+1.5
+</text>
+<text x="42" y="212" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+2.0
+</text>
+<text x="8" y="197" dy="0.5ex" text-anchor="start" font-size="12" fill="#333333">
+output (MB)
+</text>
+<line x1="47" y1="546" x2="782" y2="546" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="496" x2="782" y2="496" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="446" x2="782" y2="446" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="396" x2="782" y2="396" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="396" x2="47" y2="546" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="108.5" y1="396" x2="108.5" y2="546" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="169.5" y1="396" x2="169.5" y2="546" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="231" y1="396" x2="231" y2="546" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="292" y1="396" x2="292" y2="546" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="353.5" y1="396" x2="353.5" y2="546" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="414.5" y1="396" x2="414.5" y2="546" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="476" y1="396" x2="476" y2="546" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="537" y1="396" x2="537" y2="546" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="598.5" y1="396" x2="598.5" y2="546" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="659.5" y1="396" x2="659.5" y2="546" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="721" y1="396" x2="721" y2="546" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="782" y1="396" x2="782" y2="546" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="396" x2="47" y2="546" stroke="#888888" stroke-width="1"/>
+<line x1="47" y1="546" x2="782" y2="546" stroke="#888888" stroke-width="1"/>
+<text x="42" y="546" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+0
+</text>
+<text x="42" y="496" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+1,000
+</text>
+<text x="42" y="446" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+2,000
+</text>
+<text x="42" y="396" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+3,000
+</text>
+<text x="8" y="381" dy="0.5ex" text-anchor="start" font-size="12" fill="#333333">
+items
+</text>
+<line x1="47" y1="730" x2="782" y2="730" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="692.5" x2="782" y2="692.5" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="655" x2="782" y2="655" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="617.5" x2="782" y2="617.5" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="580" x2="782" y2="580" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="580" x2="47" y2="730" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="108.5" y1="580" x2="108.5" y2="730" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="169.5" y1="580" x2="169.5" y2="730" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="231" y1="580" x2="231" y2="730" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="292" y1="580" x2="292" y2="730" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="353.5" y1="580" x2="353.5" y2="730" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="414.5" y1="580" x2="414.5" y2="730" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="476" y1="580" x2="476" y2="730" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="537" y1="580" x2="537" y2="730" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="598.5" y1="580" x2="598.5" y2="730" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="659.5" y1="580" x2="659.5" y2="730" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="721" y1="580" x2="721" y2="730" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="782" y1="580" x2="782" y2="730" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="580" x2="47" y2="730" stroke="#888888" stroke-width="1"/>
+<line x1="47" y1="730" x2="782" y2="730" stroke="#888888" stroke-width="1"/>
+<text x="42" y="730" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+0
+</text>
+<text x="42" y="692.5" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+20
+</text>
+<text x="42" y="655" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+40
+</text>
+<text x="42" y="617.5" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+60
+</text>
+<text x="42" y="580" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+80
+</text>
+<text x="8" y="565" dy="0.5ex" text-anchor="start" font-size="12" fill="#333333">
+cpu (%)
+</text>
+<line x1="47" y1="914" x2="782" y2="914" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="864" x2="782" y2="864" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="814" x2="782" y2="814" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="764" x2="782" y2="764" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="764" x2="47" y2="914" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="108.5" y1="764" x2="108.5" y2="914" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="169.5" y1="764" x2="169.5" y2="914" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="231" y1="764" x2="231" y2="914" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="292" y1="764" x2="292" y2="914" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="353.5" y1="764" x2="353.5" y2="914" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="414.5" y1="764" x2="414.5" y2="914" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="476" y1="764" x2="476" y2="914" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="537" y1="764" x2="537" y2="914" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="598.5" y1="764" x2="598.5" y2="914" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="659.5" y1="764" x2="659.5" y2="914" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="721" y1="764" x2="721" y2="914" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="782" y1="764" x2="782" y2="914" stroke="#E6E6E6" stroke-width="1"/>
+<line x1="47" y1="764" x2="47" y2="914" stroke="#888888" stroke-width="1"/>
+<line x1="47" y1="914" x2="782" y2="914" stroke="#888888" stroke-width="1"/>
+<text x="42" y="914" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+0
+</text>
+<text x="42" y="864" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+20
+</text>
+<text x="42" y="814" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+40
+</text>
+<text x="42" y="764" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+60
+</text>
+<text x="8" y="749" dy="0.5ex" text-anchor="start" font-size="12" fill="#333333">
+requests
+</text>
+<polyline fill="none" stroke="#4E79A7" stroke-width="1.5" points="47,814 230.75,794 414.5,766.5 598.25,781.5 782,789"/>
+<polyline fill="none" stroke="#F28E2B" stroke-width="1.5" points="47,130.5 230.75,103 414.5,90.5 598.25,63 782,118"/>
+<polyline fill="none" stroke="#E15759" stroke-width="1.5" points="47,298.25 230.75,272 414.5,244.04 598.25,227 782,279.5"/>
+<polyline fill="none" stroke="#76B7B2" stroke-width="1.5" points="47,685 230.75,645.63 414.5,602.5 598.25,595 782,658.75"/>
+<polyline fill="none" stroke="#59A14F" stroke-width="1.5" points="47,484.3 230.75,467.1 414.5,443.95 598.25,412 782,455.85"/>
+<line x1="47" y1="914" x2="47" y2="918" stroke="#888888" stroke-width="1"/>
+<text x="47" y="919" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+09:00
+</text>
+<line x1="108.5" y1="914" x2="108.5" y2="918" stroke="#888888" stroke-width="1"/>
+<text x="108.25" y="919" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+09:05
+</text>
+<line x1="169.5" y1="914" x2="169.5" y2="918" stroke="#888888" stroke-width="1"/>
+<text x="169.5" y="919" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+09:10
+</text>
+<line x1="231" y1="914" x2="231" y2="918" stroke="#888888" stroke-width="1"/>
+<text x="230.75" y="919" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+09:15
+</text>
+<line x1="292" y1="914" x2="292" y2="918" stroke="#888888" stroke-width="1"/>
+<text x="292" y="919" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+09:20
+</text>
+<line x1="353.5" y1="914" x2="353.5" y2="918" stroke="#888888" stroke-width="1"/>
+<text x="353.25" y="919" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+09:25
+</text>
+<line x1="414.5" y1="914" x2="414.5" y2="918" stroke="#888888" stroke-width="1"/>
+<text x="414.5" y="919" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+09:30
+</text>
+<line x1="476" y1="914" x2="476" y2="918" stroke="#888888" stroke-width="1"/>
+<text x="475.75" y="919" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+09:35
+</text>
+<line x1="537" y1="914" x2="537" y2="918" stroke="#888888" stroke-width="1"/>
+<text x="537" y="919" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+09:40
+</text>
+<line x1="598.5" y1="914" x2="598.5" y2="918" stroke="#888888" stroke-width="1"/>
+<text x="598.25" y="919" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+09:45
+</text>
+<line x1="659.5" y1="914" x2="659.5" y2="918" stroke="#888888" stroke-width="1"/>
+<text x="659.5" y="919" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+09:50
+</text>
+<line x1="721" y1="914" x2="721" y2="918" stroke="#888888" stroke-width="1"/>
+<text x="720.75" y="919" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+09:55
+</text>
+<line x1="782" y1="914" x2="782" y2="918" stroke="#888888" stroke-width="1"/>
+<text x="782" y="919" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+10:00
+</text>
+<text x="414.5" y="937" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+time (UTC)
+</text>
+</svg>
