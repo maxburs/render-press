@@ -13,7 +13,7 @@ row, and its name from the other rows' "Waits for".
 
 | Pull request | Track | Waits for | RFC |
 |---|---|---|---|
-| **Malformed data and names:** warnings for values that don't fit their column, and units from names such as `took_ms` | Types | | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 2 of 5 |
+| **Malformed data and names:** warnings for values that don't fit their column, and units from names such as `took_ms` ([#9](https://github.com/maxburs/render-press/pull/9)) | Types | | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 2 of 5 |
 | **Bar and column charts,** with series side by side | Charts | Malformed data and names | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 1 of 3 |
 | **Main formats:** text such as `1.5s`, `12 MB`, `45%` and `1,234` | Types | Malformed data and names | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 3 of 5 |
 | **Stacked bars,** with `--kind` | Charts | Bar and column charts, main formats | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 2 of 3 |
