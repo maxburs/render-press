@@ -53,6 +53,10 @@ them once they move to the backlog, are built or are no longer wanted.
   `xychart-beta` charts render inline in GitHub pull requests.
 - `--out chart.html`: an interactive page with hover and zoom.
 - A text-only fallback for terminals without images.
+- Example charts in `--help`, to show what each chart looks like. Probably only
+  in terminals that show images: piped or captured output would stay plain
+  text. In Nushell that's `^render linechart --help`; without the `^`, Nushell
+  prints its own help.
 
 ## Interaction
 
