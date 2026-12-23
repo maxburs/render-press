@@ -190,6 +190,13 @@ fn a_number_named_with_a_unit_is_a_duration() {
         "start=started, duration=took_min, by=job, 2 rows"
     );
     assert_eq!(spans(&plan), ["x: 0-1.5 2-2.5"]);
+    assert_eq!(
+        plan.warnings(),
+        [
+            "took_min was read as minutes, from its name, but may be a minimum.\n\
+          If it's minutes, add --type took_min=min; if not, --type took_min=number."
+        ]
+    );
     let unitless = plan_text(
         "job,started,took\nx,2026-01-01T00:00,90\n",
         "--duration took",
@@ -198,6 +205,43 @@ fn a_number_named_with_a_unit_is_a_duration() {
     assert_eq!(
         unitless.message,
         "--duration took is a number with no unit in its name; give its unit, as in --type took=ms"
+    );
+    let table = input::read(br#"[{"started": "2026-01-01T00:00Z", "took_ms": 90}]"#.as_slice());
+    let options = Options {
+        detect_types: false,
+        types: vec!["started=datetime".to_owned()],
+        ..Default::default()
+    };
+    let off = charts::plan(table.unwrap(), &timeline("--duration took_ms"), options).unwrap_err();
+    assert_eq!(
+        off.message,
+        "--duration took_ms is a number; give its unit, as in --type took_ms=ms"
+    );
+}
+
+#[test]
+fn numbers_named_as_unix_times_are_starts_and_ends() {
+    // 2026-01-01T00:00 in UTC.
+    let plan = auto(
+        "job,created_at_ms,finished_unix\nx,1767225600000,1767232800\nx,1767236400000,1767240000\n",
+    );
+    assert_eq!(
+        plan.summary(),
+        "start=created_at_ms, end=finished_unix, by=job, 2 rows"
+    );
+    assert_eq!(spans(&plan), ["x: 0-2 3-4"]);
+    // Named as a duration, but asked to be a start.
+    let error = plan_text("start_ms,took_ms\n1767225600000,5\n", "--start start_ms").unwrap_err();
+    assert_eq!(
+        error.message,
+        "--start start_ms is a duration column, not a datetime; for Unix times, add \
+         --type start_ms=unix-ms"
+    );
+    // No type reads hours since 1970, and `unix` would read seconds.
+    let error = plan_text("ts_hour,took_ms\n9,5\n", "--start ts_hour").unwrap_err();
+    assert_eq!(
+        error.message,
+        "--start ts_hour is a number column, not a datetime"
     );
 }
 
@@ -264,6 +308,21 @@ fn nushell_durations_are_durations() {
     );
     assert_eq!(plan.summary(), "start=at, duration=took, 2 rows");
     assert_eq!(spans(&plan), [": 0-1", ": 0.5-1"]);
+    let mix = auto(
+        r#"{"render-press": "table", "columns": [
+        {"name": "at", "type": "datetime"},
+        {"name": "state", "type": "string"},
+        {"name": "took", "type": "mixed"}
+    ], "rows": [
+        {"at": "2026-01-01T00:00:00+00:00", "state": "on", "took": 3600000000000},
+        {"at": "2026-01-01T00:30:00+00:00", "state": "off", "took": "soon"}
+    ]}"#,
+    );
+    let warnings = mix.warnings().join("\n");
+    assert!(
+        warnings.contains("took was left out: it has a mix of types in Nushell."),
+        "{warnings}"
+    );
 }
 
 #[test]
@@ -488,7 +547,7 @@ fn without_a_datetime_theres_nothing_to_draw() {
         err.to_string(),
         "render timeline: nothing to draw: no datetime column for the start; use --start, \
          or for Unix times, --type, as in --type at=unix\n\
-         help: columns: host (string), took_s (number)"
+         help: columns: host (string), took_s (duration)"
     );
     let unix = plan_text("host,at\na,1797840000\n", "--start at").unwrap_err();
     assert_eq!(

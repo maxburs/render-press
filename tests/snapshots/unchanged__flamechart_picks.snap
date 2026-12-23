@@ -510,7 +510,7 @@ exit: 0
     "columns": [
       {"column":"path","kind":"string","converted":false,"use":"path","picked":"a column named like a path"},
       {"column":"started_at","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"took_ms","kind":"duration","converted":true,"given":"ms, from its name","use":"duration","picked":"a duration"},
       {"column":"kind","kind":"string","converted":false,"use":{"ignored":"one value"}},
       {"column":"detail","kind":"string","converted":false,"use":"name","picked":"text that could be a name, with the most different values"}
     ],
@@ -546,9 +546,9 @@ exit: 0
   "color": "the span's name",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M:%S",
-  "types": "path: string, started_at: datetime, took_ms: number, kind: string, detail: string",
+  "types": "path: string, started_at: datetime, took_ms: duration (ms, from its name), kind: string, detail: string",
   "converted": "started_at, took_ms",
-  "picked": "path (a column named like a path), started_at (a datetime named like a start), took_ms (a duration or a number named with its unit), detail (text that could be a name, with the most different values)",
+  "picked": "path (a column named like a path), started_at (a datetime named like a start), took_ms (a duration), detail (text that could be a name, with the most different values)",
   "ignored": "kind (one value)",
   "spans": 2,
   "added": 0,
@@ -604,7 +604,7 @@ exit: 0
     "columns": [
       {"column":"stack","kind":"nested","converted":false,"use":"path","picked":"a column named like a path"},
       {"column":"start","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
-      {"column":"took_ms","kind":"number","converted":false,"use":"duration","picked":"a duration or a number named with its unit"}
+      {"column":"took_ms","kind":"duration","converted":false,"given":"ms, from its name","use":"duration","picked":"a duration"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -638,9 +638,9 @@ exit: 0
   "color": "the span's name",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M:%S",
-  "types": "stack: nested, start: datetime, took_ms: number",
+  "types": "stack: nested, start: datetime, took_ms: duration (ms, from its name)",
   "converted": "start",
-  "picked": "stack (a column named like a path), start (a datetime named like a start), took_ms (a duration or a number named with its unit)",
+  "picked": "stack (a column named like a path), start (a datetime named like a start), took_ms (a duration)",
   "ignored": "",
   "spans": 2,
   "added": 0,
@@ -808,14 +808,14 @@ exit: 1
 --- stdout
 --- stderr
 render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline
-help: columns: path (mixed), at (datetime), took_s (number), tags (nested)
+help: columns: path (mixed), at (datetime), took_s (duration), tags (nested)
 
 --- render flamechart --explain
 exit: 1
 --- stdout
 --- stderr
 render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline
-help: columns: path (mixed), at (datetime), took_s (number), tags (nested)
+help: columns: path (mixed), at (datetime), took_s (duration), tags (nested)
 
 === nested by a path, not a bool named like an ID
 id,parent_id,log_path,call_stack,team,start,end
@@ -938,7 +938,7 @@ exit: 0
       {"column":"parent_job","kind":"number","converted":true,"use":"parent","picked":"an ID named like a parent's"},
       {"column":"parent","kind":"number","converted":true,"use":{"ignored":"not needed"}},
       {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
-      {"column":"took_s","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"}
+      {"column":"took_s","kind":"duration","converted":true,"given":"s, from its name","use":"duration","picked":"a duration"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -972,9 +972,9 @@ exit: 0
   "color": "the span's name",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M:%S",
-  "types": "id: number, parent_job: number, parent: number, at: datetime, took_s: number",
+  "types": "id: number, parent_job: number, parent: number, at: datetime, took_s: duration (s, from its name)",
   "converted": "id, parent_job, parent, at, took_s",
-  "picked": "id (a column named like an ID), parent_job (an ID named like a parent's), at (a datetime), took_s (a duration or a number named with its unit)",
+  "picked": "id (a column named like an ID), parent_job (an ID named like a parent's), at (a datetime), took_s (a duration)",
   "ignored": "parent (not needed)",
   "spans": 2,
   "added": 0,
@@ -1034,7 +1034,7 @@ exit: 0
       {"column":"parent_job","kind":"number","converted":true,"use":{"ignored":"not needed"}},
       {"column":"parent","kind":"number","converted":true,"use":"parent","picked":"an ID named like a parent's"},
       {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
-      {"column":"took_s","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"}
+      {"column":"took_s","kind":"duration","converted":true,"given":"s, from its name","use":"duration","picked":"a duration"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -1068,9 +1068,9 @@ exit: 0
   "color": "the span's name",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M:%S",
-  "types": "id: number, parent_job: number, parent: number, at: datetime, took_s: number",
+  "types": "id: number, parent_job: number, parent: number, at: datetime, took_s: duration (s, from its name)",
   "converted": "id, parent_job, parent, at, took_s",
-  "picked": "parent (an ID named like a parent's), at (a datetime), took_s (a duration or a number named with its unit)",
+  "picked": "parent (an ID named like a parent's), at (a datetime), took_s (a duration)",
   "ignored": "parent_job (not needed)",
   "spans": 2,
   "added": 0,
@@ -1801,7 +1801,7 @@ exit: 0
     "columns": [
       {"column":"where","kind":"nested","converted":false,"use":"path"},
       {"column":"start","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
-      {"column":"took_ms","kind":"number","converted":false,"use":"duration","picked":"a duration or a number named with its unit"}
+      {"column":"took_ms","kind":"duration","converted":false,"given":"ms, from its name","use":"duration","picked":"a duration"}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -1835,9 +1835,9 @@ exit: 0
   "color": "the span's name",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M:%S",
-  "types": "where: nested, start: datetime, took_ms: number",
+  "types": "where: nested, start: datetime, took_ms: duration (ms, from its name)",
   "converted": "start",
-  "picked": "start (a datetime named like a start), took_ms (a duration or a number named with its unit)",
+  "picked": "start (a datetime named like a start), took_ms (a duration)",
   "ignored": "",
   "spans": 2,
   "added": 0,
@@ -1893,7 +1893,7 @@ exit: 0
     "columns": [
       {"column":"path","kind":"mixed","converted":false,"use":"path"},
       {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
-      {"column":"took_s","kind":"number","converted":false,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"took_s","kind":"duration","converted":false,"given":"s, from its name","use":"duration","picked":"a duration"},
       {"column":"tags","kind":"nested","converted":false,"use":{"ignored":"nested"}}
     ],
     "zone": null,
@@ -1928,9 +1928,9 @@ exit: 0
   "color": "the span's name",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M",
-  "types": "path: mixed, at: datetime, took_s: number, tags: nested",
+  "types": "path: mixed, at: datetime, took_s: duration (s, from its name), tags: nested",
   "converted": "at",
-  "picked": "at (a datetime), took_s (a duration or a number named with its unit)",
+  "picked": "at (a datetime), took_s (a duration)",
   "ignored": "tags (nested)",
   "spans": 2,
   "added": 0,
@@ -2024,9 +2024,9 @@ exit: 0
     "columns": [
       {"column":"path","kind":"string","converted":false,"use":"path","picked":"a column named like a path"},
       {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
-      {"column":"t","kind":"duration","converted":false,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"t","kind":"duration","converted":false,"use":"duration","picked":"a duration"},
       {"column":"result","kind":"filesize","converted":false,"use":{"ignored":"not needed"}},
-      {"column":"status_s","kind":"number","converted":true,"use":{"ignored":"not needed"}},
+      {"column":"status_s","kind":"duration","converted":true,"given":"s, from its name","use":{"ignored":"not needed"}},
       {"column":"d_id","kind":"duration","converted":false,"use":{"ignored":"named like an ID"}}
     ],
     "zone": null,
@@ -2062,9 +2062,9 @@ exit: 0
   "color": "t",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M",
-  "types": "path: string, at: datetime, t: duration, result: filesize, status_s: number, d_id: duration",
+  "types": "path: string, at: datetime, t: duration, result: filesize, status_s: duration (s, from its name), d_id: duration",
   "converted": "at, status_s",
-  "picked": "path (a column named like a path), at (a datetime), t (a duration or a number named with its unit)",
+  "picked": "path (a column named like a path), at (a datetime), t (a duration)",
   "ignored": "result (not needed), status_s (not needed), d_id (named like an ID)",
   "spans": 2,
   "added": 0,
@@ -2602,7 +2602,7 @@ exit: 0
     "columns": [
       {"column":"path","kind":"string","converted":false,"use":"path","picked":"a column named like a path"},
       {"column":"started_at","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"took_ms","kind":"duration","converted":true,"given":"ms, from its name","use":"duration","picked":"a duration"},
       {"column":"kind","kind":"string","converted":false,"use":{"ignored":"one value"}},
       {"column":"detail","kind":"string","converted":false,"use":"name","picked":"text that could be a name, with the most different values"}
     ],
@@ -2638,9 +2638,9 @@ exit: 0
   "color": "path",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M:%S",
-  "types": "path: string, started_at: datetime, took_ms: number, kind: string, detail: string",
+  "types": "path: string, started_at: datetime, took_ms: duration (ms, from its name), kind: string, detail: string",
   "converted": "started_at, took_ms",
-  "picked": "path (a column named like a path), started_at (a datetime named like a start), took_ms (a duration or a number named with its unit), detail (text that could be a name, with the most different values)",
+  "picked": "path (a column named like a path), started_at (a datetime named like a start), took_ms (a duration), detail (text that could be a name, with the most different values)",
   "ignored": "kind (one value)",
   "spans": 2,
   "added": 0,
@@ -2698,7 +2698,7 @@ exit: 0
     "columns": [
       {"column":"path","kind":"string","converted":false,"use":"path","picked":"a column named like a path"},
       {"column":"started_at","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"took_ms","kind":"duration","converted":true,"given":"ms, from its name","use":"duration","picked":"a duration"},
       {"column":"kind","kind":"string","converted":false,"use":{"ignored":"one value"}},
       {"column":"detail","kind":"string","converted":false,"use":"name","picked":"text that could be a name, with the most different values"}
     ],
@@ -2734,9 +2734,9 @@ exit: 0
   "color": "detail",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M:%S",
-  "types": "path: string, started_at: datetime, took_ms: number, kind: string, detail: string",
+  "types": "path: string, started_at: datetime, took_ms: duration (ms, from its name), kind: string, detail: string",
   "converted": "started_at, took_ms",
-  "picked": "path (a column named like a path), started_at (a datetime named like a start), took_ms (a duration or a number named with its unit), detail (text that could be a name, with the most different values)",
+  "picked": "path (a column named like a path), started_at (a datetime named like a start), took_ms (a duration), detail (text that could be a name, with the most different values)",
   "ignored": "kind (one value)",
   "spans": 2,
   "added": 0,
@@ -2794,7 +2794,7 @@ exit: 0
     "columns": [
       {"column":"path","kind":"string","converted":false,"use":"path","picked":"a column named like a path"},
       {"column":"started_at","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"took_ms","kind":"duration","converted":true,"given":"ms, from its name","use":"duration","picked":"a duration"},
       {"column":"kind","kind":"string","converted":false,"use":"color"},
       {"column":"detail","kind":"string","converted":false,"use":"name","picked":"text that could be a name, with the most different values"}
     ],
@@ -2829,9 +2829,9 @@ exit: 0
   "color": "kind",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M:%S",
-  "types": "path: string, started_at: datetime, took_ms: number, kind: string, detail: string",
+  "types": "path: string, started_at: datetime, took_ms: duration (ms, from its name), kind: string, detail: string",
   "converted": "started_at, took_ms",
-  "picked": "path (a column named like a path), started_at (a datetime named like a start), took_ms (a duration or a number named with its unit), detail (text that could be a name, with the most different values)",
+  "picked": "path (a column named like a path), started_at (a datetime named like a start), took_ms (a duration), detail (text that could be a name, with the most different values)",
   "ignored": "",
   "spans": 2,
   "added": 0,
@@ -2884,7 +2884,7 @@ exit: 0
     "columns": [
       {"column":"path","kind":"string","converted":false,"use":"path","picked":"a column named like a path"},
       {"column":"start","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"took_ms","kind":"duration","converted":true,"given":"ms, from its name","use":"duration","picked":"a duration"},
       {"column":"status","kind":"number","converted":true,"use":"color","picked":"a column named like a state"}
     ],
     "zone": null,
@@ -2919,9 +2919,9 @@ exit: 0
   "color": "status",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M:%S",
-  "types": "path: string, start: datetime, took_ms: number, status: number",
+  "types": "path: string, start: datetime, took_ms: duration (ms, from its name), status: number",
   "converted": "start, took_ms, status",
-  "picked": "path (a column named like a path), start (a datetime named like a start), took_ms (a duration or a number named with its unit), status (a column named like a state)",
+  "picked": "path (a column named like a path), start (a datetime named like a start), took_ms (a duration), status (a column named like a state)",
   "ignored": "",
   "spans": 2,
   "added": 0,
@@ -2979,7 +2979,7 @@ exit: 0
     "columns": [
       {"column":"path","kind":"string","converted":false,"use":"path","picked":"a column named like a path"},
       {"column":"start","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"took_ms","kind":"duration","converted":true,"given":"ms, from its name","use":"duration","picked":"a duration"},
       {"column":"status_id","kind":"number","converted":true,"use":{"ignored":"named like an ID"}},
       {"column":"state","kind":"bool","converted":true,"use":"color","picked":"a column named like a state"}
     ],
@@ -3015,9 +3015,9 @@ exit: 0
   "color": "state",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M:%S",
-  "types": "path: string, start: datetime, took_ms: number, status_id: number, state: bool",
+  "types": "path: string, start: datetime, took_ms: duration (ms, from its name), status_id: number, state: bool",
   "converted": "start, took_ms, status_id, state",
-  "picked": "path (a column named like a path), start (a datetime named like a start), took_ms (a duration or a number named with its unit), state (a column named like a state)",
+  "picked": "path (a column named like a path), start (a datetime named like a start), took_ms (a duration), state (a column named like a state)",
   "ignored": "status_id (named like an ID)",
   "spans": 2,
   "added": 0,
@@ -3075,7 +3075,7 @@ exit: 0
     "columns": [
       {"column":"path","kind":"string","converted":false,"use":"path","picked":"a column named like a path"},
       {"column":"start","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"took_ms","kind":"duration","converted":true,"given":"ms, from its name","use":"duration","picked":"a duration"},
       {"column":"operation_name","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
       {"column":"name","kind":"string","converted":false,"use":"name","picked":"text named like a name"}
     ],
@@ -3110,9 +3110,9 @@ exit: 0
   "color": "the span's name",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M:%S",
-  "types": "path: string, start: datetime, took_ms: number, operation_name: string, name: string",
+  "types": "path: string, start: datetime, took_ms: duration (ms, from its name), operation_name: string, name: string",
   "converted": "start, took_ms",
-  "picked": "path (a column named like a path), start (a datetime named like a start), took_ms (a duration or a number named with its unit), name (text named like a name)",
+  "picked": "path (a column named like a path), start (a datetime named like a start), took_ms (a duration), name (text named like a name)",
   "ignored": "operation_name (unique labels)",
   "spans": 2,
   "added": 0,
@@ -3165,7 +3165,7 @@ exit: 0
     "columns": [
       {"column":"path","kind":"string","converted":false,"use":"path","picked":"a column named like a path"},
       {"column":"start","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"took_ms","kind":"duration","converted":true,"given":"ms, from its name","use":"duration","picked":"a duration"},
       {"column":"service_name","kind":"string","converted":false,"use":{"ignored":"one value"}},
       {"column":"operation_name","kind":"string","converted":false,"use":"name","picked":"text named like a name"}
     ],
@@ -3201,9 +3201,9 @@ exit: 0
   "color": "the span's name",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M:%S",
-  "types": "path: string, start: datetime, took_ms: number, service_name: string, operation_name: string",
+  "types": "path: string, start: datetime, took_ms: duration (ms, from its name), service_name: string, operation_name: string",
   "converted": "start, took_ms",
-  "picked": "path (a column named like a path), start (a datetime named like a start), took_ms (a duration or a number named with its unit), operation_name (text named like a name)",
+  "picked": "path (a column named like a path), start (a datetime named like a start), took_ms (a duration), operation_name (text named like a name)",
   "ignored": "service_name (one value)",
   "spans": 2,
   "added": 0,
@@ -3261,7 +3261,7 @@ exit: 0
     "columns": [
       {"column":"path","kind":"string","converted":false,"use":"path","picked":"a column named like a path"},
       {"column":"start","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"took_ms","kind":"duration","converted":true,"given":"ms, from its name","use":"duration","picked":"a duration"},
       {"column":"service_name","kind":"string","converted":false,"use":"name","picked":"text named like a name"},
       {"column":"operation_name","kind":"string","converted":false,"use":{"ignored":"unique labels"}}
     ],
@@ -3297,9 +3297,9 @@ exit: 0
   "color": "the span's name",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M:%S",
-  "types": "path: string, start: datetime, took_ms: number, service_name: string, operation_name: string",
+  "types": "path: string, start: datetime, took_ms: duration (ms, from its name), service_name: string, operation_name: string",
   "converted": "start, took_ms",
-  "picked": "path (a column named like a path), start (a datetime named like a start), took_ms (a duration or a number named with its unit), service_name (text named like a name)",
+  "picked": "path (a column named like a path), start (a datetime named like a start), took_ms (a duration), service_name (text named like a name)",
   "ignored": "operation_name (unique labels)",
   "spans": 2,
   "added": 0,
@@ -3357,7 +3357,7 @@ exit: 0
     "columns": [
       {"column":"path","kind":"string","converted":false,"use":"path","picked":"a column named like a path"},
       {"column":"start","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"took_ms","kind":"duration","converted":true,"given":"ms, from its name","use":"duration","picked":"a duration"},
       {"column":"kind","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
       {"column":"team","kind":"string","converted":false,"use":{"ignored":"one value"}},
       {"column":"detail","kind":"string","converted":false,"use":"name","picked":"text that could be a name, with the most different values"}
@@ -3394,9 +3394,9 @@ exit: 0
   "color": "the span's name",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M:%S",
-  "types": "path: string, start: datetime, took_ms: number, kind: string, team: string, detail: string",
+  "types": "path: string, start: datetime, took_ms: duration (ms, from its name), kind: string, team: string, detail: string",
   "converted": "start, took_ms",
-  "picked": "path (a column named like a path), start (a datetime named like a start), took_ms (a duration or a number named with its unit), detail (text that could be a name, with the most different values)",
+  "picked": "path (a column named like a path), start (a datetime named like a start), took_ms (a duration), detail (text that could be a name, with the most different values)",
   "ignored": "kind (unique labels), team (one value)",
   "spans": 2,
   "added": 0,
@@ -3454,7 +3454,7 @@ exit: 0
     "columns": [
       {"column":"path","kind":"string","converted":false,"use":"path","picked":"a column named like a path"},
       {"column":"start","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
-      {"column":"took_ms","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"took_ms","kind":"duration","converted":true,"given":"ms, from its name","use":"duration","picked":"a duration"},
       {"column":"kind","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
       {"column":"status","kind":"string","converted":false,"use":"color","picked":"a column named like a state"},
       {"column":"result","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
@@ -3492,9 +3492,9 @@ exit: 0
   "color": "status",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M:%S",
-  "types": "path: string, start: datetime, took_ms: number, kind: string, status: string, result: string, run_id: string, call_stack: string",
+  "types": "path: string, start: datetime, took_ms: duration (ms, from its name), kind: string, status: string, result: string, run_id: string, call_stack: string",
   "converted": "start, took_ms",
-  "picked": "path (a column named like a path), start (a datetime named like a start), took_ms (a duration or a number named with its unit), status (a column named like a state)",
+  "picked": "path (a column named like a path), start (a datetime named like a start), took_ms (a duration), status (a column named like a state)",
   "ignored": "kind (unique labels), result (unique labels), run_id (unique labels), call_stack (unique labels)",
   "spans": 2,
   "added": 0,
@@ -3551,7 +3551,7 @@ exit: 0
       {"column":"span_path","kind":"string","converted":false,"use":"path","picked":"a column named like a path"},
       {"column":"status","kind":"string","converted":false,"use":"color","picked":"a column named like a state"},
       {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
-      {"column":"took_s","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"}
+      {"column":"took_s","kind":"duration","converted":true,"given":"s, from its name","use":"duration","picked":"a duration"}
     ],
     "zone": null,
     "format": "%H:%M",
@@ -3585,9 +3585,9 @@ exit: 0
   "color": "status",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M",
-  "types": "task_type: string, detail: string, operation_name: string, span_path: string, status: string, at: datetime, took_s: number",
+  "types": "task_type: string, detail: string, operation_name: string, span_path: string, status: string, at: datetime, took_s: duration (s, from its name)",
   "converted": "at, took_s",
-  "picked": "operation_name (text named like a name), span_path (a column named like a path), status (a column named like a state), at (a datetime), took_s (a duration or a number named with its unit)",
+  "picked": "operation_name (text named like a name), span_path (a column named like a path), status (a column named like a state), at (a datetime), took_s (a duration)",
   "ignored": "task_type (unique labels), detail (unique labels)",
   "spans": 2,
   "added": 0,
@@ -3649,7 +3649,7 @@ exit: 0
       {"column":"span_path","kind":"string","converted":false,"use":"path","picked":"a column named like a path"},
       {"column":"status","kind":"string","converted":false,"use":"name"},
       {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
-      {"column":"took_s","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"}
+      {"column":"took_s","kind":"duration","converted":true,"given":"s, from its name","use":"duration","picked":"a duration"}
     ],
     "zone": null,
     "format": "%H:%M",
@@ -3683,9 +3683,9 @@ exit: 0
   "color": "the span's name",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M",
-  "types": "task_type: string, detail: string, operation_name: string, span_path: string, status: string, at: datetime, took_s: number",
+  "types": "task_type: string, detail: string, operation_name: string, span_path: string, status: string, at: datetime, took_s: duration (s, from its name)",
   "converted": "at, took_s",
-  "picked": "span_path (a column named like a path), at (a datetime), took_s (a duration or a number named with its unit)",
+  "picked": "span_path (a column named like a path), at (a datetime), took_s (a duration)",
   "ignored": "task_type (unique labels), detail (unique labels), operation_name (one value)",
   "spans": 2,
   "added": 0,
@@ -3762,7 +3762,7 @@ exit: 0
       {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"t","kind":"duration","converted":false,"use":"name"},
       {"column":"result","kind":"filesize","converted":false,"use":{"ignored":"not needed"}},
-      {"column":"status_s","kind":"number","converted":true,"use":"duration","picked":"a duration or a number named with its unit"},
+      {"column":"status_s","kind":"duration","converted":true,"given":"s, from its name","use":"duration","picked":"a duration"},
       {"column":"d_id","kind":"duration","converted":false,"use":{"ignored":"named like an ID"}}
     ],
     "zone": null,
@@ -3798,9 +3798,9 @@ exit: 0
   "color": "the span's name",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M",
-  "types": "path: string, at: datetime, t: duration, result: filesize, status_s: number, d_id: duration",
+  "types": "path: string, at: datetime, t: duration, result: filesize, status_s: duration (s, from its name), d_id: duration",
   "converted": "at, status_s",
-  "picked": "path (a column named like a path), at (a datetime), status_s (a duration or a number named with its unit)",
+  "picked": "path (a column named like a path), at (a datetime), status_s (a duration)",
   "ignored": "result (not needed), d_id (named like an ID)",
   "spans": 2,
   "added": 0,
@@ -3968,7 +3968,7 @@ exit: 0
       {"column":"path","kind":"string","converted":false,"use":"path","picked":"a column named like a path"},
       {"column":"start","kind":"datetime","converted":true,"use":"start","picked":"a datetime named like a start"},
       {"column":"due","kind":"datetime","converted":true,"use":"end"},
-      {"column":"took_ms","kind":"number","converted":true,"use":{"ignored":"not needed"}}
+      {"column":"took_ms","kind":"duration","converted":true,"given":"ms, from its name","use":{"ignored":"not needed"}}
     ],
     "zone": null,
     "format": "%H:%M:%S",
@@ -4002,7 +4002,7 @@ exit: 0
   "color": "the span's name",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M:%S",
-  "types": "path: string, start: datetime, due: datetime, took_ms: number",
+  "types": "path: string, start: datetime, due: datetime, took_ms: duration (ms, from its name)",
   "converted": "start, due, took_ms",
   "picked": "path (a column named like a path), start (a datetime named like a start)",
   "ignored": "took_ms (not needed)",
@@ -4061,7 +4061,7 @@ exit: 0
     "color": null,
     "columns": [
       {"column":"path","kind":"string","converted":false,"use":"path","picked":"a column named like a path"},
-      {"column":"took_s","kind":"number","converted":true,"use":{"ignored":"not needed"}},
+      {"column":"took_s","kind":"duration","converted":true,"given":"s, from its name","use":{"ignored":"not needed"}},
       {"column":"end_id","kind":"datetime","converted":true,"use":"end","picked":"a datetime named like an end"},
       {"column":"seen","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"end","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}}
@@ -4102,7 +4102,7 @@ exit: 0
   "color": "the span's name",
   "time_zone": "none, shown as written",
   "time_labels": "%b %d",
-  "types": "path: string, took_s: number, end_id: datetime, seen: datetime, end: datetime",
+  "types": "path: string, took_s: duration (s, from its name), end_id: datetime, seen: datetime, end: datetime",
   "converted": "took_s, end_id, seen, end",
   "picked": "path (a column named like a path), end_id (a datetime named like an end), seen (a datetime)",
   "ignored": "took_s (not needed), end (another datetime)",
@@ -4161,7 +4161,7 @@ exit: 0
     "color": null,
     "columns": [
       {"column":"path","kind":"string","converted":false,"use":"path","picked":"a column named like a path"},
-      {"column":"took_s","kind":"number","converted":true,"use":{"ignored":"not needed"}},
+      {"column":"took_s","kind":"duration","converted":true,"given":"s, from its name","use":{"ignored":"not needed"}},
       {"column":"end_id","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"seen","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
       {"column":"end","kind":"datetime","converted":true,"use":"end"}
@@ -4202,7 +4202,7 @@ exit: 0
   "color": "the span's name",
   "time_zone": "none, shown as written",
   "time_labels": "%b %d",
-  "types": "path: string, took_s: number, end_id: datetime, seen: datetime, end: datetime",
+  "types": "path: string, took_s: duration (s, from its name), end_id: datetime, seen: datetime, end: datetime",
   "converted": "took_s, end_id, seen, end",
   "picked": "path (a column named like a path), end_id (a datetime)",
   "ignored": "took_s (not needed), seen (another datetime)",
@@ -4241,9 +4241,9 @@ a,2026-01-02,1000000000,1,3,3000000000
 exit: 0
 --- stdout
 {
-  "summary": "start=at, duration=d_id, path=path, color=status_s, 2 rows",
+  "summary": "start=at, duration=d_id, path=path, 2 rows",
   "warnings": ["1 path is on more than one row: a; each child goes under the last of them to start by its start"],
-  "info": ["ignored: t, result"],
+  "info": ["ignored: t, result, status_s"],
   "plan": {
     "chart": "flamechart",
     "rows": 2,
@@ -4258,13 +4258,13 @@ exit: 0
       "path": "path",
       "split_on": "/"
     },
-    "color": "status_s",
+    "color": null,
     "columns": [
       {"column":"path","kind":"string","converted":false,"use":"path","picked":"a column named like a path"},
       {"column":"at","kind":"datetime","converted":true,"use":"start","picked":"a datetime"},
       {"column":"t","kind":"duration","converted":false,"use":{"ignored":"not needed"}},
       {"column":"result","kind":"filesize","converted":false,"use":{"ignored":"not needed"}},
-      {"column":"status_s","kind":"number","converted":true,"use":"color","picked":"a column named like a state"},
+      {"column":"status_s","kind":"duration","converted":true,"given":"s, from its name","use":{"ignored":"not needed"}},
       {"column":"d_id","kind":"duration","converted":false,"use":"duration"}
     ],
     "zone": null,
@@ -4272,13 +4272,12 @@ exit: 0
     "domain": [1767225600000.0,1767312003000.0],
     "spans": [
       {"name":"a","start":1767225600000.0,"end":1767225603000.0,"row":0,"key":0},
-      {"name":"a","start":1767312000000.0,"end":1767312003000.0,"row":0,"key":1}
+      {"name":"a","start":1767312000000.0,"end":1767312003000.0,"row":0,"key":0}
     ],
     "chart_rows": 1,
     "bands": [],
     "keys": [
-      {"value":"2","meaning":{"palette":0}},
-      {"value":"3","meaning":{"palette":1}}
+      {"value":"a","meaning":{"palette":0}}
     ],
     "notes": {
       "duplicates": {"count":1,"names":["a"]}
@@ -4298,13 +4297,13 @@ exit: 0
   "name": "the last part of the path",
   "path": "path",
   "split_on": "/",
-  "color": "status_s",
+  "color": "the span's name",
   "time_zone": "none, shown as written",
   "time_labels": "%H:%M",
-  "types": "path: string, at: datetime, t: duration, result: filesize, status_s: number, d_id: duration",
+  "types": "path: string, at: datetime, t: duration, result: filesize, status_s: duration (s, from its name), d_id: duration",
   "converted": "at, status_s",
-  "picked": "path (a column named like a path), at (a datetime), status_s (a column named like a state)",
-  "ignored": "t (not needed), result (not needed)",
+  "picked": "path (a column named like a path), at (a datetime)",
+  "ignored": "t (not needed), result (not needed), status_s (not needed)",
   "spans": 2,
   "added": 0,
   "roots": 2,
@@ -4314,21 +4313,16 @@ exit: 0
   "parallel_not_listed": 0,
   "colors": [
     {
-      "value": "2",
+      "value": "a",
       "meaning": "palette",
-      "spans": 1
-    },
-    {
-      "value": "3",
-      "meaning": "palette",
-      "spans": 1
+      "spans": 2
     }
   ],
   "colors_not_listed": 0,
   "open": 0,
   "left_out": 0,
   "warnings": ["1 path is on more than one row: a; each child goes under the last of them to start by its start"],
-  "info": ["ignored: t, result"]
+  "info": ["ignored: t, result, status_s"]
 }
 --- stderr
 
@@ -4376,14 +4370,14 @@ exit: 1
 --- stdout
 --- stderr
 render flamechart: --parent tags is a nested column, not an id
-help: columns: path (mixed), at (datetime), took_s (number), tags (nested)
+help: columns: path (mixed), at (datetime), took_s (duration), tags (nested)
 
 --- render flamechart --explain --parent tags
 exit: 1
 --- stdout
 --- stderr
 render flamechart: --parent tags is a nested column, not an id
-help: columns: path (mixed), at (datetime), took_s (number), tags (nested)
+help: columns: path (mixed), at (datetime), took_s (duration), tags (nested)
 
 === --color: a list
 [{"path": 1, "at": "2026-01-01", "took_s": 1, "tags": [1]},
@@ -4393,14 +4387,14 @@ exit: 1
 --- stdout
 --- stderr
 render flamechart: --color tags is a nested column, not a label
-help: columns: path (mixed), at (datetime), took_s (number), tags (nested)
+help: columns: path (mixed), at (datetime), took_s (duration), tags (nested)
 
 --- render flamechart --explain --color tags
 exit: 1
 --- stdout
 --- stderr
 render flamechart: --color tags is a nested column, not a label
-help: columns: path (mixed), at (datetime), took_s (number), tags (nested)
+help: columns: path (mixed), at (datetime), took_s (duration), tags (nested)
 
 === columns ignored for their kind or name
 [{"id": 1, "parent": null, "start": "2026-01-01T00:00", "end": "2026-01-01T00:03", "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "host": "h1", "env": "prod", "type": "x", "n": 5, "path": ["a"]},

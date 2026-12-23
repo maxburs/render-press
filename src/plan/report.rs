@@ -27,7 +27,8 @@ pub(crate) struct ColumnUse<R> {
     pub(crate) kind: Kind,
     /// Read from text by type detection.
     pub(crate) converted: bool,
-    /// How `--type` gave its kind, if it did: `ms, from --type`.
+    /// What gave its kind, if its values didn't: `ms, from --type`, or `ms,
+    /// from its name`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) given: Option<String>,
     #[serde(rename = "use")]
@@ -100,9 +101,10 @@ pub(crate) fn explain_columns<R: Role>(out: &mut Map<String, Value>, columns: &[
 
 /// The warnings every chart starts with, in this order: what reading the
 /// input left out; that the local zone wasn't found; then for each column,
-/// times read as local times in `zone` or on today's date, values left out
-/// as they don't fit its kind, words for missing values, or why the column
-/// was left out when it would have been picked.
+/// times read as local times in `zone` or on today's date, a unit its name
+/// may not mean, values left out as they don't fit its kind, words for
+/// missing values, or why the column was left out when it would have been
+/// picked.
 pub(crate) fn column_warnings<R: Role>(
     input: &[String],
     zone: Option<&Zone>,
@@ -118,6 +120,8 @@ pub(crate) fn column_warnings<R: Role>(
         let leaves_out = c.role.leaves_out();
         if leaves_out != LeavesOut::Nothing {
             let row = leaves_out == LeavesOut::Row;
+            let doubt = c.caveats.doubt.as_ref();
+            warnings.extend(doubt.map(|d| d.warning(&c.column)));
             let misfits = c.caveats.misfits.as_ref();
             warnings.extend(misfits.map(|m| m.warning(&c.column, c.kind, row)));
             let missing = c.caveats.missing.as_ref();

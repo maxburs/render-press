@@ -107,28 +107,6 @@ pub(crate) fn is_state(name: &str) -> bool {
     )
 }
 
-/// Nanoseconds in the unit a number column's name ends with, if it's named
-/// like a duration: `duration_s`, `took_ms`, `elapsedSeconds` or `minutes`.
-/// Units of one letter need a word before them, so `s` alone isn't one.
-pub(crate) fn duration_unit(name: &str) -> Option<f64> {
-    let words = words(name);
-    let last = words.last()?.as_str();
-    let short = matches!(last, "s" | "h");
-    if short && words.len() < 2 {
-        return None;
-    }
-    Some(match last {
-        "ns" | "nanos" | "nanosecond" | "nanoseconds" => 1.0,
-        "us" | "µs" | "micros" | "microsecond" | "microseconds" => 1e3,
-        "ms" | "millis" | "millisecond" | "milliseconds" => 1e6,
-        "s" | "sec" | "secs" | "second" | "seconds" => 1e9,
-        "min" | "mins" | "minute" | "minutes" => 60e9,
-        "h" | "hr" | "hrs" | "hour" | "hours" => 3600e9,
-        "day" | "days" => 86_400e9,
-        _ => return None,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -156,17 +134,6 @@ mod tests {
         }
         for name in ["statement", "stats", "restated"] {
             assert!(!is_state(name), "{name}");
-        }
-    }
-
-    #[test]
-    fn duration_units() {
-        assert_eq!(duration_unit("duration_s"), Some(1e9));
-        assert_eq!(duration_unit("tookMs"), Some(1e6));
-        assert_eq!(duration_unit("elapsed_minutes"), Some(60e9));
-        assert_eq!(duration_unit("ms"), Some(1e6));
-        for name in ["s", "duration", "items", "status"] {
-            assert_eq!(duration_unit(name), None, "{name}");
         }
     }
 

@@ -28,6 +28,14 @@ pub(crate) struct Misfits {
     /// There are more than those listed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) more: bool,
+    /// The type `--type` takes to draw the rest, if the column's name gave
+    /// its unit: `ms`. Otherwise it's the kind.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    unit: Option<String>,
+    /// The unit the numbers are likelier in, when most are out of a
+    /// datetime's range in the one the column's name gave: `milliseconds`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    likelier: Option<String>,
 }
 
 /// What a chart leaves out for a value that doesn't fit, by the column's
@@ -94,7 +102,29 @@ impl Misfits {
             first,
             listed: common.listed,
             more: common.more,
+            unit: None,
+            likelier: None,
         })
+    }
+
+    /// Sets the unit for [`Misfits::fix`], when the column's name gave it: the
+    /// type `--type` takes for it, or the unit the numbers are likelier in,
+    /// with its type.
+    pub(super) fn set_unit(&mut self, unit: &str, likelier: Option<(&str, &str)>) {
+        self.likelier = likelier.map(|(unit, _)| unit.to_owned());
+        let unit = likelier.map_or(unit, |(_, name)| name);
+        self.unit = Some(unit.to_owned());
+    }
+
+    /// What a flag to add does, and the flag: `to draw the rest` and `--type
+    /// day=datetime`.
+    pub(crate) fn fix(&self, column: &str, kind: Kind) -> (String, String) {
+        let name = self.unit.as_deref().unwrap_or(kind.name());
+        let what = match &self.likelier {
+            Some(unit) => format!("is the unit right? For {unit}"),
+            None => "to draw the rest".to_owned(),
+        };
+        (what, spelled(column, name))
     }
 
     /// `left out 1 row where day isn't a datetime, on line 4: 2026-13-45`,
@@ -153,10 +183,11 @@ pub(crate) fn left_out(column: &str, kind: Kind, caveats: &Caveats) -> Option<St
     let misfits = caveats.misfits.as_ref()?;
     let place = misfits.place();
     let end = if place.ends_with('…') { "" } else { "." };
+    let (what, flag) = misfits.fix(column, kind);
+    let what = what[..1].to_uppercase() + &what[1..];
     Some(format!(
-        "{column} was left out: {}, {place}{end}\nTo draw the rest: {}",
-        misfits.why(kind),
-        spelled(column, kind.name())
+        "{column} was left out: {}, {place}{end}\n{what}: {flag}",
+        misfits.why(kind)
     ))
 }
 

@@ -201,8 +201,10 @@ impl<'a, R: Role> Picker<'a, R> {
             if let Some(c) = columns.iter().map(|&i| &cols[i]).find(|c| !takes(c)) {
                 let mut message =
                     format!("--{} {} is {}, not {what}", flag.name, c.name, a_kind(c));
-                if c.kind == Kind::Number && kinds.contains(&Kind::Datetime) {
-                    let flag = spelled(&c.name, "unix");
+                if let Some(unix) = c.unix_type()
+                    && kinds.contains(&Kind::Datetime)
+                {
+                    let flag = spelled(&c.name, unix);
                     message.push_str(&format!("; for Unix times, add {flag}"));
                 }
                 return Err(pick.fail(message));
@@ -215,13 +217,11 @@ impl<'a, R: Role> Picker<'a, R> {
                 && !flag.as_written
             {
                 let (name, that) = (flag.name, misfits.that(c.kind));
+                let (what, fix) = misfits.fix(&c.name, c.kind);
                 return Err(Error {
                     chart,
                     message: format!("--{name} {} has {that}, {}", c.name, misfits.place()),
-                    help: Some(format!(
-                        "to draw the rest, add {}",
-                        spelled(&c.name, c.kind.name())
-                    )),
+                    help: Some(format!("{what}, add {fix}")),
                 });
             }
         }

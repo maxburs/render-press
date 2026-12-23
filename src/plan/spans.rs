@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::names;
 use super::pick::{Flag, Picker, Rule};
 use super::report::Role;
-use super::types::{Kind, TypedColumn, spelled};
+use super::types::{Kind, Named, TypedColumn, spelled};
 use super::{Error, Zone};
 
 /// Values without a fixed meaning that get colors of their own, longest
@@ -150,8 +150,8 @@ pub(crate) fn natural_cmp(a: &str, b: &str) -> Ordering {
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Ends {
     Column(usize),
-    /// A duration column, and the nanoseconds in its unit.
-    Duration(usize, f64),
+    /// A duration column.
+    Duration(usize),
     Changes,
 }
 
@@ -160,7 +160,7 @@ impl Ends {
     pub(crate) fn at(self, cols: &[TypedColumn], r: usize, start: f64) -> Option<f64> {
         match self {
             Ends::Column(i) => cols[i].values[r].map(|v| v / 1000.0),
-            Ends::Duration(i, unit) => cols[i].values[r].map(|d| start + d * unit / 1e6),
+            Ends::Duration(i) => cols[i].values[r].map(|nanos| start + nanos / 1e6),
             Ends::Changes => None,
         }
     }
@@ -169,7 +169,7 @@ impl Ends {
     /// is earlier, or its length is negative, however short.
     pub(crate) fn early(self, cols: &[TypedColumn], r: usize, start: f64) -> bool {
         match self {
-            Ends::Duration(i, _) => cols[i].values[r].is_some_and(|length| length < 0.0),
+            Ends::Duration(i) => cols[i].values[r].is_some_and(|length| length < 0.0),
             _ => self.at(cols, r, start).is_some_and(|end| end < start),
         }
     }
@@ -178,7 +178,7 @@ impl Ends {
     /// its span ends isn't known. An empty one means it's still going.
     pub(crate) fn misfit(self, cols: &[TypedColumn], r: usize) -> bool {
         match self {
-            Ends::Column(i) | Ends::Duration(i, _) => cols[i].misfit(r),
+            Ends::Column(i) | Ends::Duration(i) => cols[i].misfit(r),
             Ends::Changes => false,
         }
     }
@@ -188,7 +188,7 @@ impl Ends {
             Ends::Column(i) => End::Column {
                 column: cols[i].name.clone(),
             },
-            Ends::Duration(i, _) => End::Duration {
+            Ends::Duration(i) => End::Duration {
                 column: cols[i].name.clone(),
             },
             Ends::Changes => End::Changes,
@@ -258,7 +258,7 @@ pub(crate) fn time_flags<R: SpanRole>(
 /// The error when no column can be the start.
 pub(crate) fn no_start<R: SpanRole>(pick: &Picker<R>, cols: &[TypedColumn]) -> Error {
     let mut message = "nothing to draw: no datetime column for the start; use --start".to_owned();
-    if cols.iter().any(|c| c.kind == Kind::Number) {
+    if cols.iter().any(|c| c.unix_type().is_some()) {
         let flag = spelled("at", "unix");
         message.push_str(&format!(", or for Unix times, --type, as in {flag}"));
     }
@@ -283,12 +283,7 @@ pub(crate) fn pick_times<R: SpanRole>(
         .clone()
         .named(names::is_end, "an end")
         .leaving(R::START, &datetime);
-    let duration = Rule::of(
-        &[Kind::Duration, Kind::Number],
-        "a duration or a number named with its unit",
-    )
-    .unless_named(names::is_id)
-    .that(|c| unit_of(c).is_some());
+    let duration = Rule::of(&[Kind::Duration], "a duration").unless_named(names::is_id);
     let end = if duration_given {
         None
     } else {
@@ -297,19 +292,21 @@ pub(crate) fn pick_times<R: SpanRole>(
     let ends = if let Some(i) = end {
         Ends::Column(i)
     } else if let Some(i) = pick.first(R::DURATION, &[duration]) {
-        let unit = unit_of(&cols[i]).ok_or_else(|| {
+        if cols[i].kind == Kind::Number {
             let name = &cols[i].name;
-            let why = if cols[i].given.is_some() {
+            let why = if cols[i].asked {
                 ", from --type"
-            } else {
+            } else if Named::of(name).is_none() {
                 " with no unit in its name"
+            } else {
+                ""
             };
-            pick.fail(format!(
+            return Err(pick.fail(format!(
                 "--duration {name} is a number{why}; give its unit, as in {}",
                 spelled(name, "ms")
-            ))
-        })?;
-        Ends::Duration(i, unit)
+            )));
+        }
+        Ends::Duration(i)
     } else {
         Ends::Changes
     };
@@ -323,16 +320,6 @@ pub(crate) fn pick_times<R: SpanRole>(
         starts.insert(0, datetime.named(names::is_change, "a change"));
     }
     Ok((pick.first(R::START, &starts), ends))
-}
-
-/// The nanoseconds in a duration column's unit: a number's is in its name,
-/// unless `--type` says it's only a number.
-fn unit_of(c: &TypedColumn) -> Option<f64> {
-    match c.kind {
-        Kind::Duration => Some(1.0),
-        Kind::Number if c.given.is_none() => names::duration_unit(&c.name),
-        _ => None,
-    }
 }
 
 /// A column named like a state, whose values color the spans.

@@ -5,6 +5,7 @@
 mod datetime;
 mod flag;
 mod misfit;
+mod names;
 mod number;
 
 use std::borrow::Cow;
@@ -19,6 +20,8 @@ use datetime::{datetime_cell, set_datetimes};
 pub(crate) use flag::spelled;
 pub(crate) use misfit::{LeavesOut, left_out};
 use misfit::{Misfits, Missing};
+use names::Doubt;
+pub(crate) use names::Named;
 pub(crate) use number::{Decimal, parse_number};
 use number::{is_integer, number_cell};
 
@@ -59,8 +62,11 @@ pub(crate) struct TypedColumn {
     pub(crate) kind: Kind,
     /// Read from text by type detection.
     pub(crate) converted: bool,
-    /// How `--type` gave its kind, if it did: `ms, from --type`.
+    /// What gave its kind, if its values didn't: `ms, from --type`, or `ms,
+    /// from its name`.
     pub(crate) given: Option<String>,
+    /// The unit in its name, if that's how its values were read.
+    pub(crate) named: Option<Named>,
     /// `--type` names the column, even if only to say what it is already, so
     /// a chart draws it whatever values don't fit.
     pub(crate) asked: bool,
@@ -91,6 +97,7 @@ impl TypedColumn {
             kind: Kind::Empty,
             converted: false,
             given: None,
+            named: None,
             asked: false,
             naive: false,
             integers: false,
@@ -166,6 +173,9 @@ pub(crate) struct Caveats {
     pub(crate) misfits: Option<Misfits>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) missing: Option<Missing>,
+    /// The name gave the unit, but may not end in one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) doubt: Option<Doubt>,
     /// Nushell typed the column as durations, sizes or datetimes beside
     /// other values, which look like plain numbers or text in JSON.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -341,7 +351,7 @@ pub(crate) fn type_table(
 }
 
 /// Reads a column as its declared type, or else as the kind most of its
-/// values are.
+/// values are, with numbers in the unit its name gives.
 fn detect(column: Column, places: &Places, options: &Options) -> TypedColumn {
     let Column {
         name,
@@ -369,8 +379,19 @@ fn detect(column: Column, places: &Places, options: &Options) -> TypedColumn {
             typed.converted = cells.iter().zip(&typed.values).any(text);
         }
     }
+    if typed.kind == Kind::Number
+        && options.detect_types
+        && let Some(named) = Named::of(&typed.name)
+    {
+        named.read(&mut typed, &cells, &options.zone);
+        typed.named = Some(named);
+    }
     if !typed.values.is_empty() {
         typed.caveats.misfits = Misfits::of(&typed.values, &cells, places);
+        if let (Some(misfits), Some(named)) = (&mut typed.caveats.misfits, &typed.named) {
+            let likelier = named.likelier(&cells, &typed.values);
+            misfits.set_unit(named.type_name(), likelier);
+        }
         typed.caveats.missing = Missing::of(&cells);
     }
     typed.with_cells(cells)

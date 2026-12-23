@@ -242,6 +242,22 @@ impl Scale {
         FILESIZES.into_iter().find(named)
     }
 
+    /// The unit as a sentence names it: `milliseconds`, `bytes` or `MB`.
+    pub(crate) fn words(self) -> &'static str {
+        match self.name {
+            "ns" => "nanoseconds",
+            "us" => "microseconds",
+            "ms" => "milliseconds",
+            "s" => "seconds",
+            "min" => "minutes",
+            "h" => "hours",
+            "day" => "days",
+            "wk" => "weeks",
+            "B" => "bytes",
+            other => other,
+        }
+    }
+
     /// The number written `digits`, a valid number, in nanoseconds or bytes.
     pub(crate) fn of(self, digits: &str) -> Option<f64> {
         scaled(digits, self.times)

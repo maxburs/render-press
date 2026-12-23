@@ -1,6 +1,5 @@
 ---
 source: tests/linechart.rs
-assertion_line: 69
 expression: "snapshot(&fixture(\"derived/ci-daily-median.json\"))"
 ---
 {
@@ -14,8 +13,8 @@ expression: "snapshot(&fixture(\"derived/ci-daily-median.json\"))"
     "x_kind": "datetime",
     "time_zone": "none, shown as written",
     "time_labels": "%b %d",
-    "units": "",
-    "types": "day: datetime, pipeline: string, success_rate: number, median_s: number",
+    "units": "median_s: min",
+    "types": "day: datetime, pipeline: string, success_rate: number, median_s: duration (s, from its name)",
     "converted": "day",
     "picked": "day (a datetime), pipeline (text that splits the lines), success_rate (a measure), median_s (a measure)",
     "ignored": "",

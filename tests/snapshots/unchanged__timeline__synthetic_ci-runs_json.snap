@@ -58,8 +58,9 @@ exit: 0
       },
       {
         "column": "duration_s",
-        "kind": "number",
+        "kind": "duration",
         "converted": false,
+        "given": "s, from its name",
         "use": {
           "ignored": "not needed"
         }
@@ -6981,7 +6982,7 @@ exit: 0
   "color": "result",
   "time_zone": "America/Los_Angeles",
   "time_labels": "%b %d",
-  "types": "run_id: number, pipeline: string, branch: string, started_at: datetime, finished_at: datetime, duration_s: number, result: string, trigger: string",
+  "types": "run_id: number, pipeline: string, branch: string, started_at: datetime, finished_at: datetime, duration_s: duration (s, from its name), result: string, trigger: string",
   "converted": "started_at, finished_at",
   "picked": "pipeline (text whose values repeat), started_at (a datetime named like a start), finished_at (a datetime named like an end), result (a column named like a state)",
   "ignored": "run_id (named like an ID), branch (not needed), duration_s (not needed), trigger (not needed)",

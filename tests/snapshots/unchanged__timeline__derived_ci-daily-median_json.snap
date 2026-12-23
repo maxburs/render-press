@@ -43,10 +43,11 @@ exit: 0
       },
       {
         "column": "median_s",
-        "kind": "number",
+        "kind": "duration",
         "converted": false,
+        "given": "s, from its name",
         "use": "duration",
-        "picked": "a duration or a number named with its unit"
+        "picked": "a duration"
       }
     ],
     "zone": null,
@@ -1003,9 +1004,9 @@ exit: 0
   "color": "",
   "time_zone": "none, shown as written",
   "time_labels": "%b %d",
-  "types": "day: datetime, pipeline: string, success_rate: number, median_s: number",
+  "types": "day: datetime, pipeline: string, success_rate: number, median_s: duration (s, from its name)",
   "converted": "day",
-  "picked": "day (a datetime), pipeline (text whose values repeat), median_s (a duration or a number named with its unit)",
+  "picked": "day (a datetime), pipeline (text whose values repeat), median_s (a duration)",
   "ignored": "success_rate (not needed)",
   "lanes": [
     {

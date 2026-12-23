@@ -4,6 +4,7 @@ use serde_json::Value;
 
 use super::datetime::{datetime_cell, read_datetimes, set_datetimes, unix_cell};
 use super::misfit::{Misfits, Missing};
+use super::names::unix_unit;
 use super::number::{has_text_after, number_cell, parse_number, read_numbers};
 use super::{Kind, TypedColumn, bool_cell, columns_help, declared_kind, detect, is_empty, label};
 use crate::kit::table::{Column, Places, Table};
@@ -336,15 +337,8 @@ impl Given {
             _ => number_cell(cell),
         });
         let largest = numbers.try_fold(0.0, |largest: f64, n| Some(largest.max(n?.abs())));
-        // The unit that puts bare numbers in the years 1973 to 5138.
         let unix = || {
-            let (unit, name) = match largest? {
-                1e8..1e11 => ("seconds", "unix"),
-                1e11..1e14 => ("milliseconds", "unix-ms"),
-                1e14..1e17 => ("microseconds", "unix-us"),
-                1e17..1e20 => ("nanoseconds", "unix-ns"),
-                _ => return None,
-            };
+            let (unit, name) = unix_unit(largest?)?;
             Some((unit, spelled(&self.column, name)))
         };
         match self.reading {

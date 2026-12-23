@@ -117,10 +117,14 @@ const DECLARED: &[(&str, &str, &str)] = &[
 /// The kind `--explain` gives a column of these cells, in a table with
 /// numbers to draw beside it.
 fn kind(input: &str, options: Options) -> String {
+    kind_of("value", input, options)
+}
+
+fn kind_of(column: &str, input: &str, options: Options) -> String {
     let plan = drawn(input, "x", "y", options).unwrap();
     let explained = plan.explain();
     let types = explained["types"].as_str().unwrap();
-    let kind = types.strip_prefix("x: number, y: number, value: ");
+    let kind = types.strip_prefix(&format!("x: number, y: number, {column}: "));
     kind.unwrap_or_else(|| panic!("{types}")).to_owned()
 }
 
@@ -367,12 +371,11 @@ fn points(plan: &Plan) -> Vec<(f64, f64)> {
         .collect()
 }
 
-/// The values drawn for the column `value` of `rows` rows.
-fn values(input: &str, rows: usize, given: &str) -> String {
-    let options = typed(&[&format!("value={given}")]);
-    let datetimes = given.starts_with("unix") || given == "datetime";
-    let (texts, unit) = if datetimes {
-        let plan = drawn(input, "value", "y", options).unwrap();
+/// The values drawn for a column of `rows` rows, which `--explain` says is
+/// `explained`.
+fn values(column: &str, explained: &str, input: &str, rows: usize, options: Options) -> String {
+    let (texts, unit) = if explained.starts_with("datetime") {
+        let plan = drawn(input, column, "y", options).unwrap();
         let time = |ms: f64| {
             let micros = (ms * 1000.0).round() as i64;
             let time = jiff::Timestamp::from_microsecond(micros).unwrap();
@@ -382,7 +385,7 @@ fn values(input: &str, rows: usize, given: &str) -> String {
         let texts: Vec<_> = points.map(|(x, y)| (y as usize, time(x))).collect();
         (texts, None)
     } else {
-        let plan = drawn(input, "x", "value", options).unwrap();
+        let plan = drawn(input, "x", column, options).unwrap();
         let points = points(&plan).into_iter();
         let texts = points.map(|(x, y)| (x as usize, y.to_string())).collect();
         let plan = serde_json::to_value(&plan).unwrap();
@@ -407,15 +410,187 @@ fn given_types_read_the_same_from_every_input() {
             ("the module", typed_json(&cells, None)),
         ] {
             let case = format!("{cells:?} as {given} from {input}");
-            assert_eq!(
-                kind(&text, typed(&[&format!("value={given}")])),
-                *explained,
-                "{case}"
-            );
+            let options = || typed(&[&format!("value={given}")]);
+            assert_eq!(kind(&text, options()), *explained, "{case}");
             if !expected.is_empty() {
-                assert_eq!(values(&text, cells.len(), given), *expected, "{case}");
+                let values = values("value", explained, &text, cells.len(), options());
+                assert_eq!(values, *expected, "{case}");
             }
         }
+    }
+}
+
+/// Columns whose names give a unit: the name; cells, as JSON; what
+/// `--explain` says of the column; and the values drawn, as for [`GIVEN`].
+const NAMED: &[(&str, &str, &str, &str)] = &[
+    (
+        "took_ms",
+        r#"[500, "1500", null, "0.067", "unknown"]"#,
+        "duration (ms, from its name)",
+        "0.5 1.5 - 0.000067 - s",
+    ),
+    (
+        "Duration (s)",
+        "[90, 7.5]",
+        "duration (s, from its name)",
+        "90 7.5 s",
+    ),
+    (
+        "heapMiB",
+        "[1, 2]",
+        "filesize (MiB, from its name)",
+        "1.048576 2.097152 MB",
+    ),
+    (
+        "created_unix",
+        "[1767348000, 1767348000.25]",
+        "datetime (s since 1970, from its name)",
+        "2026-01-02T10:00:00 2026-01-02T10:00:00.25",
+    ),
+    (
+        "startTimeUnixNano",
+        r#"[1767348000123455999, "1767348000123456000"]"#,
+        "datetime (ns since 1970, from its name)",
+        "2026-01-02T10:00:00.123455 2026-01-02T10:00:00.123456",
+    ),
+    // More often a part of a time than a count from 1970.
+    ("ts_hour", "[0, 23]", "number", "0 23"),
+    ("date_day", "[1, 31]", "number", "1 31"),
+    // More than 292 years, which Nushell's durations can't hold.
+    (
+        "age_days",
+        "[200000, 100000]",
+        "duration (day, from its name)",
+        "200000 100000 day",
+    ),
+    ("read_mb_s", "[1, 2]", "number", "1 2"),
+    // Only numbers take the unit.
+    (
+        "seen_ms",
+        r#"["2026-01-02", "2026-01-03"]"#,
+        "datetime",
+        "2026-01-02T00:00:00 2026-01-03T00:00:00",
+    ),
+];
+
+#[test]
+fn a_name_gives_its_numbers_a_unit_from_every_input() {
+    for (name, cells, explained, expected) in NAMED {
+        let cells: Vec<Value> = serde_json::from_str(cells).unwrap();
+        for (input, text) in [
+            ("CSV", csv(&cells)),
+            ("a JSON array", json_array(&cells)),
+            ("JSON Lines", json_lines(&cells)),
+            ("the module", typed_json(&cells, None)),
+        ] {
+            let text = text.replace("value", name);
+            let case = format!("{name}: {cells:?} from {input}");
+            let options = Options::default;
+            assert_eq!(kind_of(name, &text, options()), *explained, "{case}");
+            let values = values(name, explained, &text, cells.len(), options());
+            assert_eq!(values, *expected, "{case}");
+        }
+    }
+    let ints = typed_json(&[json!(1)], Some("int")).replace("value", "took_ms");
+    let explained = "duration (ms, from its name)";
+    assert_eq!(kind_of("took_ms", &ints, Options::default()), explained);
+    // `--type` says otherwise, and `--no-detect-types` reads no names.
+    let number = typed(&["took_ms=number"]);
+    assert_eq!(kind_of("took_ms", &ints, number), "number (from --type)");
+    let off = Options {
+        detect_types: false,
+        ..Default::default()
+    };
+    assert_eq!(kind_of("took_ms", &ints, off), "number");
+}
+
+/// The types in the `--type` flags a message gives for a column.
+fn flags_in(message: &str) -> Vec<String> {
+    let flags = message.split("--type ").skip(1);
+    let ends = |c: char| c.is_whitespace() || matches!(c, ';' | '.');
+    let flags = flags.map(|rest| rest.split(ends).next().unwrap().to_owned());
+    flags.collect()
+}
+
+#[test]
+fn a_name_that_may_not_end_in_a_unit_gets_a_warning_with_flags_that_settle_it() {
+    for (name, warning, readings) in [
+        (
+            "temp_min",
+            "temp_min was read as minutes, from its name, but may be a minimum.\n\
+             If it's minutes, add --type temp_min=min; if not, --type temp_min=number.",
+            &["duration (min, from --type)", "number (from --type)"][..],
+        ),
+        (
+            "bbox_h",
+            "bbox_h was read as hours, from its name, but may be a height.\n\
+             If it's hours, add --type bbox_h=h; if not, --type bbox_h=number.",
+            &["duration (h, from --type)", "number (from --type)"],
+        ),
+        (
+            "avg_hr",
+            "avg_hr was read as hours, from its name, but may be a heart rate.\n\
+             If it's hours, add --type avg_hr=h; if not, --type avg_hr=number.",
+            &["duration (h, from --type)", "number (from --type)"],
+        ),
+    ] {
+        let text = csv(&[json!(60), json!(70)]).replace("value", name);
+        let plan = drawn(&text, "x", name, Options::default()).unwrap();
+        assert_eq!(plan.warnings(), [warning]);
+        let flags = flags_in(warning);
+        assert_eq!(flags.len(), readings.len(), "{warning}");
+        for (flag, reading) in flags.iter().zip(readings) {
+            assert_eq!(kind_of(name, &text, typed(&[flag])), *reading);
+            let plan = drawn(&text, "x", name, typed(&[flag])).unwrap();
+            assert!(plan.warnings().is_empty(), "{flag}");
+        }
+        // The chart doesn't draw it.
+        let plan = drawn(&text, "x", "y", Options::default()).unwrap();
+        assert!(plan.warnings().is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn malformed_values_in_a_column_named_with_a_unit_suggest_its_unit() {
+    for (name, cells, why, fix) in [
+        (
+            "load_ms",
+            r#"["1", "2", "error"]"#,
+            "1 value isn't a duration, on line 4: error",
+            "To draw the rest: --type load_ms=ms",
+        ),
+        (
+            "heap_MiB",
+            r#"["1", "2", "error"]"#,
+            "1 value isn't a filesize, on line 4: error",
+            "To draw the rest: --type heap_MiB=MiB",
+        ),
+        (
+            "seen_unix",
+            r#"["1767348000", "1767348001", "error", 1767348002000]"#,
+            "2 values aren't datetimes, first on line 4: error, 1767348002000",
+            "To draw the rest: --type seen_unix=unix",
+        ),
+        (
+            "ts_s",
+            r#"["1767348000000", "1767348001000", "0"]"#,
+            "2 values aren't datetimes, first on line 2: 1767348000000, 1767348001000",
+            "Is the unit right? For milliseconds: --type ts_s=unix-ms",
+        ),
+    ] {
+        let cells: Vec<Value> = serde_json::from_str(cells).unwrap();
+        let text = csv(&cells).replace("value", name);
+        let auto = |options| drawn_with(&text, linechart::Flags::default(), options);
+        let left_out = format!("{name} was left out: {why}.\n{fix}");
+        assert_eq!(auto(Options::default()).unwrap().warnings(), [left_out]);
+        let datetimes = why.contains("datetime");
+        let (x, y) = if datetimes { (name, "y") } else { ("x", name) };
+        let error = drawn(&text, x, y, Options::default()).unwrap_err();
+        let (what, flag) = fix.split_once(": ").unwrap();
+        let what = what[..1].to_lowercase() + &what[1..];
+        assert_eq!(error.help, Some(format!("{what}, add {flag}")));
+        let plan = drawn(&text, x, y, typed(&[&flags_in(fix)[0]]));
+        assert!(plan.is_ok(), "{name}");
     }
 }
 

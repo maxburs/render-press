@@ -6,10 +6,10 @@ exit: 1
 --- stdout
 --- stderr
 render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline
-help: columns: run_id (number), pipeline (string), branch (string), started_at (datetime), finished_at (datetime), duration_s (number), result (string), trigger (string)
+help: columns: run_id (number), pipeline (string), branch (string), started_at (datetime), finished_at (datetime), duration_s (duration), result (string), trigger (string)
 === --explain
 exit: 1
 --- stdout
 --- stderr
 render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline
-help: columns: run_id (number), pipeline (string), branch (string), started_at (datetime), finished_at (datetime), duration_s (number), result (string), trigger (string)
+help: columns: run_id (number), pipeline (string), branch (string), started_at (datetime), finished_at (datetime), duration_s (duration), result (string), trigger (string)
