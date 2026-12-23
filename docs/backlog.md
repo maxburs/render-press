@@ -13,8 +13,7 @@ row, and its name from the other rows' "Waits for".
 
 | Pull request | Track | Waits for | RFC |
 |---|---|---|---|
-| **`--type`:** say how to read a column ([#7](https://github.com/maxburs/render-press/pull/7)) | Types | | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 1 of 5 |
-| **Malformed data and names:** warnings for values that don't fit their column, and units from names such as `took_ms` | Types | `--type` | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 2 of 5 |
+| **Malformed data and names:** warnings for values that don't fit their column, and units from names such as `took_ms` | Types | | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 2 of 5 |
 | **Bar and column charts,** with series side by side | Charts | Malformed data and names | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 1 of 3 |
 | **Main formats:** text such as `1.5s`, `12 MB`, `45%` and `1,234` | Types | Malformed data and names | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 3 of 5 |
 | **Stacked bars,** with `--kind` | Charts | Bar and column charts, main formats | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 2 of 3 |
@@ -27,7 +26,7 @@ row, and its name from the other rows' "Waits for".
 
 ## Why this order
 
-- **`--type`, malformed data and names come before the new charts.** They
+- **Malformed data and names come before the new charts.** They
   decide which columns a chart picks, what it does with bad values and what
   units its axes show, so a chart built first would be changed and tested
   again.
