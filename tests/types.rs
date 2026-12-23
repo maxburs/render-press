@@ -438,6 +438,15 @@ fn a_flag_gives_types_to_several_columns_whatever_their_names() {
              took_ms: number (from --type)"
         );
     }
+    // A name can look like more of the flag, and a CSV header can repeat one.
+    let csv = "n,\"up{job=\"\"a\"\",env=\"\"b\"\"}\",took,took\n1,2%,3,4\n";
+    let types = typed(&["up{job=\"a\",env=\"b\"}=number,took=ms"]);
+    let plan = drawn(csv, "n", "took", types).unwrap();
+    assert_eq!(
+        plan.explain()["types"],
+        "n: number, up{job=\"a\",env=\"b\"}: number (from --type), \
+         took: duration (ms, from --type), took: duration (ms, from --type)"
+    );
 }
 
 /// Mistakes in the flag: the types given, the message and the help.
@@ -550,6 +559,13 @@ fn a_type_nushell_gave_a_column_is_kept() {
         given("filesize", json!(2000), "string"),
         "--type value=string: value is a filesize in Nushell\n\
          convert it first, for example with `update value { into string }`"
+    );
+    // Whole numbers aren't durations until the flag gives their unit.
+    assert_eq!(
+        given("filesize", json!(2000), "duration"),
+        "--type value=duration: value is a filesize in Nushell\n\
+         convert it first, for example with `update value { into int }`, \
+         then say what its numbers are, as in --type value=ms"
     );
     // A number has no unit, so the flag can say what it is.
     assert_eq!(

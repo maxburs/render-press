@@ -209,8 +209,13 @@ impl LineCounter<'_> {
     }
 
     fn line_at(&mut self, offset: usize) -> usize {
-        let passed = &self.text[self.offset..offset];
-        self.line += passed.iter().filter(|&&b| b == b'\n').count();
+        // Lines can also end with \r\n, or with just \r in old Mac files.
+        let ends = |&i: &usize| match self.text[i] {
+            b'\n' => true,
+            b'\r' => self.text.get(i + 1) != Some(&b'\n'),
+            _ => false,
+        };
+        self.line += (self.offset..offset).filter(ends).count();
         self.offset = offset;
         self.line
     }
@@ -266,6 +271,7 @@ mod tests {
             lines("\u{feff}a,b\r\n\r\n1,\"x\r\ny\"\r\n\n2,z\r\n"),
             [3, 6]
         );
+        assert_eq!(lines("a,b\r1,x\r2,y\r"), [2, 3]);
         assert_eq!(
             lines("\n{\"a\": 1}\n\n {\"a\":\n2} {\"a\": 3}\n{\"a\": 4}"),
             [2, 4, 5, 6]

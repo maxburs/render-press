@@ -90,9 +90,10 @@ pub(crate) fn spelled(column: &str, name: &str) -> String {
 /// Each column's type from the flags given, in the table's order.
 pub(super) fn given(table: &Table, options: &Options) -> Result<Vec<Option<Given>>, Mistake> {
     let mut columns: Vec<Option<Given>> = vec![None; table.columns.len()];
+    let is_column = |name: &str| table.columns.iter().any(|c| c.name == name);
     for flag in &options.types {
-        for given in parse(flag)? {
-            let Some(i) = table.columns.iter().position(|c| c.name == given.column) else {
+        for given in parse(flag, is_column)? {
+            if !is_column(&given.column) {
                 let columns = table.columns.iter().cloned();
                 let columns: Vec<TypedColumn> =
                     columns.map(|c| detect(c, &table.places, options)).collect();
@@ -100,46 +101,57 @@ pub(super) fn given(table: &Table, options: &Options) -> Result<Vec<Option<Given
                     format!("{}: no column named '{}'", given.spelled(), given.column),
                     Some(columns_help(&columns)),
                 ));
-            };
-            match &columns[i] {
-                Some(other) if other.reading != given.reading => {
+            }
+            // All of them, as a CSV header can repeat a name.
+            let named = columns.iter_mut().zip(&table.columns);
+            for (column, _) in named.filter(|(_, c)| c.name == given.column) {
+                if let Some(other) = column
+                    && other.reading != given.reading
+                {
                     let (column, one, two) = (&given.column, &other.name, &given.name);
                     return Err((
                         format!("--type: {column} is given two types, {one} and {two}"),
                         None,
                     ));
                 }
-                _ => columns[i] = Some(given),
+                *column = Some(given.clone());
             }
         }
     }
     Ok(columns)
 }
 
-/// The columns and types in one flag: `dist=number,took=ms`. A piece with
-/// no `=` belongs to the next, as a column's name can have a comma.
-fn parse(flag: &str) -> Result<Vec<Given>, Mistake> {
+/// The columns and types in one flag: `dist=number,took=ms`. A column's name
+/// can have commas and `=` too, as in `http{code="200",method="get"}`, so
+/// each piece ends at the first comma that leaves a column's name before its
+/// last `=`, or if none does, at the first that leaves any name.
+fn parse(flag: &str, is_column: impl Fn(&str) -> bool) -> Result<Vec<Given>, Mistake> {
     let mut given = Vec::new();
     let mut start = 0;
-    let ends = flag.match_indices(',').map(|(i, _)| i).chain([flag.len()]);
-    for end in ends {
-        let Some((column, name)) = flag[start..end].rsplit_once('=') else {
-            continue;
+    while let Some(rest) = flag.get(start..) {
+        let ends = rest.match_indices(',').map(|(i, _)| i).chain([rest.len()]);
+        let mut pieces = ends.filter_map(|end| Some((end, rest[..end].rsplit_once('=')?)));
+        let Some(first) = pieces.next() else {
+            return Err((
+                format!("--type '{rest}' has no type"),
+                Some("give the type after an =, as in --type took=ms".to_owned()),
+            ));
         };
-        start = end + 1;
+        let named = |&(_, (column, _)): &(usize, (&str, &str))| is_column(column);
+        let found = if named(&first) {
+            None
+        } else {
+            pieces.find(named)
+        };
+        let (end, (column, name)) = found.unwrap_or(first);
         given.push(Given {
             column: column.to_owned(),
             name: name.to_owned(),
             reading: Reading::named(name).ok_or_else(|| unknown(column, name))?,
         });
+        start += end + 1;
     }
-    match flag.get(start..) {
-        None => Ok(given),
-        Some(rest) => Err((
-            format!("--type '{rest}' has no type"),
-            Some("give the type after an =, as in --type took=ms".to_owned()),
-        )),
-    }
+    Ok(given)
 }
 
 fn unknown(column: &str, name: &str) -> Mistake {
@@ -189,6 +201,16 @@ impl Given {
             (Kind::Mixed, _) | (_, Kind::String) => "into string",
             _ => "into int",
         };
+        // These don't fit whole numbers, so they need another type after.
+        let then = match self.reading {
+            Reading::Duration if convert == "into int" => Some("ms"),
+            Reading::Datetime if convert == "into int" => Some("unix"),
+            _ => None,
+        };
+        let then = then.map(|name| {
+            let flag = spelled(&self.column, name);
+            format!(", then say what its numbers are, as in {flag}")
+        });
         let sparse = column.cells.iter().any(Value::is_null);
         let convert = if sparse {
             format!("try {{ {convert} }}")
@@ -199,7 +221,8 @@ impl Given {
         Err((
             format!("{}: {} {is}", self.spelled(), self.column),
             Some(format!(
-                "convert it first, for example with `update {path} {{ {convert} }}`"
+                "convert it first, for example with `update {path} {{ {convert} }}`{}",
+                then.unwrap_or_default()
             )),
         ))
     }
