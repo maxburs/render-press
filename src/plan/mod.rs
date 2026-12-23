@@ -11,6 +11,8 @@
 
 pub(crate) mod columns;
 pub(crate) mod names;
+#[allow(dead_code)]
+pub(crate) mod pick;
 pub(crate) mod report;
 pub(crate) mod spans;
 pub(crate) mod times;

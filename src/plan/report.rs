@@ -9,7 +9,9 @@ use super::times::{local_warning, zone_warning};
 use super::typed::{Caveats, Kind, TypedColumn};
 
 /// How a chart used a column, from its own list of roles.
-pub(crate) trait Role {
+pub(crate) trait Role: Clone + PartialEq {
+    /// The role of a column that wasn't used, and why.
+    fn ignoring(why: String) -> Self;
     /// Why the column wasn't used, if it wasn't.
     fn ignored(&self) -> Option<&str>;
     /// The column holds the chart's times, so its times without an offset

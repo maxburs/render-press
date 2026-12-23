@@ -93,6 +93,10 @@ pub(crate) enum Role {
 }
 
 impl report::Role for Role {
+    fn ignoring(why: String) -> Self {
+        Role::Ignored(why)
+    }
+
     fn ignored(&self) -> Option<&str> {
         match self {
             Role::Ignored(why) => Some(why),
