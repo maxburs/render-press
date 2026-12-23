@@ -279,6 +279,24 @@ fn by_skips_columns_that_dont_split_the_lines_further() {
 }
 
 #[test]
+fn by_takes_numbers_with_a_few_words_if_they_say_which_line_a_row_is_in() {
+    // An ID.
+    let ids = auto("date,device_id,v\n2026-01-01,1,5\n2026-01-02,1,6\n2026-01-03,A,9\n");
+    assert_eq!(ids.summary(), "x=date, y=v, by=device_id, 3 rows");
+    // Rows that share an x have different ones.
+    let sizes = "date,shop,size,sold\n\
+                 2026-01-01,a,38,1\n2026-01-01,a,40,2\n2026-01-01,a,XL,3\n\
+                 2026-01-02,a,38,2\n2026-01-02,a,40,3\n2026-01-02,b,40,3\n";
+    let plan = auto(sizes);
+    assert_eq!(plan.summary(), "x=date, y=sold, by=shop · size, 6 rows");
+    assert!(plan.warnings().is_empty());
+    // Not if they'd have to draw two rows at one x in a line anyway.
+    let twice = auto(&format!("{sizes}2026-01-02,b,40,4\n"));
+    assert_eq!(twice.summary(), "x=date, y=sold, by=shop, 7 rows");
+    assert!(twice.warnings()[0].starts_with("size was left out: 1 value isn't a number"));
+}
+
+#[test]
 fn at_most_ten_lines_keeping_the_largest() {
     let mut csv = String::from("date,host,v\n");
     for host in 0..12 {

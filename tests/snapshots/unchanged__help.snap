@@ -186,7 +186,8 @@ How it picks columns, unless flags name them:
         IDs (id, uuid, *_id); bools, drawn as steps, only if there's nothing
         else
   --by  text columns whose values repeat, each kept if it splits the rows
-        further: one line for each value
+        further: one line for each value. A column of numbers with a few words
+        is used if it's named like an ID, or tells apart rows that share an x
 
 It draws at most 10 lines, counting each measure in each series. When it
 leaves some out, it keeps those with the largest totals if they're counts,
@@ -321,7 +322,8 @@ How it picks columns, unless flags name them:
            state changes, like a change (last_changed); else the first
            datetime
   --by     a text column whose values repeat and that isn't named like a
-           state, such as entity_id or stage: one lane for each value
+           state, such as entity_id or stage: one lane for each value. A
+           column of numbers with a few words is used if it's named like an ID
   --color  a column named like a state (state, status, result, conclusion),
            else another text column that tells a lane's rows apart
 

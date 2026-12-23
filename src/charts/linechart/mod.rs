@@ -21,7 +21,8 @@ How it picks columns, unless flags name them:
         IDs (id, uuid, *_id); bools, drawn as steps, only if there's nothing
         else
   --by  text columns whose values repeat, each kept if it splits the rows
-        further: one line for each value
+        further: one line for each value. A column of numbers with a few words
+        is used if it's named like an ID, or tells apart rows that share an x
 
 It draws at most 10 lines, counting each measure in each series. When it
 leaves some out, it keeps those with the largest totals if they're counts,

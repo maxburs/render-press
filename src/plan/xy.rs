@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::axes::{Axes, text};
 use super::pick::{Flag, LABELS, MEASURES, Picked, Picker, Rule};
 use super::times::{DAY_MS, grid_step, time_format, time_text};
-use super::types::{Kind, LeavesOut, Named, TypedColumn, TypedTable, is_empty, label};
+use super::types::{Kind, LeavesOut, Named, TypedColumn, TypedTable, label};
 use super::units::Unit;
 use super::{Error, Zone, names, report};
 
@@ -609,12 +609,8 @@ impl Rows {
         } else {
             self.drawn.len() / 2
         };
-        let all_differ = |rows: &Vec<usize>| {
-            let mut seen = HashSet::new();
-            rows.iter().all(|&r| seen.insert(label(&c.cells[r])))
-        };
         let mut seen = HashSet::new();
-        groups.iter().all(all_differ)
+        differs(c, groups)
             && (self.drawn.iter()).all(|&r| {
                 seen.insert(label(&c.cells[r]));
                 seen.len() <= most
@@ -884,8 +880,11 @@ pub(crate) fn choose(
     }
 
     // by: text whose values repeat, each kept if it splits the rows further.
-    let repeats = Rule::of(&[Kind::String], "text whose values repeat")
+    // IDs that are mostly numbers, such as 1, 2 and A, are text too.
+    let written = Rule::of(&[Kind::String], "text whose values repeat")
+        .as_written()
         .that(|c| c.distinct > 1 && !c.unique());
+    let repeats = (written.clone()).that(|c| c.fits() || names::is_id(&c.name));
     let mut by = pick.given(Role::By).to_vec();
     if !by_given {
         let mut groups = vec![0; rows];
@@ -897,6 +896,18 @@ pub(crate) fn choose(
                 by.push(i);
                 groups = split;
                 count = n;
+            }
+        }
+        // Then other numbers with a few words, such as sizes 38, 40 and XL,
+        // if they tell apart the rows that would share an x in a line.
+        let words = pick.matching(&written.that(|c| !c.fits()));
+        if let Some(x) = x.filter(|_| !words.is_empty()) {
+            let shared = sharing_x(&groups, &cols[x]);
+            let most = shared.iter().map(Vec::len).max().unwrap_or(0);
+            let tells_apart = |&i: &usize| cols[i].distinct <= most && differs(&cols[i], &shared);
+            if let Some(i) = words.into_iter().find(tells_apart) {
+                pick.take(Role::By, i, "tells apart rows that share an x".to_owned());
+                by.push(i);
             }
         }
     }
@@ -927,17 +938,36 @@ pub(crate) fn choose(
 /// Splits each row's group by a column's values: the new groups and their
 /// number.
 fn split_groups(groups: &[usize], cells: &[Value]) -> (Vec<usize>, usize) {
-    let mut ids: HashMap<(usize, Option<&str>), usize> = HashMap::new();
+    let mut ids: HashMap<(usize, String), usize> = HashMap::new();
     let split = groups
         .iter()
         .zip(cells)
         .map(|(&g, cell)| {
-            let value = cell.as_str().filter(|_| !is_empty(cell));
             let next = ids.len();
-            *ids.entry((g, value)).or_insert(next)
+            *ids.entry((g, label(cell))).or_insert(next)
         })
         .collect();
     (split, ids.len())
+}
+
+/// The rows of each group that share an x, where more than one does.
+fn sharing_x(groups: &[usize], x: &TypedColumn) -> Vec<Vec<usize>> {
+    let mut rows: HashMap<(usize, u64), Vec<usize>> = HashMap::new();
+    for (r, (&g, x)) in groups.iter().zip(&x.values).enumerate() {
+        if let Some(x) = x {
+            rows.entry((g, x.to_bits())).or_default().push(r);
+        }
+    }
+    rows.into_values().filter(|rows| rows.len() > 1).collect()
+}
+
+/// Whether a column has a different value in each row of a group, for every
+/// group.
+fn differs(c: &TypedColumn, groups: &[Vec<usize>]) -> bool {
+    groups.iter().all(|rows| {
+        let mut seen = HashSet::new();
+        rows.iter().all(|&r| seen.insert(label(&c.cells[r])))
+    })
 }
 
 /// Groups measures that can share an axis, greedily from the largest, and

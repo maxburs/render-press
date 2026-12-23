@@ -404,7 +404,10 @@ fn choose(rows: usize, cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Err
     // Lanes and colors come from the columns left, whose values repeat. But
     // a column named like a state colors the spans even if no value repeats,
     // as in a short history where each change is to a new state.
-    let text = Rule::of(&[Kind::String], "text whose values repeat").that(|c| !c.unique());
+    // IDs that are mostly numbers, such as 1, 2 and A, are text too.
+    let text = Rule::of(&[Kind::String], "text whose values repeat")
+        .as_written()
+        .that(|c| !c.unique() && (c.fits() || names::is_id(&c.name)));
     let lane = text.clone().unless_named(names::is_state);
     let mut color = pick.first(Role::Color, &[spans::state()]);
     let by_given = pick.given(Role::By);

@@ -22,7 +22,8 @@ How it picks columns, unless flags name them:
            state changes, like a change (last_changed); else the first
            datetime
   --by     a text column whose values repeat and that isn't named like a
-           state, such as entity_id or stage: one lane for each value
+           state, such as entity_id or stage: one lane for each value. A
+           column of numbers with a few words is used if it's named like an ID
   --color  a column named like a state (state, status, result, conclusion),
            else another text column that tells a lane's rows apart
 

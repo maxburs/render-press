@@ -478,6 +478,12 @@ fn ids_are_lanes_when_they_repeat_but_unique_labels_are_not() {
         explain(&plan)["ignored"],
         "job_id (named like an ID), run (unique labels)"
     );
+    // Only an ID says which lane a number is, whatever words are among them.
+    let plan = auto(
+        "zone,job_id,start,end\n1,7,2026-01-01T00:00,2026-01-01T01:00\n\
+         1,7,2026-01-01T01:00,2026-01-01T02:00\nwest,A,2026-01-01T00:00,2026-01-01T02:00\n",
+    );
+    assert_eq!(plan.summary(), "start=start, end=end, by=job_id, 3 rows");
     let plan =
         auto("entity_id,last_changed,state\na,2026-01-01,on\nb,2026-01-01,off\na,2026-01-02,off\n");
     assert_eq!(
