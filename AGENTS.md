@@ -107,13 +107,13 @@ unless the user asks you to.
   CI runs once. Use a branch and pull request instead for a change the user may
   want to look at first or revert, such as implementing an RFC or adding or
   replacing a dependency.
-- **Show changes to how charts look with screenshots.** When a pull request
-  changes how charts look or how they show in a terminal, put before and after
-  screenshots in its description, taken with the same commands on main and on
-  the branch (see [Checking how output renders](#checking-how-output-renders)).
-  Upload them with `--attach` on `gh pr create` or `gh pr edit` (gh 2.99 or
-  later). It rewrites Markdown images that name an attached file, such as
-  `![alt](/tmp/shot.png)`, to point at the upload, but not `<img>` tags.
+- **Show how charts look with PNG snapshots.** Add some with a new kind of chart
+  or option. GitHub's diff shows changed ones before and after, and
+  [pictures/mod.rs](tests/pictures/mod.rs) says how to accept them. Put before
+  and after [screenshots](#checking-how-output-renders) in a pull request only
+  for what snapshots don't show, such as how a chart sits in a terminal. Upload
+  screenshots with `--attach` on `gh pr create` or `gh pr edit` (gh 2.99 or
+  later), as Markdown images such as `![alt](/tmp/shot.png)`, not `<img>`.
 - **Don't wait for CI** after pushing. Check the run only after changing the
   workflow, `flake.nix`, or code that differs between macOS and Linux. If a
   run fails later, fix it then.

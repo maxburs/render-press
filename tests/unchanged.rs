@@ -1,6 +1,8 @@
 //! Everything `render` prints that a change to how the source is organized
-//! mustn't change: the help, each fixture's whole plan and explanation for
-//! each chart, and the whole output of errors and warnings.
+//! mustn't change: the help, each fixture's whole plan, explanation and
+//! picture for each chart, and the whole output of errors and warnings.
+
+mod pictures;
 
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -138,6 +140,11 @@ fn help() {
     insta::assert_snapshot!(out);
 }
 
+/// What the snapshots of a fixture and chart are called.
+fn name(chart: &str, path: &str) -> String {
+    format!("{chart}__{}", path.replace(['/', '.'], "_"))
+}
+
 #[test]
 fn plans() {
     for chart in CHARTS {
@@ -146,10 +153,36 @@ fn plans() {
             let mut out = transcript(&[chart, "--plan", &file], b"");
             writeln!(out, "=== --explain").unwrap();
             out.push_str(&transcript(&[chart, "--explain", &file], b""));
-            let name = format!("{chart}__{}", path.replace(['/', '.'], "_"));
+            let name = name(chart, path);
             insta::assert_snapshot!(name, out);
         }
     }
+}
+
+/// A picture of each chart each fixture draws. Where a fixture can't draw a
+/// chart, `plans` has the error. The charts are drawn in parallel, so one
+/// changed picture doesn't stop this test from checking the rest.
+#[test]
+fn drawn() {
+    let dir = tempfile::tempdir().unwrap();
+    let draw = |chart: &str, path: &str| {
+        let name = name(chart, path);
+        let png = dir.path().join(format!("{name}.png"));
+        let file = fixture(path);
+        let (planned, ..) = render(&[chart, "--plan", &file], b"");
+        let (drawn, _, stderr) = render(&[chart, "--out", png.to_str().unwrap(), &file], b"");
+        assert_eq!(drawn, planned, "{name}: {stderr}");
+        if drawn == 0 {
+            pictures::assert_picture(&name, std::fs::read(png).unwrap());
+        }
+    };
+    std::thread::scope(|threads| {
+        for chart in CHARTS {
+            for path in FIXTURES {
+                threads.spawn(move || draw(chart, path));
+            }
+        }
+    });
 }
 
 /// Errors, and runs that warn, with what they print in full.
