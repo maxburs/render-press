@@ -47,6 +47,17 @@ Add ideas freely, and remove them once they're built or no longer wanted.
 - Downsampling to the output's resolution for 100k+ row charts, such as
   keeping each pixel column's highest and lowest values so spikes survive.
 - Reading Parquet or SQLite directly, reducing data before it reaches Nushell.
+- Flags for the readings that `--type`, in the
+  [data types RFC](rfc/2026-12-21-data-types/README.md#saying-what-a-column-holds),
+  can't settle, so that a script reads and warns the same way whichever rows
+  it draws:
+  - whether a comma is a decimal point, as DuckDB's `decimal_separator` and
+    pandas' `decimal` say. `1,234` is 1234 alone, but 1.234 beside `1,5`, so
+    this belongs in the change that reads decimal commas, if that's built;
+  - which words mean a missing value, as DuckDB's `nullstr` and pandas'
+    `na_values` say. A sensor's `unavailable` is a gap with a warning, but
+    only on the days it drops out, and a word `render` doesn't know, such as
+    `offline`, keeps its column from being picked.
 
 ## Outputs
 

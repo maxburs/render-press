@@ -6,8 +6,8 @@
 Nushell's durations, file sizes and datetimes as they are. Everything else
 stays text. So `1.5s`, `12 MB` or `45%` in a CSV column can't be drawn, and
 a number named `took_ms` is a duration in a timeline but a plain number in a
-line chart. This RFC reads more of what real data holds, and fills the gaps
-in the tests of types.
+line chart. This RFC reads more of what real data holds, adds a flag to
+correct what's read wrongly, and fills the gaps in the tests of types.
 
 Accepting this RFC means:
 
@@ -21,27 +21,31 @@ Accepting this RFC means:
    Names that end in `min`, `h` or `hr` warn, since `temp_min` may be a
    minimum. Numbers named as Unix times, such as `created_unix`,
    `timestamp_ms` or `startTimeUnixNano`, are datetimes.
-3. **Timelines and flame charts take offsets** from the start of a run as
-   spans' starts and ends, such as `start_ms` and `end_ms` or Nushell
-   durations, and draw them on a duration axis. Datetime axes tick below a
-   second.
-4. **Percents, thousands separators, decimal commas, `yes` and `no`, `on`
-   and `off`, words for missing values and spaces around values are read
-   too,** such as `45%`, `1,234`, `1,5`, `NA` and ` 2`.
-5. **Values with more than one likely meaning are read as the likeliest,**
-   with a warning that gives the line that reads them the other way,
-   unless the rest of the column settles it: `5m` as minutes, `12K` as
-   12 kB, `7B` as 7 billion, `10:30:00` as a duration, and `1,234` as
-   1.234 beside `1,5`.
+3. **Percents, thousands separators, words for missing values and spaces
+   around values are read too,** such as `45%`, `1,234`, `NA` and ` 2`.
+4. **Values with more than one likely meaning are read as the likeliest,**
+   with a warning that gives the flags that keep or change that, unless
+   the rest of the column settles it: `5m` as minutes, `12K` as 12 kB and
+   `10:30:00` as a duration.
+5. **`--type` says what a column holds,** when `render` reads it wrongly or
+   can't tell, such as `--type dist=number` or `--type took=ms`.
 6. **Malformed data is never drawn without a word,** as the
    [principles](../../principles.md#surface-anything-odd) ask. A column
    with a value that doesn't fit the kind of the rest, such as
    `2026-13-45` among dates, is left out with a warning that names the
    value, if `render` would otherwise have picked it; a flag naming the
-   column fails, as today, but names the value too. A CSV row with too few
-   fields warns, as rows with too many and spans that end before they
-   start do today.
-7. **Tests cover each type from each input,** from one table of cases,
+   column fails, as today, but names the value too. `--type day=datetime`
+   then draws the rest. A CSV row with too few fields warns,
+   as rows with too many and spans that end before they start do today.
+7. **Timelines and flame charts take offsets** from the start of a run as
+   spans' starts and ends, such as `start_ms` and `end_ms` or Nushell
+   durations, and draw them on a duration axis. Datetime axes tick below a
+   second.
+8. **[Less common formats](#less-common-formats) come last,** in a pull
+   request of their own, each only with an example of real data that has
+   it: `1-02:03:04`, `P1Y`, `1960s`, `7B`, `100Mb`, `1,5`, and `yes` and
+   `no`.
+9. **Tests cover each type from each input,** from one table of cases,
    written before the changes so each change shows as a diff to it, with
    round trips of random values and comparisons with Nushell's own reader.
    The polars plugin and proptest are added for them.
@@ -51,18 +55,17 @@ units, such as `µs` and `day`, and ticks below a second. Charts of numbers
 named with a unit change more: in their panels, axes and titles, and in
 what bare numbers mean in `--y-min` and `--y-max`. Charts with malformed
 values or short CSV rows, which draw today without a word, warn.
-`--no-detect-types` turns off
-names too, and dataframes are read as other tables are. See
-[Costs](#costs). More date formats are left to a
+`--no-detect-types` turns off names too, and dataframes are read as other
+tables are. See [Costs](#costs). More date formats are left to a
 [later RFC](#room-for-later).
 
 ## Why
 
 - **Common tools write durations and sizes as text.** Nushell's own `to csv`
   writes `1sec 500ms` and `1.5 kB`, so a table saved as CSV doesn't read back
-  as it was. Go programs log durations as `1.5s` or `1m30s`, `ps` and
-  Slurm write elapsed times as `1-02:03:04`, `docker images --format json`
-  gives sizes as `"187MB"`, and Kubernetes gives memory as `128Mi`.
+  as it was. Go programs log durations as `1.5s` or `1m30s`,
+  `docker images --format json` gives sizes as `"187MB"`, and Kubernetes
+  gives memory as `128Mi`.
 - **Numbers written as `45%` or `1,234` stay text.**
   `docker stats` writes CPU use as `0.50%`, and spreadsheets save numbers
   formatted as `1,234` in CSV as they show them. Today a column of either
@@ -80,6 +83,11 @@ names too, and dataframes are read as other tables are. See
   [architecture RFC](../2026-12-13-render-architecture/README.md) rules out
   guessing a Unix time from an integer's size, but not reading the column's
   name.
+- **A wrong guess is hard to correct.** Flags choose which columns are
+  drawn, but not what they hold. The only ways to say so are to turn off
+  detection for every column, or to rewrite or rename the column first in
+  Nushell, or in bash with whatever is at hand. The more `render` reads,
+  the more it needs a fix that takes one step.
 - **Build tools and traces time spans from the start of a run,** not by the
   clock: Chrome's trace events in microseconds, ninja's build log and
   browsers' performance entries in milliseconds. Timelines and flame charts
@@ -121,17 +129,24 @@ other tools read types found:
 - **Text with more than one meaning is read one way:** Go,
   [Kusto](https://learn.microsoft.com/en-us/kusto/query/scalar-data-types/timespan),
   Prometheus and humantime read `5m` as minutes. Nushell's `into filesize`
-  reads `12K` as 12,000 bytes and `7B` as 7 bytes, and its
-  `into duration` reads `10:30:00` as a duration, which DuckDB reads as a
-  time of day, as polars does when asked to read dates. pandas, polars and
-  DuckDB read `1,5` as 1.5 only when told that the decimal point is a
-  comma.
+  reads `12K` as 12,000 bytes, and its `into duration` reads `10:30:00` as
+  a duration, which DuckDB reads as a time of day, as polars does when
+  asked to read dates.
+- **Most let the user give a column's type.** DuckDB takes
+  [`types = {'FlightDate': 'DATE'}`](https://duckdb.org/docs/2.0/data/csv/tips.html)
+  for only the columns that need it, pandas `dtype` and polars
+  `schema_overrides`, in their `read_csv` pages linked above, and Vega-Lite
+  [`format.parse`](https://vega.github.io/vega-lite/docs/data.html#format),
+  each from a column's name to its type.
 - **DuckDB, pandas and polars give a column the first kind every value
   fits.** When a value doesn't fit, pandas keeps the column as text, as
   `render` does today. DuckDB and polars do so too when the value is among
   the rows they sample to pick a type, but fail on one past them; DuckDB's
   error gives its line, column and value. All three fail when the type is
-  given. DuckDB
+  given, unless told to go on: DuckDB's and polars' `ignore_errors` and
+  pandas'
+  [`to_numeric(errors='coerce')`](https://pandas.pydata.org/docs/reference/api/pandas.to_numeric.html).
+  DuckDB
   [doesn't convert columns a query doesn't read](https://duckdb.org/docs/2.0/data/csv/reading_faulty_csv_files.html),
   so their bad values don't fail it. Kusto's
   [`todouble`](https://learn.microsoft.com/en-us/kusto/query/toreal-function)
@@ -139,10 +154,9 @@ other tools read types found:
 - **Rows with more fields than the header fail** in
   [DuckDB](https://duckdb.org/docs/2.0/data/csv/reading_faulty_csv_files.html),
   pandas and polars by default; pandas' `on_bad_lines` and polars'
-  `truncate_ragged_lines`, in their `read_csv` pages linked above, change
-  it, and pandas reads the extra fields as an index when the first row
-  has them too. Rows with fewer fields fail in DuckDB; pandas and polars
-  fill their missing fields with nulls.
+  `truncate_ragged_lines` change it, and pandas reads the extra fields as
+  an index when the first row has them too. Rows with fewer fields fail in
+  DuckDB; pandas and polars fill their missing fields with nulls.
 - **Spaces around a number,** as in ` 2`, are skipped by
   [DuckDB's](https://github.com/duckdb/duckdb/blob/main/src/include/duckdb/common/operator/integer_cast_operator.hpp)
   and
@@ -211,7 +225,10 @@ order above on a tie. Otherwise it's text.
   read as milliseconds. A Nushell number gives way to text beside it, as
   in `[1, "2"]`: its numbers are read as bare numbers in text are, so
   `[0, "1.5s"]` is durations and `[512, "1.5M"]` sizes, as they are from
-  CSV, where Nushell's `from csv` makes the `0` and the `512` ints.
+  CSV, where Nushell's `from csv` makes the `0` and the `512` ints. A
+  column that mixes durations, sizes or datetimes with each other or with
+  numbers or bools, such as `[2sec, 150]`, is declared mixed, so it isn't
+  drawn; today its `2sec` becomes 2,000,000,000.
 
 ### Durations
 
@@ -219,8 +236,8 @@ A duration is one or more parts, each a number and a unit, each unit once,
 from the largest to the smallest, with or without spaces, as in `1m30s`,
 `1m 30s` and `150 ms`. Any part may have a fraction, as in Nushell's
 `1.5hr 30min` and Go's `1.5h30m`. Any part may also have
-[thousands separators](#other-text), as in `1,234 ms`, except in ISO 8601,
-where a comma is a decimal point. No part may have a `+` or an exponent.
+[thousands separators](#other-text), as in `1,234 ms`, except in ISO 8601.
+No part may have a `+` or an exponent.
 A `-` before the first part makes the whole duration negative, as Nushell
 before 0.118 writes `-1sec 500ms` for −1.5 seconds, and Go and jiff read
 it. A `-` before every part does too, as Nushell 0.118's `into string`
@@ -234,7 +251,7 @@ and `1e3ms` aren't read.
 | Go's | `1.5s`, `1m30s`, `2h0m0s`, `150ms`, `1.25µs` | Go's `time.Duration`, and tools written in Go |
 | Words | `150 ms`, `1.5 s`, `2 hours`, `3 days` | People, and test runners such as Jest |
 | ISO 8601 | `PT1M30S`, `PT0.5S`, `P1DT2H`, `P2W` | YouTube's and Azure's APIs, Java's `Duration` |
-| Clock text | `00:01:30`, `1:02:03.5`, `1-02:03:04`, `1.02:03:04` | `ps -o etime`, Slurm's `sacct`, Kusto's timespans |
+| Clock text | `00:01:30`, `1:02:03.5` | ffmpeg, Python's `timedelta`, Postgres's intervals, Kusto's timespans |
 
 Units are lowercase, as Nushell takes them in values and the options RFC
 in flags. A day is 24 hours and a week 7 days. One table of duration units
@@ -256,32 +273,16 @@ in any case:
   it, so `5m` is 5 minutes. It's also meters, millicores in Kubernetes,
   or months, so a column with `m` alone warns, unless another value in it
   has another unit, as `45s` or `1h30m` does.
-- **ISO 8601 durations are read without a sign.** Years and months are
-  365.25 and 30.44 days, as humantime reads them, with a warning, since
-  their length depends on the date. They start with a
-  `P`, and their letters may be in either case, as jiff reads them. `M` is
-  minutes after the `T` and months before it, so `PT5M` is 5 minutes and
-  `P5M` about 152 days. As ISO 8601 allows, a `,` may come before a
-  fraction instead of a `.`. In them, a comma is always a decimal point,
-  so `PT1,500S` is 1.5 seconds; in other durations, it's one only in a
-  column with [decimal commas](#other-text).
+- **ISO 8601 durations are read without a sign,** and start with a `P`.
+  Their letters may be in either case, as jiff reads them. `M` is minutes
+  after the `T`, so `PT5M` is 5 minutes. Before it, `M` is months, which
+  are a [less common format](#less-common-formats), as years are.
 - **Clock text** is hours, minutes and seconds, as in `00:01:30`,
-  `1:02:03.5` and `25:00:00`, optionally after days, as in `1-02:03:04`,
-  as `ps` and Slurm write them, or `1.02:03:04`, as Kusto writes them.
-  Minutes and seconds have two digits and are under 60, hours have one or
-  more, and are under 24 after days, and only the seconds have a
-  fraction. It has no sign. Nushell's
-  `into duration` reads three parts without days too. Since `10:30:00` is
-  also a time
-  of day, a column of clock text warns, unless a value has days or is 24
-  hours or more.
-  Two parts, as in `05:23`, are minutes and seconds beside values with
-  three, as `ps -o etime` writes times under an hour, and stay text in a
-  column of only two parts, since `05:23` may be a time of day too.
-- **Decades stay text:** a column of only decades from `1700s` to
-  `2090s`, such as `1960s` and `2000s`, isn't read. Beside other
-  durations, as in `1960s` beside `45s`, or `1800s` beside `600s` in a
-  column of timeouts, they're seconds.
+  `1:02:03.5` and `25:00:00`. Minutes and seconds have two digits and are
+  under 60, hours have one or more, and only the seconds have a fraction.
+  It has no sign. Nushell's `into duration` reads it too. Since `10:30:00`
+  is also a time of day, a column of clock text warns, unless a value is
+  24 hours or more.
 - **Not read:** month and year units outside ISO 8601, as in `3 months`;
   durations longer than about 292 years, which Nushell's can't hold; and
   text around the duration, as in docker's `Up 3 hours`.
@@ -337,27 +338,16 @@ whichever unit they're written in.
 - **`B` needs a space before it to be bytes alone,** as in Nushell's
   `999 B`. Without one, it's bytes only beside a size unit, as in `648B`
   beside `1.2kB`, or Elasticsearch's `208b` beside `5.1kb`; a bare suffix,
-  such as `350M`, isn't one. Otherwise
-  it's billions, as in the sizes of language models, `7B` and `70B`, and
-  `1.2B`, which can't be bytes. Such a column is numbers, counted in
-  thousands, millions, billions and trillions by `k`, `M`, `B` and `T`,
-  so `350M` beside `7B` is 350 million, and warns that they may be bytes.
-  Only a `B` read as billions makes a column counts; without one, `12K`
-  and `350M` are sizes. Other suffixes, such as the `G` in `2G`, don't
-  fit a column of counts, so they're [malformed](#malformed-data) in it.
-  A column of only `0B`, as docker's build cache can show, is zero either
-  way, so it's bytes, with no warning.
-- **Bits read as bytes,** as in Nushell and the options RFC's flags:
-  `100Mb` is 100 megabytes. Bits are nearly always written as rates, such
-  as `Mb/s` and `Mbps`, which aren't read anyway. But since `b` is the
-  usual symbol for a bit, a unit of a capital and a lowercase `b`, such as
-  `Mb` and `Gb`, warns that it may be megabits or gigabits; `mb` and `MB`
-  don't.
+  such as `350M`, isn't one. A column of only `0B`, as docker's build cache
+  can show, is zero bytes. Otherwise it may mean
+  [billions](#less-common-formats), so `7B` stays text for now.
 - **`Ki` to `Ei` are binary sizes,** with no warning, as Kubernetes's
   `128Mi` and `free -h`'s `1.5Gi` write them. They need a capital, since
   `5mi` is also 5 miles.
-- **Not read:** pairs such as docker's `10.5MiB / 1.94GiB`, and sizes over
-  about 9.2 EB, which Nushell's can't hold.
+- **Not read:** a unit of a capital and a lowercase `b`, such as `100Mb`,
+  which may be [megabits](#less-common-formats), for now; pairs such as
+  docker's `10.5MiB / 1.94GiB`; and sizes over about 9.2 EB, which
+  Nushell's can't hold.
 
 ### One parser for flags and cells
 
@@ -366,19 +356,16 @@ use the same parser and tables of duration and size units, extended with
 the formats above. Flags take every duration, size and percent cells do,
 such as `--y-max 1m30s` and `--y-max 100%`, which sets the percents'
 panel. They also keep what the options RFC's parser takes and cells
-don't: `B` without a space as bytes, never billions, as in
-`--y-max 500B`, and a `+` or an exponent, as in `--y-max 1e3ms`. They
-don't take thousands separators, decimal commas or words for missing
-values. Apart from `B`, a value with more than one likely meaning is
-read as it would be alone in a cell, so `--y-max 5m` is 5 minutes and
-`--y-max 12K` is 12 kB, with no warning when the chart has a panel of
-that kind; otherwise the options RFC's warning for a range that matches
-no panel says how the value was read. Counts such as `7B` are plain
-numbers, so their range takes one, as in `--y-max 7000000000`. In
-Nushell, flags
-take Nushell's values, such as `90sec`, as the options RFC says, and text,
-such as `"100%"`, passed on as written, since Nushell has no percents. So
-nothing the options RFC's flags take changes.
+don't: `B` without a space as bytes, as in `--y-max 500B`, `100Mb` as
+megabytes, and a `+` or an exponent, as in `--y-max 1e3ms`. They don't take
+thousands separators or words for missing values. A value with more than
+one likely meaning is read as it would be alone in a cell, so
+`--y-max 5m` is 5 minutes and `--y-max 12K` is 12 kB, with no warning when
+the chart has a panel of that kind; otherwise the options RFC's warning
+for a range that matches no panel says how the value was read. In Nushell,
+flags take Nushell's values, such as `90sec`, as the options RFC says, and
+text, such as `"100%"`, passed on as written, since Nushell has no
+percents. So nothing the options RFC's flags take changes.
 
 ### Other text
 
@@ -399,23 +386,11 @@ nothing the options RFC's flags take changes.
   numbers, titled with `(%)`.
 - **Thousands separators:** commas in groups of three, after a first group
   that doesn't start with 0, as in `1,234` and `-12,345,678.9`, so `1,2,3`
-  isn't a number. Nushell's `detect type` reads
+  and `1,5` aren't numbers. Nushell's `detect type` reads
   whole numbers such as `1,234` too, but reads `0,125` as 125 and keeps
   `-12,345,678.9` as text. Separators are read in durations, sizes and
   percents too, as in `1,234 ms`, `1,234 MB` and `1,234%`, so `1,500ms` is
-  1500 ms. In [ISO 8601 durations](#durations), a comma is a decimal point
-  instead. Spaces and dots as separators aren't read.
-- **Decimal commas:** a value with one comma, with digits on both sides,
-  that can't be a thousands separator, as in `1,5`, `12,34`, `0,125` and
-  `1,5s`, makes the commas in its column decimal points, so `1,234`
-  beside `1,5` is 1.234. That warns only when a value such as `1,234`
-  reads both ways; otherwise its commas can only be decimal points. A
-  value whose commas can only be thousands separators, such as
-  `1,234,567` or `1,234.5`, counts the other way. As with
-  [kinds](#what-text-is-read-as), the reading that more than half of the
-  values fit decides, its other values are
-  [malformed](#malformed-data), and with neither, the column is text.
-  pandas, polars and DuckDB read decimal commas only when told to.
+  1500 ms. Spaces and dots as separators aren't read.
 - **Words for missing values** are gaps, as empty cells are, in a column
   that's all or mostly one kind: `null`, `none`, `nil`,
   `undefined`, `na`, `n/a`, `nan`, `-`, `--`, `\N`, `(null)`, `unknown` and
@@ -433,14 +408,60 @@ nothing the options RFC's flags take changes.
 - **A timeline's states are drawn as written,** words included, as today,
   so a sensor's `20`, `unavailable`, `21` shows its outage as a state of
   its own, with no warning.
-- **`yes` and `no`, and `on` and `off`,** in any case, are bools in a
-  column of only them, `true`, `false` and words for missing values, with
-  no warning, as agate reads `yes` and `no`; pandas reads them only when
-  told to. Beside other words, such as `maybe`, they're text, not
-  malformed, since they're also states. Timelines draw them as written.
 
 Not read for now: dates in formats other than ISO 8601, which are left to
 a [later RFC](#room-for-later), and currency.
+
+### Less common formats
+
+These formats are real, but we know of few tables with them that someone
+would chart, or of none. So they come in the last pull request, in a commit
+each, and each commit adds a real file or a tool's output that has the
+format to the tests. A format we find no example of is dropped from the
+plan, and stays as it is until someone needs it. Until then `render` keeps
+them as text, even where the parser it shares with flags takes them, as it
+does `100Mb`; only decades read as seconds. [`--type`](#saying-what-a-column-holds)
+reads the ones in its table from the start.
+
+| Format | Read as | Warning | Seen in |
+|---|---|---|---|
+| `1-02:03:04`, `1.02:03:04` | Clock text after a number of days, with hours under 24 | None: days settle that the column's clock text is durations | `ps -o etime` and Slurm's `sacct`; Kusto |
+| `05:23` beside `01:02:03` | Minutes and seconds. A column of only two parts stays text, since it may as well be times of day, unless `--type t=duration` says what it is | As for the rest of the column | `ps -o etime` |
+| `P1Y`, `P6M` | 365.25 and 182.6 days, as humantime counts years and months | Always, giving the lengths used, since real ones vary, unless `--type age=duration` accepts them | None yet |
+| `PT1,5S` | 1.5 seconds: ISO 8601 allows a comma as its decimal point | None | None yet |
+| `1960s`, `2000s` | Text, in a column of only decades from `1700s` to `2090s`: eras, not timings. Beside other durations, such as `45s`, seconds | None | None yet |
+| `7B`, `1.2B`, in a column with no size unit | Billions | May be bytes: `--type size=filesize` | Language models' sizes |
+| `100Mb`, `5Gb` | Megabytes and gigabytes, as Nushell and the options RFC's flags read them. Rates such as `Mb/s` aren't read | May be megabits: `--type net=bits`. None for `mb` and `MB` | None yet |
+| `1,5`, `12,34`, `0,125` | 1.5, 12.34 and 0.125: a comma that can't be a thousands separator is a decimal point | When a value reads both ways, as `1,234` does | None yet: spreadsheets that write them separate CSV fields with `;`, which `render` can't read |
+| `yes` and `no`, `on` and `off` | Bools, in a column of only them, `true`, `false` and words for missing values; beside other words, text | None | Home Assistant's `on` and `off`, which timelines draw as written |
+
+- **A `B` read as billions makes the column counts:** `k`, `M`, `B` and `T`
+  are thousands to trillions, so `350M` beside `7B` is 350 million. Other
+  suffixes, such as `G`, don't fit.
+- **`bits` is a type for [`--type`](#saying-what-a-column-holds),** added
+  with `100Mb`. It reads `100Mb` as 100 megabits, and draws it in bytes, as
+  12.5 MB.
+- **A decimal comma makes every comma in its column one,** so `1,234`
+  beside `1,5` is 1.234, and `1,5s` is 1.5 seconds. A value whose commas
+  can only be thousands separators, such as `1,234,567` or `1,234.5`,
+  counts the other way, and the reading that more than half of the values
+  fit decides, as for [kinds](#what-text-is-read-as).
+- **A value that reads both ways warns,** as `1,234` does beside `1,5`. No
+  flag settles it yet, so the warning gives a Nushell line that does:
+
+  ```text
+  price's commas were read as decimal points, as in 1,5, so 1,234 is 1.234.
+  To always read them so: update price { into string | str replace ',' '.' }
+  ```
+
+  A script that draws the last few rows needs that line. On days when none
+  of them is like `1,5`, `1,234` is [1234](#other-text), with no warning, so
+  the same value is drawn 1,000 times larger. A flag, which would work in
+  bash too, as DuckDB's
+  [`decimal_separator`](https://duckdb.org/docs/2.0/data/csv/overview.html)
+  and pandas'
+  [`decimal`](https://pandas.pydata.org/docs/reference/api/pandas.read_csv.html)
+  are, is in [ideas.md](../../ideas.md#inputs).
 
 ### Values with more than one likely meaning
 
@@ -448,54 +469,110 @@ Some values could mean more than one thing. As the
 [principles](../../principles.md#when-a-value-or-unit-has-several-likely-meanings-pick-the-likeliest-and-say-so)
 ask, `render` reads them as their likeliest meaning, rather than keeping
 them as text, and says so: a right guess draws the chart in one command,
-and the warning makes a wrong one quick to fix. Unless another value in
-the column settles it, a warning under the chart, one for each column the
-chart draws, names the reading taken and the other likely one, and gives
-the Nushell line that reads the column the other way, as in:
+and the warning makes a wrong one quick to fix. A column with such values,
+or such a name, gets one warning under the chart if the chart draws it,
+unless another of its values settles the meaning. The warning names the
+reading taken, the other likely one, and the
+[flag](#saying-what-a-column-holds) for each, as in:
 
 ```text
 dist was read as minutes, as in 5m, but may be meters, millicores or months.
-To read it as plain numbers:
-  update dist { let v = $in; try { $v | str replace --regex 'm\s*$' '' } catch { $v } }
+If it's minutes, add --type dist=duration; if not, --type dist=number.
 ```
 
-| Values | Read as | Other likely meaning | No warning when | The warning's fix, for each value |
-|---|---|---|---|---|
-| `5m`, `250m` | [Minutes](#durations) | Meters, millicores or months | Another value has another unit, as `45s` does | `$v \| str replace --regex 'm\s*$' ''` |
-| `00:01:30`, `10:30:00` | [Durations](#durations) | Times of day | A value has days, or is 24 hours or more | `$"2026-12-21T($v \| str trim)" \| into datetime` |
-| `P1Y`, `P6M` | [365.25 and 182.6 days](#durations) | Their length on a calendar | Never | None: the warning gives the lengths used |
-| `12K`, `1.5M`, `12.5k` | [Decimal sizes](#sizes) | Counts | A value has a size unit, as `1.5GB` does | `$v \| str replace --regex '(?i)k\s*$' 'e3'`, and one more `str replace` for each other suffix in the column, such as `'M\s*$' 'e6'` |
-| `7B`, `70B`, `1.2B` | [Billions](#sizes) | Bytes | A value has a size unit, as `1.2kB` does, which makes them bytes | `$v \| str replace --regex '(?i)b\s*$' ' B'` |
-| `100Mb`, `5Gb` | [Megabytes and gigabytes](#sizes) | Megabits and gigabits | Never | `$"(($v \| str replace --regex 'Mb\s*$' '' \| into float) / 8)MB"`, and one more `update` for each other unit in the column, such as `Gb` |
-| `1,234` beside `1,5` | [1.234](#other-text) | 1234 | No value reads both ways | `$v \| str replace --regex '^(\s*-?[1-9]\d{0,2}),(\d{3}\D*)$' '$1$2'` |
-| Names that end in `min`, `h` or `hr`, such as `temp_min` | [Minutes or hours](#units-from-names) | A minimum, a height or a heart rate | Never | `rename --column {temp_min: temp_minimum}` |
+Either flag stops the warning, whichever rows are drawn. Without one, a
+script that draws the last few rows warns only on the days when none of them
+is like `45s`.
 
-Each fix for values runs inside
-`update <column> { let v = $in; try { … } catch { $v } }`, as in the
-warning above, so a value it doesn't fit, such as a gap, a null, a
-number from CSV or a malformed value, stays as it is, and the chart
-still warns about it. Each changes only the values the warning is about:
-`NA` stays a gap, `0,125` stays 0.125, and `5MB` beside `100Mb` stays
-5 MB. The fixes edit text rather than convert it with Nushell's
-`into filesize`, which rounds `1.001K` down to 1000 bytes. In a column
-with decimal commas, a fix that reads numbers first turns its commas
-into points. The clock-text fix has the day `render` runs, to change to
-the data's day. A column with more than one such value, such as
-`1,234Mb` beside `1,5Mb`, gets one warning, which names each reading and
-its fix.
+| Values | Read as | Other likely meaning | No warning when | The warning's flags |
+|---|---|---|---|---|
+| `5m`, `250m` | [Minutes](#durations) | Meters, millicores or months | Another value has another unit, as `45s` does | `--type dist=duration` or `dist=number` |
+| `00:01:30`, `10:30:00` | [Durations](#durations) | Times of day | A value is 24 hours or more | `--type at=duration` or `at=datetime` |
+| `12K`, `1.5M`, `12.5k` | [Decimal sizes](#sizes) | Counts | A value has a size unit, as `1.5GB` does | `--type views=filesize` or `views=number` |
+| Names that end in `min`, `h` or `hr`, such as `temp_min` | [Minutes or hours](#units-from-names) | A minimum, a height or a heart rate | `--type` gives the type | `--type temp_min=min` or `temp_min=number` |
 
 Values and names with one likely meaning get no warning, such as `45s`,
-`128Mi`, `yes` and `took_ms`. A value stays text when no meaning is
-clearly likelier, as `05:23` alone may be minutes and seconds or a time
-of day, or when its likeliest meaning isn't a kind `render` reads, as a
-column of only decades, such as `1960s`, more likely means eras than
-seconds. Dates such as `01/02/2026`, which read two ways, are left to
+`128Mi` and `took_ms`. A value stays text when no meaning is clearly
+likelier, as `05:23` alone may be minutes and seconds or a time of day.
+Dates such as `01/02/2026`, which read two ways, are left to
 the [later RFC](#room-for-later) on dates. Text that isn't likely to be
 any kind stays text too: lists, such as `1,2,3`; pairs, such as
 `1.2kB / 648B`; text around a value, such as `Up 3 hours` and
 `5m ago`; units out of order or repeated, such as `5ms10h` and
 `1s 1s`; mixed signs, such as `1min -59sec`; and `+1s`, `1e3ms` and
 `1h, 30m`, which we haven't seen in data.
+
+### Saying what a column holds
+
+Every chart gets a flag that gives a column's type, for when `render` reads
+it wrongly or can't tell:
+
+```sh
+render linechart runs.csv --type dist=number --type took=ms
+```
+
+| Type | Reads |
+|---|---|
+| `number` | Numbers, with commas read as they are without the flag. `k` or `K`, `M`, `G`, `B` or `T` multiplies the number if nothing follows it, so `12.5k` is 12,500. Any other text after the number is dropped whole, as in `5m`, `45%`, `21.5 °C` or `1.5GB`, if it's the same in more than half of the values that have any; a value with different text doesn't fit |
+| `percent` | Percents, and bare numbers as percents, for a column such as `cpu_pct` |
+| `duration` | [Durations](#durations). For bare numbers, give their unit instead |
+| `filesize` | [Sizes](#sizes), with `7B` as 7 bytes and `100Mb` as megabytes, and bare numbers as bytes |
+| A unit, such as `ms`, `min` or `KiB` | Bare numbers in that unit. A value with a unit of its own keeps it |
+| `datetime` | ISO 8601 dates and times, and times of day, such as `10:30:00`, on today's date, as Nushell's `into datetime` reads them |
+| `unix`, `unix-ms`, `unix-us` or `unix-ns` | Bare numbers as [Unix times](#unix-times), in seconds, milliseconds, microseconds or nanoseconds |
+| `bool` | `true` and `false`, `yes` and `no`, `on` and `off`, and `1` and `0` |
+| `string` | Text as written, so that a numeric code, such as an exit status, can name a color or a series |
+
+`number`, `duration`, `filesize`, `datetime`, `bool` and `string` are the
+names `--explain` prints, which are Nushell's. The others say how to read
+the values: `percent` gives numbers, a unit gives durations or sizes, and
+`unix` and the rest give datetimes. The units are the ones a column's
+[name](#units-from-names) can end in, and `B`. They don't include `m`, since
+`dist=m` may mean meters, so the error for it suggests `min` or `number`.
+
+- **It takes several columns,** with commas between them, as `--y` does:
+  `--type dist=number,took=ms`. In Nushell it also takes a list,
+  `--type [dist=number took=ms]`, and in bash it can be repeated; Nushell
+  keeps only the last of a repeated flag. The last `=` divides the column
+  from its type. One spelling works in both, so a warning can print it, with
+  quotes around a name with spaces: `--type 'Duration (ms)=number'`.
+- **It decides alone.** The column's name and `--no-detect-types` don't
+  change it, and the column gets no warning about its other meanings. The
+  chart then picks columns as usual, by their new kinds, and `--explain`
+  says where the kind came from: `took: duration (ms, from --type)`.
+- **Every type but `number` reads a value the same way whatever the values
+  beside it,** so a script gets the same readings from any rows it draws.
+  `number` looks at the rest of the column for the text it drops and for
+  [decimal commas](#less-common-formats), so its readings can change with
+  the rows if the column mixes texts, such as `5m` and `10 km`, or has
+  decimal commas.
+- **Times of day drawn on today's date get a warning,** since the data
+  doesn't say which day they're from. If two neighboring rows are more than
+  12 hours apart, the times may pass midnight and come from two days, so the
+  warning says that too:
+
+  ```text
+  at has times with no date, so they were drawn on today's, 2026-12-22.
+  They may pass midnight on line 5, from 23:59:50 to 00:00:10: add dates if so.
+  ```
+- **Values that don't fit are gaps.** If the chart draws the column, a
+  warning names them and says where the first is, as for
+  [malformed data](#malformed-data). So `--type day=datetime` is all it
+  takes to draw a column with a bad value. With no value that fits, it
+  fails.
+- **A row that can't be drawn without the value is left out.** In a line
+  chart, that's one whose x doesn't fit, just as a row with an empty x is
+  left out today. In a timeline or flame chart, it's one whose start, end or
+  length doesn't fit. An empty end still means the span is running.
+- **It fails for a mistake in the flag:** a column that isn't in the table,
+  one given two types, or a type that isn't one, with help that lists the
+  columns or the types.
+- **A column Nushell typed as a duration, a size or a datetime keeps its
+  type.** Giving it another kind fails, with the Nushell line that converts
+  it, such as `update took { into string }`. So does giving any type to a
+  column the module declares [mixed](#what-text-is-read-as), such as
+  `[2sec, 150]`. One of numbers and text, such as `[150, "1.5s"]`, can be
+  given a type.
 
 ### Malformed data
 
@@ -526,9 +603,9 @@ chart came to use it:
   column out. Otherwise the column is ignored, as columns the chart
   doesn't need are, and listed with `--verbose`. When the chart can't
   draw without the column, as a flame chart can't without an end, the
-  error names the column and its values, rather than saying there's no
-  end. Today such a column is text, so it's left out, or splits a line
-  chart's lines as text does, with a warning only when a few words
+  error names the column and its values too, rather than only saying
+  there's no end. Today such a column is text, so it's left out, or splits
+  a line chart's lines as text does, with a warning only when a few words
   without digits are all that keep it so.
 - **When a flag names the column,** such as `--x day` or `--start`,
   `render` fails, as today, but names the values. A flag naming a column
@@ -538,11 +615,14 @@ The warning or error names the column, counts its malformed values and
 lists the three most common at most, and says where the first is: its
 line in CSV and JSON Lines, counted from 1 as editors count them, the
 header included, or its row in a JSON array or a Nushell table, counted
-from 0 as Nushell counts them. For example,
-`day has 1 value that isn't a datetime, on line 4: 2026-13-45`. Its help
-suggests a Nushell cleanup that empties them, as today's hint for a
-column that's almost dates does, rather than the `into float` it suggests
-for numbers, which can't read `1.5s`, `45%` or `1,234`.
+from 0 as Nushell counts them. Then it gives the
+[flag](#saying-what-a-column-holds) that draws the rest, in place of the
+Nushell cleanup today's hint suggests, as in:
+
+```text
+day was left out: 1 value isn't a datetime, on line 4: 2026-13-45.
+To draw the rest: --type day=datetime
+```
 
 Rows and spans that don't fit are drawn without what doesn't fit, with a
 warning, rather than failing:
@@ -561,13 +641,14 @@ Each warning counts the rows and gives the line or row of the first, as
 today's for long rows does. JSON that's cut off and CSV that can't be read
 fail, as today.
 
-When a flag names a column, `render` fails as DuckDB, pandas and polars do
-when a column's type is given, and like DuckDB names the value and its
-line. DuckDB doesn't convert columns a query doesn't read, as `render`
-ignores those a chart doesn't use. pandas keeps a column with a bad value
-as text, as `render` does today, and Kusto makes the value null. None of
-them picks columns, so none needs the warning. With rows, `render` differs
-from all three, which fail on long rows by default: like polars'
+When a flag such as `--x` names a column, `render` fails as DuckDB, pandas
+and polars do when a column's type is given, and like DuckDB names the
+value and its line. `--type` then does what their options to go on past
+errors do. DuckDB doesn't convert columns a query doesn't read, as
+`render` ignores those a chart doesn't use. pandas keeps a column with a
+bad value as text, as `render` does today, and Kusto makes the value null.
+None of them picks columns, so none needs the warning. With rows, `render`
+differs from all three, which fail on long rows by default: like polars'
 `truncate_ragged_lines`, it keeps a long row's first fields, but says so.
 
 ### Units from names
@@ -609,19 +690,19 @@ most often do: `temp_min` may be a minimum, `bbox_h` a height and
 `avg_hr` a heart rate in fitness exports. They're read as minutes or
 hours, as spans read them today, but with a
 [warning](#values-with-more-than-one-likely-meaning), one for each column
-the chart draws, that says so and gives a `rename` line to use if that's
-wrong, as in:
+the chart draws, that says so and gives the flags that settle it, as in:
 
 ```text
 temp_min was read as minutes, from its name, but may be a minimum.
-If it isn't minutes, rename it: rename --column {temp_min: temp_minimum}
+If it's minutes, add --type temp_min=min; if not, --type temp_min=number.
 ```
 
 `took_min` and Unix times such as `ts_min` get the warning too. Other
 units in names get none, since names such as `took_ms` and `size_bytes`
 have one likely meaning, and a warning on each would bury the ones that
 matter. So `hour_of_day` reads as days and `ops_s` as seconds, without a
-warning; they must be renamed to draw as numbers.
+warning, until the user gives their type, as with
+`--type hour_of_day=number`.
 
 #### Unix times
 
@@ -651,7 +732,8 @@ datetime's range is [malformed](#malformed-data), so `render` doesn't pick
 the column, and warns if it would have, and a flag naming the column
 fails. That's most often a wrong unit: milliseconds in `ts_s` read as
 seconds fall around the year 59,000, past `render`'s last year, 9999, so
-the message asks whether the unit is right.
+the message asks whether the unit is right, and gives the flag to change
+it, `--type ts_s=unix-ms`.
 
 | Name | Read as |
 |---|---|
@@ -706,9 +788,10 @@ words, which match anywhere in a name, as today, matter only when picking.
   time zone.
 
 Chrome's complete events (`"ph": "X"`) have `ts` and `dur` in
-microseconds, with no unit in their names. Renamed `start_us` and
-`dur_us`, or made Nushell durations, they draw as a timeline. Flame charts
-need a path, or ids and parents, which the events don't have.
+microseconds, with no unit in their names, and `ts` isn't named like a
+start. With `--start ts --type ts=us,dur=us`, or renamed `start_us` and
+`dur_us`, they draw as a timeline. Flame charts need a path, or ids and
+parents, which the events don't have.
 
 ### Ticks below a second
 
@@ -765,8 +848,8 @@ That paragraph of the options RFC is superseded, and says so.
 
 `--no-detect-types` turns off names too, so text stays text and numbers
 stay numbers, whatever they're named. That includes spans' durations,
-which read names today. To keep one number named with a unit as a number,
-rename it.
+which read names today. [`--type`](#saying-what-a-column-holds) gives one
+column's type, with or without it.
 
 The Nushell module sends `--no-detect-types` for dataframes today, so their
 text stays text. It sends them as it does other tables instead, so their
@@ -793,8 +876,23 @@ a duration.
   fields, which older plans don't use.
 
 `--help`, the [skill](../../../skills/render-press/SKILL.md) and the README
-say what's read, what warns, and what's malformed. The skill's limits on
-`150ms` and Unix times, and its first step's advice to convert them, go.
+say what's read, what warns, what's malformed, and what `--type` takes. The
+skill's limits on `150ms` and Unix times, and its first step's advice to
+convert them, go.
+
+### In the code
+
+Type detection is one file today, `src/plan/typed.rs`. It becomes a folder,
+`src/plan/types/`, with a file for each kind's formats, one for names, one
+for `--type` and one that decides each column's kind. Its interface stays
+one function, from a table and the options to typed columns. The parsers for
+durations and sizes are the ones flags use.
+
+Charts see each column's kind and values, but not the format they were
+written in, as the [picking RFC](../2026-12-22-picking-columns/README.md)
+proposes. So a new format is a change to one file here and new rows in the
+table of test cases, and no chart changes. A typed column also marks which
+gaps were values that didn't fit, for the rows a chart leaves out.
 
 ### For the charts that come next
 
@@ -815,8 +913,10 @@ rely on these rules:
   and `min_took_ms` doesn't. Percents don't add up, as ratios don't.
 - Values with [more than one likely meaning](#values-with-more-than-one-likely-meaning)
   are read as the likeliest, with a warning, so a bar chart of views
-  written `12.5k` draws them as sizes, with a warning whose fix makes them
-  counts.
+  written `12.5k` draws them as sizes, with a warning whose fix,
+  `--type views=number`, makes them counts.
+- `--type` works for every chart, so a chart needs no flag of its own for
+  how a column is read. `--type code=string` makes a number a category.
 - Picking leaves a column with [malformed](#malformed-data) values out,
   with a warning if the chart would have picked it, and a flag naming it
   fails. A column of text has no malformed values, and a flag that takes
@@ -832,39 +932,46 @@ rely on these rules:
   and `--explain` must give the same kind for all of them.
 - **Flags and cells read alike:** the same table's durations, sizes and
   percents, passed as `--y-max`, set the same value. Flags also take
-  `500B` as bytes, `+1s` and `1e3ms`, which cells don't, and don't take
-  thousands separators, decimal commas or words for missing values.
+  `500B` as bytes, `100Mb`, `+1s` and `1e3ms`, which cells don't, and
+  don't take thousands separators or words for missing values.
   `--y-max 5m` and `--y-max 12K` set the panel of durations and of sizes,
   with no warning when the chart has one, and the warning for a range
   that matches no panel, saying how they were read, when it doesn't.
 - **Text that stays text,** in the same table, in columns of their own:
   `1,2,3`, `05:23`, `1h, 30m`, `5m ago`, `+1s`, `1s -5s`, `1min -59sec`,
-  `1.2kB / 648B`, `45%` beside `0.5`, `yes` beside `maybe`, `5mi`, a
-  column of only `1960s` and `2000s`, a column of only `unavailable`, and
-  RFC 2822 dates and `01/02/2026`, until a later RFC reads them. Read, by
-  contrast: `-1min -59sec`, ` 1` beside `2`, and `yes`, `on` and `128Mi`,
-  with no warning.
+  `1.2kB / 648B`, `45%` beside `0.5`, `5mi`, a column of only
+  `unavailable`, and RFC 2822 dates and `01/02/2026`, until a later RFC
+  reads them. The [less common formats](#less-common-formats) are rows
+  here too, as they're read today, until each one's commit changes its row.
+  Read, by contrast: `-1min -59sec`, ` 1` beside `2`, and `128Mi`, with no
+  warning.
 - **Values with more than one likely meaning:** each in the table of
   [them](#values-with-more-than-one-likely-meaning), in a column alone,
-  which warns once, and, where the table says a value can settle it,
-  beside one that does, which doesn't warn:
-  `5m` beside `45s`, `10:30:00` beside `1-02:03:04` and beside `25:00:00`,
-  `12K` beside `1.5GB`, and `7B` beside `1.2kB`. Also `350M` beside `7B`
-  as 350 million, `2G` beside `7B` and `70B` as malformed, `5m` and `10m`
-  beside `2` as minutes, with `2` malformed, and `5m` beside `12K` and
-  `2K` as sizes, with `5m` malformed,
-  `512` beside `1.5M` as bytes, from every input, `05:23` beside
-  `01:02:03` as minutes and seconds, `1-25:00:00` as text, `1,234` beside
-  `1,5` as 1.234 and alone as 1234, `1,5` and `2,25` alone with no
-  warning, `1,5` beside `1,234,567` and `2,345,678` as malformed, and
-  beside `1,234,567` alone as text, `1960s` beside `45s` and
-  `1800s` beside `600s` as seconds, a column of only `0B` as bytes, `Mb`
-  with the warning but `mb` without, and `1,234Mb` beside `1,5Mb`, which
-  gets one warning. Each warning's fix but ISO 8601's, run in Nushell on
-  a column that also holds gaps, nulls, numbers, spaces around values
-  and values the warning isn't about, gives the other reading of those
-  it's about, keeping every digit, as of `1.001K` and `101Mb`, and
-  changes nothing else.
+  which warns once, and beside a value that settles it, which doesn't warn:
+  `5m` beside `45s`, `10:30:00` beside `25:00:00`, and `12K` beside
+  `1.5GB`. Also `5m` and `10m` beside `2` as minutes, with `2` malformed;
+  `5m` beside `12K` and `2K` as sizes, with `5m` malformed; and `512`
+  beside `1.5M` as bytes, from every input. Each flag a warning gives,
+  run on the same column, gives the reading the warning says and stops the
+  warning, and does on any one row whose value fits; only
+  `--type at=datetime` brings one of its own, about today's date. `1,234`
+  beside `1,5` warns, and the Nushell line it gives, run in
+  `tests/nushell.nu`, stops that.
+- **`--type`:** each type with values it reads, from every input;
+  `12.5k`, `12K`, `5m`, `21.5 °C` and `45%` as `number`; `5m` beside
+  `3s` as `number`, which fails, since neither text is in more than half;
+  `0.5` beside `45%` as `percent`, which is 0.5%, and `512` beside `1.5GB`
+  as `filesize`, which is 512 bytes; `1.5GB` as `number`, which is 1.5;
+  times of day as `datetime`, with the warning, and past midnight with the
+  newest row last and first; a unit with
+  bare numbers and with values that have their own; values that don't fit, as
+  gaps with the warning, and none that fit, which fails; a span's bad end,
+  which is left out, beside an empty one, which is still running;
+  `took_ms=number`, which isn't a span's length; each mistake in the flag; a
+  name with spaces, commas between columns, and a `=` in a name; a Nushell
+  list and a column Nushell typed, in `tests/nushell.nu`; with
+  `--no-detect-types`; and `--type day=datetime` where `--x day` alone
+  fails.
 - **Misreads we accept** are cases too, so a change to them shows:
   `80,443` as a number, `100mb`, which may be megabits, as megabytes, and
   `du -h`'s binary `1.5G` as 1.5 GB.
@@ -895,8 +1002,8 @@ rely on these rules:
   `[21.5, "unavailable"]` as a number with a gap; typed JSON with each
   declared type; and Nushell end to end, in `tests/nushell.nu`, with each
   of its types, including the sizes and bools missing today, durations
-  beside `unavailable` under a name such as `elapsed_ms`, and
-  `--no-detect-types`.
+  beside `unavailable` under a name such as `elapsed_ms`, `[2sec, 150]` as
+  mixed, and `--no-detect-types`.
 - **Round trips through Nushell:** a Nushell table with each kind Nushell
   has but datetimes, written with `to csv` under Nushell's default
   settings, gives the same kinds, units and roles in `--explain` as the
@@ -911,12 +1018,12 @@ rely on these rules:
   in nanoseconds a nanosecond apart across a microsecond.
 - **Against other readers:** a test runs the dev shell's `nu` on a batch
   of the random values in Nushell's formats, three-part clock text
-  without days and bare suffixes included, which must read as
+  and bare suffixes included, which must read as
   `into duration` and `into filesize` read them, to within Nushell's
   rounding of floats, except negative durations of more than one part,
-  which Nushell reads wrongly, `B` without a space, which this RFC
-  reads as billions, and a lowercase `m`, which Nushell reads as
-  megabytes and this RFC as minutes. In the formats jiff reads, they must read
+  which Nushell reads wrongly, `B` without a space, which this RFC leaves
+  as text, and a lowercase `m`, which Nushell reads as megabytes and this
+  RFC as minutes. In the formats jiff reads, they must read
   as jiff reads them, except where this RFC differs from jiff on purpose.
 - **Real files:** a few public or synthetic files in `tests/fixtures`, as
   DuckDB keeps, such as a Home Assistant history with `unavailable`, an
@@ -967,28 +1074,37 @@ rely on these rules:
 
 ### Delivery
 
-This builds on the options RFC's parser, so it starts once that's merged.
-It comes in three pull requests, in this order, each in commits that pass
-`tools/check.nu`, with a GPT review of each:
+This builds on the options RFC's parser, and on the module that picks
+columns, which the [picking RFC](../2026-12-22-picking-columns/README.md)
+proposes to build first. So it starts once both are merged. It comes in five
+pull requests, in this order, each in commits that pass `tools/check.nu`,
+with a GPT review of each:
 
-1. **Tests, malformed data and names:** first the table of cases, from
-   each input, with what `render` reads today, and the dataframe tests, so
-   each later commit changes rows of the table. Then malformed values in
-   today's kinds, with words for missing values, so that `NA` among
-   numbers is a gap rather than malformed, and spaces around values; the
-   warnings for short CSV rows and short negative lengths; and the line or
-   row in each message, which means the readers keep each row's line. Then
-   names in every chart: the rule, Unix times, titles, the new axis units,
-   the range warning, `--no-detect-types` and dataframes, with the warning
-   for names that end in `min`, `h` or `hr`.
-2. **Text:** ISO 8601 durations first, then Nushell's, Go's, words and
-   clock text, each with its round trips and comparisons with other
-   readers; then sizes, bare suffixes and counts, percents, thousands
-   separators and decimal commas, and `yes` and `no`. Each kind is checked
-   for malformed values, and each value with more than one likely meaning
-   gets its warning, as it's added.
-3. **Offsets and ticks:** offsets in timelines and flame charts, and ticks
+1. **`--type`:** first the table of cases, from each input, with what
+   `render` reads today, and the dataframe tests, so each later commit
+   changes rows of the table. Then the flag, so that later warnings can name
+   it. It has every type but two: `percent` comes with percents in the third
+   pull request, and `bits` with `100Mb` in the fifth. It reads durations
+   and sizes with the options RFC's parser as it is, and later formats as
+   they're added. The readers keep each row's line, for the warning about
+   values that don't fit; spans don't read a unit from the name of a column
+   the flag gives a type; and the Nushell module declares a column's type
+   from its values that aren't text.
+2. **Malformed data and names:** malformed values in today's kinds, with
+   words for missing values, so that `NA` among numbers is a gap rather than
+   malformed, and spaces around values; and the warnings for short CSV rows
+   and short negative lengths. Then names in every chart: the rule,
+   Unix times, titles, the new axis units, the range warning,
+   `--no-detect-types` and dataframes, with the warning for names that end
+   in `min`, `h` or `hr`.
+3. **Formats:** durations in ISO 8601, Go's and Nushell's formats, words and
+   clock text, each with its round trips and comparisons with other readers;
+   then sizes and bare suffixes, percents and thousands separators. Each
+   value with more than one likely meaning gets its warning as it's added.
+4. **Offsets and ticks:** offsets in timelines and flame charts, and ticks
    below a second.
+5. **[Less common formats](#less-common-formats),** with a commit for each
+   one we have real data for.
 
 Each pull request updates `--help`, the skill and the docs for what it
 changes.
@@ -1002,24 +1118,24 @@ changes.
   find those that read two ways, and a decision on how such a column
   warns. The principles now lean towards reading the likeliest order with
   a warning, as this RFC reads `5m`, rather than failing. DuckDB, which
-  settles the order from the data, is the model to start from.
+  settles the order from the data, is the model to start from. `--type`
+  could then take an order, such as `dmy`.
+- **CSV separated by `;`,** as spreadsheets write it where the decimal point
+  is a comma. Decimal commas are of little use before it.
 - **Fuzzing the parser,** parsing, writing and parsing again, as jiff does,
   if the property tests miss cases.
 - **Kubernetes's CPU quantities,** such as `250m`, which this RFC reads as
-  minutes, with a warning: a column named like `cpu` could read them as
-  thousandths of a core instead.
+  minutes, with a warning, and `--type cpu=number` as 250: a column named
+  like `cpu` could read them as thousandths of a core instead.
 - **Months and years in words,** such as `3 months`, read as ISO 8601's
-  are, with the same warning.
+  would be.
 - **Prometheus names that end in `_total` or `_sum`,** such as
   `node_cpu_seconds_total`, whose unit is the word before.
-- **A flag giving numbers' unit,** such as `--time-unit us` for Chrome's
-  `ts` and `dur`, when renaming is awkward.
 - **Chrome's begin and end events,** `B` and `E`, paired into spans.
 - **Percents named so,** such as `cpu_pct`, whose values may run from 0 to
-  1 or from 0 to 100.
+  1 or from 0 to 100. For now, `--type cpu_pct=percent` reads the second.
 - **Offset axes labeled from the first start,** when the origin is
   arbitrary, as in Chrome's traces.
-- **More bool words,** if real data asks for them.
 
 ## Alternatives
 
@@ -1036,6 +1152,24 @@ changes.
 - **A `-` only before the first part,** as Go and jiff read it:
   `-1min -59sec`, as Nushell 0.118's `into string` writes it, would stay
   text, so newer Nushell's CSV wouldn't read back.
+- **Correcting a column only by renaming or rewriting it,** as this RFC first
+  said, in place of `--type`: no new flag, but the warnings gave long
+  Nushell lines, none of them of use in bash, and a column named by chance,
+  such as `temp_min`, had to be renamed to be drawn right.
+- **The type beside the column, in the flags that name columns,** as in
+  Altair's `x='name:Q'`: shorter when a flag already names the column, but
+  most commands name none, and a `:` is common in names.
+- **A flag for each question,** such as `--time-unit` for Unix times and
+  `--no-units` for names: more flags to know, each for the whole table.
+- **`--type` failing on a value that doesn't fit,** as DuckDB, pandas and
+  polars do: a user who gives a type may want to know at once that it's
+  wrong. But the warning says so too, and with a failure, drawing a column
+  with one bad value would need a second flag or a cleanup.
+- **`percent` and `filesize` reading bare numbers only when no value has a
+  unit,** since `0.5` beside `45%` may be a fraction. But then the same
+  `0.5` would be a gap or a percent, depending on the rows drawn.
+- **All formats at once,** with the less common ones among the rest: the
+  largest pull request would hold formats nobody has asked for.
 - **Keeping values with more than one likely meaning as text,** such as
   `5m`, `12K` and `10:30:00`: nothing would be misread, but nothing would
   draw either, and the principles prefer a guess that says how to correct
@@ -1043,30 +1177,24 @@ changes.
 - **Warning about every such value,** even when the column settles it:
   a column of timeouts written by hand, as Go and Prometheus read them,
   would warn whenever one is a whole number of minutes, though beside
-  `45s`, `5m` can't be meters.
+  `45s`, `5m` can't be meters. A script that draws only some of the rows
+  can settle it with the warning's flag.
 - **Bare suffixes as binary sizes,** as GNU's `ls -h` and `du -h` write
   them: their sizes would read exactly, but Nushell reads them as decimal,
   as GNU's `--si` writes them.
 - **Bare suffixes as counts,** as in `12.5k` views: as common, and either
   reading draws the same shape, but Nushell reads them as sizes, and the
-  warning's fix makes them counts in one line.
+  warning's flag makes them counts.
 - **`7B` as bytes,** as Nushell reads it: the sizes of language models,
   and `1.2B`, would read as a few bytes.
 - **Reading `Mb` as megabits,** as its `b` says: Nushell and the options
-  RFC's flags read it as megabytes.
-- **Warning about every size spelled with a lowercase `b`,** such as `mb`
-  and `kb`: those are more often bytes in lowercase, as Elasticsearch
-  writes `5.1kb`, so the warning would be noise.
+  RFC's flags read it as megabytes. Warning about `mb` and `kb` too would
+  be noise, since those are more often bytes, as in Elasticsearch's `5.1kb`.
 - **Clock text as times of day,** as DuckDB reads `10:30:00`: `render`
   has no time-of-day kind, and the durations `ps`, Slurm and Kusto write
   would stay text.
 - **Two parts alone, such as `05:23`, as minutes and seconds:** a column
   of them may as well be times of day, and nothing in it would say which.
-- **Decimal commas only with a flag,** as pandas, polars and DuckDB read
-  them: a value such as `1,5` can't hold a thousands separator, so a flag
-  would only be one more thing to know.
-- **Reading `1960s` as seconds,** in a column of only decades: they're
-  more likely eras than timings.
 - **`mi` in any case as MiB,** as Nushell reads it: `5mi` is also 5 miles.
 - **Reading only empty cells as missing,** as polars and DuckDB do: one
   `unavailable` would be malformed, so a sensor's column would be left out
@@ -1130,7 +1258,7 @@ changes.
   with a warning, as the principles usually ask: the rest of the column
   would draw. But the flag asks for that column, it fails today, and
   DuckDB, pandas and polars fail too when given a column's type. The error
-  names the values, so the cleanup is quick.
+  gives the `--type` that draws the rest.
 - **Failing on short rows,** as DuckDB does: it would block rows that only
   leave off empty fields at the end.
 - **Reading short rows as gaps without a word,** as pandas and polars do:
@@ -1156,10 +1284,15 @@ changes.
   change.
 - **Names that end in a unit by chance are misread,** in every chart now,
   not only in spans: `temp_min` as minutes, and `bbox_h` and `avg_hr` as
-  hours, with a warning that says how to rename them; and `hour_of_day` as
+  hours, with a warning that gives the flag to fix it; and `hour_of_day` as
   days, `ops_s` as seconds, and `sales_us`, for sales in the United
-  States, as microseconds, without one. They must be renamed. `took_min`
-  and `took_h`, read rightly, warn too.
+  States, as microseconds, without one. `took_min` and `took_h`, read
+  rightly, warn too.
+- **How a value reads, and whether it warns, can depend on the rows
+  drawn:** `5m` warns only with nothing like `45s` beside it, and `1,234` is
+  1.234 only beside the likes of `1,5`. `--type` settles all but the commas,
+  which need a line of Nushell. Missing values and ones that don't fit still
+  warn, but only when the rows drawn have some.
 - **Unix times' names misread both ways:** a column that counts from an
   arbitrary start but is named like a time, such as Chrome's `ts` renamed
   `ts_us`, or a minimum or a part of a time, such as `ts_min` or
@@ -1181,15 +1314,18 @@ changes.
   named `took_ms`, becomes a duration.
 - **Text read as a kind by mistake, without a word:** lists of ports such
   as `80,443` as a number; `100mb`, if it's megabits, as megabytes; and
-  `1,500` as 1,500 in a locale that writes 1.5 that way, unless other
-  values, such as `1,5`, show that the column's commas are decimal points.
+  `1,500` as 1,500 in a locale that writes 1.5 that way.
   `KB` and `kb` mean 1000 bytes, where Windows and
   JEDEC take `KB` as 1024, and Linux's `/proc` takes `kB` as 1024.
 - **Some guesses are wrong, with a warning:** meters and millicores read
-  as minutes, counts as sizes, sizes in bytes such as `648B` as billions,
-  and times of day as durations since midnight, until the user runs the
-  warning's fix. `du -h`'s binary `1.5G` reads as 1.5 GB, 7% small, with
-  a warning that it may be a count, but none that it may be binary.
+  as minutes, counts as sizes, and times of day as durations since
+  midnight, until the user adds the warning's flag. `du -h`'s binary
+  `1.5G` reads as 1.5 GB, 7% small, with a warning that it may be a count,
+  but none that it may be binary.
+- **One more flag on every chart,** with a small list of types to learn, and
+  a name that could be taken for the type of chart. The warnings print it in
+  full, so most users copy it.
+- **Five pull requests, after two others,** before everything here works.
 - **Charts of Nushell values and ISO dates change a little:** durations
   under a millisecond are labeled in `µs` or `ns`, those from 2 days in
   `day`, and axes of a few seconds may tick below a second.
@@ -1204,8 +1340,7 @@ changes.
 - **Missing values warn,** so a chart of a sensor that drops out often
   carries a warning.
 - **More to try for each cell,** though a column stops trying a kind once
-  half its values don't fit, and some columns are read twice, when a value
-  such as `1,5` or `7B` changes how the others read.
+  half its values don't fit.
 - **New dependencies for tests:** the polars plugin in the dev shell, and
   proptest.
 - **One unit table for flags, cells and names,** larger than the options
@@ -1331,3 +1466,18 @@ that isn't likely to be any kind, such as `5m ago`, still stays text.
 reading the likeliest order with a warning rather than failing. Both
 changes go in the pull requests above: the names' warning in the first,
 the values in the second.
+
+**`--type`, and less common formats last, decided 2026-12-22.** A warning
+that says how to correct a guess needs a fix that works in one step, in bash
+as in Nushell. And several formats added above are ones we've seen in few
+real tables, or in none.
+
+| Subject | As decided above | Now |
+|---|---|---|
+| Correcting how a column is read | A Nushell line that rewrites it, or `rename` | `--type`, a flag on every chart. Values that don't fit are gaps, with a warning, and rows that need them are left out |
+| Messages about malformed values | Suggest a Nushell cleanup | Give `--type`, which draws the rest |
+| Days in clock text, and clock text of two parts; ISO 8601 years, months and comma fractions; decades; `7B`; `100Mb`; decimal commas; `yes`, `no`, `on` and `off` | In the pull request with the other formats | In [one of their own](#less-common-formats), last, each only with a real example. Until then they stay text, apart from decades, which read as seconds |
+| Warnings about another likely meaning | Give the fix for a wrong guess | Also give the flag that keeps the guess, so that a script gets the same reading, with no warning, from any rows it draws |
+| Times of day | Durations, with a warning that gives a Nushell line for datetimes | The warning gives `--type at=datetime`, which draws them on today's date, with a warning that says so |
+| `1,234` beside `1,5` | 1.234, with a warning | The same. The warning gives a Nushell line, and a flag that settles it for any rows is in [ideas.md](../../ideas.md#inputs) |
+| Pull requests | Three | Five, after the [picking RFC's](../2026-12-22-picking-columns/README.md): `--type`; malformed data and names; formats; offsets and ticks; less common formats |
