@@ -179,6 +179,21 @@ pub(crate) fn plan(
             .filter(|v| v.is_none())
             .count()
     });
+    // Whether a row has both an x and a value: a point to draw. A chart
+    // with none fails, saying what left them out.
+    let rows = table.rows;
+    let has_point = |cols: &[TypedColumn]| {
+        (0..rows).any(|r| {
+            roles.x.is_none_or(|i| cols[i].values[r].is_some())
+                && roles.y.iter().any(|&j| cols[j].values[r].is_some())
+        })
+    };
+    let had_point = has_point(&table.columns);
+    let had_value = (roles.y.iter()).any(|&j| table.columns[j].values.iter().any(Option::is_some));
+    let had_above_0 = roles.y.iter().any(|&j| {
+        let c = &table.columns[j];
+        c.kind != Kind::Bool && c.values.iter().flatten().any(|&v| v > 0.0)
+    });
     // Values a log scale can't show are left out first, so they don't take
     // the place of ones it can, and are counted once: the rows left out of
     // each column.
@@ -199,56 +214,55 @@ pub(crate) fn plan(
             table.columns[j].leave_out(&rows);
         }
     }
+    if !has_point(&table.columns) {
+        let cols = &table.columns;
+        let names = or_list(roles.y.iter().map(|&j| cols[j].name.as_str()));
+        let message = match (had_point, x_log, roles.x) {
+            (true, Some(i), _) if cols[i].values.iter().all(Option::is_none) => {
+                format!(
+                    "--x-log leaves nothing to draw: no {} is above 0",
+                    cols[i].name
+                )
+            }
+            (true, Some(i), _) => format!(
+                "--x-log leaves nothing to draw: no row with {} above 0 has a value",
+                cols[i].name
+            ),
+            (_, _, Some(i)) if had_value => format!(
+                "nothing to draw: the rows with a value of {names} have no {}",
+                cols[i].name
+            ),
+            _ => format!("nothing to draw: no row has a value of {names}"),
+        };
+        return Err(Columns::new("linechart", cols).fail(message));
+    }
     if axes.y_log {
         for &i in &roles.y {
             if table.columns[i].kind != Kind::Bool {
                 log_left_out[i] = at_or_below_zero(&mut table.columns[i]);
             }
         }
-        // As with --x-log, a chart with nothing left to draw fails rather
-        // than draw axes with no lines.
-        let cols = &table.columns;
-        let left: Vec<&str> = roles
-            .y
-            .iter()
-            .filter(|&&i| !log_left_out[i].is_empty())
-            .map(|&i| cols[i].name.as_str())
-            .collect();
-        let drawn = roles
-            .y
-            .iter()
-            .any(|&i| cols[i].values.iter().any(Option::is_some));
-        if let Some((last, rest)) = left.split_last()
-            && !drawn
-            && x_log.is_none()
-        {
-            let names = if rest.is_empty() {
-                last.to_string()
-            } else {
-                format!("{} or {last}", rest.join(", "))
+        if !has_point(&table.columns) {
+            let cols = &table.columns;
+            let names = or_list(
+                (roles.y.iter())
+                    .filter(|&&j| cols[j].kind != Kind::Bool)
+                    .map(|&j| cols[j].name.as_str()),
+            );
+            // Values above 0 were left out with their rows.
+            let why = match roles.x {
+                Some(i) if had_above_0 && x_log.is_some() => format!(
+                    "no row with {} above 0 has a value of {names} above 0",
+                    cols[i].name
+                ),
+                Some(i) if had_above_0 => format!(
+                    "the rows with a value of {names} above 0 have no {}",
+                    cols[i].name
+                ),
+                _ => format!("no value of {names} is above 0"),
             };
-            return Err(Columns::new("linechart", cols).fail(format!(
-                "--y-log leaves nothing to draw: no value of {names} is above 0"
-            )));
-        }
-    }
-    if let Some(i) = x_log {
-        let x = &table.columns[i];
-        let point = |r: usize| {
-            roles
-                .y
-                .iter()
-                .any(|&j| table.columns[j].values[r].is_some())
-        };
-        if !(0..table.rows).any(|r| x.values[r].is_some() && point(r)) {
-            let why = if x.values.iter().all(Option::is_none) {
-                format!("no {} is above 0", x.name)
-            } else {
-                let above = if axes.y_log { " above 0" } else { "" };
-                format!("no row with {} above 0 has a value{above}", x.name)
-            };
-            return Err(Columns::new("linechart", &table.columns)
-                .fail(format!("--x-log leaves nothing to draw: {why}")));
+            return Err(Columns::new("linechart", cols)
+                .fail(format!("--y-log leaves nothing to draw: {why}")));
         }
     }
     let cols = &table.columns;
@@ -531,6 +545,15 @@ fn at_or_below_zero(c: &mut TypedColumn) -> Vec<usize> {
         .collect();
     c.leave_out(&rows);
     rows
+}
+
+/// Names as `a`, `a or b`, or `a, b or c`.
+fn or_list<'a>(names: impl Iterator<Item = &'a str>) -> String {
+    let names: Vec<&str> = names.collect();
+    match names.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+        _ => names.concat(),
+    }
 }
 
 /// The x column a log scale can be drawn for: one of numbers or durations.

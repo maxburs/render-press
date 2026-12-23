@@ -666,6 +666,21 @@ fn a_y_log_scale_with_nothing_above_0_fails() {
         fails("t,a,b,c\n1,0,-1,0\n2,,0,-2\n"),
         "--y-log leaves nothing to draw: no value of a, b or c is above 0"
     );
+    // A value above 0 in a row with no x has nothing to draw it at.
+    assert_eq!(
+        fails("t,a\n,5\n1,0\n2,-1\n"),
+        "--y-log leaves nothing to draw: the rows with a value of a above 0 have no t"
+    );
+    // With both scales log, the one that left the last points out is named.
+    let both = |csv: &str| plan_csv(csv, logs(&[], true, true)).unwrap_err().message;
+    assert_eq!(
+        both("x,a\n1,0\n2,-1\n"),
+        "--y-log leaves nothing to draw: no value of a is above 0"
+    );
+    assert_eq!(
+        both("x,a\n0,5\n1,-1\n"),
+        "--y-log leaves nothing to draw: no row with x above 0 has a value of a above 0"
+    );
     // A bool's panel isn't a log scale, so it still has something to draw.
     let request = Request::Linechart(linechart::Flags {
         y: ["a", "up"].map(str::to_owned).to_vec(),
@@ -673,6 +688,19 @@ fn a_y_log_scale_with_nothing_above_0_fails() {
         ..Default::default()
     });
     assert!(plan_csv("t,a,up\n1,0,true\n", request).is_ok());
+}
+
+#[test]
+fn a_chart_with_no_row_to_draw_fails() {
+    // Its only value is in a row with no x, so there's nothing to draw it
+    // at, with or without a log scale.
+    let csv = "t,v\n2026-12-15,\n2026-12-16,\n,5\n";
+    for request in [linechart(None, &[], &[]), logs(&[], true, false)] {
+        assert_eq!(
+            plan_csv(csv, request).unwrap_err().message,
+            "nothing to draw: the rows with a value of v have no t"
+        );
+    }
 }
 
 #[test]

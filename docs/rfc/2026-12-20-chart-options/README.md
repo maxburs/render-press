@@ -356,11 +356,13 @@ a bare `0` works, empty titles, and long log durations labeled in seconds.
 - **A range set only by a bare `0` is checked against the kinds the chart
   has:** `--y-min 0 --y-max 0` fails on a chart of numbers, as 0 isn't below
   0, but draws a chart of only bools, which ranges don't set.
-- **`--y-log` fails when it leaves nothing to draw,** as `--x-log` does,
-  rather than drawing an empty panel from 1 to 10 under an x axis made up
-  for it. A panel with nothing above 0 still draws empty beside others that
-  have points. On a chart of only bools, `--y-log` warns that it matches no
-  panel.
+- **A line chart with nothing to draw fails, and says why,** rather than
+  drawing empty axes under an x axis made up for them. Without options,
+  that's a chart where no row has both an x and a value. `--y-log` and
+  `--x-log` fail the same way when they leave out the last points, and the
+  message names the one that did. A panel with nothing above 0 still draws
+  empty beside others that have points. On a chart of only bools, `--y-log`
+  warns that it matches no panel.
 - **Ticks get a finer step when a given end leaves fewer than two on the
   axis:** `--y-min 51 --y-max 99` on a short panel gets ticks at 60 and 80,
   where the step of 50 chosen for its height left none between those ends.
