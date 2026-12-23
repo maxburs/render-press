@@ -838,3 +838,13 @@ rule is unchanged. The skill now says to count by category alone when a
 breakdown isn't needed, such as counting readings per `entity_id`. The
 width limit is applied when drawing, not when saving a plan, so a saved
 plan can show more categories when redrawn wider.
+
+**Decided on 2026-12-23, while building:** a column of numbers with a few
+words, such as device IDs `1`, `2` and `A`, splits bars into series when it
+would split a line chart's lines, though the body takes only text, bools and
+columns named like a state. It does if it's named like an ID and its values
+repeat, or if it both tells apart all the rows that share a category and has
+no more different values than the busiest category has rows. Without it, a
+table with one row per day and device failed as if it weren't summarized.
+The bar and line charts share this rule's code. Other columns left out for
+bad values stay out, and the error's `--by` suggestion still skips them.

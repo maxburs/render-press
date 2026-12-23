@@ -192,7 +192,7 @@ fn value_axis(
     plan: &BarPlan,
     members: &[usize],
     range: (f64, f64),
-    count: usize,
+    mut count: usize,
     room: f64,
     category_limit: usize,
 ) -> (Scale, Vec<(f64, String)>) {
@@ -217,26 +217,71 @@ fn value_axis(
         None => Some((v, v)),
         Some((lo, hi)) => Some((v.min(lo), v.max(hi))),
     });
-    let (domain, ticks) = if log {
-        let (low, high) = axes::log_domain(extent, (min, max));
-        let low = if min.is_none() && extent.is_some_and(|(v, _)| v == low) {
-            (low / 10.0).max(f64::from_bits(1))
+    let whole = !log && values().chain(min).chain(max).all(|v| v.fract() == 0.0);
+    loop {
+        let (domain, mut ticks): (_, Vec<_>) = if log {
+            let (low, high) = axes::log_domain(extent, (min, max));
+            let low = if min.is_none() && extent.is_some_and(|(v, _)| v == low) {
+                (low / 10.0).max(f64::from_bits(1))
+            } else {
+                low
+            };
+            let ticks = axes::log_ticks(low, high, count);
+            let labels = axes::log_labels(&ticks, axes::log_units(m.kind), room, FONT);
+            (
+                (low, high),
+                ticks.into_iter().map(|t| t.0).zip(labels).collect(),
+            )
         } else {
-            low
+            let (low, high, step, ticks) = axes::y_axis(extent, (min, max), count, whole);
+            let labels = axes::number_labels(&ticks, step, room, FONT);
+            ((low, high), ticks.into_iter().zip(labels).collect())
         };
-        let ticks = axes::log_ticks(low, high, count);
-        let labels = axes::log_labels(&ticks, axes::log_units(m.kind), room, FONT);
-        (
-            (low, high),
-            ticks.into_iter().map(|t| t.0).zip(labels).collect(),
-        )
-    } else {
-        let whole = values().chain(min).chain(max).all(|v| v.fract() == 0.0);
-        let (low, high, step, ticks) = axes::y_axis(extent, (min, max), count, whole);
-        let labels = axes::number_labels(&ticks, step, room, FONT);
-        ((low, high), ticks.into_iter().zip(labels).collect())
-    };
-    (Scale { domain, range, log }, ticks)
+        let mut scale = Scale { domain, range, log };
+        if plan.direction == Direction::Vertical {
+            return (scale, ticks);
+        }
+
+        let pane = range.1 - range.0;
+        let gutter = (pane * 0.22).min(60.0);
+        let inset = (pane * 0.1).min(14.0);
+        scale.range.0 += if !log && domain.0 < 0.0 {
+            gutter
+        } else {
+            inset
+        };
+        scale.range.1 -= if log || domain.1 > 0.0 { gutter } else { inset };
+
+        // Fit whole sets of ticks after reserving space for bar values.
+        let bounds = |(tick, text): &(f64, String)| {
+            let at = scale.map(*tick);
+            let half = font::width(text, FONT) / 2.0;
+            (at - half, at + half)
+        };
+        let inside = |(left, right)| left >= range.0 && right <= range.1;
+        // An end tick, such as one at --y-min, can't move inward as the step
+        // grows, so it's left out when its label overflows the pane.
+        while ticks.len() > 1 && !inside(bounds(&ticks[0])) {
+            ticks.remove(0);
+        }
+        while ticks.len() > 1 && !inside(bounds(&ticks[ticks.len() - 1])) {
+            ticks.pop();
+        }
+        let mut last = range.0 - 4.0;
+        if ticks.iter().all(|tick| {
+            let (left, right) = bounds(tick);
+            let fits = inside((left, right)) && left >= last + 4.0;
+            last = right;
+            fits
+        }) {
+            return (scale, ticks);
+        }
+        if count <= 1 {
+            let single = ticks.drain(..).find(|tick| inside(bounds(tick)));
+            return (scale, single.into_iter().collect());
+        }
+        count -= 1;
+    }
 }
 
 fn horizontal(plan: &BarPlan, width: f64, mut top: f64, height: Height) -> Plot {
@@ -297,7 +342,7 @@ fn horizontal(plan: &BarPlan, width: f64, mut top: f64, height: Height) -> Plot 
             let l = left + p as f64 * (pane + PANEL_GAP);
             let r = l + pane;
             let room = (pane * 0.45).max(0.0);
-            let (mut scale, ticks) = value_axis(
+            let (scale, ticks) = value_axis(
                 plan,
                 members,
                 (l, r),
@@ -305,18 +350,6 @@ fn horizontal(plan: &BarPlan, width: f64, mut top: f64, height: Height) -> Plot 
                 room,
                 plan.groups.len(),
             );
-            let gutter = (pane * 0.22).min(60.0);
-            let tick_inset = (pane * 0.1).min(14.0);
-            scale.range.0 += if !scale.log && scale.domain.0 < 0.0 {
-                gutter
-            } else {
-                tick_inset
-            };
-            scale.range.1 -= if scale.log || scale.domain.1 > 0.0 {
-                gutter
-            } else {
-                tick_inset
-            };
             let name = title(plan, members);
             let title = fit(
                 &name,
@@ -459,6 +492,7 @@ fn vertical(
         }
     };
     let dates = plan.dates();
+    let text_categories = !dates && categories[0].1.position.is_none();
     let title = if dates && !cat_title.is_empty() {
         let low = categories
             .first()
@@ -510,30 +544,31 @@ fn vertical(
                         })
                     })
                     .collect()
-            } else if dates || categories[0].1.position.is_some() {
-                spaced_labels(&categories, scale, width, |i, _| i as f64 + 0.5)
+            } else if text_categories {
+                Vec::new()
             } else {
-                let room = (scale.range.1 - scale.range.0) / categories.len() as f64 - 2.0;
-                if room < font::width("M…", FONT) {
-                    return Vec::new();
-                }
-                categories
-                    .iter()
-                    .enumerate()
-                    .map(|(i, (_, c))| {
-                        (
-                            i as f64 + 0.5,
-                            Label::new(&c.label, (0.0, 0.0), Anchor::Top, FONT, room).text,
-                        )
-                    })
-                    .collect()
+                spaced_labels(&categories, scale, width, |i, _| i as f64 + 0.5)
             }
         },
     );
-    if !dates && categories[0].1.position.is_none() && axis.ticks.is_empty() {
-        notes.push("category labels do not fit; use render barchart to read them".to_owned());
-    }
     let slot_size = (axis.x.range.1 - axis.x.range.0) * grid_step / (domain.1 - domain.0);
+    if text_categories {
+        let room = slot_size - 2.0;
+        if room < font::width("M…", FONT) {
+            notes.push("category labels do not fit; use render barchart to read them".to_owned());
+        } else {
+            // These labels have their own slots, so the axis must not thin them.
+            axis.ticks = categories
+                .iter()
+                .enumerate()
+                .map(|(i, (_, c))| {
+                    let tick = i as f64 + 0.5;
+                    let at = (axis.x.map(tick), axis.bottom + TICK);
+                    (tick, Label::new(&c.label, at, Anchor::Top, FONT, room))
+                })
+                .collect();
+        }
+    }
     let slots = categories
         .drain(..)
         .enumerate()
@@ -663,27 +698,19 @@ impl Plot {
                 0.0_f64.clamp(panel.scale.domain.0, panel.scale.domain.1)
             };
             let baseline = panel.scale.map(baseline);
-            let mut last = area.left - 4.0;
             let mut last_y = area.bottom + ROW;
             for (tick, text) in &panel.ticks {
                 let at = panel.scale.map(*tick);
                 if horizontal {
                     c.line((at, area.top), (at, area.bottom), colors.grid, 1.0);
-                    let label = Label::new(
+                    Label::new(
                         text,
                         (at, area.bottom + TICK),
                         Anchor::Top,
                         FONT,
                         f64::INFINITY,
-                    );
-                    let bounds = label.bounds();
-                    if bounds.left >= last + 4.0
-                        && bounds.right <= area.right
-                        && bounds.left >= area.left
-                    {
-                        last = bounds.right;
-                        label.paint(c, colors.text);
-                    }
+                    )
+                    .paint(c, colors.text);
                 } else {
                     c.line((area.left, at), (area.right, at), colors.grid, 1.0);
                     let label = Label::new(
