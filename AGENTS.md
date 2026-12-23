@@ -34,7 +34,9 @@ unless the user asks you to.
 - **Check proposals against the principles.** Read
   [docs/principles.md](docs/principles.md) before writing an RFC or a pull
   request that changes what `render` does. If your proposal departs from a
-  principle, explain why in the RFC or pull request.
+  principle, explain why in the RFC or pull request. Before changing a
+  principle, or telling other chats about it, show the user which accepted
+  decisions it affects.
 - **Work goes from idea to RFC to backlog to pull request.**
   - *Idea:* anything we might build goes in [docs/ideas.md](docs/ideas.md).
   - *RFC:* decides whether and how to build it. Small changes don't need one,
@@ -51,11 +53,11 @@ unless the user asks you to.
   open at the same time don't conflict over it.
 - **RFCs are where decisions happen.** Write one for an inflection point, such
   as architecture, user-facing behavior or a new dependency, not for routine
-  changes. Status is one of proposed, accepted, rejected, or superseded by a
-  newer RFC. For now RFCs are discussed in chat, not in pull requests. Never
-  accept or reject one yourself: that's for the user. Then write the outcome
-  into the RFC and update its status. Accepted RFCs are the record of what was
-  decided.
+  changes. Cover only what the next few pull requests build. If several RFCs
+  need the same decision, make it in its own RFC first. Status is one of
+  proposed, accepted, rejected, or superseded by a newer RFC. For now RFCs are
+  discussed in chat, not in pull requests, and only the user accepts or rejects
+  one. Then write the outcome into it and update its status.
 - **Keep the indexes current.** Add each new RFC and research folder at the top
   of its table in [docs/README.md](docs/README.md), newest first, and update its
   status there when it's decided. Update the status in [README.md](README.md)
