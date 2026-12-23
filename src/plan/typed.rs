@@ -41,11 +41,6 @@ impl Kind {
             Kind::Mixed => "mixed",
         }
     }
-
-    /// Numbers, durations and file sizes: values that can be plotted.
-    pub(crate) fn is_measure(self) -> bool {
-        matches!(self, Kind::Number | Kind::Duration | Kind::Filesize)
-    }
 }
 
 /// A column after type detection, with its cells as read.
@@ -90,6 +85,11 @@ impl TypedColumn {
     /// Every row's value of a string column is different.
     pub(crate) fn unique(&self) -> bool {
         self.distinct == self.present
+    }
+
+    /// No value is below the one before it, passing over empty cells.
+    pub(crate) fn is_sorted(&self) -> bool {
+        self.values.iter().flatten().is_sorted()
     }
 }
 

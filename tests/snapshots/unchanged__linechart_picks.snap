@@ -2174,18 +2174,85 @@ step,status
 2,500
 3,200
 --- render linechart --plan --by status
-exit: 1
+exit: 0
 --- stdout
+{
+  "summary": "x=row, y=step, by=status, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "row"
+    },
+    "y": [
+      {"column":"step","kind":"number","unit":null}
+    ],
+    "by": ["status"],
+    "columns": [
+      {"column":"step","kind":"number","converted":true,"use":"y"},
+      {"column":"status","kind":"number","converted":true,"use":"by"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":"200","measure":0,"segments":[[[0.0,1.0],[2.0,3.0]]],"dots":[]},
+      {"series":"500","measure":0,"segments":[[[1.0,2.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
 --- stderr
-render linechart: nothing to plot: no number, duration or file-size column; use --y
-help: columns: step (number), status (number)
 
 --- render linechart --explain --by status
-exit: 1
+exit: 0
 --- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "row",
+  "y": "step",
+  "by": "status",
+  "x_kind": "row number",
+  "units": "",
+  "types": "step: number, status: number",
+  "converted": "step, status",
+  "ignored": "",
+  "panels": "step",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "series": "200",
+      "y": "step",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "series": "500",
+      "y": "step",
+      "points": 1,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
 --- stderr
-render linechart: nothing to plot: no number, duration or file-size column; use --y
-help: columns: step (number), status (number)
 
 === --by: a number, beside two measures
 step,status,v
@@ -2284,39 +2351,38 @@ step,status,up
 exit: 0
 --- stdout
 {
-  "summary": "x=step, y=up, by=status, 3 rows",
+  "summary": "x=row, y=step, by=status, 3 rows",
   "warnings": [],
-  "info": [],
+  "info": ["ignored: up"],
   "plan": {
     "chart": "linechart",
     "rows": 3,
     "rows_without_x": 0,
     "x": {
-      "kind": "number",
-      "column": "step"
+      "kind": "row"
     },
     "y": [
-      {"column":"up","kind":"bool","unit":null}
+      {"column":"step","kind":"number","unit":null}
     ],
     "by": ["status"],
     "columns": [
-      {"column":"step","kind":"number","converted":true,"use":"x"},
+      {"column":"step","kind":"number","converted":true,"use":"y"},
       {"column":"status","kind":"number","converted":true,"use":"by"},
-      {"column":"up","kind":"bool","converted":true,"use":"y"}
+      {"column":"up","kind":"bool","converted":true,"use":{"ignored":"a bool beside measures"}}
     ],
     "panels": [
       [0]
     ],
     "lines": [
-      {"series":"200","measure":0,"segments":[[[1.0,1.0],[3.0,1.0]]],"dots":[]},
-      {"series":"500","measure":0,"segments":[[[2.0,0.0]]],"dots":[]}
+      {"series":"200","measure":0,"segments":[[[0.0,1.0],[2.0,3.0]]],"dots":[]},
+      {"series":"500","measure":0,"segments":[[[1.0,2.0]]],"dots":[]}
     ],
     "left_out": [],
     "y_left_out": [],
     "spacing": {
       "spacing": "unchecked"
     },
-    "steps": true
+    "steps": false
   }
 }
 --- stderr
@@ -2327,30 +2393,30 @@ exit: 0
 {
   "chart": "linechart",
   "rows": 3,
-  "x": "step",
-  "y": "up",
+  "x": "row",
+  "y": "step",
   "by": "status",
-  "x_kind": "number",
+  "x_kind": "row number",
   "units": "",
   "types": "step: number, status: number, up: bool",
   "converted": "step, status, up",
-  "ignored": "",
-  "panels": "up",
+  "ignored": "up (a bool beside measures)",
+  "panels": "step",
   "spacing": "not checked",
   "gaps": 0,
-  "drawn_as": "steps",
+  "drawn_as": "lines",
   "rows_without_x": 0,
   "lines": [
     {
       "series": "200",
-      "y": "up",
+      "y": "step",
       "points": 2,
       "segments": 1,
       "dots": 0
     },
     {
       "series": "500",
-      "y": "up",
+      "y": "step",
       "points": 1,
       "segments": 1,
       "dots": 0
@@ -2359,7 +2425,7 @@ exit: 0
   "left_out": "",
   "y_left_out": "",
   "warnings": [],
-  "info": []
+  "info": ["ignored: up"]
 }
 --- stderr
 
@@ -2372,7 +2438,7 @@ step,status,up
 exit: 0
 --- stdout
 {
-  "summary": "x=step, y=up, by=status, 3 rows",
+  "summary": "x=row, y=up, by=status, 3 rows",
   "warnings": [],
   "info": [],
   "plan": {
@@ -2380,15 +2446,14 @@ exit: 0
     "rows": 3,
     "rows_without_x": 0,
     "x": {
-      "kind": "number",
-      "column": "step"
+      "kind": "row"
     },
     "y": [
       {"column":"up","kind":"bool","unit":null}
     ],
     "by": ["status"],
     "columns": [
-      {"column":"step","kind":"number","converted":true,"use":"x"},
+      {"column":"step","kind":"number","converted":true,"use":{"ignored":"not needed"}},
       {"column":"status","kind":"number","converted":true,"use":"by"},
       {"column":"up","kind":"bool","converted":true,"use":"y"}
     ],
@@ -2396,8 +2461,8 @@ exit: 0
       [0]
     ],
     "lines": [
-      {"series":"200","measure":0,"segments":[[[1.0,1.0],[3.0,1.0]]],"dots":[]},
-      {"series":"500","measure":0,"segments":[[[2.0,0.0]]],"dots":[]}
+      {"series":"200","measure":0,"segments":[[[0.0,1.0],[2.0,1.0]]],"dots":[]},
+      {"series":"500","measure":0,"segments":[[[1.0,0.0]]],"dots":[]}
     ],
     "left_out": [],
     "y_left_out": [],
@@ -2415,14 +2480,14 @@ exit: 0
 {
   "chart": "linechart",
   "rows": 3,
-  "x": "step",
+  "x": "row",
   "y": "up",
   "by": "status",
-  "x_kind": "number",
+  "x_kind": "row number",
   "units": "",
   "types": "step: number, status: number, up: bool",
   "converted": "step, status, up",
-  "ignored": "",
+  "ignored": "step (not needed)",
   "panels": "up",
   "spacing": "not checked",
   "gaps": 0,

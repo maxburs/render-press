@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 use crate::charts::Report;
 use crate::charts::common::ChartOptions;
 use crate::charts::linechart::options::{Axes, ends_in_own_units, ends_in_unit};
-use crate::plan::columns::Columns;
+use crate::plan::pick::{Flag, MEASURES, NOT_NEEDED, Picked, Picker, Rule};
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::times::{DAY_MS, time_format, zone_name};
 use crate::plan::typed::{Kind, TypedColumn, TypedTable, label};
@@ -203,7 +203,7 @@ pub(crate) fn plan(
     // each column.
     let mut log_left_out: Vec<Vec<usize>> = vec![Vec::new(); table.columns.len()];
     let x_log = if axes.x_log {
-        let i = log_x(&table.columns, roles.x)?;
+        let i = log_x(&roles, &table.columns)?;
         log_left_out[i] = at_or_below_zero(&mut table.columns[i]);
         Some(i)
     } else {
@@ -238,7 +238,7 @@ pub(crate) fn plan(
             ),
             _ => format!("nothing to draw: no row has a value of {names}"),
         };
-        return Err(Columns::new("linechart", cols).fail(message));
+        return Err(roles.picked.fail(message));
     }
     if axes.y_log {
         for &i in &roles.y {
@@ -265,12 +265,16 @@ pub(crate) fn plan(
                 ),
                 _ => format!("no value of {names} is above 0"),
             };
-            return Err(Columns::new("linechart", cols)
+            return Err(roles
+                .picked
                 .fail(format!("--y-log leaves nothing to draw: {why}")));
         }
     }
     let cols = &table.columns;
     let y_left_out = keep_measures(&mut roles.y, cols);
+    for &i in &y_left_out {
+        roles.picked.leave_out(i, OVER_LIMIT);
+    }
     let x_col = roles.x.map(|i| &cols[i]);
     let x_kind = x_col.map(|c| c.kind);
 
@@ -501,35 +505,17 @@ pub(crate) fn plan(
         (None, _) => X::Row,
     };
     let steps = spacing == Spacing::Irregular || measures.iter().all(|m| m.kind == Kind::Bool);
-    let columns = cols
-        .iter()
-        .enumerate()
-        .map(|(i, c)| {
-            let role = if roles.x == Some(i) {
-                Role::X
-            } else if roles.y.contains(&i) {
-                Role::Y
-            } else if roles.by.contains(&i) {
-                Role::By
-            } else if y_left_out.contains(&c.name) {
-                Role::Ignored(OVER_LIMIT.to_owned())
-            } else {
-                Role::Ignored(why_ignored(c, &roles).to_owned())
-            };
-            ColumnUse::new(c, role)
-        })
-        .collect();
     Ok(LinePlan {
         rows: table.rows,
         rows_without_x,
         x: x_out,
         y: measures,
         by: roles.by.iter().map(|&i| cols[i].name.clone()).collect(),
-        columns,
+        columns: roles.picked.report(cols),
         panels,
         lines,
         left_out,
-        y_left_out,
+        y_left_out: y_left_out.iter().map(|&i| cols[i].name.clone()).collect(),
         spacing,
         steps,
         input_warnings: table.warnings,
@@ -561,9 +547,9 @@ fn or_list<'a>(names: impl Iterator<Item = &'a str>) -> String {
 }
 
 /// The x column a log scale can be drawn for: one of numbers or durations.
-fn log_x(cols: &[TypedColumn], x: Option<usize>) -> Result<usize, Error> {
-    let fail = |message: String| Columns::new("linechart", cols).fail(message);
-    match x {
+fn log_x(roles: &Roles, cols: &[TypedColumn]) -> Result<usize, Error> {
+    let fail = |message: String| roles.picked.fail(message);
+    match roles.x {
         None => Err(fail(
             "--x-log needs an x of numbers or durations, not the row number; name one with --x"
                 .to_owned(),
@@ -580,8 +566,7 @@ struct Roles {
     x: Option<usize>,
     y: Vec<usize>,
     by: Vec<usize>,
-    y_given: bool,
-    by_given: bool,
+    picked: Picked<Role>,
 }
 
 /// Whether a measure's values add up to a total that ranks it: durations,
@@ -592,8 +577,8 @@ fn adds_up(c: &TypedColumn) -> bool {
 }
 
 /// Keeps at most MAX_LINES measures, in column order: the largest by total
-/// when they all add up, otherwise the first. Returns the names of the rest.
-fn keep_measures(y: &mut Vec<usize>, cols: &[TypedColumn]) -> Vec<String> {
+/// when they all add up, otherwise the first. Returns the rest.
+fn keep_measures(y: &mut Vec<usize>, cols: &[TypedColumn]) -> Vec<usize> {
     if y.len() <= MAX_LINES {
         return Vec::new();
     }
@@ -606,7 +591,7 @@ fn keep_measures(y: &mut Vec<usize>, cols: &[TypedColumn]) -> Vec<String> {
     order.sort_by_key(|&i| cols[i].values.iter().all(Option::is_none));
     let left_out = order.split_off(MAX_LINES);
     y.retain(|i| !left_out.contains(i));
-    left_out.iter().map(|&i| cols[i].name.clone()).collect()
+    left_out
 }
 
 fn choose(
@@ -616,120 +601,70 @@ fn choose(
     y: &[String],
     by: &[String],
 ) -> Result<Roles, Error> {
-    let columns = Columns::new("linechart", cols);
-    let fail = |message: String| columns.fail(message);
-    let x_given = columns.find_given(x)?;
-    let y_given = columns.find_all(y)?;
-    let by_given = columns.find_all(by)?;
-    columns.given_once(x_given.iter().chain(&y_given).chain(&by_given).copied())?;
-    let kind = |i: usize| cols[i].kind;
-    let a_kind = |i: usize| match kind(i) {
-        Kind::Empty => "an empty column".to_owned(),
-        k => format!("a {} column", k.name()),
-    };
-    if let Some(i) = x_given
-        && !matches!(kind(i), Kind::Datetime | Kind::Number | Kind::Duration)
-    {
-        return Err(fail(format!(
-            "--x {} is {}, not a datetime, number or duration",
-            cols[i].name,
-            a_kind(i)
-        )));
-    }
-    if let Some(&i) = y_given
-        .iter()
-        .find(|&&i| !kind(i).is_measure() && kind(i) != Kind::Bool)
-    {
-        return Err(fail(format!(
-            "--y {} is {}, not a number, duration, file size or bool",
-            cols[i].name,
-            a_kind(i)
-        )));
-    }
-
-    let all = || 0..cols.len();
-    let named_id = |i: usize| names::is_id(&cols[i].name);
-    // x: the first datetime, preferring time names; then a sorted measure,
-    // if another is left for y; otherwise the row number.
-    let x = x_given.or_else(|| {
-        let free = |i: &usize| !y_given.contains(i) && !by_given.contains(i);
-        let datetimes: Vec<usize> = all()
-            .filter(|&i| kind(i) == Kind::Datetime)
-            .filter(free)
-            .collect();
-        let datetime = datetimes
-            .iter()
-            .find(|&&i| names::is_time(&cols[i].name))
-            .or(datetimes.first());
-        if let Some(&i) = datetime {
-            return Some(i);
-        }
-        let measures = all()
-            .filter(|&i| kind(i).is_measure() && !named_id(i))
-            .count();
-        let sorted = all().filter(free).find(|&i| {
-            matches!(kind(i), Kind::Number | Kind::Duration)
-                && !named_id(i)
-                && cols[i].values.iter().flatten().is_sorted()
-        });
-        sorted.filter(|_| measures > 1)
-    });
-
-    // y: every measure left that isn't named like an ID, else the bools.
-    let y_was_given = !y_given.is_empty();
-    let y = if y_given.is_empty() {
-        let free = |i: &usize| Some(*i) != x && !by_given.contains(i);
-        let measures: Vec<usize> = all()
-            .filter(free)
-            .filter(|&i| kind(i).is_measure() && !named_id(i))
-            .collect();
-        if measures.is_empty() {
-            all()
-                .filter(free)
-                .filter(|&i| kind(i) == Kind::Bool)
-                .collect()
-        } else {
-            measures
-        }
-    } else {
-        y_given
-    };
+    let flags = [
+        Flag::new(Role::X, "x", x).takes(
+            &[Kind::Datetime, Kind::Number, Kind::Duration],
+            "a datetime, number or duration",
+        ),
+        Flag::new(Role::Y, "y", y).takes(
+            &[Kind::Number, Kind::Duration, Kind::Filesize, Kind::Bool],
+            "a number, duration, file size or bool",
+        ),
+        Flag::new(Role::By, "by", by),
+    ];
+    let mut pick = Picker::new("linechart", cols, &flags)?;
+    let measure = Rule::of(MEASURES).unless_named(names::is_id);
+    let bools = Rule::of(&[Kind::Bool]);
+    let x = pick.first(
+        Role::X,
+        &[
+            Rule::of(&[Kind::Datetime]).named(names::is_time),
+            Rule::of(&[Kind::Datetime]),
+            Rule::of(&[Kind::Number, Kind::Duration])
+                .unless_named(names::is_id)
+                .that(TypedColumn::is_sorted)
+                .leaving(Role::Y, &measure),
+        ],
+    );
+    let (y_given, by_given) = (!y.is_empty(), !by.is_empty());
+    let y = pick.all(Role::Y, &[measure, bools.clone()]);
     if y.is_empty() {
-        return Err(fail(
-            "nothing to plot: no number, duration or file-size column; use --y".to_owned(),
-        ));
+        return Err(pick
+            .fail("nothing to plot: no number, duration or file-size column; use --y".to_owned()));
     }
 
-    // by: repeating strings, each kept only if it splits the rows further.
-    let by = if by_given.is_empty() {
-        let mut kept = Vec::new();
+    // by: text whose values repeat, each kept if it splits the rows further.
+    let repeats = Rule::of(&[Kind::String]).that(|c| c.distinct > 1 && !c.unique());
+    let mut by = pick.given(Role::By).to_vec();
+    if !by_given {
         let mut groups = vec![0; rows];
         let mut count = 1;
-        for i in all().filter(|&i| {
-            kind(i) == Kind::String
-                && Some(i) != x
-                && !y.contains(&i)
-                && cols[i].distinct > 1
-                && !cols[i].unique()
-        }) {
+        for i in pick.matching(&repeats) {
             let (split, n) = split_groups(&groups, &cols[i].cells);
             if n > count {
-                kept.push(i);
+                pick.take(Role::By, i);
+                by.push(i);
                 groups = split;
                 count = n;
             }
         }
-        kept
-    } else {
-        by_given.clone()
-    };
-    Ok(Roles {
-        x,
-        y,
-        by,
-        y_given: y_was_given,
-        by_given: !by_given.is_empty(),
-    })
+    }
+
+    let mut left = Vec::new();
+    if !y_given {
+        let bools = bools.unless_named(names::is_id);
+        left.push((pick.matching(&bools), "a bool beside measures"));
+    }
+    if !by_given {
+        left.push((pick.matching(&repeats), "doesn't split the lines further"));
+    }
+    let mut picked = pick.done();
+    for (columns, why) in left {
+        for i in columns {
+            picked.leave_out(i, why);
+        }
+    }
+    Ok(Roles { x, y, by, picked })
 }
 
 /// Splits each row's group by a column's values: the new groups and their
@@ -877,28 +812,9 @@ fn largest(values: impl Iterator<Item = f64>) -> f64 {
     values.map(f64::abs).fold(0.0, f64::max)
 }
 
-/// Why a column the flags made unnecessary is ignored. `--explain` lists these,
-/// but `--verbose` doesn't print them: the user chose to leave them out.
-const NOT_NEEDED: &str = "not needed";
 /// Why a measure past the line limit is ignored. The warning names these, so
 /// `--verbose` doesn't print them again.
 const OVER_LIMIT: &str = "over the line limit";
-
-fn why_ignored(c: &TypedColumn, roles: &Roles) -> &'static str {
-    if names::is_id(&c.name) && c.kind != Kind::String {
-        return "named like an ID";
-    }
-    match c.kind {
-        Kind::String if c.unique() => "unique labels",
-        Kind::String if c.distinct == 1 => "one value",
-        Kind::String if roles.by_given => NOT_NEEDED,
-        Kind::String => "doesn't split the lines further",
-        Kind::Datetime => "another datetime",
-        Kind::Nested | Kind::Mixed | Kind::Empty => c.kind.name(),
-        Kind::Bool if !roles.y_given => "a bool beside measures",
-        _ => NOT_NEEDED,
-    }
-}
 
 impl LinePlan {
     fn x_name(&self) -> &str {
