@@ -561,7 +561,9 @@ How it picks columns, unless flags name them:
         minutes; else the first text or bool with more than one value,
         preferring it to an ID (id, *_id) unique to each row
   --by  repeated text or bool values, and columns named like a state
-        (such as status), each kept if it splits rows with the same x
+        (such as status), each kept if it splits rows with the same x. A
+        column of numbers with a few words is used if it's named like an
+        ID, or tells apart rows that share an x
   --y   every number, duration and file size left, except IDs and states
 
 These charts draw summarized tables: x and the series must tell every row
@@ -684,7 +686,9 @@ How it picks columns, unless flags name them:
         minutes; else the first text or bool with more than one value,
         preferring it to an ID (id, *_id) unique to each row
   --by  repeated text or bool values, and columns named like a state
-        (such as status), each kept if it splits rows with the same x
+        (such as status), each kept if it splits rows with the same x. A
+        column of numbers with a few words is used if it's named like an
+        ID, or tells apart rows that share an x
   --y   every number, duration and file size left, except IDs and states
 
 These charts draw summarized tables: x and the series must tell every row

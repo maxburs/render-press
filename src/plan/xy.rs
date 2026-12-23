@@ -903,9 +903,7 @@ pub(crate) fn choose(
         let words = pick.matching(&written.that(|c| !c.fits()));
         if let Some(x) = x.filter(|_| !words.is_empty()) {
             let shared = sharing_x(&groups, &cols[x]);
-            let most = shared.iter().map(Vec::len).max().unwrap_or(0);
-            let tells_apart = |&i: &usize| cols[i].distinct <= most && differs(&cols[i], &shared);
-            if let Some(i) = words.into_iter().find(tells_apart) {
+            if let Some(i) = telling_apart(cols, words, &shared) {
                 pick.take(Role::By, i, "tells apart rows that share an x".to_owned());
                 by.push(i);
             }
@@ -959,6 +957,20 @@ fn sharing_x(groups: &[usize], x: &TypedColumn) -> Vec<Vec<usize>> {
         }
     }
     rows.into_values().filter(|rows| rows.len() > 1).collect()
+}
+
+/// The first of `words`, columns of numbers with a few words, that tells
+/// apart the rows in each of `shared`, which would otherwise be drawn at one
+/// x, and has no more different values than the largest of them has rows.
+pub(crate) fn telling_apart(
+    cols: &[TypedColumn],
+    words: Vec<usize>,
+    shared: &[Vec<usize>],
+) -> Option<usize> {
+    let most = shared.iter().map(Vec::len).max().unwrap_or(0);
+    words
+        .into_iter()
+        .find(|&i| cols[i].distinct <= most && differs(&cols[i], shared))
 }
 
 /// Whether a column has a different value in each row of a group, for every

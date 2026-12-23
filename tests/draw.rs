@@ -106,6 +106,96 @@ fn columns_leave_a_missing_day_on_the_time_axis() {
 }
 
 #[test]
+fn column_text_labels_fit_one_per_slot_or_are_all_left_out() {
+    use render_press::kit::scene::Shape;
+
+    let mut csv = "name,runs\n".to_owned();
+    for i in 0..30 {
+        csv.push_str(&format!("integration-tests-shard-{i},{i}\n"));
+    }
+    let plan = plan_request(
+        csv.as_bytes(),
+        &Request::Columnchart(barchart::ColumnFlags::default()),
+    );
+    let shortened_labels = |width| {
+        let (scene, warnings) = plan.scene_with_warnings(&Style {
+            width,
+            ..Style::saved()
+        });
+        let count = scene
+            .shapes
+            .iter()
+            .filter(|s| matches!(s, Shape::Text { text, .. } if text.contains('…')))
+            .count();
+        (count, warnings)
+    };
+    assert_eq!(shortened_labels(Style::saved().width), (30, vec![]));
+    let (count, warnings) = shortened_labels(240);
+    assert_eq!(count, 0);
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("category labels do not fit")),
+        "{warnings:?}"
+    );
+}
+
+#[test]
+fn bar_value_ticks_in_a_panel_keep_a_regular_step() {
+    use render_press::kit::scene::{Anchor, Shape};
+
+    let plan = plan_request(
+        &read("synthetic/daily-users.csv"),
+        &Request::Barchart(barchart::BarFlags::default()),
+    );
+    let scene = plan.scene(&Style::saved());
+    let ticks: Vec<_> = scene
+        .shapes
+        .iter()
+        .filter_map(|s| match s {
+            Shape::Text {
+                text,
+                at,
+                anchor: Anchor::Top,
+                ..
+            } if at.0 < scene.width / 2.0 => text.replace(',', "").parse::<u32>().ok(),
+            _ => None,
+        })
+        .collect();
+    assert!(ticks.len() >= 3, "{ticks:?}");
+    let step = ticks[1] - ticks[0];
+    assert!(
+        ticks.windows(2).all(|pair| pair[1] - pair[0] == step),
+        "{ticks:?}"
+    );
+    assert!(
+        ticks.last().is_some_and(|&last| last >= 13_604),
+        "{ticks:?}"
+    );
+
+    // A label at --y-min that overflows the pane leaves out only that tick.
+    let plan = plan_request(
+        b"name,v\na,1200000\nb,1800000",
+        &Request::Barchart(barchart::BarFlags {
+            fields: barchart::Flags {
+                y_min: vec![Quantity::parse("1000000").unwrap()],
+                y_max: vec![Quantity::parse("2000000").unwrap()],
+                ..Default::default()
+            },
+        }),
+    );
+    let scene = plan.scene(&Style::saved());
+    let labels = scene
+        .shapes
+        .iter()
+        .filter(
+            |s| matches!(s, Shape::Text { text, anchor: Anchor::Top, .. } if text.contains(',')),
+        )
+        .count();
+    assert!(labels >= 3, "{labels}");
+}
+
+#[test]
 fn narrow_columns_keep_first_categories_and_are_at_least_two_pixels_wide() {
     use render_press::kit::scene::Shape;
 
