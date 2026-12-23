@@ -7,6 +7,7 @@ mod flag;
 mod misfit;
 mod number;
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
@@ -72,7 +73,8 @@ pub(crate) struct TypedColumn {
     /// 1; and datetimes in microseconds since 1970-01-01 in UTC, or as
     /// written when naive. Other kinds have no values.
     pub(crate) values: Vec<Option<f64>>,
-    /// Distinct non-empty values, for strings.
+    /// Distinct non-empty values, for strings, and for columns with values
+    /// that don't fit, which can be read as written.
     pub(crate) distinct: usize,
     /// Cells that aren't empty.
     pub(crate) present: usize,
@@ -102,9 +104,11 @@ impl TypedColumn {
 
     /// The column with its cells, as they were read.
     fn with_cells(mut self, cells: Vec<Value>) -> TypedColumn {
-        if self.kind == Kind::String {
-            let texts = cells.iter().filter_map(Value::as_str);
-            let distinct: HashSet<&str> = texts.filter(|s| !trimmed(s).is_empty()).collect();
+        if self.kind == Kind::String || self.caveats.misfits.is_some() {
+            let present = cells.iter().filter(|c| !is_empty(c));
+            let distinct: HashSet<Cow<str>> = present
+                .map(|c| c.as_str().map_or_else(|| label(c).into(), Cow::from))
+                .collect();
             self.distinct = distinct.len();
         }
         self.cells = cells;
@@ -166,6 +170,9 @@ pub(crate) struct Caveats {
     /// other values, which look like plain numbers or text in JSON.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) mix: bool,
+    /// Some of a mix's cells are null or missing.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) sparse: bool,
 }
 
 /// Times of day read as `today`'s, as they came with no date.
@@ -349,6 +356,7 @@ fn detect(column: Column, places: &Places, options: &Options) -> TypedColumn {
         Some(kind) => {
             typed.kind = kind;
             typed.caveats.mix = kind == Kind::Mixed;
+            typed.caveats.sparse = typed.caveats.mix && cells.iter().any(Value::is_null);
             // Durations and sizes are JSON numbers, so text among them has
             // no unit, even `150`.
             let fits = |c: &Value| kind == Kind::Number || c.is_number();

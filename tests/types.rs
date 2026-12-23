@@ -849,6 +849,17 @@ fn a_mix_of_nushells_types_is_left_out_with_a_warning() {
     let plan = drawn(&text, "x", "y", Options::default()).unwrap();
     assert!(plan.warnings().is_empty());
     assert_eq!(plan.info(), ["ignored: value"]);
+    // `into string` fails on null, and on a row without the column.
+    let gaps = typed_json(
+        &[json!(2_000_000_000), json!(null), json!(150)],
+        Some("mixed"),
+    );
+    let plan = drawn_with(&gaps, linechart::Flags::default(), Options::default()).unwrap();
+    let warnings = plan.warnings().join("\n");
+    assert!(
+        warnings.contains("`update value? { try { into string } }`"),
+        "{warnings}"
+    );
     // From JSON, numbers beside text have no types to lose.
     let text = json_array(&[json!(150), json!("1.5s")]);
     let plan = drawn_with(&text, linechart::Flags::default(), Options::default()).unwrap();

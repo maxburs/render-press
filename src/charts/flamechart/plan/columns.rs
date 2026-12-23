@@ -96,7 +96,9 @@ fn choose_nesting(pick: &mut Picker<Role>, cols: &[TypedColumn]) -> Result<Nesti
     } else if let Some(pair) = parents().find_map(|parent| Some((id_for(parent)?, parent))) {
         pair
     } else {
-        let path = Rule::of(&[Kind::String, Kind::Nested], "a column").named(is_path, "a path");
+        let path = Rule::of(&[Kind::String, Kind::Nested], "a column")
+            .named(is_path, "a path")
+            .as_written();
         return pick.first(Role::Path, &[path]).map(Nesting::Path).ok_or_else(|| {
             pick.fail(
                 "nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline"
@@ -131,13 +133,13 @@ fn choose_name(pick: &mut Picker<Role>, cols: &[TypedColumn]) -> Option<usize> {
         return Some(i);
     }
     let name_of = |i: usize| cols[i].name.as_str();
-    let labels = pick.matching(
-        &Rule::of(&[Kind::String], "a label")
-            .unless_named(names::is_state)
-            .unless_named(names::is_id),
-    );
+    let label = Rule::of(&[Kind::String], "a label")
+        .unless_named(names::is_state)
+        .unless_named(names::is_id);
+    let labels = pick.matching(&label);
     let labels = || labels.iter().copied();
-    let named = labels().filter(|&i| is_name(name_of(i))).max_by_key(|&i| {
+    let named = pick.matching(&label.as_written()).into_iter();
+    let named = named.filter(|&i| is_name(name_of(i))).max_by_key(|&i| {
         (
             names::words(name_of(i)).len() == 1,
             cols[i].distinct,

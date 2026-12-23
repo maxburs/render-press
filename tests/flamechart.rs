@@ -520,6 +520,18 @@ fn paths_split_on_slashes_or_come_as_lists() {
 }
 
 #[test]
+fn paths_and_names_that_are_mostly_numbers_are_read_as_text() {
+    let stacks = paths("101 0 1,102 1 2,103 2 3,101/build 0.5 0.75");
+    for flags in ["", "--path stack"] {
+        let plan = plan_text(&stacks, flags).unwrap();
+        assert_eq!(rows(&plan), ["101 102 103", "build"], "{flags}");
+        assert!(plan.warnings().is_empty());
+    }
+    let plan = auto(&spans("1 - 7 0 9; 2 1 101 0 4; 3 1 102 4 5; 4 1 push 5 6"));
+    assert_eq!(rows(&plan), ["7", "101 102 push"]);
+}
+
+#[test]
 fn overlapping_runs_get_taller_and_keep_every_level() {
     let plan = overlapping_runs(4);
     let explain = plan.explain();

@@ -61,8 +61,8 @@ impl<R> Flag<R> {
         self
     }
 
-    /// Reads the column's cells as they're written, so a value that doesn't
-    /// fit its kind is as good as any other.
+    /// Reads the column's cells as they're written, so one with values that
+    /// don't fit its kind is as good as text.
     #[expect(clippy::wrong_self_convention, reason = "it's a builder's step")]
     pub(crate) fn as_written(mut self) -> Self {
         self.as_written = true;
@@ -127,8 +127,8 @@ impl<R> Rule<R> {
         self
     }
 
-    /// Reads the column's cells as they're written, so it takes one with
-    /// values that don't fit its kind too.
+    /// Reads the column's cells as they're written, so one with values that
+    /// don't fit its kind is as good as text.
     #[expect(clippy::wrong_self_convention, reason = "it's a builder's step")]
     pub(crate) fn as_written(mut self) -> Self {
         self.as_written = true;
@@ -197,8 +197,8 @@ impl<'a, R: Role> Picker<'a, R> {
             let Some((kinds, what)) = flag.takes else {
                 continue;
             };
-            if let Some(&i) = columns.iter().find(|&&i| !kinds.contains(&cols[i].kind)) {
-                let c = &cols[i];
+            let takes = |c: &TypedColumn| reads(kinds, flag.as_written, c);
+            if let Some(c) = columns.iter().map(|&i| &cols[i]).find(|c| !takes(c)) {
                 let mut message =
                     format!("--{} {} is {}, not {what}", flag.name, c.name, a_kind(c));
                 if c.kind == Kind::Number && kinds.contains(&Kind::Datetime) {
@@ -366,7 +366,9 @@ impl<'a, R: Role> Picker<'a, R> {
 
     fn fits(&self, rule: &Rule<R>, column: usize) -> bool {
         let c = &self.cols[column];
-        rule.kinds.contains(&c.kind) && (rule.as_written || c.fits()) && self.passes(rule, column)
+        reads(rule.kinds, rule.as_written, c)
+            && (rule.as_written || c.fits())
+            && self.passes(rule, column)
     }
 
     /// Whether a rule would match a column if its values were all one kind:
@@ -436,6 +438,12 @@ impl<R: Role> Picked<R> {
             help: Some(self.help.clone()),
         }
     }
+}
+
+/// Whether a column is one of these kinds, or if its cells are read as
+/// written, is as good as text.
+fn reads(kinds: &[Kind], as_written: bool, c: &TypedColumn) -> bool {
+    kinds.contains(&c.kind) || (as_written && !c.fits() && kinds.contains(&Kind::String))
 }
 
 /// `a datetime column`, `an empty column`: what a column holds, for errors.

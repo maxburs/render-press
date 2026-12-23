@@ -7,7 +7,7 @@ use std::hash::Hash;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::flag::nu_path;
+use super::flag::nu_update;
 use super::{Caveats, Kind, is_gap, is_missing, label, spelled, trimmed};
 use crate::kit::table::Places;
 
@@ -143,11 +143,11 @@ impl Misfits {
 /// 2026-13-45.` and `To draw the rest: --type day=datetime`.
 pub(crate) fn left_out(column: &str, kind: Kind, caveats: &Caveats) -> Option<String> {
     if caveats.mix {
-        let path = nu_path(column, false);
+        let update = nu_update(column, "into string", caveats.sparse, false);
         let flag = spelled(column, "ms");
         return Some(format!(
             "{column} was left out: it has a mix of types in Nushell.\n\
-             To draw it: `update {path} {{ into string }}`, and give its type, as in {flag}"
+             To draw it: `{update}`, and give its type, as in {flag}"
         ));
     }
     let misfits = caveats.misfits.as_ref()?;

@@ -167,9 +167,21 @@ fn unknown(column: &str, name: &str) -> Mistake {
     )
 }
 
+/// A command that converts a column in Nushell: `update took { into int }`.
+/// It passes over values it can't convert: those a `sparse` column has none
+/// of, and any others in one where it `fails`.
+pub(super) fn nu_update(column: &str, convert: &str, sparse: bool, fails: bool) -> String {
+    let path = nu_path(column, sparse);
+    if sparse || fails {
+        format!("update {path} {{ try {{ {convert} }} }}")
+    } else {
+        format!("update {path} {{ {convert} }}")
+    }
+}
+
 /// A column's path in Nushell, quoted if it needs to be, and optional if
 /// some records don't have it: `"load avg"?`.
-pub(super) fn nu_path(column: &str, sparse: bool) -> String {
+fn nu_path(column: &str, sparse: bool) -> String {
     let bare = column.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
         && (column.chars()).all(|c| c.is_ascii_alphanumeric() || c == '_');
     let optional = if sparse { "?" } else { "" };
@@ -231,16 +243,11 @@ impl Given {
         let is_text =
             |c: &Value| c.is_string() && (declared != Kind::Datetime || datetime_cell(c).is_none());
         let fails = convert != "into string" && column.cells.iter().any(is_text);
-        let convert = if sparse || fails {
-            format!("try {{ {convert} }}")
-        } else {
-            convert.to_owned()
-        };
-        let path = nu_path(&self.column, sparse);
+        let update = nu_update(&self.column, convert, sparse, fails);
         Err((
             format!("{}: {} {is}", self.spelled(), self.column),
             Some(format!(
-                "convert it first, for example with `update {path} {{ {convert} }}`{}",
+                "convert it first, for example with `{update}`{}",
                 then.unwrap_or_default()
             )),
         ))
