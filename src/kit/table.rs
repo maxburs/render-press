@@ -10,9 +10,20 @@ use serde_json::Value;
 pub struct Table {
     pub columns: Vec<Column>,
     pub rows: usize,
+    pub places: Places,
     /// What reading the input left out, such as CSV fields past the
     /// header's columns.
     pub warnings: Vec<String>,
+}
+
+/// Where each row is in the input, for messages.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub enum Places {
+    /// Rows of a list, counted from 0 as Nushell counts them.
+    #[default]
+    Rows,
+    /// The line each row starts on, counted from 1 as editors count them.
+    Lines(Vec<usize>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -50,11 +61,20 @@ pub fn read(bytes: &[u8]) -> Result<Table, Error> {
             from_records(values)
         }
         Some('{') => {
-            let values = serde_json::Deserializer::from_str(text)
-                .into_iter::<Value>()
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|e| Error(format!("the input isn't valid JSON or JSON Lines: {e}")))?;
-            from_records(values)
+            let mut records = serde_json::Deserializer::from_str(text).into_iter::<Value>();
+            let mut counter = LineCounter::new(text);
+            let (mut values, mut lines) = (Vec::new(), Vec::new());
+            loop {
+                let rest = text[records.byte_offset()..].trim_start();
+                let Some(value) = records.next() else { break };
+                values.push(value.map_err(|e| {
+                    Error(format!("the input isn't valid JSON or JSON Lines: {e}"))
+                })?);
+                lines.push(counter.line_at(text.len() - rest.len()));
+            }
+            let mut table = from_records(values)?;
+            table.places = Places::Lines(lines);
+            Ok(table)
         }
         Some(_) => from_csv(text),
     }
@@ -90,6 +110,7 @@ pub fn from_records(values: Vec<Value>) -> Result<Table, Error> {
     Ok(Table {
         columns,
         rows,
+        places: Places::Rows,
         warnings: Vec::new(),
     })
 }
@@ -113,15 +134,22 @@ fn from_csv(text: &str) -> Result<Table, Error> {
             cells: Vec::new(),
         })
         .collect();
-    let mut rows = 0;
+    let mut counter = LineCounter::new(text);
+    let mut lines = Vec::new();
     // Rows with more fields than the header, and the line of the first.
     let (mut long, mut first_long) = (0, 0);
     for record in reader.records() {
         let record = record.map_err(bad)?;
+        // The reader's position is the end of the previous record, so skip
+        // the line breaks and blank lines between them.
+        let end = record.position().map_or(0, |p| p.byte() as usize);
+        let rest = text[end..].trim_start_matches(['\r', '\n']);
+        let line = counter.line_at(text.len() - rest.len());
+        lines.push(line);
         if record.len() > columns.len() {
             long += 1;
             if long == 1 {
-                first_long = record.position().map_or(0, |p| line_at(text, p.byte()));
+                first_long = line;
             }
         }
         for (i, column) in columns.iter_mut().enumerate() {
@@ -131,7 +159,6 @@ fn from_csv(text: &str) -> Result<Table, Error> {
                     .map_or(Value::Null, |s| Value::String(s.to_owned())),
             );
         }
-        rows += 1;
     }
     let mut warnings = Vec::new();
     if long > 0 {
@@ -149,23 +176,34 @@ fn from_csv(text: &str) -> Result<Table, Error> {
     }
     Ok(Table {
         columns,
-        rows,
+        rows: lines.len(),
+        places: Places::Lines(lines),
         warnings,
     })
 }
 
-/// The line, from 1, of the record whose position is `byte`. The CSV reader
-/// counts from the end of the previous record, so this skips the line
-/// breaks and blank lines between them.
-fn line_at(text: &str, byte: u64) -> u64 {
-    let bytes = text.as_bytes();
-    let mut start = usize::try_from(byte)
-        .unwrap_or(bytes.len())
-        .min(bytes.len());
-    while matches!(bytes.get(start), Some(b'\r' | b'\n')) {
-        start += 1;
+/// Counts lines from 1, for offsets that only grow.
+struct LineCounter<'a> {
+    text: &'a [u8],
+    offset: usize,
+    line: usize,
+}
+
+impl LineCounter<'_> {
+    fn new(text: &str) -> LineCounter<'_> {
+        LineCounter {
+            text: text.as_bytes(),
+            offset: 0,
+            line: 1,
+        }
     }
-    bytes[..start].iter().filter(|&&b| b == b'\n').count() as u64 + 1
+
+    fn line_at(&mut self, offset: usize) -> usize {
+        let passed = &self.text[self.offset..offset];
+        self.line += passed.iter().filter(|&&b| b == b'\n').count();
+        self.offset = offset;
+        self.line
+    }
 }
 
 fn json_type(value: &Value) -> &'static str {
@@ -205,6 +243,24 @@ mod tests {
     fn json_lines_fill_missing_cells_with_null() {
         let table = read(b"{\"a\": 1}\n{\"a\": 2, \"b\": \"x\"}\n").unwrap();
         assert_eq!(cells(&table, "b"), vec![Value::Null, json!("x")]);
+    }
+
+    #[test]
+    fn rows_know_their_lines() {
+        let lines = |text: &str| match read(text.as_bytes()).unwrap().places {
+            Places::Lines(lines) => lines,
+            Places::Rows => Vec::new(),
+        };
+        // Blank lines are skipped, and quoted fields may span lines.
+        assert_eq!(
+            lines("\u{feff}a,b\r\n\r\n1,\"x\r\ny\"\r\n\n2,z\r\n"),
+            [3, 6]
+        );
+        assert_eq!(
+            lines("\n{\"a\": 1}\n\n {\"a\":\n2} {\"a\": 3}\n{\"a\": 4}"),
+            [2, 4, 5, 6]
+        );
+        assert!(lines("[{\"a\": 1},\n{\"a\": 2}]").is_empty());
     }
 
     #[test]
