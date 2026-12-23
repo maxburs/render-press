@@ -14,9 +14,10 @@ another [RFC](docs/rfc/2026-12-20-scene/README.md) decided, as the base for
 the next charts and chart options. Every chart takes a title, an x axis title
 and a choice of legend, and line charts a y axis title, a range and log
 scales, as an [RFC](docs/rfc/2026-12-20-chart-options/README.md) decided.
-It reads units from columns' names, takes a `--type` that says how to read a
-column, and says when it leaves out a column because some values don't fit.
-Those are the first two of five steps in the
+It reads units from column names and text such as `1.5s`, `12 MB`, `45%` and
+`1,234`. It warns when a drawn column's reading is ambiguous or when values
+don't fit. Use `--type` to say how to read a column. This is the third of five
+steps in the
 [data types RFC](docs/rfc/2026-12-21-data-types/README.md).
 What's next is in the [backlog](docs/backlog.md), in order. What else might be
 built is in the [ideas](docs/ideas.md), and what we know is broken is in the

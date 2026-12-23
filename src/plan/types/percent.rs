@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use super::number::{decimal_prefix, number_cell, parse_number};
+use super::number::{grouped_decimal_prefix, number_cell, parse_number};
 use super::trimmed;
 
 pub(crate) fn parse(text: &str) -> Option<f64> {
@@ -10,7 +10,7 @@ pub(crate) fn parse(text: &str) -> Option<f64> {
     if text.starts_with('+') {
         return None;
     }
-    let (number, "") = decimal_prefix(text)? else {
+    let (number, "") = grouped_decimal_prefix(text)? else {
         return None;
     };
     parse_number(number)
