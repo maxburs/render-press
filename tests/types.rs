@@ -61,6 +61,8 @@ const TEXT: &[(&[&str], &str)] = &[
     (&["5m", "12K", "2K"], "filesize"),
     (&["7B", "1.2B"], "string"),
     (&["100mb", "100Mb"], "string"),
+    (&["720p", "1080p"], "string"),
+    (&["1.5P", "2P"], "filesize"),
     (&["1.2kB / 648B", "0B / 0B"], "string"),
     // Dates and times
     (&["2026-01-02", "2026-01-02 10:00", ""], "datetime"),
@@ -591,6 +593,48 @@ fn repeated_intervals_that_separate_shared_times_name_lines() {
 }
 
 #[test]
+fn sizes_and_percents_that_separate_shared_times_name_lines() {
+    for (column, a, b) in [("network", "4G", "5G"), ("quantile", "50%", "99%")] {
+        let text = format!(
+            "time,{column},load\n2026-01-01,{a},1\n2026-01-01,{b},2\n\
+             2026-01-02,{a},3\n2026-01-02,{b},4\n"
+        );
+        let plan = drawn_with(&text, linechart::Flags::default(), Options::default()).unwrap();
+        assert_eq!(plan.explain()["by"], column);
+        assert_eq!(plan.explain()["y"], "load");
+    }
+
+    let text = "time,res,load\n2026-01-01,720p,1\n2026-01-02,1080p,2\n";
+    let plan = drawn(text, "time", "res", typed(&["res=filesize"])).unwrap();
+    assert_eq!(
+        points(&plan),
+        [(1767225600000.0, 720.0), (1767312000000.0, 1080.0)]
+    );
+}
+
+#[test]
+fn the_first_quantity_that_splits_the_lines_names_them() {
+    let text = "time,took,interval,load\n2026-01-01,10ms,5s,1\n2026-01-01,20ms,5s,2\n\
+                2026-01-02,10ms,1m,3\n2026-01-02,20ms,1m,4\n";
+    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["by"], "took");
+}
+
+#[test]
+fn text_that_separates_shared_times_comes_before_quantities() {
+    let text = "time,pod,cpu,mem\n2026-01-01,api,250m,128Mi\n2026-01-01,web,100m,64Mi\n\
+                2026-01-02,api,250m,130Mi\n2026-01-02,web,100m,66Mi\n";
+    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["by"], "pod");
+    assert_eq!(plan.explain()["y"], "cpu, mem");
+
+    let text = "time,job,took,load\n2026-01-01,a,1m,1\n2026-01-01,b,2m,2\n\
+                2026-01-02,a,1m,3\n2026-01-02,b,2m,4\n";
+    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["by"], "job");
+}
+
+#[test]
 fn malformed_number_notation_is_not_a_unit_to_drop() {
     for cell in ["0xFF", "1e+", "1,234e,5"] {
         let text = csv(&[json!(cell)]);
@@ -647,7 +691,7 @@ fn size_warnings_offer_working_readings() {
         values("value", "number", &mass, 2, typed(&["value=number"])),
         "45 50"
     );
-    let mixed = csv(&[json!("12g"), json!("12p")]);
+    let mixed = csv(&[json!("12g"), json!("12t")]);
     let plan = drawn(&mixed, "x", "value", typed(&[])).unwrap();
     assert_eq!(
         flags_in(&plan.warnings()[0]),

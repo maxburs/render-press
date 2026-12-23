@@ -895,47 +895,17 @@ pub(crate) fn choose(
     );
     let y_given = pick.given(Role::Y).to_vec();
     let by_given = !by.is_empty();
-    let interval = if !by_given && let Some(x) = x {
-        let shared = sharing_x(&vec![0; rows], &cols[x]);
-        let most = shared.iter().map(Vec::len).max().unwrap_or(0);
-        let rule = Rule::of(&[Kind::Duration], "intervals that split the lines")
-            .that(|c| c.text_quantity() && !c.unique() && c.distinct > 1);
-        let measures = pick.matching(&measure);
-        let interval = pick.matching(&rule).into_iter().find(|&i| {
-            (!y_given.is_empty() || measures.iter().any(|&j| j != i))
-                && (names::has_word(&cols[i].name, &["interval"])
-                    || (cols[i].distinct <= most && differs(&cols[i], &shared)))
-        });
-        if let Some(i) = interval {
-            pick.take(
-                Role::By,
-                i,
-                "intervals that tell apart rows that share an x".to_owned(),
-            );
-        }
-        interval
-    } else {
-        None
-    };
-    let y = pick.all(Role::Y, &[measure, bools.clone()]);
-    if y.is_empty() {
-        return Err(pick
-            .fail("nothing to plot: no number, duration or file-size column; use --y".to_owned()));
-    }
-
     // by: text whose values repeat, each kept if it splits the rows further.
-    // IDs that are mostly numbers, such as 1, 2 and A, are text too.
+    // IDs that are mostly numbers, such as 1, 2 and A, are text too. Text
+    // can't be a measure, so it's picked before the measures.
     let written = Rule::of(&[Kind::String], "text whose values repeat")
         .as_written()
         .that(|c| c.distinct > 1 && !c.unique());
     let repeats = (written.clone()).that(|c| c.fits() || names::is_id(&c.name));
     let mut by = pick.given(Role::By).to_vec();
-    by.extend(interval);
     if !by_given {
-        let initial = vec![0; rows];
-        let (mut groups, mut count) = interval
-            .map(|i| split_groups(&initial, &cols[i].cells))
-            .unwrap_or((initial, 1));
+        let mut groups = vec![0; rows];
+        let mut count = 1;
         for i in pick.matching(&repeats) {
             let (split, n) = split_groups(&groups, &cols[i].cells);
             if n > count {
@@ -945,18 +915,48 @@ pub(crate) fn choose(
                 count = n;
             }
         }
-        // Then other numbers with a few words, such as sizes 38, 40 and XL,
-        // if they tell apart the rows that would share an x in a line.
-        let words = pick.matching(&written.that(|c| !c.fits()));
-        if let Some(x) = x.filter(|_| !words.is_empty()) {
-            let shared = sharing_x(&groups, &cols[x]);
-            let most = shared.iter().map(Vec::len).max().unwrap_or(0);
-            let tells_apart = |&i: &usize| cols[i].distinct <= most && differs(&cols[i], &shared);
-            if let Some(i) = words.into_iter().find(tells_apart) {
+        if let Some(x) = x {
+            // Then other numbers with a few words, such as sizes 38, 40 and
+            // XL, if they tell apart the rows that would share an x in a line.
+            let words = pick.matching(&written.that(|c| !c.fits()));
+            if let Some(i) = telling_apart(cols, &sharing_x(&groups, &cols[x]), words) {
                 pick.take(Role::By, i, "tells apart rows that share an x".to_owned());
+                by.push(i);
+                groups = split_groups(&groups, &cols[i].cells).0;
+            }
+            // Then durations, sizes or percents read from text, such as 1m
+            // and 5m or 50% and 99%, if rows still share an x and a measure
+            // is left. A column named like an interval needn't tell them all
+            // apart, unless text has already split the lines.
+            let shared = sharing_x(&groups, &cols[x]);
+            let rule = Rule::of(
+                &[Kind::Duration, Kind::Filesize, Kind::Percent],
+                "quantities that split the lines",
+            )
+            .that(|c| c.text_quantity() && !c.unique() && c.distinct > 1);
+            let measures = pick.matching(&measure);
+            let interval = |i: usize| {
+                (!shared.is_empty() || by.is_empty())
+                    && names::has_word(&cols[i].name, &["interval"])
+            };
+            let quantity = (pick.matching(&rule).into_iter()).find(|&i| {
+                (!y_given.is_empty() || measures.iter().any(|&j| j != i))
+                    && (interval(i) || telling_apart(cols, &shared, [i]).is_some())
+            });
+            if let Some(i) = quantity {
+                pick.take(
+                    Role::By,
+                    i,
+                    "quantities that tell apart rows that share an x".to_owned(),
+                );
                 by.push(i);
             }
         }
+    }
+    let y = pick.all(Role::Y, &[measure, bools.clone()]);
+    if y.is_empty() {
+        return Err(pick
+            .fail("nothing to plot: no number, duration or file-size column; use --y".to_owned()));
     }
 
     let mut left = Vec::new();
@@ -995,6 +995,17 @@ fn split_groups(groups: &[usize], cells: &[Value]) -> (Vec<usize>, usize) {
         })
         .collect();
     (split, ids.len())
+}
+
+/// The first of `columns` that tells apart the rows of each group in `shared`,
+/// with no more different values than the largest such group has rows.
+fn telling_apart(
+    cols: &[TypedColumn],
+    shared: &[Vec<usize>],
+    columns: impl IntoIterator<Item = usize>,
+) -> Option<usize> {
+    let most = shared.iter().map(Vec::len).max()?;
+    (columns.into_iter()).find(|&i| cols[i].distinct <= most && differs(&cols[i], shared))
 }
 
 /// The rows of each group that share an x, where more than one does.

@@ -106,6 +106,10 @@ pub(crate) fn parse(text: &str, explicit: bool) -> Option<Size> {
     }
     let (number, after) = grouped_decimal_prefix(text)?;
     let unit = after.trim_start_matches([' ', '\t']);
+    // `720p` is far likelier a resolution than petabytes.
+    if !explicit && unit == "p" {
+        return None;
+    }
     let (scale, form) = match unit {
         "B" | "b" => (
             Scale::BYTES,
