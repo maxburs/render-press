@@ -1,5 +1,9 @@
-//! Drawn charts: a few SVGs in full, and for every fixture a check that each
-//! line or span the plan keeps is actually drawn.
+//! Drawn charts: checks of particular looks, pictures of some that the
+//! fixtures' pictures, in `unchanged.rs`, don't show, and for every fixture a
+//! check that each line or span the plan keeps is actually drawn.
+//! `pictures/mod.rs` says how to view the pictures and accept changed ones.
+
+mod pictures;
 
 use render_press::charts::linechart::Quantity;
 use render_press::charts::{
@@ -7,7 +11,7 @@ use render_press::charts::{
 };
 use render_press::draw::{Height, Style, TerminalColors, Theme};
 use render_press::input;
-use render_press::kit::scene::Compression;
+use render_press::kit::scene::{Compression, Shape};
 use render_press::plan::{Options, Zone};
 use serde_json::Value;
 
@@ -82,6 +86,33 @@ fn dark(max_height: u32) -> Style {
     }
 }
 
+/// Checks a chart against its picture, named after its kind of chart and
+/// `name`. Charts drawn for a terminal leave out the background, so this puts
+/// the terminal's behind them, or VS Code's dark one if the style has none.
+fn assert_picture(name: &str, plan: &Plan, style: &Style) {
+    let mut scene = plan.scene(style);
+    let background = match style.theme {
+        Theme::Light => None,
+        Theme::Dark => Some(rgb("181818")),
+        Theme::Terminal(colors) => Some(colors.background),
+    };
+    if let Some(color) = background {
+        let size = (scene.width, scene.height);
+        let covers =
+            |s: &Shape| matches!(s, Shape::Rect { from: (0.0, 0.0), to, .. } if *to == size);
+        assert!(!scene.shapes.iter().any(covers), "{name} has a background");
+        let behind = Shape::Rect {
+            from: (0.0, 0.0),
+            to: size,
+            color,
+            opacity: 1.0,
+        };
+        scene.shapes.insert(0, behind);
+    }
+    let name = format!("{}__{name}", plan.chart());
+    pictures::assert_picture(&name, scene.png(Compression::Balanced));
+}
+
 fn svg_height(svg: &str) -> u32 {
     let rest = svg.split_once(" height=\"").unwrap().1;
     rest.split_once('"').unwrap().0.parse().unwrap()
@@ -150,7 +181,11 @@ fn gaps_lone_points_and_repeated_times() {
 2026-01-10,10
 ",
     );
-    insta::assert_snapshot!(plan.svg(&Style::saved()));
+    assert_picture(
+        "gaps_lone_points_and_repeated_times",
+        &plan,
+        &Style::saved(),
+    );
 }
 
 #[test]
@@ -165,9 +200,8 @@ fn series_with_two_measures_on_one_axis() {
 2026-03-04,blue,9,3
 ",
     );
-    let svg = plan.svg(&dark(240));
-    assert_eq!(svg_height(&svg), 240);
-    insta::assert_snapshot!(svg);
+    assert_eq!(svg_height(&plan.svg(&dark(240))), 240);
+    assert_picture("series_with_two_measures_on_one_axis", &plan, &dark(240));
 }
 
 #[test]
@@ -187,8 +221,11 @@ fn durations_and_file_sizes_in_stacked_panels() {
     {"run": 5, "took": 2200000000, "size": 3500000}
   ]}"#,
     );
-    let svg = plan.svg(&Style::saved());
-    insta::assert_snapshot!(svg);
+    assert_picture(
+        "durations_and_file_sizes_in_stacked_panels",
+        &plan,
+        &Style::saved(),
+    );
 }
 
 #[test]
@@ -316,6 +353,7 @@ fn every_fixture_draws_every_span() {
         assert_every_span_drawn(plan, &Style::saved());
         assert_every_span_drawn(plan, &dark(26 * 16));
     }
+    assert_picture("jobs_colored_by_type", &plans[6], &dark(26 * 16));
 }
 
 #[test]
@@ -331,9 +369,12 @@ light.kitchen_with_a_very_long_name_that_will_not_fit,on,2026-01-05T03:00:00Z
 light.kitchen_with_a_very_long_name_that_will_not_fit,off,2026-01-05T04:00:00Z
 ",
     );
-    let svg = plan.svg(&dark(240));
-    assert!(svg_height(&svg) <= 240);
-    insta::assert_snapshot!(svg);
+    assert!(svg_height(&plan.svg(&dark(240))) <= 240);
+    assert_picture(
+        "state_changes_with_a_gap_and_an_open_end",
+        &plan,
+        &dark(240),
+    );
 }
 
 #[test]
@@ -346,19 +387,17 @@ fn overlapping_runs_and_one_still_running() {
 {"pipeline": "deploy", "started_at": "2026-03-02T10:30:00Z", "finished_at": null, "result": null}
 ]"#,
     );
-    insta::assert_snapshot!(plan.svg(&Style::saved()));
-}
-
-#[test]
-fn parallel_jobs_in_shaded_bands() {
-    let plan = flamechart_bytes(&read("synthetic/run-steps.json"), None);
-    insta::assert_snapshot!(plan.svg(&Style::saved()));
+    assert_picture(
+        "overlapping_runs_and_one_still_running",
+        &plan,
+        &Style::saved(),
+    );
 }
 
 #[test]
 fn folded_stacks_colored_by_name() {
     let plan = flamechart_bytes(FOLDED, None);
-    insta::assert_snapshot!(plan.svg(&dark(26 * 16)));
+    assert_picture("folded_stacks_colored_by_name", &plan, &dark(26 * 16));
 }
 
 #[test]
@@ -385,15 +424,17 @@ fn warnings_are_drawn_under_every_kind_of_chart() {
             assert_eq!(svg.matches("\n⚠\n").count(), 1);
         }
     }
+    assert_picture("more_lanes_than_fit", &charts[1].0, &dark(26 * 16));
 }
 
 #[test]
 fn long_warnings_wrap_onto_two_lines_and_end_in_an_ellipsis() {
     let plan = fixture("synthetic/ci-runs.json");
-    let svg = plan.svg(&Style {
+    let narrow = Style {
         width: 420,
         ..Style::saved()
-    });
+    };
+    let svg = plan.svg(&narrow);
     let text: Vec<&str> = svg
         .split("</text>")
         .filter_map(|t| t.rsplit_once('>').map(|(_, text)| text.trim()))
@@ -404,6 +445,7 @@ fn long_warnings_wrap_onto_two_lines_and_end_in_an_ellipsis() {
     assert!(!text[at + 1].ends_with('…'));
     assert!(text[at + 2].ends_with('…'), "{}", text[at + 2]);
     assert_eq!(text.len(), at + 3);
+    assert_picture("a_long_warning_in_a_narrow_chart", &plan, &narrow);
 }
 
 #[test]
@@ -426,6 +468,7 @@ fn deep_flame_charts_get_thin_unlabeled_rows_to_fit_the_terminal() {
     assert!(!inline.contains("\nstep 64\n</text>"));
     let file = plan.svg(&Style::saved());
     assert!(file.contains("\nstep 64\n</text>"));
+    assert_picture("64_levels_deep_in_a_terminal", &plan, &dark(30 * 16));
 }
 
 #[test]
@@ -564,6 +607,7 @@ fn a_title_goes_first_at_the_top_and_moves_the_rest_down() {
         assert!(titled.contains("font-size=\"14\" fill=\"#333333\">\nUsers\n</text>"));
         assert_eq!(text_y(&titled, legend), text_y(&plain, legend) + 20.0);
     }
+    assert_picture("a_title_above_a_legend", &charts[0].1, &Style::saved());
 }
 
 #[test]
@@ -731,7 +775,11 @@ fn a_timeline_with_a_title_its_own_x_title_and_no_legend() {
             legend: Some(LegendPlace::None),
         },
     );
-    insta::assert_snapshot!(plan.svg(&Style::saved()));
+    assert_picture(
+        "a_title_its_own_x_title_and_no_legend",
+        &plan,
+        &Style::saved(),
+    );
 }
 
 const DARK_MODERN: [&str; 16] = [
@@ -797,17 +845,20 @@ fn contrast(a: [u8; 3], b: [u8; 3]) -> f64 {
 
 #[test]
 fn inline_charts_take_the_terminals_colors() {
-    let svg = series(3).svg(&terminal("181818", "cccccc", DARK_MODERN));
+    let style = terminal("181818", "cccccc", DARK_MODERN);
+    let svg = series(3).svg(&style);
     let mut lines = line_colors(&svg);
     lines.sort();
     // Blue, yellow and red, in VS Code's Dark Modern
     assert_eq!(lines, ["2472c8", "cd3131", "e5e510"]);
     assert!(svg.contains(r##"fill="#CCCCCC""##));
+    assert_picture("a_dark_terminals_colors", &series(3), &style);
 }
 
 #[test]
 fn faint_lines_are_darkened_on_a_light_background() {
-    let svg = series(6).svg(&terminal("f8f8f8", "3b3b3b", LIGHT_MODERN));
+    let style = terminal("f8f8f8", "3b3b3b", LIGHT_MODERN);
+    let svg = series(6).svg(&style);
     let lines = line_colors(&svg);
     assert_eq!(lines.len(), 6);
     assert!(lines.contains(&"0451a5".to_owned()), "{lines:?}");
@@ -816,6 +867,7 @@ fn faint_lines_are_darkened_on_a_light_background() {
     for line in &lines {
         assert!(contrast(rgb(line), rgb("f8f8f8")) >= 3.0, "{line}");
     }
+    assert_picture("a_light_terminals_colors", &series(6), &style);
 }
 
 #[test]
@@ -859,7 +911,9 @@ a,on,2026-01-01T02:00:00Z
 b,on,2026-01-01T00:00:00Z
 ",
     );
-    let svg = plan.svg(&terminal("181818", "cccccc", DARK_MODERN));
+    let style = terminal("181818", "cccccc", DARK_MODERN);
+    assert_picture("a_dark_terminals_colors", &plan, &style);
+    let svg = plan.svg(&style);
     assert!(svg.contains(r##"fill="#0DBC79""##) && svg.contains(r##"fill="#CD3131""##));
 
     let mut five = String::from("entity,state,last_changed\n");
@@ -964,6 +1018,7 @@ fn a_line_that_leaves_the_range_and_comes_back_isnt_joined_across() {
         &[Quantity::Number(0.0)],
         &[Quantity::Number(10.0)],
     );
+    assert_picture("a_line_that_leaves_the_range", &plan, &Style::saved());
     let lines = polylines(&plan.svg(&Style::saved()));
     let tops: Vec<f64> = lines.iter().flatten().map(|p| p.1).collect();
     assert_eq!(lines.len(), 3);
@@ -1077,7 +1132,9 @@ fn a_log_axis_has_powers_of_10_around_its_values() {
 
 #[test]
 fn a_log_axis_gives_each_tick_its_own_unit() {
-    let svg = line_log(TOOK, None, true, false, &[]).svg(&Style::saved());
+    let plan = line_log(TOOK, None, true, false, &[]);
+    assert_picture("durations_on_a_log_axis", &plan, &Style::saved());
+    let svg = plan.svg(&Style::saved());
     assert_eq!(in_line_with(&svg, "2s", true), ["1s", "2s", "5s", "10s"]);
     let shown: Vec<&str> = texts(&svg).into_iter().map(|t| t.2).collect();
     assert!(shown.contains(&"took"));
@@ -1157,5 +1214,6 @@ fn a_line_chart_with_every_option() {
         x_log: true,
         ..Default::default()
     });
-    insta::assert_snapshot!(plan_request(latency, &request).svg(&Style::saved()));
+    let plan = plan_request(latency, &request);
+    assert_picture("every_option", &plan, &Style::saved());
 }
