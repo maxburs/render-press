@@ -50,7 +50,7 @@ pub struct FlamePlan {
     /// Times are milliseconds since 1970 in UTC, or with no zone, as
     /// written.
     pub(crate) zone: Option<Zone>,
-    /// The strftime format of every tick label.
+    /// The strftime format of the tick labels.
     pub(crate) format: String,
     /// The first start and the end of the data: the last start or end.
     pub(crate) domain: [f64; 2],

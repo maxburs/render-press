@@ -40,7 +40,7 @@ pub(crate) enum X {
         column: String,
         /// The zone times are shown in, or `None` to show them as written.
         zone: Option<Zone>,
-        /// The strftime format of every tick label.
+        /// The strftime format of the tick labels.
         format: String,
     },
 }

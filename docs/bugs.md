@@ -9,12 +9,6 @@ that fixes it. Features we might build are in the [ideas](./ideas.md).
 
 These come up in ordinary data. Most important first.
 
-- **A time axis that crosses midnight doesn't say which day is which.** When
-  it covers 2 days or less, its ticks show only clock times, unless every time
-  is a date with no time of day. So two days of jobs are labeled 00:00, 06:00,
-  12:00, 18:00, 00:00, 06:00 and so on, with no dates. The first tick of each
-  day could show the date. Every chart with a time axis does this:
-  `time_format` in `src/plan/times.rs` picks one format for all the ticks.
 - **The automatic `--by` can pick a column of numbers with a few words in
   it,** such as a sensor's `state` with `unavailable`, splitting the chart
   into many lines. It warns, but shouldn't pick that column at all. "Malformed

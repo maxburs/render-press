@@ -471,6 +471,20 @@ fn time_axes_name_the_zone_they_show() {
     assert!(svg(",v", None).contains("\n (PDT/PST)\n</text>"));
 }
 
+#[test]
+fn every_time_axis_that_crosses_midnight_dates_its_days() {
+    let line = b"at,load\n2026-12-20T21:00:00Z,1\n2026-12-21T06:00:00Z,2\n";
+    let bars = b"stack,start,end\nload;read,2026-12-20T21:00:00Z,2026-12-21T06:00:00Z\n";
+    for plan in [
+        plan_bytes(line),
+        timeline_bytes(bars),
+        flamechart_bytes(bars, None),
+    ] {
+        let svg = plan.svg(&Style::saved());
+        assert!(texts(&svg).iter().any(|(_, _, text)| *text == "Dec 21"));
+    }
+}
+
 /// Each text an SVG draws, with where: its x, its y and the text.
 fn texts(svg: &str) -> Vec<(f64, f64, &str)> {
     svg.split("<text")

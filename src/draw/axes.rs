@@ -86,8 +86,9 @@ impl XAxis {
 
     /// An axis over `domain`, on a log scale if `log`, for a chart `width`
     /// wide, whose plots start at `left` and end `bottom`. The scale ends
-    /// `fade` short of the plots. `ticks` gives the ticks along a scale. An
-    /// empty `title` leaves the title out.
+    /// `fade` short of the plots. `ticks` gives the ticks along a scale, with
+    /// empty text for one to leave blank. An empty `title` leaves the title
+    /// out.
     pub(crate) fn new(
         (domain, log): ((f64, f64), bool),
         (left, bottom): (f64, f64),
@@ -109,7 +110,8 @@ impl XAxis {
         for _ in 0..12 {
             x.range = (left, right - fade);
             labels = ticks(&x);
-            let overflow = labels.last().map_or(0.0, |(v, l)| {
+            let last = labels.iter().rfind(|(_, l)| !l.is_empty());
+            let overflow = last.map_or(0.0, |(v, l)| {
                 x.map(*v) + font::width(l, FONT) / 2.0 - (width - EDGE)
             });
             if overflow <= 0.0 {
@@ -123,9 +125,9 @@ impl XAxis {
         for (v, text) in labels {
             let at = x.map(v);
             let label = Label::new(&text, (at, bottom + TICK), Anchor::Top, FONT, f64::INFINITY);
-            let fits = ticks
-                .last()
-                .is_none_or(|(_, last)| apart(at - last.at.0, last.width, label.width));
+            let last = ticks.iter().rfind(|(_, last)| !last.text.is_empty());
+            let fits = text.is_empty()
+                || last.is_none_or(|(_, last)| apart(at - last.at.0, last.width, label.width));
             if label.inside(width) && fits {
                 ticks.push((v, label));
             }
@@ -156,7 +158,9 @@ impl XAxis {
         for (_, label) in &self.ticks {
             let (at, top) = (label.at.0, self.bottom);
             c.line((at, top), (at, top + 4.0), colors.axis, 1.0);
-            label.paint(c, colors.text);
+            if !label.text.is_empty() {
+                label.paint(c, colors.text);
+            }
         }
         if let Some(title) = &self.title {
             title.paint(c, colors.text);
@@ -186,6 +190,66 @@ pub(crate) fn fit_ticks(
         }
         count -= 1;
     }
+}
+
+/// As many ticks along a time axis as fit with labels in `format`, without
+/// touching. Where `format` has no date and the axis isn't within one day,
+/// the first tick of each day shows its date: alone where the day starts, as
+/// in `Dec 21`, or else before the time, as in `Dec 20 18:00`. A time that
+/// would touch a date leaves its tick blank. Of dates that would touch, the
+/// latest stays, as the times after it would seem to be the day before's
+/// without it.
+pub(crate) fn fit_times(x: &Scale, format: &str, zone: &Zone) -> Vec<(f64, String)> {
+    let (low, high) = x.domain;
+    let label = |t: f64, format: &str| zone.label(t.floor() as i64, format);
+    let day = |t: f64| zone.datetime(t.floor() as i64).map(|t| t.date());
+    let dated = format.starts_with("%H") && day(low) != day(high);
+
+    let sample = font::width(&label(low, format), FONT);
+    let ticks = fit_ticks(x, sample, FONT, |count| {
+        let mut ticks = time_ticks(low, high, format, count, zone);
+        let mut before = None;
+        for (t, text) in ticks.iter_mut().filter(|_| dated) {
+            let today = day(*t);
+            if today != before && zone.starts_day(*t) {
+                *text = label(*t, "%b %d");
+            }
+            before = today;
+        }
+        ticks
+    });
+    if !dated {
+        return ticks;
+    }
+
+    // The first tick of each day with room at the image's left edge.
+    let inside = |t: f64, width: f64| x.map(t) - width / 2.0 >= EDGE;
+    let mut firsts: Vec<usize> = (0..ticks.len())
+        .filter(|&i| inside(ticks[i].0, font::width(&ticks[i].1, FONT)))
+        .collect();
+    firsts.dedup_by_key(|i| day(ticks[*i].0));
+    let dates = firsts.into_iter().rev().map(|i| {
+        let t = ticks[i].0;
+        match zone.starts_day(t) {
+            true => (i, label(t, "%b %d")),
+            false => (i, label(t, &format!("%b %d {format}"))),
+        }
+    });
+    let times = ticks.iter().map(|(_, text)| text.clone()).enumerate();
+    // Each tick's label and how wide it is.
+    let mut placed = vec![(String::new(), 0.0); ticks.len()];
+    for (i, text) in dates.chain(times) {
+        let width = font::width(&text, FONT);
+        let at = |i: usize| x.map(ticks[i].0);
+        let touches = |(j, (other, other_width)): (usize, &(String, f64))| {
+            !other.is_empty() && !apart((at(j) - at(i)).abs(), width, *other_width)
+        };
+        if inside(ticks[i].0, width) && !placed.iter().enumerate().any(touches) {
+            placed[i] = (text, width);
+        }
+    }
+    let labels = placed.into_iter().map(|(text, _)| text);
+    ticks.iter().map(|(t, _)| *t).zip(labels).collect()
 }
 
 /// Whether labels `a` and `b` pixels wide, centered `room` apart, leave
@@ -622,13 +686,7 @@ fn spacings(format: &str) -> Vec<Every> {
 /// Ticks at calendar boundaries in `zone` between two times in
 /// milliseconds, about `count` of them if the format allows, labeled with
 /// `format`.
-pub(crate) fn time_ticks(
-    low: f64,
-    high: f64,
-    format: &str,
-    count: usize,
-    zone: &Zone,
-) -> Vec<(f64, String)> {
+fn time_ticks(low: f64, high: f64, format: &str, count: usize, zone: &Zone) -> Vec<(f64, String)> {
     let off_by = |every: &Every| {
         let ticks = (high - low) / every.approx_ms();
         (ticks.max(0.5) / count.max(1) as f64).ln().abs()
@@ -1014,6 +1072,98 @@ mod tests {
             &la,
         );
         assert_eq!(labels(&spring), ["00:00", "04:00", "06:00", "08:00"]);
+    }
+
+    /// The labels of a time axis over `times`, in clock times where they
+    /// aren't dates, that starts `left` pixels into the image and is `width`
+    /// long.
+    fn time_labels(times: [&str; 2], (left, width): (f64, f64), zone: &Zone) -> Vec<String> {
+        let x = Scale {
+            domain: (ms(times[0]), ms(times[1])),
+            range: (left, left + width),
+            log: false,
+        };
+        let ticks = fit_times(&x, "%H:%M", zone);
+        ticks.into_iter().map(|(_, l)| l).collect()
+    }
+
+    #[test]
+    fn the_first_tick_of_each_day_shows_the_date() {
+        let utc = Zone::utc();
+        let days = ["2026-12-20T00:00Z", "2026-12-21T21:00Z"];
+        assert_eq!(
+            time_labels(days, (50.0, 700.0), &utc),
+            [
+                "Dec 20", "06:00", "12:00", "18:00", "Dec 21", "06:00", "12:00", "18:00"
+            ]
+        );
+        // With the time where the day doesn't start at the tick.
+        let night = ["2026-12-20T17:00Z", "2026-12-21T09:00Z"];
+        assert_eq!(
+            time_labels(night, (50.0, 400.0), &utc),
+            ["Dec 20 18:00", "21:00", "Dec 21", "03:00", "06:00", "09:00"]
+        );
+        // The same times are within one day in Los Angeles.
+        let la = Zone::named("America/Los_Angeles").unwrap();
+        let day = ["2026-12-20T20:00Z", "2026-12-21T04:00Z"];
+        assert_eq!(
+            time_labels(day, (50.0, 300.0), &la),
+            ["12:00", "14:00", "16:00", "18:00", "20:00"]
+        );
+        assert_eq!(
+            time_labels(day, (50.0, 300.0), &utc),
+            ["Dec 20 20:00", "22:00", "Dec 21", "02:00", "04:00"]
+        );
+    }
+
+    #[test]
+    fn a_day_that_skips_midnight_shows_its_date_where_it_starts() {
+        // 00:00 to 01:00 on March 8 doesn't exist.
+        let zone = Zone::named("CST5CDT,M3.2.0/0,M11.1.0/1").unwrap();
+        let spring = ["2026-03-07T22:00-05:00", "2026-03-08T04:00-04:00"];
+        assert_eq!(
+            time_labels(spring, (50.0, 400.0), &zone),
+            ["Mar 07 22:00", "23:00", "Mar 08", "02:00", "03:00", "04:00"]
+        );
+    }
+
+    #[test]
+    fn dates_are_the_last_labels_to_go() {
+        let utc = Zone::utc();
+        let night = ["2026-12-20T20:00Z", "2026-12-21T09:00Z"];
+        assert_eq!(time_labels(night, (50.0, 150.0), &utc), ["Dec 21", "06:00"]);
+        assert_eq!(time_labels(night, (50.0, 60.0), &utc), ["Dec 21", ""]);
+        // The latest date stays, or the times after it would seem to be on
+        // the day before.
+        let days = ["2026-12-20T00:00Z", "2026-12-21T09:00Z"];
+        assert_eq!(
+            time_labels(days, (50.0, 100.0), &utc),
+            ["Dec 20", "", "Dec 21"]
+        );
+        assert_eq!(time_labels(days, (50.0, 60.0), &utc), ["", "", "Dec 21"]);
+        // A blank tick beside a date doesn't hide it.
+        let last = ["2026-12-20T19:10Z", "2026-12-21T00:00Z"];
+        let axis = XAxis::new(
+            ((ms(last[0]), ms(last[1])), false),
+            (188.0, 100.0),
+            240.0,
+            0.0,
+            "",
+            |x| fit_times(x, "%H:%M", &utc),
+        );
+        let drawn: Vec<&str> = axis.ticks.iter().map(|(_, l)| l.text.as_str()).collect();
+        assert_eq!(drawn, ["", "", "Dec 21"]);
+        // Where a date has no room at the image's edge, the next tick has it.
+        assert_eq!(
+            time_labels(days, (16.0, 400.0), &utc),
+            ["", "Dec 20 06:00", "12:00", "18:00", "Dec 21", "06:00"]
+        );
+        // A date and time too wide for the image's edge is only the time.
+        let edge = ["2026-12-20T20:30Z", "2026-12-21T09:00Z"];
+        assert_eq!(
+            time_labels(edge, (16.0, 400.0), &utc),
+            ["21:00", "Dec 21", "03:00", "06:00", "09:00"]
+        );
     }
 
     #[test]

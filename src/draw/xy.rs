@@ -12,11 +12,11 @@ use super::{Height, Style, Theme};
 use crate::kit::color::Rgb;
 use crate::kit::scene::Anchor;
 use crate::kit::scene::font;
+use crate::plan::Kind;
 use crate::plan::axes::Axes;
 use crate::plan::times::DAY_MS;
 use crate::plan::units::Unit;
 use crate::plan::xy::{Line, Measure, X};
-use crate::plan::{Kind, Zone};
 
 /// Text size in CSS pixels.
 const FONT: f64 = 12.0;
@@ -459,6 +459,9 @@ fn x_domain(plan: &Xy) -> (f64, f64) {
 /// As many x ticks as fit without their labels touching. Numbers wider than
 /// `room` are in scientific notation.
 fn fit_ticks(plan: &Xy, x: Scale, room: f64) -> Vec<(f64, String)> {
+    if let X::Datetime { zone, format, .. } = plan.x {
+        return axes::fit_times(&x, format, &zone.clone().unwrap_or_default());
+    }
     let (low, high) = x.domain;
     if x.log {
         let units = match plan.x {
@@ -477,33 +480,21 @@ fn fit_ticks(plan: &Xy, x: Scale, room: f64) -> Vec<(f64, String)> {
         return axes::fit_ticks(&x, sample, FONT, make);
     }
     let whole = plan.xs().all(|x| x.fract() == 0.0);
-    let calendar = match plan.x {
-        X::Datetime { zone, .. } => zone.clone().unwrap_or_default(),
-        _ => Zone::utc(),
-    };
     let make = |count: usize| -> Vec<(f64, String)> {
-        match plan.x {
-            X::Datetime { format, .. } => axes::time_ticks(low, high, format, count, &calendar),
-            _ => {
-                let mut step = axes::nice_step(high - low, count);
-                if whole {
-                    step = step.max(1.0);
-                }
-                let mut ticks = axes::number_ticks(low, high, step);
-                if ticks.is_empty() {
-                    // The step is wider than the axis, so it can miss it.
-                    step = axes::finer(step);
-                    ticks = axes::number_ticks(low, high, step);
-                }
-                let labels = axes::number_labels(&ticks, step, room, FONT);
-                ticks.into_iter().zip(labels).collect()
-            }
+        let mut step = axes::nice_step(high - low, count);
+        if whole {
+            step = step.max(1.0);
         }
+        let mut ticks = axes::number_ticks(low, high, step);
+        if ticks.is_empty() {
+            // The step is wider than the axis, so it can miss it.
+            step = axes::finer(step);
+            ticks = axes::number_ticks(low, high, step);
+        }
+        let labels = axes::number_labels(&ticks, step, room, FONT);
+        ticks.into_iter().zip(labels).collect()
     };
-    let sample = match plan.x {
-        X::Datetime { format, .. } => font::width(&calendar.label(low as i64, format), FONT),
-        _ => font::width(&axes::number_labels(&[high], 1.0, room, FONT)[0], FONT),
-    };
+    let sample = font::width(&axes::number_labels(&[high], 1.0, room, FONT)[0], FONT);
     axes::fit_ticks(&x, sample, FONT, make)
 }
 
