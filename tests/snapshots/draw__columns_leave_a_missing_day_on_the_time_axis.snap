@@ -1,0 +1,75 @@
+---
+source: tests/draw.rs
+expression: "plan.svg(&Style::saved())"
+---
+<svg width="800" height="383" viewBox="0 0 800 383" xmlns="http://www.w3.org/2000/svg" stroke-linejoin="round" font-family="sans-serif">
+<rect x="0" y="0" width="800" height="383" opacity="1" fill="#FFFFFF"/>
+<line x1="22" y1="332" x2="792" y2="332" stroke="#E6E6E6" stroke-width="1"/>
+<text x="16" y="332" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+0
+</text>
+<line x1="22" y1="294" x2="792" y2="294" stroke="#E6E6E6" stroke-width="1"/>
+<text x="16" y="294" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+1
+</text>
+<line x1="22" y1="256" x2="792" y2="256" stroke="#E6E6E6" stroke-width="1"/>
+<text x="16" y="256" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+2
+</text>
+<line x1="22" y1="218" x2="792" y2="218" stroke="#E6E6E6" stroke-width="1"/>
+<text x="16" y="218" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+3
+</text>
+<line x1="22" y1="180" x2="792" y2="180" stroke="#E6E6E6" stroke-width="1"/>
+<text x="16" y="180" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+4
+</text>
+<line x1="22" y1="142" x2="792" y2="142" stroke="#E6E6E6" stroke-width="1"/>
+<text x="16" y="142" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+5
+</text>
+<line x1="22" y1="104" x2="792" y2="104" stroke="#E6E6E6" stroke-width="1"/>
+<text x="16" y="104" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+6
+</text>
+<line x1="22" y1="66" x2="792" y2="66" stroke="#E6E6E6" stroke-width="1"/>
+<text x="16" y="66" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+7
+</text>
+<line x1="22" y1="28" x2="792" y2="28" stroke="#E6E6E6" stroke-width="1"/>
+<text x="16" y="28" dy="0.5ex" text-anchor="end" font-size="12" fill="#333333">
+8
+</text>
+<line x1="22" y1="28" x2="22" y2="332" stroke="#888888" stroke-width="1"/>
+<line x1="22" y1="332" x2="792" y2="332" stroke="#888888" stroke-width="1"/>
+<text x="8" y="14" dy="0.5ex" text-anchor="start" font-size="12" fill="#333333">
+count
+</text>
+<rect x="38" y="218" width="122" height="114" opacity="1" fill="#4E79A7"/>
+<rect x="192" y="180" width="122" height="152" opacity="1" fill="#4E79A7"/>
+<rect x="500" y="28" width="122" height="304" opacity="1" fill="#4E79A7"/>
+<rect x="654" y="142" width="122" height="190" opacity="1" fill="#4E79A7"/>
+<line x1="99" y1="332" x2="99" y2="336" stroke="#888888" stroke-width="1"/>
+<text x="99" y="337" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+Mar 01
+</text>
+<line x1="253" y1="332" x2="253" y2="336" stroke="#888888" stroke-width="1"/>
+<text x="253" y="337" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+Mar 02
+</text>
+<line x1="407" y1="332" x2="407" y2="336" stroke="#888888" stroke-width="1"/>
+<text x="407" y="337" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+Mar 03
+</text>
+<line x1="561" y1="332" x2="561" y2="336" stroke="#888888" stroke-width="1"/>
+<text x="561" y="337" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+Mar 04
+</text>
+<line x1="715" y1="332" x2="715" y2="336" stroke="#888888" stroke-width="1"/>
+<text x="715" y="337" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+Mar 05
+</text>
+<text x="407" y="355" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
+day
+</text>
+</svg>
