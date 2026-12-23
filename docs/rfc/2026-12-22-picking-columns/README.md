@@ -1,0 +1,358 @@
+# RFC: Picking columns in one place
+
+**Status:** proposed, 2026-12-22.
+
+`render` works out what each column holds, then each chart picks the columns
+it draws. The first step is shared: type detection runs once, before any
+chart plans, as the
+[source layout RFC](../2026-12-19-source-layout/README.md) decided. The
+second isn't: `columns.rs` finds the columns flags name, but each chart has
+its own code for checking their types, ranking the rest and tracking what's
+taken. The [data types RFC](../2026-12-21-data-types/README.md) would have to
+change all of it, and the chart RFCs would add more. This RFC moves picking
+into one module first, with no change to what `render` draws or prints,
+except which of two mistakes in a command it reports first.
+
+Accepting this RFC means:
+
+1. Type detection alone decides what a column holds. Charts see each
+   column's kind, name, values and shape, and can draw its cells as written,
+   but can't ask which format the values were in.
+2. One module, `src/plan/pick.rs`, finds and checks the columns flags name,
+   tracks which are taken and reports how each was used. A chart gives it an
+   ordered list of rules for each role, such as "a datetime named like a
+   time, then any datetime, then a sorted number".
+3. Line charts, timelines and flame charts move to it in one pull request.
+   Their plans, warnings and `--explain` output don't change.
+4. The data types RFC leaves out a column `render` would have picked if
+   some of its values don't fit its type. This module does that, by going
+   on to the next column that matches, so no chart has code for it.
+5. It comes after the [chart options](../2026-12-20-chart-options/README.md)
+   and before the data types and the new charts, which can then be built in
+   parallel.
+
+## Why
+
+- **There are three pickers, and more are coming.** They're about 530 lines:
+  `choose` in the line chart, the timeline and the flame chart, and what the
+  last two share in `spans.rs`. The accepted chart RFCs add one for
+  [bars, columns and pies](../2026-12-21-bar-and-pie-charts/README.md#picking-columns)
+  and one for
+  [scatters](../2026-12-22-area-and-scatter-charts/README.md#picking-columns-for-scatters);
+  areas pick as line charts do.
+- **They do the same work in different words.** Whether a column is still
+  available is `free` in one, `used` in another and `open` in the third. The
+  code that reports each column's use is written three times. The reasons
+  for ignoring a column, and the words for one of the wrong type, are each
+  written twice.
+- **The data types RFC would change every one.** Naming the bad value when a
+  flag's column doesn't fit, leaving out a column whose bad values kept it
+  from being picked, and suggesting a flag that fixes it are all part of
+  picking a column.
+- **A chart's rules are hard to read.** The order in which a line chart
+  looks for its x is spread over 30 lines of closures.
+
+## Proposal
+
+### What a chart can see
+
+| A chart can use | Such as | Not |
+|---|---|---|
+| Kind | datetime, number, duration, file size, bool, text, nested, and whether a number is a percent | The format: ISO 8601, clock text, a number named `took_ms` |
+| Name | like an ID, a time, an end or a state | |
+| Values | nanoseconds, bytes or microseconds since 1970, always in one unit for each kind | The unit they were written in |
+| Shape | sorted, whole numbers, how many different values text has (a chart counts any others itself), whether times are binned or have offsets | |
+| Cells as written | for labels, IDs and lists | For anything else |
+
+So `1.5s`, `PT1.5S` and Nushell's own duration are the same to every chart.
+Reading a new format changes type detection and nothing else, and every
+chart gets it. Adding a chart doesn't touch type detection. Only something
+new for charts to tell apart touches both, as the data types RFC's percents
+do: they're numbers, but a pie or a stack can't add them up.
+
+A rule can therefore ask for a datetime, but not for an ISO 8601 one. If
+charts could ask for formats, one column could be a time in one chart and a
+number in another, while `--explain` shows a single type for it. No rule in
+the accepted RFCs needs a format. The nearest is the bar chart's x, which
+wants times binned by day or hour, and that's a question about the values:
+`2026-12-22` and a midnight from a database both pass.
+
+One exception stays for now. Timelines and flame charts take a number as a
+duration if its name ends in a unit, which is a rule about names. Moving it
+to type detection changes what line charts draw, so the data types RFC does
+that, not this one.
+
+### Rules, in order of preference
+
+A chart asks for each role in turn. Each rule says what a column must be,
+and the first rule that matches a free column, one no role or flag has
+taken, wins. Between columns that match the same rule, the first in the
+table wins. This is a line chart's x and y:
+
+```rust
+let measures = pick.count(&Rule::of(MEASURES).unless_named(names::is_id));
+let x = pick.first(Role::X, &[
+    Rule::of(&[Datetime]).named(names::is_time),
+    Rule::of(&[Datetime]),
+    Rule::of(&[Number, Duration])
+        .unless_named(names::is_id)
+        .that(|c| measures > 1 && c.is_sorted()),
+]);
+let y = pick.all(Role::Y, &[
+    Rule::of(MEASURES).unless_named(names::is_id),
+    Rule::of(&[Bool]),
+]);
+```
+
+`first` takes one column. `all` takes every free column that matches the
+first rule with any match, so bools are drawn only when no measure is free.
+Both return the flags' columns if they were given, without trying a rule.
+`count` includes taken columns: one given to `--y` still counts as a measure
+when the chart decides whether a sorted number can be x.
+
+What each chart picks today, written as preferences:
+
+| Chart | Role | In order of preference |
+|---|---|---|
+| Line | x | A datetime named like a time; any datetime; a sorted number or duration not named like an ID, if there's more than one measure; else the row number |
+| Line | y | Every measure not named like an ID; else every bool |
+| Line | by | *Code:* text whose values repeat, each kept if it splits the rows further |
+| Timeline, flame | end or duration | A datetime named like an end, if another is left for the start; the first column that's a duration, or a number with a unit in its name; else none: a timeline then draws each row as a change of state, lasting until the next, and a flame chart fails |
+| Timeline, flame | start | If there's no end, a datetime named like a change. Then, with or without an end: one named like a start; one named like a time; any datetime |
+| Timeline | color | A column named like a state; else, once lanes are picked, *code:* one that tells apart each lane's rows |
+| Timeline | by | Text whose values repeat, not named like a state, with more than one value if possible; but with no end and no color yet, from a flag or a name like a state, a lone such column is left to be the color |
+| Flame | id, parent | *Code:* pairs of columns whose names match |
+| Flame | path | Text or a list named like a path |
+| Flame | color | A column named like a state |
+| Flame | name | *Code:* text named like a name, then other text, ranked by its number of different values |
+
+The accepted charts fit too. A bar chart's x is binned datetimes, then text
+or bools with more than one value, then IDs no two rows share. A scatter's x
+is the first measure, if another is left for y or `--y` names one, then a
+datetime named like a time, then any datetime.
+
+**Rules don't try to say everything.** Four picks above are marked as code:
+they compare columns with each other, or rank them, and a rule sees one
+column at a time. For those, a chart lists the free columns that match a
+rule with `matching`, chooses among them itself, and records its choice with
+`take`. A line chart's limit of 10 lines still applies after picking, since
+it depends on what was picked.
+
+### The module
+
+`pick.rs` replaces `columns.rs`, which finds the columns flags name and
+words the errors about them:
+
+```rust
+/// Picks a chart's columns: those its flags name, then the best of the rest
+/// for each role, as the chart asks for them.
+pub(crate) struct Picker<'a, R> { /* … */ }
+
+impl<'a, R: Role> Picker<'a, R> {
+    /// Fails if a flag names a column that isn't there, is named twice, or
+    /// isn't what its role takes.
+    fn new(chart: &'static str, cols: &'a [TypedColumn], flags: &[Flag<R>])
+        -> Result<Self, Error>;
+    /// The columns a flag named for this role.
+    fn given(&self, role: R) -> &[usize];
+    /// The flag's column, or the first free one the earliest rule matches.
+    fn first(&mut self, role: R, rules: &[Rule]) -> Option<usize>;
+    /// The flag's columns, or every free one the earliest rule matches.
+    fn all(&mut self, role: R, rules: &[Rule]) -> Vec<usize>;
+    /// The free columns a rule matches, for a chart to choose among.
+    fn matching(&self, rule: &Rule) -> Vec<usize>;
+    fn take(&mut self, role: R, column: usize);
+    /// How many columns a rule matches, taken or not.
+    fn count(&self, rule: &Rule) -> usize;
+    /// An error for this chart, with help listing the table's columns.
+    fn fail(&self, message: String) -> Error;
+    /// Ends picking, so the plan can change the columns.
+    fn done(self) -> Picked<R>;
+}
+
+impl<R: Role> Picked<R> {
+    /// Ignores a column and says why, such as a line past the limit.
+    fn leave_out(&mut self, column: usize, why: &str);
+    /// How every column was used, once the plan is done with them.
+    fn report(self, cols: &[TypedColumn]) -> Vec<ColumnUse<R>>;
+    fn fail(&self, message: String) -> Error;
+}
+```
+
+Roles stay each chart's own `enum`, as today. A `Flag` is a role, the
+columns named for it, what the role takes, and whether another role may have
+its columns too, as only a flame chart's `--color` allows. What the role
+takes is both the check and the error's words: "not a datetime, number or
+duration". Behind this:
+
+- columns flags name are found and checked for their kind before anything is
+  picked;
+- a column named twice, by two flags or by one, is refused, and one a flag
+  names is never picked for another role. A flame chart's `--color` is the
+  exception to both, and a column it shares is reported under its other
+  role;
+- errors are worded in one place, and so are the reasons `--explain` gives
+  for ignoring a column. A line chart gives three reasons of its own with
+  `leave_out`: a bool beside measures, text that doesn't split the lines
+  further, and a line past its limit.
+
+A chart checks the rest itself and words the error with `fail`: that a
+number given to `--duration` has a unit in its name, that `--end` and
+`--duration` aren't both given, or that a pie's `--y` names one column. It
+also has the table's columns, so it can look at any of them, taken or not.
+
+`Picked` is separate because a plan isn't done with its columns once they're
+picked. A line chart drops lines past its limit, a log scale drops values,
+and a span chart may read a column without offsets as local time, which
+`--explain` then says. Some errors come after picking too, such as `--x-log`
+leaving nothing to draw.
+
+Names stay in `names.rs`, and those only flame charts use stay in their
+folder. What timelines and flame charts share stays in `spans.rs`, written
+as rules.
+
+### Values that don't fit
+
+The data types RFC reads a column as what most of its values are, and
+[decides](../2026-12-21-data-types/README.md#malformed-data) what happens to
+the few that don't fit. If a flag that needs that type, such as `--y`, names
+the column, the chart fails and says which value is wrong. If `render` would
+have picked it, the column is left out with a warning. That RFC's `--type`
+flag turns those values into gaps instead, so the column fits, however it's
+picked.
+
+Flags are checked for this where they're checked for their kind. For the
+rest, `first` and `all` do it: when a rule reaches a column with values that
+don't fit, they note a warning, one for each column however many rules reach
+it, and go on to the next column, then the next rule. So with one bad date
+in `day, pipeline, runs`, a bar chart's x is `pipeline`. A line chart's
+x, which can't be text, is the row number. The column keeps the kind most of
+its values have, so no rule picks it as text instead. In more detail:
+
+- **A rule that reads cells as written says so,** with `.as_written()`, and
+  takes the column anyway. A timeline's color is one: its `status` can be
+  numbers and an `error`.
+- **`count` and `matching` skip these columns,** unless the rule reads cells
+  as written. So the picks are the ones the table would give without the
+  column. `matching` gives no warning when it skips one, so a rule must read
+  cells as written if the chart may take what it matches. That suits those
+  picks, which are text, IDs and names.
+- **A rule that needs another column to be left** looks for one besides the
+  column it's trying, not for two in all, since the one it's trying may be
+  passed over. So a span's bad end is still tried, and warned about, when its
+  start is the only other datetime.
+- **If the chart then fails,** as a flame chart does with no end, the error
+  gives its own reason and then the warnings, which name the bad values and
+  the `--type` that would keep the column.
+
+No chart has code for leaving out a column. A bar chart does look at the
+table itself to tell events from a summary, so there a time column with one
+bad value still counts as times. And a span chart needs to know which gaps
+were values that didn't fit, since it leaves out those rows, while an empty
+end means the span is still running. So type detection marks them.
+
+Until the data types RFC is built, every column's values fit its kind. So
+this RFC's pull request has none of this, and that RFC's pull requests add
+it.
+
+## Checking it
+
+- **Nothing printed changes.**
+  [`tests/unchanged.rs`](../../../tests/unchanged.rs) holds each fixture's
+  whole plan and `--explain` output for each chart, and runs that fail or
+  warn, 72 of them once chart options merge, printed in full. It was written
+  for the source layout RFC's move. The other snapshots cover the drawings.
+  All must pass as they are, except that a command with two mistakes, such
+  as a misspelled `--x` and a `--y` of text, may report the other one first.
+- **More tables, before anything moves.** No fixture there draws a line
+  chart against a number, a duration or the row number, or draws bools, or
+  nests a flame chart by a path. Other tests check parts of these, but not
+  the whole plan. The first commit adds a table for each rule the fixtures
+  miss, and for what's easy to get wrong in the move:
+  - a flame chart's `--color` naming its start, end or name;
+  - `--x` naming the only measure, beside a bool;
+  - a timeline's `--by` naming one of two datetimes;
+  - a timeline whose color is its only text column, or a bool;
+  - reasons for ignoring a column that depend on the flags given.
+- **The module is tested through `Picker`,** with a small table for each
+  case: an earlier rule beats an earlier column; a flag beats every rule; a
+  taken column isn't picked again, apart from a flame chart's color; `all`
+  goes on to the next rule when a match is taken; `count` includes taken
+  columns and `matching` doesn't; each error's words; and each reason a
+  column was ignored.
+
+## Delivery
+
+One pull request, after chart options merge, with a commit for each step:
+
+1. Cases for the rules no fixture reaches.
+2. `pick.rs` with its tests.
+3. The line chart.
+4. Timelines and flame charts together, since they share `spans.rs`. Then
+   `columns.rs` is removed. In [architecture.md](../../architecture.md),
+   "detect types, pick columns" becomes two boxes, so the seam between them
+   shows.
+
+After that, the data types and the new charts can be built at once. The
+chart RFCs say they start after chart options; with this RFC, they wait for
+its pull request too. The work overlaps in shared drawing, such as axis
+units and ticks, in the flags every chart takes, and in the test for regular
+times: the bar chart's pull request moves it out of the line chart's
+planning, and the area chart's moves that planning with the test in it.
+Whichever merges second adapts:
+
+| Work | Changes |
+|---|---|
+| [Data types](../2026-12-21-data-types/README.md#delivery) | The readers, type detection, the parsers flags share, `--type` on every chart, `spans.rs`, axis units and ticks, and `pick.rs` for values that don't fit |
+| [Bars, columns and pies](../2026-12-21-bar-and-pie-charts/README.md#delivery) | Their folders, and shared drawing |
+| [Areas and scatters](../2026-12-22-area-and-scatter-charts/README.md#delivery) | Their folders, and the planning areas share with line charts |
+
+The area RFC's first pull request, which moves what lines and areas share,
+stays as planned, with the line chart's rules among what moves.
+
+The bar chart RFC also asks `--explain` to say why each column was picked,
+where today it says only why one was ignored. The bar chart's pull request
+adds that: a rule gets words, such as "a datetime named like a time", and
+`report` gives those of the rule that won.
+
+## Room for later
+
+- **Choosing the chart.** If a bare `render` ever picks the chart, as
+  [ideas.md](../../ideas.md) suggests, "do these rules find every role?" is
+  a question the module can answer.
+
+## Alternatives
+
+- **Leave each chart its own picker,** and add the data types RFC's changes
+  to each. That's least work now, but five copies of the bad-value rule, each
+  to be kept the same, and the new charts would start by copying a picker.
+- **Share only the bookkeeping:** flags, errors and reports, with each chart
+  still ranking columns in its own code and calling `take`, which could
+  refuse a column whose values don't fit. It removes most of the repetition
+  and rewrites less. But the order a chart prefers would still be spread
+  over closures, and each would have to remember which columns are free, and
+  that `take` can refuse.
+- **Pick twice:** let the chart pick columns with values that don't fit,
+  then leave those out and pick again. A draft of this RFC did. But the
+  first round can fail where the second wouldn't, so it needs its own rules
+  for errors. Going on to the next column needs none.
+- **Rules as data only,** with no code, as a table a chart fills in. It
+  reads best, but pairs of IDs, lanes and series can't be written that way
+  without adding a word to the rules for each.
+- **Let charts ask for a format,** as in "ISO 8601, then any datetime, then
+  a number". See [above](#what-a-chart-can-see).
+- **Describe what a column can do instead of its kind,** such as "can be
+  measured" or "can be ordered". There are nine kinds and the charts mostly
+  want one or two, so it would add words without removing any.
+- **Do it after the data types.** The types would then be written into three
+  pickers and moved afterwards.
+
+## Costs
+
+- About 530 lines that work are rewritten with nothing new to show for it.
+  The snapshots guard the output, but only for the tables they hold.
+- Data types and the new charts wait for one more pull request.
+- Three charts shape the module, and the next may not fit. That's why it has
+  few methods, and a chart can always choose for itself with `matching` and
+  `take`.
+- A rule is one more thing to learn before changing how a chart picks.
