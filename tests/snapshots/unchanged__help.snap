@@ -99,7 +99,7 @@ Options:
           Columns that split the rows into one line per value, separated by commas
 
       --title <TEXT>
-          A title above the chart
+          A title above the chart; one starting with - goes after =, as in --title=-5%
 
       --x-title <TEXT>
           Names the x axis, in place of its column's name; "" leaves it out
@@ -197,7 +197,7 @@ Options:
       --x <X>            Column for the x axis
       --y <Y>            Columns to plot, separated by commas
       --by <BY>          Columns that split the rows into one line per value, separated by commas
-      --title <TEXT>     A title above the chart
+      --title <TEXT>     A title above the chart; one starting with - goes after =, as in --title=-5%
       --x-title <TEXT>   Names the x axis, in place of its column's name; "" leaves it out
       --legend <WHERE>   Where the legend goes: top, the default, or none to leave it out
       --y-title <TEXT>   Names the y axis of a chart with one panel, in place of its measures' names; "" leaves it out
@@ -242,7 +242,7 @@ Options:
           Column that colors the spans, such as a state or result
 
       --title <TEXT>
-          A title above the chart
+          A title above the chart; one starting with - goes after =, as in --title=-5%
 
       --x-title <TEXT>
           Names the x axis, in place of its column's name; "" leaves it out
@@ -311,7 +311,7 @@ Options:
       --duration <DURATION>  Column for how long each span lasts, instead of --end
       --by <BY>              Columns that split the spans into one lane per value, separated by commas
       --color <COLOR>        Column that colors the spans, such as a state or result
-      --title <TEXT>         A title above the chart
+      --title <TEXT>         A title above the chart; one starting with - goes after =, as in --title=-5%
       --x-title <TEXT>       Names the x axis, in place of its column's name; "" leaves it out
       --legend <WHERE>       Where the legend goes: top, the default, or none to leave it out
       --explain              Print the chosen columns as JSON instead of drawing
@@ -360,7 +360,7 @@ Options:
           Column with each span's path from the root: a list, or text split on / or ;
 
       --title <TEXT>
-          A title above the chart
+          A title above the chart; one starting with - goes after =, as in --title=-5%
 
       --x-title <TEXT>
           Names the x axis, in place of its column's name; "" leaves it out
@@ -428,7 +428,7 @@ Options:
       --id <ID>              Column that identifies each span, for --parent
       --parent <PARENT>      Column with the id of each span's parent
       --path <PATH>          Column with each span's path from the root: a list, or text split on / or ;
-      --title <TEXT>         A title above the chart
+      --title <TEXT>         A title above the chart; one starting with - goes after =, as in --title=-5%
       --x-title <TEXT>       Names the x axis, in place of its column's name; "" leaves it out
       --legend <WHERE>       Where the legend goes: top, the default, or none to leave it out
       --explain              Print the chosen columns as JSON instead of drawing

@@ -10,7 +10,7 @@ use crate::draw::Theme;
 // same reason as `Common`.
 #[derive(Debug, Clone, PartialEq, Default, clap::Args, Serialize, Deserialize)]
 pub struct ChartOptions {
-    /// A title above the chart
+    /// A title above the chart; one starting with - goes after =, as in --title=-5%
     #[arg(long, value_name = "TEXT")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
