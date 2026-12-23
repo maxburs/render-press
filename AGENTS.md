@@ -15,6 +15,7 @@ unless the user asks you to.
 | `docs/vision.md` | The example commands v0.1 worked towards. Frozen: don't update it. |
 | `docs/ideas.md` | Features we might build. None is a commitment. Living. |
 | `docs/bugs.md` | Bugs we know about and haven't fixed. Living. |
+| `docs/glossary.md` | The meaning to use for words that have caused a mix-up. Living. |
 | `docs/backlog.md` | The pull requests we've decided on and haven't merged, in order. Living. |
 | `docs/architecture.md` | A diagram of how a table becomes a chart. Living: update it in the change that adds, removes or moves a box or an arrow, so the change's diff shows the architecture before and after. |
 | `docs/research/YYYY-MM-DD-slug/` | One investigation: `README.md` with the findings, and optionally `prompt.md` (the questions asked), `reports/` (detailed sources) and `spikes/` (prototypes and experiments). |

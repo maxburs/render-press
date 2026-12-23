@@ -15,7 +15,8 @@ row, and its name from the other rows' "Waits for".
 |---|---|---|---|
 | **Bar and column charts,** with series side by side ([#10](https://github.com/maxburs/render-press/pull/10)) | Charts | | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 1 of 3 |
 | **Main formats:** text such as `1.5s`, `12 MB`, `45%` and `1,234` ([#11](https://github.com/maxburs/render-press/pull/11)) | Types | | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 3 of 5 |
-| **Stacked bars,** with `--kind` | Charts | Bar and column charts, main formats | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 2 of 3 |
+| **Words from the glossary:** make `kind`, `series` and `bar` mean one thing each in the help, errors, docs and code | Both | Bar and column charts, main formats | None: see the [glossary](./glossary.md) |
+| **Stacked bars,** with `--kind` | Charts | Bar and column charts, main formats, words from the glossary | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 2 of 3 |
 | **Offsets and ticks:** starts and ends given as time since the run began, such as `start_ms`, in timelines and flame charts, and ticks below a second | Types | Main formats | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 4 of 5 |
 | **Area charts,** unstacked | Charts | | [Areas and scatters](./rfc/2026-12-22-area-and-scatter-charts/README.md#delivery), 2 of 4 |
 | **Stacked areas** | Charts | Stacked bars, area charts | [Areas and scatters](./rfc/2026-12-22-area-and-scatter-charts/README.md#delivery), 3 of 4 |
@@ -29,6 +30,8 @@ row, and its name from the other rows' "Waits for".
   format changes type detection and no chart. Percents are the exception:
   they don't add up, so they can't be stacked or make a pie, and main formats
   come before both.
+- **The glossary's words come before stacked bars,** which add `--kind`, so the
+  help never uses "kind" for two things.
 - **Stacked bars come before stacked areas,** so `--kind` is added once.
 - **Offsets and less common formats come late,** because no new chart needs
   them.
