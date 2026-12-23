@@ -94,7 +94,8 @@ pub(super) fn given(table: &Table, options: &Options) -> Result<Vec<Option<Given
         for given in parse(flag)? {
             let Some(i) = table.columns.iter().position(|c| c.name == given.column) else {
                 let columns = table.columns.iter().cloned();
-                let columns: Vec<TypedColumn> = columns.map(|c| detect(c, options)).collect();
+                let columns: Vec<TypedColumn> =
+                    columns.map(|c| detect(c, &table.places, options)).collect();
                 return Err((
                     format!("{}: no column named '{}'", given.spelled(), given.column),
                     Some(columns_help(&columns)),
@@ -215,7 +216,7 @@ impl Given {
         if let Some(declared) = declared
             && self.is_already(&column, declared)?
         {
-            return Ok(detect(column, options));
+            return Ok(detect(column, places, options));
         }
         let mut cells = column.cells;
         let mut typed = TypedColumn::unread(column.name, &cells);

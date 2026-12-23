@@ -213,10 +213,23 @@ def as-table [name: string]: any -> any {
 def typed-json []: list -> string {
   let rows = $in
   let columns = $rows | columns | each {|c|
-    let type = $rows | get -o $c | compact | describe | str replace ' (stream)' '' | str replace -r '^list<(.*)>$' '$1'
-    if $type in [int float number string bool datetime duration filesize] { {name: $c, type: $type} }
+    let type = $rows | get -o $c | compact | column-type
+    if $type != null { {name: $c, type: $type} }
   }
   {$MARKER: table, columns: $columns, rows: $rows} | to json -r
+}
+
+# The type to declare for a column of these values, or null for render to look
+# at them. Text beside durations, file sizes or datetimes doesn't change it,
+# since in JSON those are bare numbers or text themselves.
+def column-type []: list -> any {
+  let types = $in | describe | str replace ' (stream)' '' | str replace -r '^list<(.*)>$' '$1'
+  | str replace -r '^oneof<(.*)>$' '$1' | split row ', '
+  if ($types | any {|t| $t not-in [int float number string bool datetime duration filesize] }) { return null }
+  if ($types | length) == 1 { return $types.0 }
+  let native = $types | where $it != string
+  if ($native | all {|t| $t not-in [datetime duration filesize] }) { return null }
+  if ($native | length) == 1 { $native.0 } else { 'mixed' }
 }
 
 def expect-chart [command: string]: any -> record {

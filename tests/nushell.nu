@@ -114,6 +114,29 @@ def tests [] {
       assert equal $plan.color state
       assert equal ($plan.lanes | length) 7
     }
+    "a column has the type of its values that aren't text": {||
+      for case in [
+        [values kind];
+        [[2sec 1sec] duration]
+        [[2sec 'unavailable'] duration]
+        [[2kB 'unavailable'] filesize]
+        [[2026-01-02 'unavailable'] datetime]
+        [[1 2.5] number]
+        [[1 '2'] number]
+        [[true 'false'] bool]
+        [['a' 'b'] string]
+        [[2sec 150] mixed]
+        [[2sec 2kB 'unavailable'] mixed]
+        [[2sec true] mixed]
+        [[2026-01-02 1] mixed]
+        [[2sec [1 2]] nested]
+      ] {
+        # The name gives a unit only to numbers.
+        let table = $case.values | enumerate | each {|r| {x: $r.index, y: $r.index, elapsed_ms: $r.item} }
+        let types = $table | render linechart --x x --y y --explain | get types
+        assert equal $types $"x: number, y: number, elapsed_ms: ($case.kind)" ($case.values | to nuon)
+      }
+    }
     "--type takes text or a list": {||
       let runs = [[n dist took]; [1 '5 km' 90] [2 '6 km' 30]]
       let text = $runs | render linechart --type 'dist=number,took=ms' --explain

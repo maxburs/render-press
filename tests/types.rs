@@ -101,6 +101,7 @@ const DECLARED: &[(&str, &str, &str)] = &[
     ),
     ("int", r#"[1, ""]"#, "number"),
     ("float", "[1.5, 2]", "number"),
+    ("mixed", "[2000000000, 150]", "mixed"),
 ];
 
 /// The kind `--explain` gives a column of these cells, in a table with
@@ -592,6 +593,16 @@ fn values_that_dont_fit_are_gaps_with_a_warning() {
     assert_eq!(
         plan.warnings(),
         ["left out 1 value of y that isn't a number, in row 1: bad"]
+    );
+    // Text in a column Nushell typed doesn't fit either, even a number,
+    // which would be nanoseconds.
+    let cells = [json!(2_000_000_000), json!("150"), json!("bad")];
+    let text = typed_json(&cells, Some("duration"));
+    let plan = drawn(&text, "x", "value", Options::default()).unwrap();
+    assert_eq!(points(&plan), [(0.0, 2.0)]);
+    assert_eq!(
+        plan.warnings(),
+        ["left out 2 values of value that aren't durations, first in row 1: 150, bad"]
     );
 }
 

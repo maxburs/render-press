@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{Error, Options, Zone, names};
-use crate::kit::table::{Column, Table};
+use crate::kit::table::{Column, Places, Table};
 pub(crate) use almost::Almost;
 use almost::almost;
 use datetime::{datetime_cell, parse_datetime, set_datetimes};
@@ -269,14 +269,15 @@ pub(crate) fn type_table(
         columns: columns
             .map(|(column, given)| match given {
                 Some(given) => given.read(column, &table.places, options),
-                None => Ok(detect(column, options)),
+                None => Ok(detect(column, &table.places, options)),
             })
             .collect::<Result<_, _>>()
             .map_err(fail)?,
     })
 }
 
-fn detect(column: Column, options: &Options) -> TypedColumn {
+/// Reads a column as its declared type, or else as the kind its values are.
+fn detect(column: Column, places: &Places, options: &Options) -> TypedColumn {
     let Column {
         name,
         declared,
@@ -286,11 +287,17 @@ fn detect(column: Column, options: &Options) -> TypedColumn {
     if typed.present == 0 {
         return typed.with_cells(cells);
     }
-    match declared.as_deref().and_then(declared_kind) {
+    let declared = declared.as_deref().and_then(declared_kind);
+    match declared {
         Some(kind @ (Kind::Number | Kind::Duration | Kind::Filesize)) => {
             typed.kind = kind;
-            typed.values = cells.iter().map(number_cell).collect();
-            typed.integers = cells.iter().all(|c| is_empty(c) || is_integer(c));
+            // Durations and sizes are JSON numbers, so text among them has
+            // no unit, even `150`.
+            let fits = |c: &Value| kind == Kind::Number || c.is_number();
+            let read = |c| number_cell(c).filter(|_| fits(c));
+            typed.values = cells.iter().map(read).collect();
+            let mut read = cells.iter().zip(&typed.values);
+            typed.integers = read.all(|(c, v)| v.is_none() || is_integer(c));
         }
         Some(Kind::Datetime) => {
             typed.kind = Kind::Datetime;
@@ -304,11 +311,16 @@ fn detect(column: Column, options: &Options) -> TypedColumn {
         Some(kind) => typed.kind = kind,
         None => infer(&mut typed, &cells, options),
     }
+    if declared.is_some() {
+        typed.caveats.misfits = Misfits::of(&typed.values, &cells, places);
+    }
     typed.with_cells(cells)
 }
 
-/// The kind a Nushell type name fixes, or `None` to look at the values, as
-/// for strings, which may hold numbers or dates.
+/// The kind a type the module declares fixes, or `None` to look at the
+/// values, as for strings, which may hold numbers or dates. The types are
+/// named as in Nushell, or `mixed` for durations, sizes or datetimes beside
+/// other values, whose JSON would look like plain numbers or text.
 fn declared_kind(declared: &str) -> Option<Kind> {
     match declared {
         "int" | "float" | "number" => Some(Kind::Number),
@@ -317,6 +329,7 @@ fn declared_kind(declared: &str) -> Option<Kind> {
         "datetime" => Some(Kind::Datetime),
         "bool" => Some(Kind::Bool),
         "nothing" => Some(Kind::Empty),
+        "mixed" => Some(Kind::Mixed),
         _ if ["list", "record", "table"]
             .iter()
             .any(|t| declared.starts_with(t)) =>
