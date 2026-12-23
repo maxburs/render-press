@@ -12,15 +12,23 @@ use super::{Flags, Nesting, Role, Roles};
 pub(super) fn choose(cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Error> {
     let mut given = spans::time_flags(flags.start, flags.end, flags.duration);
     given.extend([
-        Flag::new(Role::Name, "name", flags.name).takes(LABELS, "a label"),
+        Flag::new(Role::Name, "name", flags.name)
+            .takes(LABELS, "a label")
+            .as_written(),
         // Colors can come from any column, such as the name's.
         Flag::new(Role::Color, "color", flags.color)
             .takes(LABELS, "a label")
+            .as_written()
             .shared(),
-        Flag::new(Role::Id, "id", flags.id).takes(LABELS, "an id"),
-        Flag::new(Role::Parent, "parent", flags.parent).takes(LABELS, "an id"),
+        Flag::new(Role::Id, "id", flags.id)
+            .takes(LABELS, "an id")
+            .as_written(),
+        Flag::new(Role::Parent, "parent", flags.parent)
+            .takes(LABELS, "an id")
+            .as_written(),
         Flag::new(Role::Path, "path", flags.path)
-            .takes(&[Kind::String, Kind::Nested, Kind::Mixed], "a list or text"),
+            .takes(&[Kind::String, Kind::Nested, Kind::Mixed], "a list or text")
+            .as_written(),
     ]);
     let mut pick = Picker::new("flamechart", cols, &given)?;
     if flags.path.is_some() && (flags.id.is_some() || flags.parent.is_some()) {
@@ -53,10 +61,8 @@ pub(super) fn choose(cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Error
 /// match, or else a path.
 fn choose_nesting(pick: &mut Picker<Role>, cols: &[TypedColumn]) -> Result<Nesting, Error> {
     let name_of = |i: usize| cols[i].name.as_str();
-    let ids = pick.matching(&Rule::of(
-        &[Kind::Empty, Kind::Number, Kind::String, Kind::Mixed],
-        "an ID",
-    ));
+    let kinds = &[Kind::Empty, Kind::Number, Kind::String, Kind::Mixed];
+    let ids = pick.matching(&Rule::of(kinds, "an ID").as_written());
     let id_for = |parent: usize| {
         let ids = || ids.iter().copied().filter(|&i| i != parent);
         ids()

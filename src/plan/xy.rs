@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::axes::{Axes, text};
 use super::pick::{Flag, LABELS, MEASURES, Picked, Picker, Rule};
 use super::times::{DAY_MS, grid_step, time_format, time_text};
-use super::types::{Kind, LeavesOut, TypedColumn, TypedTable, label};
+use super::types::{Kind, LeavesOut, TypedColumn, TypedTable, is_empty, label};
 use super::units::Unit;
 use super::{Error, Zone, names, report};
 
@@ -812,7 +812,7 @@ pub(crate) fn choose(
             &[Kind::Number, Kind::Duration, Kind::Filesize, Kind::Bool],
             "a number, duration, file size or bool",
         ),
-        Flag::new(Role::By, "by", by),
+        Flag::new(Role::By, "by", by).as_written(),
     ];
     let mut pick = Picker::new(chart, cols, &flags)?;
     let datetime = Rule::of(&[Kind::Datetime], "a datetime");
@@ -889,7 +889,7 @@ fn split_groups(groups: &[usize], cells: &[Value]) -> (Vec<usize>, usize) {
         .iter()
         .zip(cells)
         .map(|(&g, cell)| {
-            let value = cell.as_str().filter(|s| !s.is_empty());
+            let value = cell.as_str().filter(|_| !is_empty(cell));
             let next = ids.len();
             *ids.entry((g, value)).or_insert(next)
         })

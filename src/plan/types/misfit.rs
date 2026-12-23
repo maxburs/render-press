@@ -1,19 +1,23 @@
-//! Values that don't fit the type their column was given.
+//! Values that don't fit their column's kind, and words for missing ones.
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
+use std::hash::Hash;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Kind, is_empty, label};
+use super::flag::nu_path;
+use super::{Caveats, Kind, is_gap, is_missing, label, spelled, trimmed};
 use crate::kit::table::Places;
 
-/// The most values a [`Misfits`] lists, and the most characters of each.
+/// The most values a [`Misfits`] or a [`Missing`] lists, and the most characters of each.
 const LISTED: usize = 3;
 const LONGEST: usize = 30;
 
-/// The values of a column that don't fit its type, which are gaps.
+/// The values of a column that don't fit its kind, which are gaps in one
+/// given its type by `--type`. A chart leaves out any other column with
+/// some.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Misfits {
     pub(crate) count: usize,
@@ -37,31 +41,59 @@ pub(crate) enum LeavesOut {
     Nothing,
 }
 
+/// The words for missing values that a column of another kind can hold,
+/// which are gaps in it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Missing {
+    pub(crate) count: usize,
+    /// The most common, up to [`LISTED`].
+    pub(crate) listed: Vec<String>,
+    /// There are more than those listed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) more: bool,
+}
+
+impl Missing {
+    pub(super) fn of(cells: &[Value]) -> Option<Missing> {
+        let rows = (0..cells.len()).filter(|&r| is_missing(&cells[r]));
+        let common = Common::of(rows, |r| trimmed(cells[r].as_str().unwrap_or_default()))?;
+        Some(Missing {
+            count: common.count,
+            listed: common.listed,
+            more: common.more,
+        })
+    }
+
+    /// `temperature has 12 missing values: unavailable, unknown`.
+    pub(crate) fn warning(&self, column: &str) -> String {
+        let s = if self.count == 1 { "" } else { "s" };
+        let listed = list(&self.listed, self.more);
+        format!("{column} has {} missing value{s}: {listed}", self.count)
+    }
+}
+
 impl Misfits {
-    /// The cells of a column that aren't empty but have no value.
+    /// The cells of a column that have no value of its kind, but aren't
+    /// empty or a word for a missing value.
     pub(super) fn of(values: &[Option<f64>], cells: &[Value], places: &Places) -> Option<Misfits> {
-        let mut rows = (0..values.len())
-            .filter(|&r| values[r].is_none() && !is_empty(&cells[r]))
-            .peekable();
+        let misfit = |&r: &usize| values[r].is_none() && !is_gap(&cells[r]);
+        Misfits::in_rows((0..values.len()).filter(misfit), cells, places)
+    }
+
+    /// The cells in these rows, none of which has a value.
+    pub(super) fn in_rows(
+        rows: impl Iterator<Item = usize>,
+        cells: &[Value],
+        places: &Places,
+    ) -> Option<Misfits> {
+        let mut rows = rows.peekable();
         let first = places.of(*rows.peek()?);
-        let mut count = 0;
-        // How many times each text comes, and the row it's first in.
-        let mut texts: HashMap<String, (usize, usize)> = HashMap::new();
-        for r in rows {
-            count += 1;
-            texts.entry(label(&cells[r])).or_insert((0, r)).0 += 1;
-        }
-        let mut common: Vec<(String, (usize, usize))> = texts.into_iter().collect();
-        common.sort_by_key(|&(_, (times, row))| (Reverse(times), row));
+        let common = Common::of(rows, |r| label(&cells[r]))?;
         Some(Misfits {
-            count,
+            count: common.count,
             first,
-            more: common.len() > LISTED,
-            listed: common
-                .into_iter()
-                .take(LISTED)
-                .map(|(text, _)| shorten(text))
-                .collect(),
+            listed: common.listed,
+            more: common.more,
         })
     }
 
@@ -79,10 +111,86 @@ impl Misfits {
         format!("left out {what}, {}", self.place())
     }
 
+    /// `1 value isn't a datetime`, or `3 values aren't datetimes`.
+    pub(crate) fn why(&self, kind: Kind) -> String {
+        let kind = kind.name();
+        if self.count == 1 {
+            format!("1 value isn't a {kind}")
+        } else {
+            format!("{} values aren't {kind}s", self.count)
+        }
+    }
+
+    /// `1 value that isn't a datetime`, or `3 values that aren't datetimes`.
+    pub(crate) fn that(&self, kind: Kind) -> String {
+        let kind = kind.name();
+        if self.count == 1 {
+            format!("1 value that isn't a {kind}")
+        } else {
+            format!("{} values that aren't {kind}s", self.count)
+        }
+    }
+
     /// `on line 4: 2026-13-45`, or `first on line 4: error, n/a`.
-    pub(super) fn place(&self) -> String {
+    pub(crate) fn place(&self) -> String {
         let first = if self.count == 1 { "" } else { "first " };
         format!("{first}{}: {}", self.first, list(&self.listed, self.more))
+    }
+}
+
+/// Why a chart left out a column it would have picked, and on a second line
+/// how to draw it: `day was left out: 1 value isn't a datetime, on line 4:
+/// 2026-13-45.` and `To draw the rest: --type day=datetime`.
+pub(crate) fn left_out(column: &str, kind: Kind, caveats: &Caveats) -> Option<String> {
+    if caveats.mix {
+        let path = nu_path(column, false);
+        let flag = spelled(column, "ms");
+        return Some(format!(
+            "{column} was left out: it has a mix of types in Nushell.\n\
+             To draw it: `update {path} {{ into string }}`, and give its type, as in {flag}"
+        ));
+    }
+    let misfits = caveats.misfits.as_ref()?;
+    let place = misfits.place();
+    let end = if place.ends_with('…') { "" } else { "." };
+    Some(format!(
+        "{column} was left out: {}, {place}{end}\nTo draw the rest: {}",
+        misfits.why(kind),
+        spelled(column, kind.name())
+    ))
+}
+
+/// The values in some rows of a column: how many there are, and the most
+/// common, up to [`LISTED`].
+struct Common {
+    count: usize,
+    listed: Vec<String>,
+    more: bool,
+}
+
+impl Common {
+    fn of<T: Eq + Hash + Into<String>>(
+        rows: impl Iterator<Item = usize>,
+        text: impl Fn(usize) -> T,
+    ) -> Option<Common> {
+        let mut count = 0;
+        // How many times each text comes, and the row it's first in.
+        let mut texts: HashMap<T, (usize, usize)> = HashMap::new();
+        for r in rows {
+            count += 1;
+            texts.entry(text(r)).or_insert((0, r)).0 += 1;
+        }
+        let mut common: Vec<(T, (usize, usize))> = texts.into_iter().collect();
+        common.sort_by_key(|&(_, (times, row))| (Reverse(times), row));
+        (count > 0).then(|| Common {
+            count,
+            more: common.len() > LISTED,
+            listed: common
+                .into_iter()
+                .take(LISTED)
+                .map(|(text, _)| shorten(text.into()))
+                .collect(),
+        })
     }
 }
 
@@ -97,7 +205,7 @@ fn shorten(text: String) -> String {
 
 /// Values joined with commas, quoted when they'd blur the list, as
 /// `"N/A, pending"` or `" "`.
-pub(super) fn list(values: &[String], more: bool) -> String {
+fn list(values: &[String], more: bool) -> String {
     let mut listed: Vec<String> = values
         .iter()
         .map(|v| {

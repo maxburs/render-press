@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::names;
 use super::pick::{Flag, Picker, Rule};
 use super::report::Role;
-use super::types::{Caveats, Kind, TypedColumn, spelled};
+use super::types::{Kind, TypedColumn, spelled};
 use super::{Error, Zone};
 
 /// Values without a fixed meaning that get colors of their own, longest
@@ -162,6 +162,15 @@ impl Ends {
             Ends::Column(i) => cols[i].values[r].map(|v| v / 1000.0),
             Ends::Duration(i, unit) => cols[i].values[r].map(|d| start + d * unit / 1e6),
             Ends::Changes => None,
+        }
+    }
+
+    /// Whether row `r`, starting at `start`, ends before it starts: its end
+    /// is earlier, or its length is negative, however short.
+    pub(crate) fn early(self, cols: &[TypedColumn], r: usize, start: f64) -> bool {
+        match self {
+            Ends::Duration(i, _) => cols[i].values[r].is_some_and(|length| length < 0.0),
+            _ => self.at(cols, r, start).is_some_and(|end| end < start),
         }
     }
 
@@ -331,14 +340,17 @@ pub(crate) fn state<R>() -> Rule<R> {
     Rule::of(&[Kind::String, Kind::Number, Kind::Bool], "a column")
         .named(names::is_state, "a state")
         .unless_named(names::is_id)
+        .as_written()
 }
 
-/// Whether a column kept as text by a few words could have been a time or
-/// a duration, and so is worth a warning.
-pub(crate) fn almost_warning(column: &str, caveats: &Caveats) -> Option<String> {
-    let almost = caveats.almost.as_ref()?;
-    (almost.kind == Kind::Datetime || names::duration_unit(column).is_some())
-        .then(|| almost.warning(column))
+/// `, on line 4`, or `, first on line 4` for the first of several rows, for
+/// a warning about them. A plan saved by an older `render` doesn't say.
+pub(crate) fn first_place(count: usize, first: Option<&str>) -> String {
+    match first {
+        Some(place) if count == 1 => format!(", {place}"),
+        Some(place) => format!(", first {place}"),
+        None => String::new(),
+    }
 }
 
 #[cfg(test)]

@@ -214,6 +214,9 @@ pub(crate) struct Notes {
     pub(crate) misfits: usize,
     #[serde(default, skip_serializing_if = "Listed::is_empty")]
     pub(crate) ending_before_start: Listed,
+    /// Where the first of those is: `on line 4`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) first_ending_before_start: Option<String>,
     #[serde(default, skip_serializing_if = "Listed::is_empty")]
     pub(crate) without_path: Listed,
     /// Drawn as roots: their parent id isn't anyone's id.
@@ -350,8 +353,9 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
         } else if node.start.is_none() {
             notes.without_start.add(&node.name);
             node.whole = false;
-        } else if node.end.is_some_and(|end| Some(end) < node.start) {
+        } else if (node.start).is_some_and(|start| roles.end.early(&cols, r, start)) {
             notes.ending_before_start.add(&node.name);
+            (notes.first_ending_before_start).get_or_insert_with(|| table.places.of(r));
             node.whole = false;
         } else if !node.whole {
             notes.without_path.add(&node.name);

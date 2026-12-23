@@ -15,7 +15,8 @@ const PAD: f64 = 8.0;
 const ABOVE: f64 = 2.0;
 /// Before each warning, in amber. Inter has the glyph.
 const SIGN: &str = "⚠";
-/// The most lines one warning wraps onto; past them it ends in `…`.
+/// The most lines each line of a warning wraps onto; past them it ends in
+/// `…`.
 const MAX_LINES: usize = 2;
 
 /// Warnings wrapped to a chart's width.
@@ -35,8 +36,8 @@ impl Warnings {
         let lines = warnings
             .iter()
             .flat_map(|w| {
-                wrap(w, room)
-                    .into_iter()
+                w.lines()
+                    .flat_map(|line| wrap(line, room))
                     .enumerate()
                     .map(|(i, line)| (i == 0, line))
             })
@@ -118,4 +119,20 @@ fn cut(text: &str, room: f64) -> String {
         }
     }
     "…".to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_warnings_second_line_is_never_cut_for_its_first() {
+        let long = "a long reason ".repeat(20);
+        let warnings = Warnings::new(&[format!("{long}\nTo draw it: --type a=b")], 300.0);
+        let lines: Vec<&str> = warnings.lines.iter().map(|(_, l)| l.as_str()).collect();
+        assert_eq!(lines.len(), 3);
+        assert!(lines[1].ends_with('…'));
+        assert_eq!(lines[2], "To draw it: --type a=b");
+        assert!(warnings.lines[0].0 && !warnings.lines[1].0 && !warnings.lines[2].0);
+    }
 }

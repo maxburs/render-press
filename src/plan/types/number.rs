@@ -4,10 +4,12 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
+use super::trimmed;
+
 pub(super) fn number_cell(cell: &Value) -> Option<f64> {
     match cell {
         Value::Number(n) => n.as_f64().filter(|v| v.is_finite()),
-        Value::String(s) => parse_number(s),
+        Value::String(s) => parse_number(trimmed(s)),
         _ => None,
     }
 }
@@ -15,7 +17,7 @@ pub(super) fn number_cell(cell: &Value) -> Option<f64> {
 pub(super) fn is_integer(cell: &Value) -> bool {
     match cell {
         Value::Number(n) => n.is_i64() || n.is_u64(),
-        Value::String(s) => parse_number(s).is_some() && is_whole(s),
+        Value::String(s) => parse_number(trimmed(s)).is_some() && is_whole(s),
         _ => false,
     }
 }

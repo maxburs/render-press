@@ -2,9 +2,8 @@
 
 use serde_json::Value;
 
-use super::almost::nu_path;
 use super::datetime::{datetime_cell, read_datetimes, set_datetimes, unix_cell};
-use super::misfit::Misfits;
+use super::misfit::{Misfits, Missing};
 use super::number::{has_text_after, number_cell, parse_number, read_numbers};
 use super::{Kind, TypedColumn, bool_cell, columns_help, declared_kind, detect, is_empty, label};
 use crate::kit::table::{Column, Places, Table};
@@ -168,6 +167,19 @@ fn unknown(column: &str, name: &str) -> Mistake {
     )
 }
 
+/// A column's path in Nushell, quoted if it needs to be, and optional if
+/// some records don't have it: `"load avg"?`.
+pub(super) fn nu_path(column: &str, sparse: bool) -> String {
+    let bare = column.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && (column.chars()).all(|c| c.is_ascii_alphanumeric() || c == '_');
+    let optional = if sparse { "?" } else { "" };
+    if bare {
+        format!("{column}{optional}")
+    } else {
+        format!("{column:?}{optional}")
+    }
+}
+
 impl Given {
     fn spelled(&self) -> String {
         spelled(&self.column, &self.name)
@@ -246,10 +258,13 @@ impl Given {
         if let Some(declared) = declared
             && self.is_already(&column, declared)?
         {
-            return Ok(detect(column, places, options));
+            let mut typed = detect(column, places, options);
+            typed.asked = true;
+            return Ok(typed);
         }
         let mut cells = column.cells;
         let mut typed = TypedColumn::unread(column.name, &cells);
+        typed.asked = true;
         if typed.present == 0 {
             return Ok(typed.with_cells(cells));
         }
@@ -284,13 +299,15 @@ impl Given {
                 return Ok(typed.with_cells(cells));
             }
         }
-        let misfits = Misfits::of(&typed.values, &cells, places);
-        let misfits = match misfits {
-            Some(misfits) if misfits.count == typed.present => misfits,
-            _ => {
-                typed.caveats.misfits = misfits;
-                return Ok(typed.with_cells(cells));
-            }
+        if typed.values.iter().any(Option::is_some) {
+            typed.caveats.misfits = Misfits::of(&typed.values, &cells, places);
+            typed.caveats.missing = Missing::of(&cells);
+            return Ok(typed.with_cells(cells));
+        }
+        // Words for missing values too, so that the message has every value.
+        let present = (0..cells.len()).filter(|&r| !is_empty(&cells[r]));
+        let Some(misfits) = Misfits::in_rows(present, &cells, places) else {
+            return Ok(typed.with_cells(cells));
         };
         let kind = kind.name();
         let none = if misfits.count == 1 {

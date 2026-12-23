@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use super::Zone;
 use super::times::{local_warning, zone_warning};
-use super::types::{Caveats, Kind, LeavesOut, TypedColumn};
+use super::types::{Caveats, Kind, LeavesOut, TypedColumn, left_out};
 
 /// How a chart used a column, from its own list of roles.
 pub(crate) trait Role: Clone + PartialEq {
@@ -35,6 +35,9 @@ pub(crate) struct ColumnUse<R> {
     /// Why it was picked for its role, unless a flag named it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) picked: Option<String>,
+    /// It would have been picked if all its values fit its kind.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) skipped: bool,
     #[serde(default, skip_serializing_if = "Caveats::is_empty")]
     pub(crate) caveats: Caveats,
 }
@@ -48,6 +51,7 @@ impl<R> ColumnUse<R> {
             given: c.given.clone(),
             role,
             picked,
+            skipped: false,
             caveats: c.caveats.clone(),
         }
     }
@@ -62,12 +66,11 @@ pub(crate) fn ignored<R: Role>(columns: &[ColumnUse<R>]) -> Vec<(&str, &str)> {
 }
 
 /// `ignored: a, b`, for `--verbose`, leaving out columns ignored for any of
-/// the reasons in `unless`.
+/// the reasons in `unless`, and those with a warning.
 pub(crate) fn ignored_info<R: Role>(columns: &[ColumnUse<R>], unless: &[&str]) -> Option<String> {
-    let names: Vec<&str> = ignored(columns)
-        .into_iter()
-        .filter(|(_, why)| !unless.contains(why))
-        .map(|(c, _)| c)
+    let names: Vec<&str> = (columns.iter().filter(|c| !c.skipped))
+        .filter(|c| c.role.ignored().is_some_and(|why| !unless.contains(&why)))
+        .map(|c| c.column.as_str())
         .collect();
     (!names.is_empty()).then(|| format!("ignored: {}", names.join(", ")))
 }
@@ -98,13 +101,12 @@ pub(crate) fn explain_columns<R: Role>(out: &mut Map<String, Value>, columns: &[
 /// The warnings every chart starts with, in this order: what reading the
 /// input left out; that the local zone wasn't found; then for each column,
 /// times read as local times in `zone` or on today's date, values left out
-/// as they don't fit its type, and, as `almost` says, whether it's worth a
-/// warning that it was kept as text.
+/// as they don't fit its kind, words for missing values, or why the column
+/// was left out when it would have been picked.
 pub(crate) fn column_warnings<R: Role>(
     input: &[String],
     zone: Option<&Zone>,
     columns: &[ColumnUse<R>],
-    almost: impl Fn(&str, &Caveats) -> Option<String>,
 ) -> Vec<String> {
     let mut warnings = input.to_vec();
     warnings.extend(zone_warning(zone));
@@ -114,13 +116,16 @@ pub(crate) fn column_warnings<R: Role>(
             warnings.extend(c.caveats.today.as_ref().map(|t| t.warning(&c.column)));
         }
         let leaves_out = c.role.leaves_out();
-        if let Some(misfits) = &c.caveats.misfits
-            && leaves_out != LeavesOut::Nothing
-        {
+        if leaves_out != LeavesOut::Nothing {
             let row = leaves_out == LeavesOut::Row;
-            warnings.push(misfits.warning(&c.column, c.kind, row));
+            let misfits = c.caveats.misfits.as_ref();
+            warnings.extend(misfits.map(|m| m.warning(&c.column, c.kind, row)));
+            let missing = c.caveats.missing.as_ref();
+            warnings.extend(missing.map(|m| m.warning(&c.column)));
         }
-        warnings.extend(almost(&c.column, &c.caveats));
+        if c.skipped {
+            warnings.extend(left_out(&c.column, c.kind, &c.caveats));
+        }
     }
     warnings
 }

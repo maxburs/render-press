@@ -13,7 +13,7 @@ use crate::charts::common::ChartOptions;
 use crate::plan::pick::{Flag, LABELS, Picked, Picker, Rule};
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::spans::{
-    self, End, Ends, Key, LISTED_COLORS, Meaning, PALETTE, SpanRole, almost_warning, natural_cmp,
+    self, End, Ends, Key, LISTED_COLORS, Meaning, PALETTE, SpanRole, first_place, natural_cmp,
 };
 use crate::plan::times::{time_format, zone_name};
 use crate::plan::types::{self, Kind, LeavesOut, TypedColumn, TypedTable, columns_help, label};
@@ -52,6 +52,9 @@ pub struct TimelinePlan {
     pub(crate) crowded: Vec<(String, usize)>,
     pub(crate) rows_without_start: usize,
     pub(crate) rows_ending_before_start: usize,
+    /// Where the first of those is: `on line 4`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) first_ending_before_start: Option<String>,
     /// What reading the input left out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) input_warnings: Vec<String>,
@@ -144,6 +147,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
     let mut lane_index: HashMap<Option<String>, usize> = HashMap::new();
     let mut raws: Vec<Vec<Raw>> = Vec::new();
     let (mut rows_without_start, mut rows_ending_before_start) = (0, 0);
+    let mut first_ending_before_start = None;
     let mut misfits = false;
     for r in 0..table.rows {
         if cols[roles.start].misfit(r) || roles.end.misfit(&cols, r) {
@@ -154,11 +158,12 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
             rows_without_start += 1;
             continue;
         };
-        let end = roles.end.at(&cols, r, start);
-        if end.is_some_and(|end| end < start) {
+        if roles.end.early(&cols, r, start) {
             rows_ending_before_start += 1;
+            first_ending_before_start.get_or_insert_with(|| table.places.of(r));
             continue;
         }
+        let end = roles.end.at(&cols, r, start);
         let value = roles.color.map(|i| {
             let value = label(&cols[i].cells[r]);
             let next = values.len();
@@ -265,6 +270,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
         crowded,
         rows_without_start,
         rows_ending_before_start,
+        first_ending_before_start,
         input_warnings: table.warnings,
         options: ChartOptions::default(),
     })
@@ -381,8 +387,12 @@ struct Roles {
 fn choose(rows: usize, cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Error> {
     let mut given = spans::time_flags(flags.start, flags.end, flags.duration);
     given.extend([
-        Flag::new(Role::By, "by", flags.by).takes(LABELS, "a label"),
-        Flag::new(Role::Color, "color", flags.color).takes(LABELS, "a label"),
+        Flag::new(Role::By, "by", flags.by)
+            .takes(LABELS, "a label")
+            .as_written(),
+        Flag::new(Role::Color, "color", flags.color)
+            .takes(LABELS, "a label")
+            .as_written(),
     ]);
     let mut pick = Picker::new("timeline", cols, &given)?;
     let (start, end) = spans::pick_times(&mut pick, cols)?;
@@ -410,7 +420,7 @@ fn choose(rows: usize, cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Err
     if color.is_none() {
         // Another label or bool that tells apart the rows of each lane.
         let bools = pick
-            .matching(&Rule::of(&[Kind::Bool], "a bool"))
+            .matching(&Rule::of(&[Kind::Bool], "a bool").as_written())
             .into_iter();
         let lanes = groups(rows, cols, &by, None);
         color = (pick.matching(&text).into_iter())
@@ -586,12 +596,8 @@ impl Report for TimelinePlan {
     }
 
     fn warnings(&self) -> Vec<String> {
-        let mut notes = report::column_warnings(
-            &self.input_warnings,
-            self.zone.as_ref(),
-            &self.columns,
-            almost_warning,
-        );
+        let mut notes =
+            report::column_warnings(&self.input_warnings, self.zone.as_ref(), &self.columns);
         if !self.left_out.is_empty() {
             let mut names: Vec<&str> = self.left_out.iter().take(5).map(String::as_str).collect();
             if self.left_out.len() > 5 {
@@ -632,7 +638,10 @@ impl Report for TimelinePlan {
             } else {
                 ("s", "end", "they start")
             };
-            notes.push(format!("left out {n} row{s} that {ends} before {they}"));
+            let place = first_place(n, self.first_ending_before_start.as_deref());
+            notes.push(format!(
+                "left out {n} row{s} that {ends} before {they}{place}"
+            ));
         }
         notes
     }

@@ -4,7 +4,7 @@ use jiff::civil::Date;
 use serde_json::Value;
 
 use super::number::{Decimal, parse_number};
-use super::{Today, TypedColumn};
+use super::{Today, TypedColumn, trimmed};
 use crate::kit::table::Places;
 use crate::plan::Zone;
 
@@ -12,7 +12,7 @@ use crate::plan::Zone;
 type Parsed = (i64, bool);
 
 pub(super) fn datetime_cell(cell: &Value) -> Option<Parsed> {
-    parse_datetime(cell.as_str()?)
+    parse_datetime(trimmed(cell.as_str()?))
 }
 
 /// Sets a column's values to datetimes. In a column where some have an

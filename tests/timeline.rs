@@ -278,7 +278,7 @@ fn intervals_without_an_end_run_open_to_the_end_of_the_data() {
         plan.warnings(),
         [
             "left out 1 row with no start",
-            "left out 1 row that ends before it starts"
+            "left out 1 row that ends before it starts, on line 4"
         ]
     );
 }
@@ -520,17 +520,42 @@ fn spans_keep_their_real_length_when_clocks_go_back() {
 }
 
 #[test]
-fn a_time_column_kept_as_text_by_a_word_is_warned_about() {
+fn a_negative_length_is_left_out_however_short() {
     let plan = auto(
-        "host,start,end,result\na,2026-01-01T00:00,2026-01-01T01:00,ok\n\
-         a,2026-01-01T02:00,never,ok\na,2026-01-01T03:00,2026-01-01T04:00,failed\n",
+        r#"{"render-press": "table", "columns": [
+        {"name": "at", "type": "datetime"}, {"name": "took", "type": "duration"}
+    ], "rows": [
+        {"at": "2026-01-01T00:00:00+00:00", "took": 3600000000000},
+        {"at": "2026-01-01T00:30:00+00:00", "took": -1},
+        {"at": "2026-01-01T00:40:00+00:00", "took": 0},
+        {"at": "2026-01-01T00:50:00+00:00", "took": -3600000000000}
+    ]}"#,
     );
+    assert_eq!(plan.explain()["rows_ending_before_start"], 2);
     assert_eq!(
         plan.warnings(),
-        ["end is text because 1 value isn't a datetime: never"]
+        ["left out 2 rows that end before they start, first in row 1"]
     );
-    // `into datetime` would read words such as `now` as times, so the
-    // cleanup names them.
+}
+
+#[test]
+fn an_end_with_a_malformed_value_is_left_out() {
+    // Each state then lasts until the next.
+    let csv = "host,start,end,result\na,2026-01-01T00:00,2026-01-01T01:00,ok\n\
+               a,2026-01-01T02:00,never,ok\na,2026-01-01T03:00,2026-01-01T04:00,failed\n";
+    let plan = auto(csv);
+    assert_eq!(plan.summary(), "start=start, by=host, color=result, 3 rows");
+    assert_eq!(
+        plan.warnings(),
+        [
+            "end was left out: 1 value isn't a datetime, on line 3: never.\n\
+          To draw the rest: --type end=datetime"
+        ]
+    );
+    // A word for a missing end is one that's still going.
+    let running = auto(&csv.replace("never", "n/a"));
+    assert_eq!(running.explain()["open"], 1);
+    assert_eq!(running.warnings(), ["end has 1 missing value: n/a"]);
     let err = plan_text(
         "host,start,end\na,2026-01-01T00:00,2026-01-01T01:00\n\
          a,2026-01-01T02:00,now\na,2026-01-01T03:00,2026-01-01T04:00\n",
@@ -539,15 +564,22 @@ fn a_time_column_kept_as_text_by_a_word_is_warned_about() {
     .unwrap_err();
     assert_eq!(
         err.help.unwrap().lines().last(),
-        Some(
-            "end is text because 1 value isn't a datetime (now); empty it first, \
-             for example with `update end { if $in not-in [\"now\"] { $in } }` in Nushell"
-        )
+        Some("To draw the rest: --type end=datetime")
     );
-    // A state that's mostly numbers is still a fine color.
-    let states = auto(
-        "entity,last_changed,state\nt,2026-01-01T00:00,20\n\
-         t,2026-01-01T01:00,unavailable\nt,2026-01-01T02:00,21\n",
-    );
-    assert!(states.warnings().is_empty());
+}
+
+#[test]
+fn states_are_drawn_as_written() {
+    // Whether render picks the column or a flag names it.
+    let csv = "entity,last_changed,state\nt,2026-01-01T00:00,20\nt,2026-01-01T01:00,unavailable\n\
+               t,2026-01-01T02:00,21\nt,2026-01-01T03:00,error\nt,2026-01-01T04:00,20\n";
+    for flags in ["", "--color state", "--color entity --by state"] {
+        let plan = plan_text(csv, flags).unwrap();
+        assert!(plan.warnings().is_empty(), "{flags}");
+        let said = plan.explain().to_string();
+        assert!(
+            said.contains(r#""error""#) && said.contains(r#""unavailable""#),
+            "{flags}"
+        );
+    }
 }

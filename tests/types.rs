@@ -13,7 +13,7 @@ const TEXT: &[(&[&str], &str)] = &[
     // Numbers
     (&["41", "-1.5", "+.5", "2.", "1e3", ""], "number"),
     (&["0", "007"], "number"),
-    (&[" 2", "1"], "string"),
+    (&[" 2", "1", "\t"], "number"),
     (&["1,234", "2,500,000"], "string"),
     (&["1,2,3", "4,5,6"], "string"),
     (&["1.234,5", "2.000,1"], "string"),
@@ -21,7 +21,7 @@ const TEXT: &[(&[&str], &str)] = &[
     (&["$5", "$1.50"], "string"),
     (&["45%", "50%"], "string"),
     (&["45%", "0.5"], "string"),
-    (&["NaN", "1"], "string"),
+    (&["NaN", "1"], "number"),
     // Durations
     (&["1.5s", "1m30s", ""], "string"),
     (&["150 ms", "1.5 s"], "string"),
@@ -62,12 +62,18 @@ const TEXT: &[(&[&str], &str)] = &[
     (&["true", "False", ""], "bool"),
     (&["yes", "no"], "string"),
     (&["on", "off"], "string"),
-    // Text among values
+    // Text among values: a column is the kind more than half of them are.
     (&["5mi", "3mi"], "string"),
+    (&["bad", "1", "2"], "number"),
+    (&["1", "bad"], "string"),
+    (&["2026-01-02", "2026-01-03", "1"], "datetime"),
+    (&["true", "maybe", "false", " "], "bool"),
+    // Words for missing values
     (&["unavailable", "unavailable"], "string"),
-    (&["21.5", "22", "unavailable"], "string"),
-    (&["21.5", "22", "NA"], "string"),
-    (&["2026-01-02", "2026-01-03", "unknown"], "string"),
+    (&["unknown", "a"], "string"),
+    (&["21.5", "unavailable", " unknown "], "number"),
+    (&["21.5", "NA", "bad"], "string"),
+    (&["2026-01-02", "2026-01-03", "unknown"], "datetime"),
 ];
 
 /// Cells that aren't all text: as JSON, with the type the module declares
@@ -85,7 +91,9 @@ const VALUES: &[(&str, Option<&str>, &str, &str)] = &[
     (r#"[0, "1.5s"]"#, None, "mixed", "string"),
     (r#"[512, "1.5M"]"#, None, "mixed", "string"),
     (r#"[150, "1.5s"]"#, None, "mixed", "string"),
-    (r#"[21.5, 22, "unavailable"]"#, None, "mixed", "string"),
+    (r#"[21.5, 22, "unavailable"]"#, None, "number", "number"),
+    (r#"[1, 2, "bad"]"#, None, "number", "number"),
+    (r#"["bad", 1, true, 2, 3]"#, None, "number", "number"),
     (r#"[1, "2026-01-02"]"#, None, "mixed", "string"),
 ];
 
@@ -100,6 +108,8 @@ const DECLARED: &[(&str, &str, &str)] = &[
         "datetime",
     ),
     ("int", r#"[1, ""]"#, "number"),
+    ("duration", r#"[2000000000, "unavailable"]"#, "duration"),
+    ("duration", r#"["bad", 2000000000, "150"]"#, "duration"),
     ("float", "[1.5, 2]", "number"),
     ("mixed", "[2000000000, 150]", "mixed"),
 ];
@@ -332,13 +342,17 @@ fn typed(types: &[&str]) -> Options {
 }
 
 fn drawn(input: &str, x: &str, y: &str, options: Options) -> Result<Plan, Error> {
-    let table = input::read(input.as_bytes()).unwrap();
-    let request = Request::Linechart(linechart::Flags {
+    let flags = linechart::Flags {
         x: Some(x.to_owned()),
         y: vec![y.to_owned()],
         ..Default::default()
-    });
-    charts::plan(table, &request, options)
+    };
+    drawn_with(input, flags, options)
+}
+
+fn drawn_with(input: &str, flags: linechart::Flags, options: Options) -> Result<Plan, Error> {
+    let table = input::read(input.as_bytes()).unwrap();
+    charts::plan(table, &Request::Linechart(flags), options)
 }
 
 /// Every point of a chart's one line, in the order of its rows.
@@ -599,12 +613,6 @@ fn values_that_dont_fit_are_gaps_with_a_warning() {
                2026-01-06,\"off, idle\",3\n\
                2026-01-07,?,3\n\
                2026-01-08,4,3\n";
-    // Without `--type`, the bad date makes `day` text.
-    let error = drawn(csv, "day", "spare", Options::default()).unwrap_err();
-    assert_eq!(
-        error.message,
-        "--x day is a string column, not a datetime, number or duration"
-    );
     // `spare` isn't drawn, so its misfit isn't mentioned.
     let types = typed(&["day=datetime,load=number,spare=number"]);
     let plan = drawn(csv, "day", "load", types).unwrap();
@@ -612,8 +620,9 @@ fn values_that_dont_fit_are_gaps_with_a_warning() {
         plan.warnings(),
         [
             "left out 1 row where day isn't a datetime, on line 4: 2026-13-45",
-            "left out 5 values of load that aren't numbers, first on line 3: error, n/a, \
-             \"off, idle\", …",
+            "left out 4 values of load that aren't numbers, first on line 3: error, \
+             \"off, idle\", ?",
+            "load has 1 missing value: n/a",
         ]
     );
     // Rows of a JSON array count from 0, as Nushell counts them.
@@ -627,12 +636,223 @@ fn values_that_dont_fit_are_gaps_with_a_warning() {
     // which would be nanoseconds.
     let cells = [json!(2_000_000_000), json!("150"), json!("bad")];
     let text = typed_json(&cells, Some("duration"));
-    let plan = drawn(&text, "x", "value", Options::default()).unwrap();
+    let plan = drawn(&text, "x", "value", typed(&["value=duration"])).unwrap();
     assert_eq!(points(&plan), [(0.0, 2.0)]);
     assert_eq!(
         plan.warnings(),
         ["left out 2 values of value that aren't durations, first in row 1: 150, bad"]
     );
+}
+
+/// Cells, as JSON, with values that don't fit the kind most of them are;
+/// that kind; and those values, in what's said of them.
+const MALFORMED: &[(&str, &str, &str)] = &[
+    (r#"["1", "2", "error"]"#, "number", "error"),
+    (r#"["5m ago", "1", "2"]"#, "number", "5m ago"),
+    (r#"["1", "2026-01-02", "2"]"#, "number", "2026-01-02"),
+    (r#"["1,2,3", "1", "2"]"#, "number", "\"1,2,3\""),
+    (
+        r#"["2", "1", "3", "NaN", "a", "b", "", "4", "5"]"#,
+        "number",
+        "a, b",
+    ),
+    (
+        r#"["2026-01-02", "2026-13-45", "2026-01-03"]"#,
+        "datetime",
+        "2026-13-45",
+    ),
+    (r#"["2026-01-02", "2026-01-03", "3"]"#, "datetime", "3"),
+];
+
+#[test]
+fn a_column_with_malformed_values_is_left_out_unless_its_cells_are_text() {
+    for (cells, kind, listed) in MALFORMED {
+        let cells: Vec<Value> = serde_json::from_str(cells).unwrap();
+        let bad: Vec<&str> = listed.split(", ").collect();
+        let is_bad = |c: &&Value| bad.contains(&c.as_str().unwrap()) || c == &&json!("1,2,3");
+        let first = cells.iter().position(|c| is_bad(&c)).unwrap();
+        let many = cells.iter().filter(is_bad).count() > 1;
+        for (text, place) in [
+            (csv(&cells), format!("on line {}", first + 2)),
+            (json_array(&cells), format!("in row {first}")),
+            (json_lines(&cells), format!("on line {}", first + 1)),
+            (
+                typed_json(&cells, Some("string")),
+                format!("in row {first}"),
+            ),
+        ] {
+            let (arent, that, place) = if many {
+                let place = format!("first {place}: {listed}");
+                (
+                    format!("2 values aren't {kind}s"),
+                    format!("2 values that aren't {kind}s"),
+                    place,
+                )
+            } else {
+                let place = format!("{place}: {listed}");
+                (
+                    format!("1 value isn't a {kind}"),
+                    format!("1 value that isn't a {kind}"),
+                    place,
+                )
+            };
+            // The chart would have picked it.
+            let plan = drawn_with(&text, linechart::Flags::default(), Options::default()).unwrap();
+            let left_out = format!(
+                "value was left out: {arent}, {place}.\nTo draw the rest: --type value={kind}"
+            );
+            let gaps = |plan: &Plan| -> Vec<String> {
+                let warnings = plan.warnings().into_iter();
+                warnings.filter(|w| !w.contains("missing")).collect()
+            };
+            assert_eq!(gaps(&plan), [left_out], "{text}");
+            assert!(plan.info().is_empty(), "{text}");
+            // It has no need of it.
+            let plan = drawn(&text, "x", "y", Options::default()).unwrap();
+            assert!(plan.warnings().is_empty(), "{text}");
+            let ignored = plan.explain()["ignored"].clone();
+            assert_eq!(ignored, format!("value ({arent})"), "{text}");
+            // A flag names it, for a value, then for text.
+            let (x, y) = if *kind == "number" {
+                ("x", "value")
+            } else {
+                ("value", "y")
+            };
+            let flag = if *kind == "number" { "y" } else { "x" };
+            let error = drawn(&text, x, y, Options::default()).unwrap_err();
+            assert_eq!(error.message, format!("--{flag} value has {that}, {place}"));
+            let help = format!("to draw the rest, add --type value={kind}");
+            assert_eq!(error.help, Some(help));
+            let by = linechart::Flags {
+                y: vec!["y".to_owned()],
+                by: vec!["value".to_owned()],
+                ..Default::default()
+            };
+            let plan = drawn_with(&text, by, Options::default()).unwrap();
+            assert!(plan.warnings().is_empty(), "{text}");
+            // The flag every message gives draws the rest. For numbers, it
+            // reads text after one too.
+            let gap = usize::from(*listed != "5m ago");
+            let options = typed(&[&format!("value={kind}")]);
+            let plan = drawn(&text, x, y, options).unwrap();
+            assert_eq!(gaps(&plan).len(), gap, "{text}");
+        }
+    }
+}
+
+#[test]
+fn a_malformed_column_isnt_picked_as_another_kind() {
+    // `level` isn't text that splits the lines, nor is `ok` a measure, but
+    // nothing would have picked them.
+    let csv = "at,load,level,ok\n\
+               2026-01-01,1,1,true\n2026-01-02,2,1,false\n2026-01-03,3,low,maybe\n";
+    let auto = |csv: &str| drawn_with(csv, linechart::Flags::default(), Options::default());
+    let plan = auto(csv).unwrap();
+    assert_eq!(plan.summary(), "x=at, y=load, 3 rows");
+    assert_eq!(plan.warnings().len(), 1);
+    assert_eq!(
+        plan.explain()["ignored"],
+        "level (1 value isn't a number), ok (1 value isn't a bool)"
+    );
+    // With no other time, the x is the row, or a number in order.
+    let plan = auto("at,load\n2026-01-01,3\n2026-13-45,2\n2026-01-03,1\n").unwrap();
+    assert_eq!(plan.summary(), "x=row, y=load, 3 rows");
+    // With nothing left to draw, the error says why.
+    let error = auto("at,load\n2026-01-01,3\n2026-01-02,2\n2026-01-03,off\n").unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "render linechart: nothing to plot: no number, duration or file-size column; use --y\n\
+         help: columns: at (datetime), load (number)\n\
+         load was left out: 1 value isn't a number, on line 4: off.\n\
+         To draw the rest: --type load=number"
+    );
+}
+
+#[test]
+fn words_for_missing_values_are_gaps() {
+    let words = [
+        "null",
+        "None",
+        "NIL",
+        "undefined",
+        "NA",
+        "n/a",
+        "NaN",
+        "-",
+        "--",
+        "\\N",
+        "(null)",
+        "Unknown",
+        "unavailable",
+        "#N/A",
+        "#NULL!",
+        "#DIV/0!",
+        "#VALUE!",
+        "#REF!",
+        "#NAME?",
+        "#NUM!",
+        "#CALC!",
+        "#SPILL!",
+    ];
+    for word in words {
+        let text = csv(&[json!("1"), json!(word), json!("2")]);
+        let plan = drawn(&text, "x", "value", Options::default()).unwrap();
+        assert_eq!(points(&plan), [(0.0, 1.0), (2.0, 2.0)], "{word}");
+        assert_eq!(
+            plan.warnings(),
+            [format!("value has 1 missing value: {word}")]
+        );
+    }
+    let cells: Vec<Value> = ["unknown", "NA", "1", "-", "unknown", "--"]
+        .map(Value::from)
+        .to_vec();
+    let warned = "value has 5 missing values: unknown, NA, -, …";
+    let plan = drawn(&csv(&cells), "x", "value", Options::default()).unwrap();
+    assert_eq!(plan.warnings(), [warned]);
+    // With no value at all, `--type` has nothing to read.
+    let error = drawn(
+        &csv(&[json!("unknown"), json!("NA"), json!("")]),
+        "x",
+        "value",
+        typed(&["value=number"]),
+    );
+    assert_eq!(
+        error.unwrap_err().message,
+        "--type value=number: none of its 2 values is a number, first on line 2: unknown, NA"
+    );
+    // A row with no x can't be drawn, and text keeps the words.
+    let csv = "at,load,host\n2026-01-01,1,unknown\nunknown,2,a\n2026-01-02,3,unknown\n\
+               2026-01-02,4,a\n";
+    let plan = drawn_with(csv, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.summary(), "x=at, y=load, by=host, 4 rows");
+    assert_eq!(
+        plan.warnings(),
+        [
+            "at has 1 missing value: unknown",
+            "left out 1 row with no at"
+        ]
+    );
+    let lines = plan.explain()["lines"].clone();
+    assert_eq!([&lines[0]["series"], &lines[1]["series"]], ["unknown", "a"]);
+}
+
+#[test]
+fn a_mix_of_nushells_types_is_left_out_with_a_warning() {
+    let text = typed_json(&[json!(2_000_000_000), json!(150)], Some("mixed"));
+    let plan = drawn_with(&text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(
+        plan.warnings(),
+        ["value was left out: it has a mix of types in Nushell.\n\
+          To draw it: `update value { into string }`, and give its type, as in --type value=ms"]
+    );
+    // The chart has no need of it.
+    let plan = drawn(&text, "x", "y", Options::default()).unwrap();
+    assert!(plan.warnings().is_empty());
+    assert_eq!(plan.info(), ["ignored: value"]);
+    // From JSON, numbers beside text have no types to lose.
+    let text = json_array(&[json!(150), json!("1.5s")]);
+    let plan = drawn_with(&text, linechart::Flags::default(), Options::default()).unwrap();
+    assert!(plan.warnings().is_empty());
 }
 
 #[test]

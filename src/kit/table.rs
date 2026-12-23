@@ -1,5 +1,6 @@
 //! Reads a table from CSV, a JSON array of records, or JSON Lines.
 
+use std::cmp::Ordering;
 use std::fmt;
 
 use serde_json::Value;
@@ -146,8 +147,8 @@ fn from_csv(text: &str) -> Result<Table, Error> {
         .collect();
     let mut counter = LineCounter::new(text);
     let mut lines = Vec::new();
-    // Rows with more fields than the header, and the line of the first.
-    let (mut long, mut first_long) = (0, 0);
+    // The lines of rows with more fields than the header, and with fewer.
+    let (mut long, mut short) = (Vec::new(), Vec::new());
     for record in reader.records() {
         let record = record.map_err(bad)?;
         // The reader's position is the end of the previous record, so skip
@@ -156,11 +157,10 @@ fn from_csv(text: &str) -> Result<Table, Error> {
         let rest = text[end..].trim_start_matches(['\r', '\n']);
         let line = counter.line_at(text.len() - rest.len());
         lines.push(line);
-        if record.len() > columns.len() {
-            long += 1;
-            if long == 1 {
-                first_long = line;
-            }
+        match record.len().cmp(&columns.len()) {
+            Ordering::Greater => long.push(line),
+            Ordering::Less => short.push(line),
+            Ordering::Equal => {}
         }
         for (i, column) in columns.iter_mut().enumerate() {
             column.cells.push(
@@ -171,11 +171,10 @@ fn from_csv(text: &str) -> Result<Table, Error> {
         }
     }
     let mut warnings = Vec::new();
-    if long > 0 {
-        let rows = if long == 1 {
-            format!("1 row on line {first_long}")
-        } else {
-            format!("{long} rows, first on line {first_long}")
+    if let Some(first) = long.first() {
+        let rows = match long.len() {
+            1 => format!("1 row on line {first}"),
+            n => format!("{n} rows, first on line {first}"),
         };
         let header = if columns.len() == 1 {
             "1 header column".to_owned()
@@ -183,6 +182,18 @@ fn from_csv(text: &str) -> Result<Table, Error> {
             format!("{} header columns", columns.len())
         };
         warnings.push(format!("left out fields past the {header} in {rows}"));
+    }
+    if let Some(first) = short.first() {
+        warnings.push(match short.len() {
+            1 => format!(
+                "1 row on line {first} has fewer fields than the header, \
+                 so its last columns are empty"
+            ),
+            n => format!(
+                "{n} rows, first on line {first}, have fewer fields than the header, \
+                 so their last columns are empty"
+            ),
+        });
     }
     Ok(Table {
         columns,

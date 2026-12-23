@@ -283,11 +283,7 @@ impl Report for LinePlan {
             X::Datetime { zone, .. } => zone.as_ref(),
             _ => None,
         };
-        // A column of numbers or times kept as text is never x or y.
-        let mut notes =
-            report::column_warnings(&self.input_warnings, zone, &self.columns, |column, c| {
-                Some(c.almost.as_ref()?.warning(column))
-            });
+        let mut notes = report::column_warnings(&self.input_warnings, zone, &self.columns);
         if !self.y_left_out.is_empty() {
             let n = self.y_left_out.len();
             let s = if n == 1 { "" } else { "s" };

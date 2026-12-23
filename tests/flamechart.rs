@@ -351,7 +351,7 @@ fn spans_without_times_are_left_out_and_their_children_move_up() {
         plan.warnings(),
         [
             "left out 1 span with no started_at: skipped",
-            "left out 1 span that ends before it starts: late",
+            "left out 1 span that ends before it starts, on line 5: late",
             "moved 1 span up past a parent that was left out: orphan"
         ]
     );

@@ -2,7 +2,7 @@
 //! rest for each role, by rules in order of preference.
 
 use super::report::{ColumnUse, Role};
-use super::types::{Kind, TypedColumn, columns_help, spelled};
+use super::types::{Kind, TypedColumn, columns_help, left_out, spelled};
 use super::{Error, names};
 
 /// The kinds that can be plotted as values.
@@ -29,6 +29,7 @@ pub(crate) struct Flag<R> {
     name: &'static str,
     columns: Vec<String>,
     takes: Option<(&'static [Kind], &'static str)>,
+    as_written: bool,
     shared: bool,
 }
 
@@ -47,6 +48,7 @@ impl<R> Flag<R> {
                 .map(|c| c.as_ref().to_owned())
                 .collect(),
             takes: None,
+            as_written: false,
             shared: false,
         }
     }
@@ -56,6 +58,14 @@ impl<R> Flag<R> {
     /// datetime`.
     pub(crate) fn takes(mut self, kinds: &'static [Kind], what: &'static str) -> Self {
         self.takes = Some((kinds, what));
+        self
+    }
+
+    /// Reads the column's cells as they're written, so a value that doesn't
+    /// fit its kind is as good as any other.
+    #[expect(clippy::wrong_self_convention, reason = "it's a builder's step")]
+    pub(crate) fn as_written(mut self) -> Self {
+        self.as_written = true;
         self
     }
 
@@ -81,17 +91,20 @@ pub(crate) struct Rule<R> {
     kinds: &'static [Kind],
     words: String,
     tests: Vec<Test>,
+    as_written: bool,
     leaving: Option<(R, Box<Rule<R>>)>,
 }
 
 impl<R> Rule<R> {
-    /// A column of one of these kinds. `words` describe a column that
-    /// matches the whole rule, but for its name: `a measure`.
+    /// A column of one of these kinds whose values all fit it. `words`
+    /// describe a column that matches the whole rule, but for its name: `a
+    /// measure`.
     pub(crate) fn of(kinds: &'static [Kind], words: &str) -> Self {
         Rule {
             kinds,
             words: words.to_owned(),
             tests: Vec::new(),
+            as_written: false,
             leaving: None,
         }
     }
@@ -111,6 +124,14 @@ impl<R> Rule<R> {
 
     pub(crate) fn that(mut self, is: fn(&TypedColumn) -> bool) -> Self {
         self.tests.push(Test::That(is));
+        self
+    }
+
+    /// Reads the column's cells as they're written, so it takes one with
+    /// values that don't fit its kind too.
+    #[expect(clippy::wrong_self_convention, reason = "it's a builder's step")]
+    pub(crate) fn as_written(mut self) -> Self {
+        self.as_written = true;
         self
     }
 
@@ -134,6 +155,8 @@ pub(crate) struct Picker<'a, R> {
     given: Vec<(R, Vec<usize>, bool)>,
     /// What each column is used for; one no role took is free.
     taken: Vec<Option<Taken<R>>>,
+    /// The columns a rule would have picked if all their values fit.
+    skipped: Vec<bool>,
 }
 
 /// The role that took a column, and why it was picked, unless a flag named
@@ -146,7 +169,7 @@ struct Taken<R> {
 
 impl<'a, R: Role> Picker<'a, R> {
     /// Fails if a flag names a column that isn't there, is named twice, or
-    /// isn't what its role takes.
+    /// isn't what its role takes, or whose values don't all fit.
     pub(crate) fn new(
         chart: &'static str,
         cols: &'a [TypedColumn],
@@ -157,6 +180,7 @@ impl<'a, R: Role> Picker<'a, R> {
             cols,
             given: Vec::new(),
             taken: vec![None; cols.len()],
+            skipped: vec![false; cols.len()],
         };
         for flag in flags {
             let columns: Result<_, _> = flag.columns.iter().map(|name| pick.find(name)).collect();
@@ -182,6 +206,23 @@ impl<'a, R: Role> Picker<'a, R> {
                     message.push_str(&format!("; for Unix times, add {flag}"));
                 }
                 return Err(pick.fail(message));
+            }
+        }
+        for (flag, (_, columns, _)) in flags.iter().zip(&pick.given) {
+            let misfit = columns.iter().find(|&&i| !cols[i].fits());
+            if let Some(c) = misfit.map(|&i| &cols[i])
+                && let Some(misfits) = &c.caveats.misfits
+                && !flag.as_written
+            {
+                let (name, that) = (flag.name, misfits.that(c.kind));
+                return Err(Error {
+                    chart,
+                    message: format!("--{name} {} has {that}, {}", c.name, misfits.place()),
+                    help: Some(format!(
+                        "to draw the rest, add {}",
+                        spelled(&c.name, c.kind.name())
+                    )),
+                });
             }
         }
         for (role, columns, _) in pick.given.iter().filter(|(_, _, shared)| !shared) {
@@ -213,13 +254,15 @@ impl<'a, R: Role> Picker<'a, R> {
         if let Some(&i) = self.given(role.clone()).first() {
             return Some(i);
         }
-        let columns = 0..self.cols.len();
-        let (i, why) = rules.iter().find_map(|rule| {
-            let i = columns.clone().find(|&i| self.matches(rule, i))?;
-            Some((i, rule.words.clone()))
-        })?;
-        self.take(role, i, why);
-        Some(i)
+        for rule in rules {
+            for i in 0..self.cols.len() {
+                if self.reaches(rule, i) {
+                    self.take(role, i, rule.words.clone());
+                    return Some(i);
+                }
+            }
+        }
+        None
     }
 
     /// The flag's columns, or every free one the earliest rule matches.
@@ -231,7 +274,7 @@ impl<'a, R: Role> Picker<'a, R> {
         for rule in rules {
             let mut columns = Vec::new();
             for i in 0..self.cols.len() {
-                if self.matches(rule, i) {
+                if self.reaches(rule, i) {
                     self.take(role.clone(), i, rule.words.clone());
                     columns.push(i);
                 }
@@ -243,7 +286,19 @@ impl<'a, R: Role> Picker<'a, R> {
         Vec::new()
     }
 
-    /// The free columns a rule matches, for a chart to choose among.
+    /// Whether a rule matches a column. If only the column's values keep the
+    /// rule from it, the chart warns that it was left out.
+    fn reaches(&mut self, rule: &Rule<R>, column: usize) -> bool {
+        let matches = self.matches(rule, column);
+        if !matches && self.free(column) && self.would_match(rule, column) {
+            self.skipped[column] = true;
+        }
+        matches
+    }
+
+    /// The free columns a rule matches, for a chart to choose among. Those
+    /// left out for their values get no warning, so a rule for these should
+    /// read cells as written.
     pub(crate) fn matching(&self, rule: &Rule<R>) -> Vec<usize> {
         (0..self.cols.len())
             .filter(|&i| self.matches(rule, i))
@@ -263,8 +318,24 @@ impl<'a, R: Role> Picker<'a, R> {
         Error {
             chart: self.chart,
             message,
-            help: Some(columns_help(self.cols)),
+            help: Some(self.help()),
         }
+    }
+
+    /// The table's columns, and why any a rule would have picked were left
+    /// out.
+    fn help(&self) -> String {
+        let mut help = columns_help(self.cols);
+        for (i, c) in self.cols.iter().enumerate() {
+            if self.skipped[i]
+                && self.free(i)
+                && let Some(why) = left_out(&c.name, c.kind, &c.caveats)
+            {
+                help.push('\n');
+                help.push_str(&why);
+            }
+        }
+        help
     }
 
     /// Ends picking, so the plan can change the columns.
@@ -279,8 +350,9 @@ impl<'a, R: Role> Picker<'a, R> {
         }
         Picked {
             chart: self.chart,
-            help: columns_help(self.cols),
+            help: self.help(),
             taken: self.taken,
+            skipped: self.skipped,
         }
     }
 
@@ -294,18 +366,35 @@ impl<'a, R: Role> Picker<'a, R> {
 
     fn fits(&self, rule: &Rule<R>, column: usize) -> bool {
         let c = &self.cols[column];
-        rule.kinds.contains(&c.kind)
-            && rule.tests.iter().all(|test| match test {
-                Test::Named(like) => like(&c.name),
-                Test::UnlessNamed(like) => !like(&c.name),
-                Test::That(is) => is(c),
-            })
-            && rule.leaving.as_ref().is_none_or(|(role, rule)| {
-                let given = self.given(role.clone());
-                (0..self.cols.len())
-                    .filter(|&i| i != column && (self.free(i) || given.contains(&i)))
-                    .any(|i| self.fits(rule, i))
-            })
+        rule.kinds.contains(&c.kind) && (rule.as_written || c.fits()) && self.passes(rule, column)
+    }
+
+    /// Whether a rule would match a column if its values were all one kind:
+    /// most are, or Nushell typed it as a mix of kinds.
+    fn would_match(&self, rule: &Rule<R>, column: usize) -> bool {
+        const NATIVE: [Kind; 3] = [Kind::Datetime, Kind::Duration, Kind::Filesize];
+        let c = &self.cols[column];
+        let kind = if c.caveats.mix {
+            NATIVE.iter().any(|kind| rule.kinds.contains(kind))
+        } else {
+            !c.fits() && rule.kinds.contains(&c.kind)
+        };
+        kind && self.passes(rule, column)
+    }
+
+    /// Whether a column passes all of a rule but its kinds.
+    fn passes(&self, rule: &Rule<R>, column: usize) -> bool {
+        let c = &self.cols[column];
+        rule.tests.iter().all(|test| match test {
+            Test::Named(like) => like(&c.name),
+            Test::UnlessNamed(like) => !like(&c.name),
+            Test::That(is) => is(c),
+        }) && rule.leaving.as_ref().is_none_or(|(role, rule)| {
+            let given = self.given(role.clone());
+            (0..self.cols.len())
+                .filter(|&i| i != column && (self.free(i) || given.contains(&i)))
+                .any(|i| self.fits(rule, i))
+        })
     }
 }
 
@@ -314,6 +403,7 @@ pub(crate) struct Picked<R> {
     pub(crate) chart: &'static str,
     help: String,
     taken: Vec<Option<Taken<R>>>,
+    skipped: Vec<bool>,
 }
 
 impl<R: Role> Picked<R> {
@@ -327,10 +417,13 @@ impl<R: Role> Picked<R> {
 
     /// How every column was used, once the plan is done with them.
     pub(crate) fn report(self, cols: &[TypedColumn]) -> Vec<ColumnUse<R>> {
-        (cols.iter().zip(self.taken))
-            .map(|(c, taken)| match taken {
+        (cols.iter().zip(self.taken).zip(self.skipped))
+            .map(|((c, taken), skipped)| match taken {
                 Some(Taken { role, why }) => ColumnUse::new(c, role, why),
-                None => ColumnUse::new(c, R::ignoring(why_ignored(c).to_owned()), None),
+                None => ColumnUse {
+                    skipped,
+                    ..ColumnUse::new(c, R::ignoring(why_ignored(c)), None)
+                },
             })
             .collect()
     }
@@ -354,17 +447,23 @@ fn a_kind(c: &TypedColumn) -> String {
 }
 
 /// Why a column no role took was left out, unless the chart says.
-fn why_ignored(c: &TypedColumn) -> &'static str {
+fn why_ignored(c: &TypedColumn) -> String {
     if names::is_id(&c.name) && c.kind != Kind::String {
-        return "named like an ID";
+        return "named like an ID".to_owned();
     }
-    match c.kind {
+    if let Some(misfits) = &c.caveats.misfits
+        && !c.fits()
+    {
+        return misfits.why(c.kind);
+    }
+    let why = match c.kind {
         Kind::String if c.unique() => "unique labels",
         Kind::String if c.distinct == 1 => "one value",
         Kind::Datetime => "another datetime",
         Kind::Nested | Kind::Mixed | Kind::Empty => c.kind.name(),
         _ => NOT_NEEDED,
-    }
+    };
+    why.to_owned()
 }
 
 #[cfg(test)]
@@ -522,6 +621,54 @@ mod tests {
         assert_eq!(x(&two, &[Flag::new(Role::By, "by", Some("b"))]), None);
         let rule = measure().leaving(Role::Y, &measure());
         assert_eq!(picker(&two, &[]).all(Role::X, &[rule]), [0]);
+    }
+
+    /// `bad` is a number but for one value.
+    const BAD: &str = "bad,n,m\n1,1,1\n2,2,2\nx,3,3\n";
+
+    fn skipped(pick: Picker<Role>, cols: &[TypedColumn]) -> Vec<String> {
+        let report = pick.done().report(cols).into_iter();
+        report.filter(|c| c.skipped).map(|c| c.column).collect()
+    }
+
+    #[test]
+    fn a_column_whose_values_dont_fit_is_passed_over() {
+        let cols = columns(BAD);
+        let mut pick = picker(&cols, &[]);
+        assert_eq!(pick.first(Role::X, &[measure()]), Some(1));
+        assert_eq!(pick.all(Role::Y, &[measure()]), [2]);
+        assert_eq!(skipped(pick, &cols), ["bad"]);
+        // Only if a rule reaches it.
+        let mut pick = picker(&cols, &[Flag::new(Role::X, "x", Some("n"))]);
+        assert_eq!(pick.first(Role::X, &[measure()]), Some(1));
+        assert_eq!(pick.matching(&measure()), [2]);
+        assert!(skipped(pick, &cols).is_empty());
+        // Nor is it left for another role.
+        let two = columns("bad,n\n1,1\n2,2\nx,3\n");
+        let mut pick = picker(&two, &[]);
+        let leaving = measure().leaving(Role::Y, &measure());
+        assert_eq!(pick.first(Role::X, &[leaving]), None);
+        assert_eq!(skipped(pick, &two), ["bad"]);
+    }
+
+    #[test]
+    fn a_rule_or_flag_can_take_cells_as_written() {
+        let cols = columns(BAD);
+        let written = || measure().as_written();
+        let mut pick = picker(&cols, &[]);
+        assert_eq!(pick.matching(&written()), [0, 1, 2]);
+        // One rule passes over the column, then another takes it.
+        assert_eq!(pick.first(Role::X, &[measure()]), Some(1));
+        assert_eq!(pick.first(Role::Color, &[written()]), Some(0));
+        assert!(skipped(pick, &cols).is_empty());
+        let flag = || Flag::new(Role::Y, "y", Some("bad")).takes(MEASURES, "a number");
+        assert_eq!(
+            error(&cols, &[flag()]),
+            "render chart: --y bad has 1 value that isn't a number, on line 4: x\n\
+             help: to draw the rest, add --type bad=number"
+        );
+        let mut pick = picker(&cols, &[flag().as_written()]);
+        assert_eq!(pick.first(Role::Y, &[]), Some(0));
     }
 
     #[test]

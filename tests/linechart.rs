@@ -136,49 +136,16 @@ fn time_labels_follow_the_span() {
 }
 
 #[test]
-fn a_word_among_numbers_keeps_a_column_text() {
-    let err = plan_csv(
-        "date,state\n2026-01-01,1\n2026-01-02,unavailable\n2026-01-03,1\n",
-        linechart(None, &[], &[]),
-    )
-    .unwrap_err();
-    assert_eq!(
-        err.message,
-        "nothing to plot: no number, duration or file-size column; use --y"
-    );
-    assert_eq!(
-        err.help.as_deref(),
-        Some(
-            "columns: date (datetime), state (string)\n\
-             state is text because 1 value isn't a number (unavailable); \
-             empty it first, for example with `update state { try { into float } }` in Nushell"
-        )
-    );
-    // In JSON, records may leave a column out, and numbers may be mixed in.
-    let sparse = charts::plan(
-        input::read(
-            br#"[{"t": "2026-01-01", "reading": 1}, {"t": "2026-01-02"},
-                {"t": "2026-01-03", "reading": "unknown"}, {"t": "2026-01-04", "reading": 2}]"#,
-        )
-        .unwrap(),
-        &linechart(None, &[], &[]),
-        Options::default(),
-    )
-    .unwrap_err();
-    assert_eq!(
-        sparse.help.as_deref(),
-        Some(
-            "columns: t (datetime), reading (mixed)\n\
-             reading is mixed because 1 value isn't a number (unknown); \
-             empty it first, for example with `update reading? { try { into float } }` in Nushell"
-        )
-    );
+fn a_word_for_a_missing_value_breaks_the_line() {
+    let plan = auto("date,state\n2026-01-01,1\n2026-01-02,unavailable\n2026-01-03,1\n");
+    assert_eq!(plan.summary(), "x=date, y=state, 3 rows");
+    assert_eq!(explain(&plan)["lines"][0]["segments"], 2);
 }
 
 #[test]
-fn columns_kept_as_text_by_a_few_words_are_warned_about() {
-    // temp is numbers but for its words. host is all words, ver's values
-    // have digits but aren't numbers, and run_id is an ID, so they're text.
+fn a_few_words_among_numbers_are_warned_about() {
+    // host and ver are text, and run_id is an ID, so their words aren't
+    // missing or malformed values.
     let plan = auto(
         "date,v,temp,host,ver,run_id\n\
          2026-01-01,1,20,a,1.2.0,1\n2026-01-02,2,unavailable,a,1.2.1,2\n\
@@ -188,8 +155,9 @@ fn columns_kept_as_text_by_a_few_words_are_warned_about() {
     );
     assert_eq!(
         plan.warnings(),
-        ["temp is text because 3 values aren't numbers: unavailable, unknown"]
+        ["temp has 3 missing values: unavailable, unknown"]
     );
+    assert_eq!(plan.summary(), "x=date, y=v,temp, by=ver, 7 rows");
 }
 
 #[test]
@@ -201,6 +169,23 @@ fn csv_fields_past_the_header_are_warned_about() {
     assert_eq!(
         plan.warnings(),
         ["left out fields past the 2 header columns in 2 rows, first on line 4"]
+    );
+}
+
+#[test]
+fn csv_rows_shorter_than_the_header_are_warned_about() {
+    // A quoted field across lines doesn't throw the line number off.
+    let csv = "date,note,v\n2026-01-01,\"a\nb\",1\n\n2026-01-02,b\n2026-01-03,c,3\n";
+    assert_eq!(
+        auto(csv).warnings(),
+        ["1 row on line 5 has fewer fields than the header, so its last columns are empty"]
+    );
+    assert_eq!(
+        auto(&format!("{csv}2026-01-04\n")).warnings(),
+        [
+            "2 rows, first on line 5, have fewer fields than the header, \
+          so their last columns are empty"
+        ]
     );
 }
 
