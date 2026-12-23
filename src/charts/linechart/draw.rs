@@ -12,6 +12,7 @@ use crate::draw::{Height, Style, Theme};
 use crate::kit::color::Rgb;
 use crate::kit::scene::font;
 use crate::kit::scene::{self as canvas, Anchor, Canvas, Scene};
+use crate::plan::times::DAY_MS;
 use crate::plan::units::Unit;
 use crate::plan::{Kind, Zone};
 
@@ -493,7 +494,7 @@ fn x_domain(plan: &LinePlan) -> (f64, f64) {
         };
     }
     let pad = match plan.x {
-        X::Datetime { .. } => 43_200_000.0,
+        X::Datetime { .. } => DAY_MS / 2.0,
         _ => 1.0,
     };
     if low > high {

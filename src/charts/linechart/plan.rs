@@ -429,10 +429,18 @@ pub(crate) fn plan(
 
     let x_out = match (x_col, x_kind) {
         (Some(c), Some(Kind::Datetime)) => {
-            let drawn_x = || drawn.iter().map(|&r| xs[r].unwrap());
-            let span = drawn_x().fold(f64::NEG_INFINITY, f64::max)
-                - drawn_x().fold(f64::INFINITY, f64::min);
-            let dates_only = drawn_x().all(|t| calendar.starts_day(t));
+            // From the points, as the axis is: a lone one is drawn a day
+            // wide, half each side.
+            let point_x = || {
+                lines
+                    .iter()
+                    .flat_map(|l| l.segments.iter().flatten().chain(&l.dots))
+                    .map(|p| p[0])
+            };
+            let span = point_x().fold(f64::NEG_INFINITY, f64::max)
+                - point_x().fold(f64::INFINITY, f64::min);
+            let span = if span > 0.0 { span } else { DAY_MS };
+            let dates_only = point_x().all(|t| calendar.starts_day(t));
             X::Datetime {
                 column: c.name.clone(),
                 zone: zone.clone(),

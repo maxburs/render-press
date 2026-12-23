@@ -125,6 +125,14 @@ fn time_labels_follow_the_span() {
     assert_eq!(format("t,v\n2026-01-02,1\n2026-02-02,2\n"), "%b %d");
     assert_eq!(format("t,v\n2026-01-02,1\n2026-01-03,2\n"), "%b %d");
     assert_eq!(format("t,v\n2024-01-02,1\n2026-02-02,2\n"), "%Y-%m");
+    // A lone point is drawn a day wide, and rows with nothing to draw
+    // don't widen the span.
+    assert_eq!(format("t,v\n2026-01-02T10:00,1\n"), "%H:%M");
+    assert_eq!(
+        format("t,v\n2026-01-02T10:00,1\n2026-01-02T10:01,\n"),
+        "%H:%M"
+    );
+    assert_eq!(format("t,v\n2026-01-02,1\n"), "%b %d");
 }
 
 #[test]
