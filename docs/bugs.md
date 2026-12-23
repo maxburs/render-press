@@ -9,17 +9,6 @@ that fixes it. Features we might build are in the [ideas](./ideas.md).
 
 These come up in ordinary data. Most important first.
 
-- **A line chart doesn't warn when rows in one series share an x.** It draws
-  those rows as dots and breaks the line around them, so in hourly data, two
-  rows for 04:00 leave a break from 03:00 to 05:00 that looks like missing
-  data. If every x repeats, as when a table mixes two sensors, there are only
-  dots. The dots are intended, and the
-  [area charts RFC](./rfc/2026-12-22-area-and-scatter-charts/README.md) keeps
-  them, but
-  [odd data should be pointed out](./principles.md#surface-anything-odd): a
-  warning could count the rows and suggest combining them or, if a column
-  tells them apart, passing it to `--by`. The dots come from `split_line` in
-  `src/plan/xy.rs`.
 - **A time axis that crosses midnight doesn't say which day is which.** When
   it covers 2 days or less, its ticks show only clock times, unless every time
   is a date with no time of day. So two days of jobs are labeled 00:00, 06:00,

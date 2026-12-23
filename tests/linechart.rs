@@ -348,6 +348,51 @@ fn points_sharing_an_x_are_dots_not_a_zigzag() {
     assert_eq!(line["dots"], 2);
     assert_eq!(line["segments"], 2);
     assert_eq!(line["points"], 5);
+    assert_eq!(
+        plan.warnings(),
+        [
+            "2 rows have the same date as another in their line, such as 2026-01-02, and are \
+             drawn as dots: combine them"
+        ]
+    );
+}
+
+#[test]
+fn a_warning_about_a_repeated_x_names_a_column_that_tells_the_rows_apart() {
+    let tip = |csv: &str, by: &[&str]| {
+        let plan = plan_csv(csv, linechart(None, &[], by)).unwrap();
+        let warning = plan.warnings().join("\n");
+        let (_, tip) = warning.split_once("combine them").unwrap();
+        tip.to_owned()
+    };
+    let ids = "at,sensor_id,v\n1,7,20\n1,9,50\n2,7,21\n2,9,51\n";
+    assert_eq!(tip(ids, &[]), ", or pass --by sensor_id");
+    assert_eq!(explain(&auto(ids))["drawn_as"], "dots");
+    // A number that isn't named like an ID is taken for a measure, but
+    // these are numbered runs, unlike the readings below.
+    let runs = "at,run,v\n1,1,20\n1,2,50\n2,1,21\n2,2,51\n";
+    assert_eq!(tip(runs, &[]), ", or pass --by run");
+    // `--by` can't take a column `--y` has.
+    let given = plan_csv(runs, linechart(None, &["run", "v"], &[])).unwrap();
+    assert!(given.warnings()[0].ends_with("combine them"));
+    let readings = "at,temp,humidity\n1,20,41\n1,25,50\n2,21,40\n2,26,52\n";
+    assert_eq!(tip(readings, &[]), "");
+    let requests = "at,request_id,v\n1,1,20\n1,2,50\n2,3,21\n2,4,51\n";
+    assert_eq!(tip(requests, &[]), "");
+    // It keeps the columns the rows are already split by.
+    let sites = "at,site,sensor,v\n1,a,x,20\n1,a,y,50\n1,b,x,30\n2,a,x,21\n2,a,y,51\n2,b,x,31\n";
+    assert_eq!(tip(sites, &["site"]), ", or pass --by site,sensor");
+}
+
+#[test]
+fn rows_at_one_x_with_one_value_between_them_are_one_point() {
+    let plan = auto(
+        "date,temp,humidity\n2026-01-01,20,\n2026-01-01,,40\n2026-01-02,21,\n2026-01-02,,41\n",
+    );
+    for line in explain(&plan)["lines"].as_array().unwrap() {
+        assert_eq!((&line["segments"], &line["dots"]), (&1.into(), &0.into()));
+    }
+    assert!(plan.warnings().is_empty());
 }
 
 #[test]

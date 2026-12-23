@@ -2,8 +2,8 @@
 source: tests/draw.rs
 expression: "plan.svg(&Style::saved())"
 ---
-<svg width="800" height="320" viewBox="0 0 800 320" xmlns="http://www.w3.org/2000/svg" stroke-linejoin="round" font-family="sans-serif">
-<rect x="0" y="0" width="800" height="320" opacity="1" fill="#FFFFFF"/>
+<svg width="800" height="345" viewBox="0 0 800 345" xmlns="http://www.w3.org/2000/svg" stroke-linejoin="round" font-family="sans-serif">
+<rect x="0" y="0" width="800" height="345" opacity="1" fill="#FFFFFF"/>
 <line x1="26" y1="277" x2="779" y2="277" stroke="#E6E6E6" stroke-width="1"/>
 <line x1="26" y1="194" x2="779" y2="194" stroke="#E6E6E6" stroke-width="1"/>
 <line x1="26" y1="111" x2="779" y2="111" stroke="#E6E6E6" stroke-width="1"/>
@@ -83,5 +83,11 @@ Jan 10
 </text>
 <text x="402.5" y="300" dy="0.76em" text-anchor="middle" font-size="12" fill="#333333">
 date
+</text>
+<text x="8" y="329.5" dy="0.5ex" text-anchor="start" font-size="11" fill="#D4A91B">
+⚠
+</text>
+<text x="22.37" y="329.5" dy="0.5ex" text-anchor="start" font-size="11" fill="#888888">
+2 rows have the same date as another in their line, such as 2026-01-09, and are drawn as dots: combine them
 </text>
 </svg>

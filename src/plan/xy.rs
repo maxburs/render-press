@@ -2,14 +2,14 @@
 //! which series are kept, which measures share an axis, and where lines
 //! break.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::axes::Axes;
-use super::pick::{Flag, MEASURES, Picked, Picker, Rule};
-use super::times::{DAY_MS, grid_step, time_format};
+use super::axes::{Axes, text};
+use super::pick::{Flag, LABELS, MEASURES, Picked, Picker, Rule};
+use super::times::{DAY_MS, grid_step, time_format, time_text};
 use super::typed::{Kind, TypedColumn, TypedTable, label};
 use super::units::Unit;
 use super::{Error, Zone, names, report};
@@ -121,6 +121,37 @@ pub(crate) struct Line {
 impl Line {
     pub(crate) fn points(&self) -> impl Iterator<Item = &[f64; 2]> + Clone {
         self.segments.iter().flatten().chain(&self.dots)
+    }
+}
+
+/// Rows with a point that shares its x with another in the same line, for a
+/// chart that draws those as dots and says so.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct RepeatedX {
+    pub(crate) rows: usize,
+    /// An x that repeats, as the chart would show it.
+    pub(crate) example: String,
+    /// The columns to split the rows by instead, if one more tells them
+    /// apart.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) by: Vec<String>,
+}
+
+impl RepeatedX {
+    /// `10 rows have the same at as another in their line, such as
+    /// 2026-12-20 04:00, and are drawn as dots: combine them, or pass --by
+    /// sensor_id`.
+    pub(crate) fn warning(&self, x: &str) -> String {
+        let RepeatedX { rows, example, by } = self;
+        let split = if by.is_empty() {
+            String::new()
+        } else {
+            format!(", or pass --by {}", by.join(","))
+        };
+        format!(
+            "{rows} rows have the same {x} as another in their line, such as {example}, \
+             and are drawn as dots: combine them{split}"
+        )
     }
 }
 
@@ -458,6 +489,89 @@ impl Rows {
         (lines, spacing)
     }
 
+    /// The rows drawn that repeat an x in one line. If only one of the rows
+    /// at an x has a value for a measure, that's one point, not a repeat.
+    pub(crate) fn repeated_x(&self) -> Option<RepeatedX> {
+        let (roles, cols) = (&self.roles, &self.table.columns);
+        let x = &cols[roles.x?];
+        let place = |r: usize| (self.series_of[r], self.xs[r].unwrap());
+        let mut sorted = self.drawn.clone();
+        sorted.sort_by(|&a, &b| {
+            let ((sa, xa), (sb, xb)) = (place(a), place(b));
+            sa.cmp(&sb).then(xa.total_cmp(&xb))
+        });
+        // For each place and measure, the rows whose points are drawn as
+        // dots.
+        let mut groups: Vec<Vec<usize>> = sorted
+            .chunk_by(|&a, &b| place(a) == place(b))
+            .filter(|rows| rows.len() > 1)
+            .flat_map(|rows| {
+                roles.y.iter().map(|&i| {
+                    let has_value = |r: &usize| cols[i].values[*r].is_some();
+                    rows.iter().copied().filter(has_value).collect()
+                })
+            })
+            .filter(|rows: &Vec<usize>| rows.len() > 1)
+            .collect();
+        // Measures often have values in the same rows.
+        groups.sort();
+        groups.dedup();
+        let first = groups.first()?[0];
+        let rows: HashSet<usize> = groups.iter().flatten().copied().collect();
+        let by = (0..cols.len()).find(|&i| self.tells_apart(i, &groups));
+        Some(RepeatedX {
+            rows: rows.len(),
+            example: match x.kind {
+                Kind::Datetime => {
+                    let zone = self.zone.clone().unwrap_or_default();
+                    time_text(self.xs[first].unwrap().floor() as i64, &zone)
+                }
+                kind => text(kind, x.values[first].unwrap()),
+            },
+            by: by.map_or_else(Vec::new, |i| {
+                let by = roles.by.iter().chain([&i]);
+                by.map(|&i| cols[i].name.clone()).collect()
+            }),
+        })
+    }
+
+    /// Whether splitting the rows by a column too would leave no two of a
+    /// group in one line, and still leave lines to draw. A measure can do
+    /// that by chance, so it must also look like a key: whole numbers, with
+    /// no more different values than the largest group has rows.
+    fn tells_apart(&self, column: usize, groups: &[Vec<usize>]) -> bool {
+        let Roles {
+            x, y, y_given, by, ..
+        } = &self.roles;
+        let c = &self.table.columns[column];
+        let used = *x == Some(column)
+            || by.contains(&column)
+            || y_given.contains(&column)
+            || *y == [column];
+        if used || !LABELS.contains(&c.kind) {
+            return false;
+        }
+        let most = if y.contains(&column) || (MEASURES.contains(&c.kind) && !names::is_id(&c.name))
+        {
+            if !c.integers {
+                return false;
+            }
+            groups.iter().map(Vec::len).max().unwrap_or(0)
+        } else {
+            self.drawn.len() / 2
+        };
+        let all_differ = |rows: &Vec<usize>| {
+            let mut seen = HashSet::new();
+            rows.iter().all(|&r| seen.insert(label(&c.cells[r])))
+        };
+        let mut seen = HashSet::new();
+        groups.iter().all(all_differ)
+            && (self.drawn.iter()).all(|&r| {
+                seen.insert(label(&c.cells[r]));
+                seen.len() <= most
+            })
+    }
+
     /// The x axis of a chart with points at `xs`, which set how its times
     /// are labeled.
     pub(crate) fn x(&self, xs: impl Iterator<Item = f64> + Clone) -> X {
@@ -629,6 +743,8 @@ fn log_x(roles: &Roles, cols: &[TypedColumn]) -> Result<usize, Error> {
 pub(crate) struct Roles {
     pub(crate) x: Option<usize>,
     pub(crate) y: Vec<usize>,
+    /// The measures `--y` named.
+    y_given: Vec<usize>,
     pub(crate) by: Vec<usize>,
     pub(crate) picked: Picked<Role>,
 }
@@ -709,7 +825,8 @@ pub(crate) fn choose(
             .leaving(Role::Y, &measure),
         ],
     );
-    let (y_given, by_given) = (!y.is_empty(), !by.is_empty());
+    let y_given = pick.given(Role::Y).to_vec();
+    let by_given = !by.is_empty();
     let y = pick.all(Role::Y, &[measure, bools.clone()]);
     if y.is_empty() {
         return Err(pick
@@ -735,7 +852,7 @@ pub(crate) fn choose(
     }
 
     let mut left = Vec::new();
-    if !y_given {
+    if y_given.is_empty() {
         let bools = bools.unless_named(names::is_id);
         left.push((pick.matching(&bools), "a bool beside measures"));
     }
@@ -748,7 +865,13 @@ pub(crate) fn choose(
             picked.leave_out(i, why);
         }
     }
-    Ok(Roles { x, y, by, picked })
+    Ok(Roles {
+        x,
+        y,
+        y_given,
+        by,
+        picked,
+    })
 }
 
 /// Splits each row's group by a column's values: the new groups and their
@@ -831,7 +954,8 @@ fn axis_groups(
 
 /// Splits a line's points, sorted by x, into runs to join: a line breaks at
 /// an empty y, at a gap wider than `break_after` between x values mapped by
-/// `grid_x`, and around points that share an x, which become dots.
+/// `grid_x`, and around points that share an x, which become dots. An empty y
+/// beside one value at the same x isn't a break.
 fn split_line(
     points: &[(f64, Option<f64>)],
     break_after: Option<f64>,
@@ -848,18 +972,13 @@ fn split_line(
             .last()
             .zip(break_after)
             .is_some_and(|(last, limit)| grid_x(x) - grid_x(last[0]) > limit);
-        if same > 1 || points[i].1.is_none() || gap {
+        let ys = points[i..i + same].iter().filter_map(|p| p.1);
+        let values = ys.clone().count();
+        if values != 1 || gap {
             segments.extend((!run.is_empty()).then(|| std::mem::take(&mut run)));
         }
-        if same > 1 {
-            dots.extend(
-                points[i..i + same]
-                    .iter()
-                    .filter_map(|&(x, y)| Some([x, y?])),
-            );
-        } else if let Some(y) = points[i].1 {
-            run.push([x, y]);
-        }
+        let into = if values > 1 { &mut dots } else { &mut run };
+        into.extend(ys.map(|y| [x, y]));
         i += same;
     }
     segments.extend((!run.is_empty()).then_some(run));

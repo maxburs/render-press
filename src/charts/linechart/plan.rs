@@ -11,7 +11,7 @@ use crate::plan::pick::NOT_NEEDED;
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::times::{DAY_MS, zone_name};
 use crate::plan::typed::{Kind, TypedTable};
-use crate::plan::xy::{Line, Measure, OVER_LIMIT, Role, Rows, Spacing, X, choose};
+use crate::plan::xy::{Line, Measure, OVER_LIMIT, RepeatedX, Role, Rows, Spacing, X, choose};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LinePlan {
@@ -52,6 +52,9 @@ pub struct LinePlan {
     /// can't show; empty if there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) y_log_left_out: Vec<usize>,
+    /// Rows drawn as dots because they share an x in one line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) repeated_x: Option<RepeatedX>,
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -70,6 +73,7 @@ pub(crate) fn plan(
     let (x_log_left_out, y_log_left_out) = rows.left_out_by_log();
     let (measures, panels) = rows.panels(&axes)?;
     let (lines, spacing) = rows.lines(&measures);
+    let repeated_x = rows.repeated_x();
     let x = rows.x(lines.iter().flat_map(Line::points).map(|p| p[0]));
     let steps = spacing == Spacing::Irregular || measures.iter().all(|m| m.kind == Kind::Bool);
     let Rows {
@@ -99,6 +103,7 @@ pub(crate) fn plan(
         axes,
         x_log_left_out,
         y_log_left_out,
+        repeated_x,
     })
 }
 
@@ -217,10 +222,13 @@ impl Report for LinePlan {
             _ => 0,
         };
         out.insert("gaps".into(), json!(gaps));
-        out.insert(
-            "drawn_as".into(),
-            json!(if self.steps { "steps" } else { "lines" }),
-        );
+        let joined = |l: &Line| l.segments.iter().any(|s| s.len() > 1);
+        let drawn_as = match (self.lines.iter().any(joined), self.steps) {
+            (false, _) => "dots",
+            (true, true) => "steps",
+            (true, false) => "lines",
+        };
+        out.insert("drawn_as".into(), json!(drawn_as));
         out.insert("rows_without_x".into(), json!(self.rows_without_x));
         let lines: Vec<Value> = self
             .lines
@@ -305,6 +313,9 @@ impl Report for LinePlan {
                 self.rows_without_x,
                 self.x_name()
             ));
+        }
+        if let Some(repeated) = &self.repeated_x {
+            notes.push(repeated.warning(self.x_name()));
         }
         const LOG: &str = "at or below 0, which a log scale can't show";
         if self.x_log_left_out > 0 {

@@ -1015,7 +1015,7 @@ exit: 0
 --- stdout
 {
   "summary": "x=a, y=b,t, 4 rows",
-  "warnings": ["left out 1 row with no a"],
+  "warnings": ["left out 1 row with no a","2 rows have the same a as another in their line, such as 1, and are drawn as dots: combine them"],
   "info": ["ignored: key_id, env"],
   "plan": {
     "chart": "linechart",
@@ -1050,7 +1050,11 @@ exit: 0
     "spacing": {
       "spacing": "unchecked"
     },
-    "steps": false
+    "steps": false,
+    "repeated_x": {
+      "rows": 2,
+      "example": "1"
+    }
   }
 }
 --- stderr
@@ -1073,7 +1077,7 @@ exit: 0
   "panels": "b | t",
   "spacing": "not checked",
   "gaps": 0,
-  "drawn_as": "lines",
+  "drawn_as": "dots",
   "rows_without_x": 1,
   "lines": [
     {
@@ -1091,7 +1095,7 @@ exit: 0
   ],
   "left_out": "",
   "y_left_out": "",
-  "warnings": ["left out 1 row with no a"],
+  "warnings": ["left out 1 row with no a","2 rows have the same a as another in their line, such as 1, and are drawn as dots: combine them"],
   "info": ["ignored: key_id, env"]
 }
 --- stderr
@@ -2079,7 +2083,7 @@ exit: 0
   "panels": "n | b",
   "spacing": "not checked",
   "gaps": 0,
-  "drawn_as": "lines",
+  "drawn_as": "dots",
   "rows_without_x": 0,
   "lines": [
     {
@@ -2171,7 +2175,7 @@ exit: 0
   "panels": "t | n",
   "spacing": "too few times to check",
   "gaps": 0,
-  "drawn_as": "lines",
+  "drawn_as": "dots",
   "rows_without_x": 0,
   "lines": [
     {
@@ -3444,7 +3448,7 @@ exit: 0
   "panels": "v",
   "spacing": "too few times to check",
   "gaps": 0,
-  "drawn_as": "lines",
+  "drawn_as": "dots",
   "rows_without_x": 0,
   "lines": [
     {

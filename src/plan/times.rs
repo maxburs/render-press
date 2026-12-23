@@ -22,6 +22,15 @@ pub(crate) fn time_format(span_ms: f64, dates_only: bool) -> &'static str {
     }
 }
 
+/// An instant in milliseconds as a local time in `zone`, for a message:
+/// `2026-12-20 04:00`, with seconds only if it has them, or `2026-12-20` at
+/// midnight.
+pub(crate) fn time_text(ms: i64, zone: &Zone) -> String {
+    let text = zone.label(ms, "%Y-%m-%d %H:%M:%S%.f");
+    let minutes = text.strip_suffix(":00").unwrap_or(&text);
+    minutes.strip_suffix(" 00:00").unwrap_or(minutes).to_owned()
+}
+
 /// How `--explain` names the zone times are shown in.
 pub(crate) fn zone_name(zone: Option<&Zone>) -> &str {
     zone.map_or("none, shown as written", Zone::name)
