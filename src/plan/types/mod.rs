@@ -8,6 +8,7 @@ mod flag;
 mod misfit;
 mod names;
 mod number;
+mod percent;
 mod size;
 
 use std::borrow::Cow;
@@ -28,6 +29,7 @@ use names::Doubt;
 pub(crate) use names::Named;
 pub(crate) use number::{Decimal, parse_number};
 use number::{is_integer, number_cell};
+pub(crate) use percent::parse as percent_text;
 use size::Size;
 pub(crate) use size::{parse as size_text, rounded as whole_size};
 
@@ -38,6 +40,7 @@ pub(crate) enum Kind {
     Nested,
     Datetime,
     Number,
+    Percent,
     Duration,
     Filesize,
     Bool,
@@ -52,6 +55,7 @@ impl Kind {
             Kind::Nested => "nested",
             Kind::Datetime => "datetime",
             Kind::Number => "number",
+            Kind::Percent => "percent",
             Kind::Duration => "duration",
             Kind::Filesize => "filesize",
             Kind::Bool => "bool",
@@ -163,7 +167,7 @@ impl TypedColumn {
         self.converted
             && self.named.is_none()
             && self.given.is_none()
-            && matches!(self.kind, Kind::Duration | Kind::Filesize)
+            && matches!(self.kind, Kind::Duration | Kind::Filesize | Kind::Percent)
     }
 
     /// No value is below the one before it, passing over empty cells.
@@ -424,8 +428,10 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
         && options.detect_types
         && !has_size_text
         && !cells.iter().any(|c| {
-            c.as_str()
-                .is_some_and(|s| duration_text(trimmed(s)).is_some())
+            c.as_str().is_some_and(|s| {
+                let text = trimmed(s);
+                duration_text(text).is_some() || percent_text(text).is_some()
+            })
         })
         && let Some(named) = unit
     {
@@ -457,6 +463,7 @@ fn read(typed: &mut TypedColumn, cells: &[Value], fits: impl Fn(&Value) -> bool,
             set_datetimes(typed, parsed, zone);
         }
         Kind::Bool => typed.values = cells.iter().map(bool_cell).collect(),
+        Kind::Percent => typed.values = cells.iter().map(|c| percent::cell(c, false)).collect(),
         Kind::Empty | Kind::Nested | Kind::String | Kind::Mixed => {}
     }
 }
@@ -495,7 +502,7 @@ fn infer(cells: &[Value], options: &Options, sizes: usize) -> Kind {
     let detect = options.detect_types;
     let ignored = if detect { is_gap } else { is_empty };
     let (mut values, mut texts) = (0, 0);
-    let (mut datetimes, mut numbers, mut durations, mut bools) = (0, 0, 0, 0);
+    let (mut datetimes, mut numbers, mut percents, mut durations, mut bools) = (0, 0, 0, 0, 0);
     for cell in cells.iter().filter(|c| !ignored(c)) {
         values += 1;
         let is_text = cell.is_string();
@@ -505,6 +512,7 @@ fn infer(cells: &[Value], options: &Options, sizes: usize) -> Kind {
         }
         datetimes += usize::from(datetime_cell(cell).is_some());
         numbers += usize::from(number_cell(cell).is_some());
+        percents += usize::from(detect && percent::cell(cell, false).is_some());
         durations += usize::from(detect && Duration::cell(cell).is_some());
         bools += usize::from(bool_cell(cell).is_some());
     }
@@ -516,6 +524,7 @@ fn infer(cells: &[Value], options: &Options, sizes: usize) -> Kind {
     [
         (Kind::Datetime, datetimes),
         (Kind::Number, numbers),
+        (Kind::Percent, percents),
         (Kind::Duration, durations),
         (Kind::Filesize, sizes),
         (Kind::Bool, bools),

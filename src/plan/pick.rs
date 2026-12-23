@@ -6,12 +6,13 @@ use super::types::{Kind, TypedColumn, columns_help, left_out, spelled};
 use super::{Error, names};
 
 /// The kinds that can be plotted as values.
-pub(crate) const MEASURES: &[Kind] = &[Kind::Number, Kind::Duration, Kind::Filesize];
+pub(crate) const MEASURES: &[Kind] = &[Kind::Number, Kind::Duration, Kind::Filesize, Kind::Percent];
 /// The kinds whose cells can be names: everything but lists and records.
 pub(crate) const LABELS: &[Kind] = &[
     Kind::Empty,
     Kind::Datetime,
     Kind::Number,
+    Kind::Percent,
     Kind::Duration,
     Kind::Filesize,
     Kind::Bool,

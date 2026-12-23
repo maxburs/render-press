@@ -283,7 +283,7 @@ pub(crate) fn layout(
         } else {
             // A panel's measures share a kind and a unit, so a range.
             let measure = &plan.y[members[0]];
-            let (min, max) = plan.axes.y_range(measure.kind, measure.unit);
+            let (min, max) = plan.axes.y_range(measure.kind(), measure.unit);
             let values = || {
                 plan.points
                     .iter()
@@ -381,7 +381,7 @@ fn panel_title(plan: &Xy, members: &[usize], legend_names: bool) -> Option<Strin
     let unit = members
         .iter()
         .find_map(|&m| plan.y[m].unit)
-        .filter(|_| !plan.axes.y_log)
+        .filter(|unit| !plan.axes.y_log || *unit == Unit::Percent)
         .map(|u| u.name());
     if let Some(title) = &plan.axes.y_title
         && plan.panels.len() == 1
@@ -416,6 +416,9 @@ fn x_title(plan: &Xy, (low, high): (f64, f64)) -> String {
     match plan.x {
         X::Duration { .. } if plan.axes.x_log => title,
         X::Duration { unit, .. } => format!("{title} ({})", unit.name()),
+        X::Number {
+            unit: Some(unit), ..
+        } => format!("{title} ({})", unit.name()),
         X::Datetime { zone, .. } => axes::time_title(&title, zone.as_ref(), low, high),
         X::Row | X::Number { .. } => title,
     }

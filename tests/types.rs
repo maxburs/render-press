@@ -19,8 +19,9 @@ const TEXT: &[(&[&str], &str)] = &[
     (&["1.234,5", "2.000,1"], "string"),
     (&["1_000", "2_000"], "string"),
     (&["$5", "$1.50"], "string"),
-    (&["45%", "50%"], "string"),
+    (&["45%", "50%", "-3.5 %", "0"], "number (%)"),
     (&["45%", "0.5"], "string"),
+    (&["45%", "50%", "0.5"], "number (%)"),
     (&["NaN", "1"], "number"),
     // Durations
     (&["1.5s", "1m30s", ""], "duration"),
@@ -101,6 +102,7 @@ const VALUES: &[(&str, Option<&str>, &str, &str)] = &[
     (r#"[true, "maybe"]"#, None, "mixed", "string"),
     ("[1, true]", None, "mixed", "string"),
     (r#"[0, "1.5s"]"#, None, "duration", "duration"),
+    (r#"[0, "45%"]"#, None, "number (%)", "number (%)"),
     (r#"[512, "1.5M"]"#, None, "filesize", "filesize"),
     (r#"[150, "1.5s"]"#, None, "mixed", "string"),
     (r#"[21.5, 22, "unavailable"]"#, None, "number", "number"),
@@ -237,6 +239,12 @@ fn declared_types_are_kept() {
 /// `--type`'s types: cells, as JSON; what `--explain` says of the column;
 /// and the values drawn, in the axis's unit, with `-` for a gap.
 const GIVEN: &[(&str, &str, &str, &str)] = &[
+    (
+        "percent",
+        r#"[0.5, "45%"]"#,
+        "number (%, from --type)",
+        "0.5 45 %",
+    ),
     (
         "number",
         r#"["12.5k", "12K", "3M", "1G", "2B", "1T", 7]"#,
@@ -685,6 +693,53 @@ fn formatted_sizes_and_durations_override_names_but_do_not_convert_bare_numbers(
 }
 
 #[test]
+fn percents_keep_their_scale_and_share_only_comparable_percent_panels() {
+    use render_press::charts::linechart::Quantity;
+
+    let text = "x,raw,cpu,peer,errors\n0,80,40%,50%,2.5%\n1,90,80%,60%,0.5%\n";
+    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["panels"], "raw | cpu, peer | errors");
+    let ranged = linechart::Flags {
+        y_max: vec![Quantity::parse("100%").unwrap()],
+        ..Default::default()
+    };
+    let plan = drawn_with(text, ranged, Options::default()).unwrap();
+    assert_eq!(plan.explain()["panels"], "raw | cpu, peer, errors");
+    let serialized = serde_json::to_value(&plan).unwrap();
+    assert_eq!(serialized["y"][1]["kind"], "number");
+    assert_eq!(serialized["y"][1]["unit"], "%");
+    assert_eq!(serialized["axes"]["y_max"]["percent"], 100.0);
+
+    let plan = drawn(
+        "cpu,load\n45%,3\n50%,4\n",
+        "cpu",
+        "load",
+        Options::default(),
+    )
+    .unwrap();
+    assert_eq!(plan.explain()["x_kind"], "number");
+    assert_eq!(plan.explain()["units"], "cpu: %");
+    assert_eq!(points(&plan), [(45.0, 3.0), (50.0, 4.0)]);
+}
+
+#[test]
+fn lines_arent_ranked_by_total_when_one_is_a_percent() {
+    let text = "x,cpu,a,b,c,d,e,f,g,h,i,j\n0,1%,1,2,3,4,5,6,7,8,9,10\n\
+                1,2%,2,4,6,8,10,12,14,16,18,20\n";
+    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["y"], "cpu, a, b, c, d, e, f, g, h, i");
+
+    let text = "x,raw,cpu,label\n0,1,1%,a\n0,2,2%,b\n0,3,3%,c\n0,4,4%,d\n0,5,5%,e\n0,6,6%,f\n";
+    let flags = linechart::Flags {
+        x: Some("x".into()),
+        by: vec!["label".into()],
+        ..Default::default()
+    };
+    let plan = drawn_with(text, flags, Options::default()).unwrap();
+    assert_eq!(plan.explain()["left_out"], "f");
+}
+
+#[test]
 fn a_name_that_may_not_end_in_a_unit_gets_a_warning_with_flags_that_settle_it() {
     for (name, warning, readings) in [
         (
@@ -867,7 +922,7 @@ const MISTAKES: &[(&str, &str, &str)] = &[
     (
         "took=meters",
         "--type took=meters: no type named 'meters'",
-        "types: number, duration, filesize, datetime, bool or string; the unit of bare numbers, \
+        "types: number, percent, duration, filesize, datetime, bool or string; the unit of bare numbers, \
          such as ms, s, min, h, day, B, MB or MiB; or, for Unix times, unix, unix-ms, unix-us or \
          unix-ns",
     ),

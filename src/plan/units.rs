@@ -10,6 +10,8 @@ use super::types::{Decimal, Kind, parse_number};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Unit {
+    #[serde(rename = "%")]
+    Percent,
     #[serde(rename = "ns")]
     Nanoseconds,
     #[serde(rename = "µs")]
@@ -41,6 +43,7 @@ pub(crate) enum Unit {
 impl Unit {
     pub(crate) fn name(self) -> &'static str {
         match self {
+            Unit::Percent => "%",
             Unit::Nanoseconds => "ns",
             Unit::Microseconds => "µs",
             Unit::Milliseconds => "ms",
@@ -60,6 +63,7 @@ impl Unit {
     /// Nanoseconds or bytes in one of this unit.
     pub(crate) fn size(self) -> f64 {
         match self {
+            Unit::Percent => 1.0,
             Unit::Nanoseconds => 1.0,
             Unit::Microseconds => 1e3,
             Unit::Milliseconds => 1e6,
@@ -142,6 +146,7 @@ impl Unit {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Quantity {
     Number(f64),
+    Percent(f64),
     Duration(f64),
     Filesize(f64),
 }
@@ -315,6 +320,9 @@ impl Quantity {
     /// file size unit, such as `1.5sec`, `500 ms`, `10MiB` or `2KB`.
     pub fn parse(text: &str) -> Result<Quantity, String> {
         let text = text.trim();
+        if let Some(percent) = crate::plan::types::percent_text(text) {
+            return Ok(Quantity::Percent(percent));
+        }
         if let Some(duration) = crate::plan::types::duration_text(text) {
             // Keep the existing flag precision for a single value with a unit.
             if !duration.single_part {
@@ -333,7 +341,7 @@ impl Quantity {
                 );
             }
             return Err(
-                "expected a number, a duration such as 2sec, or a file size such as 10MB".into(),
+                "expected a number, a percent such as 100%, a duration such as 2sec, or a file size such as 10MB".into(),
             );
         };
         // None for an unknown unit, and Some(None) for a value too large.
@@ -393,7 +401,10 @@ impl Quantity {
     /// The number, nanoseconds or bytes.
     pub(crate) fn value(self) -> f64 {
         match self {
-            Quantity::Number(v) | Quantity::Duration(v) | Quantity::Filesize(v) => v,
+            Quantity::Number(v)
+            | Quantity::Percent(v)
+            | Quantity::Duration(v)
+            | Quantity::Filesize(v) => v,
         }
     }
 }

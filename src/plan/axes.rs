@@ -29,8 +29,9 @@ pub(crate) struct Axes {
 }
 
 /// The kinds of measure a range can be given for, as named in messages.
-const KINDS: [(Kind, &str); 3] = [
+const KINDS: [(Kind, &str); 4] = [
     (Kind::Number, "numbers"),
+    (Kind::Percent, "percents"),
     (Kind::Duration, "durations"),
     (Kind::Filesize, "file sizes"),
 ];
@@ -41,6 +42,8 @@ const KINDS: [(Kind, &str); 3] = [
 pub(crate) struct Ends {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) number: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) percent: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) duration: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -73,6 +76,7 @@ impl Ends {
             }
             let (kind, v) = match value {
                 Quantity::Number(v) => (Kind::Number, v),
+                Quantity::Percent(v) => (Kind::Percent, v),
                 Quantity::Duration(v) => (Kind::Duration, v),
                 Quantity::Filesize(v) => (Kind::Filesize, v),
             };
@@ -93,6 +97,7 @@ impl Ends {
     fn slot(&mut self, kind: Kind) -> &mut Option<f64> {
         match kind {
             Kind::Duration => &mut self.duration,
+            Kind::Percent => &mut self.percent,
             Kind::Filesize => &mut self.filesize,
             _ => &mut self.number,
         }
@@ -109,6 +114,7 @@ impl Ends {
     fn own(&self, kind: Kind) -> Option<f64> {
         match kind {
             Kind::Number => self.number,
+            Kind::Percent => self.percent,
             Kind::Duration => self.duration,
             Kind::Filesize => self.filesize,
             _ => None,
@@ -214,7 +220,7 @@ impl Axes {
         for (flag, ends) in [("--y-min", &self.y_min), ("--y-max", &self.y_max)] {
             for (kind, name) in KINDS {
                 if let Some(v) = ends.own(kind)
-                    && y.iter().all(|m| m.kind != kind)
+                    && y.iter().all(|m| m.kind() != kind)
                 {
                     let v = text(kind, v);
                     let meant = (kind == Kind::Number).then(|| self.meant(ends, y));
@@ -245,7 +251,7 @@ impl Axes {
     /// a chart where it sets no duration's or file size's range: one named
     /// with its unit, else one drawn in the panel's.
     fn meant<'a>(&self, ends: &Ends, y: &'a [Measure]) -> Option<(&'a str, Scale)> {
-        let mut open = y.iter().filter(|m| ends.own(m.kind).is_none());
+        let mut open = y.iter().filter(|m| ends.own(m.kind()).is_none());
         let named = open.clone().find_map(named_unit);
         named.or_else(|| {
             // A log scale's labels are each in their own unit.
@@ -257,12 +263,12 @@ impl Axes {
     /// For a range that sets the numbers' panel, how to set that of a
     /// measure whose name has a unit, in case it was meant.
     pub(crate) fn hints(&self, y: &[Measure]) -> Vec<String> {
-        if y.iter().all(|m| m.kind != Kind::Number) {
+        if y.iter().all(|m| m.kind() != Kind::Number) {
             return Vec::new();
         }
         let hint = |(flag, ends): (&str, &Ends)| {
             let v = text(Kind::Number, ends.number?);
-            let mut open = y.iter().filter(|m| ends.own(m.kind).is_none());
+            let mut open = y.iter().filter(|m| ends.own(m.kind()).is_none());
             let (column, unit) = open.find_map(named_unit)?;
             Some(format!(
                 "{flag} {v} is for the numbers; {column} is in {}, so for it, add {flag} {v}{}",
@@ -310,6 +316,9 @@ pub(crate) fn text(kind: Kind, v: f64) -> String {
 /// `2.1666666666666665 min`. A value no unit writes in 3 decimals is exact
 /// in the smallest. Numbers are as given.
 fn texts<const N: usize>(kind: Kind, values: [f64; N]) -> [String; N] {
+    if kind == Kind::Percent {
+        return values.map(|v| format!("{}%", exact(v)));
+    }
     let top = values.iter().map(|v| v.abs()).fold(0.0, f64::max);
     let (largest, units) = match kind {
         Kind::Duration => (Unit::for_duration(top), &Unit::DURATIONS[..]),
@@ -688,8 +697,11 @@ mod tests {
         );
         let axes = axes.unwrap();
         assert!(
-            axes.check("linechart", |kind| kind != Kind::Filesize)
-                .is_ok()
+            axes.check("linechart", |kind| matches!(
+                kind,
+                Kind::Number | Kind::Duration
+            ))
+            .is_ok()
         );
         let sizes = axes
             .check("linechart", |kind| kind == Kind::Filesize)
