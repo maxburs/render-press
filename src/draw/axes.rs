@@ -194,19 +194,32 @@ pub(crate) fn nice_step(span: f64, count: usize) -> f64 {
         .unwrap_or(10.0 * power)
 }
 
-/// A y domain and its step, cut into at most `count` parts. An end given
-/// in `ends` is kept as it is. An end that isn't given is past the values
-/// inside the range, `values`, and 0, unless a given end leaves 0 out, and
-/// widened to a whole step, unless that's past the largest float. With no
-/// room between the ends, the axis reaches past a given end by a tenth of
-/// its size, and at least 1. `whole` says
-/// the values and given ends are whole numbers, so the steps can be too.
-pub(crate) fn y_domain(
+/// The next round step below `step`: 5 after 10, 2 after 5, 1 after 2.
+fn finer(step: f64) -> f64 {
+    let power = 10f64.powf(step.log10().floor());
+    match (step / power).round() as u32 {
+        5 => 2.0 * power,
+        2 => power,
+        _ => step / 2.0,
+    }
+}
+
+/// A y axis's domain, step and ticks, cut into at most `count` parts. An
+/// end given in `ends` is kept as it is. An end that isn't given is past
+/// the values inside the range, `values`, and 0, unless a given end leaves
+/// 0 out, and widened to a whole step, unless that's past the largest
+/// float. With no room between the ends, the axis reaches past a given end
+/// by a tenth of its size, and at least 1. A given end needn't fall on a
+/// step, so where the step leaves fewer than two ticks on the axis, it's
+/// made finer, and the ticks that gives are thinned to `count` parts.
+/// `whole` says the values and given ends are whole numbers, so the steps
+/// can be too.
+pub(crate) fn y_axis(
     values: Option<(f64, f64)>,
     (min, max): (Option<f64>, Option<f64>),
     count: usize,
     whole: bool,
-) -> (f64, f64, f64) {
+) -> (f64, f64, f64, Vec<f64>) {
     let holds_zero = min.is_none_or(|v| v <= 0.0) && max.is_none_or(|v| v >= 0.0);
     let values = match values {
         Some((lo, hi)) if holds_zero => Some((lo.min(0.0), hi.max(0.0))),
@@ -229,21 +242,63 @@ pub(crate) fn y_domain(
     } else {
         count
     };
+    // Rounding takes off a hair past a step, which values must keep.
+    let domain = |step: f64| {
+        let low_step = (low / step + 1e-9).floor() * step;
+        let high_step = (high / step - 1e-9).ceil() * step;
+        let rounded = (
+            min.unwrap_or(low_step.min(low)),
+            max.unwrap_or(high_step.max(high)),
+        );
+        if (rounded.1 - rounded.0).is_finite() {
+            rounded
+        } else {
+            (low, high)
+        }
+    };
     let step = nice_step(high - low, count);
     if step == 0.0 || !step.is_finite() {
-        return (low, high, step);
+        return (low, high, step, Vec::new());
     }
-    // Rounding takes off a hair past a step, which values must keep.
-    let low_step = (low / step + 1e-9).floor() * step;
-    let high_step = (high / step - 1e-9).ceil() * step;
-    let rounded = (
-        min.unwrap_or(low_step.min(low)),
-        max.unwrap_or(high_step.max(high)),
-    );
-    if (rounded.1 - rounded.0).is_finite() {
-        (rounded.0, rounded.1, step)
-    } else {
-        (low, high, step)
+    let (d0, d1) = domain(step);
+    let ticks = number_ticks(d0, d1, step);
+    if ticks.len() >= 2 {
+        return (d0, d1, step, ticks);
+    }
+    // Each finer step is at most half the last, so a few reach a third of
+    // the span, which always holds two ticks, unless the span is too small
+    // for floats to cut, when the first step stays.
+    let mut next = step;
+    for _ in 0..8 {
+        next = finer(next);
+        if (whole && next < 1.0) || next <= 0.0 {
+            break;
+        }
+        let (d0, d1) = domain(next);
+        let finer_ticks = number_ticks(d0, d1, next);
+        if finer_ticks.len() >= 2 {
+            let ticks = spread(finer_ticks, (d1 - d0) / count as f64, |v| v);
+            return (d0, d1, next, ticks);
+        }
+    }
+    (d0, d1, step, ticks)
+}
+
+/// Ticks at least `gap` apart where `at` places them, from the first, or
+/// the first and last where no other is that far from it.
+fn spread(ticks: Vec<f64>, gap: f64, at: impl Fn(f64) -> f64) -> Vec<f64> {
+    let mut kept: Vec<f64> = Vec::new();
+    for &v in &ticks {
+        if kept
+            .last()
+            .is_none_or(|&last| at(v) - at(last) >= gap * (1.0 - 1e-9))
+        {
+            kept.push(v);
+        }
+    }
+    match (kept.len(), ticks.first(), ticks.last()) {
+        (1, Some(&first), Some(&last)) if ticks.len() >= 2 => vec![first, last],
+        _ => kept,
     }
 }
 
@@ -325,7 +380,8 @@ pub(crate) fn log_domain(
 /// About `count` ticks on a log axis from `low` to `high`, each with the
 /// step its label needs. They fall on powers of 10 and, when the axis spans
 /// less than 100 times, on 2 and 5 times each too, or on round values as on
-/// a linear axis when fewer than two of those fit. Too many are thinned.
+/// a linear axis when fewer than two of those fit, at least two of them. Too
+/// many are thinned.
 pub(crate) fn log_ticks(low: f64, high: f64, count: usize) -> Vec<(f64, f64)> {
     let count = count.max(2);
     let inside = |v: f64| v.is_finite() && low * (1.0 - 1e-9) <= v && v <= high * (1.0 + 1e-9);
@@ -370,10 +426,24 @@ pub(crate) fn log_ticks(low: f64, high: f64, count: usize) -> Vec<(f64, f64)> {
             };
         }
         let step = nice_step(high - low, count);
-        return number_ticks(low, high, step)
-            .into_iter()
-            .map(|v| (v, step))
-            .collect();
+        let mut ticks = (step, number_ticks(low, high, step));
+        let mut next = step;
+        for _ in 0..8 {
+            if ticks.1.len() >= 2 {
+                break;
+            }
+            next = finer(next);
+            if next <= 0.0 {
+                break;
+            }
+            let finer_ticks = number_ticks(low, high, next);
+            if finer_ticks.len() >= 2 {
+                let gap = ln_ratio(high, low) / count as f64;
+                ticks = (next, spread(finer_ticks, gap, |v| ln_ratio(v, low)));
+            }
+        }
+        let (step, ticks) = ticks;
+        return ticks.into_iter().map(|v| (v, step)).collect();
     }
     thin(
         (first..=last)
@@ -683,9 +753,24 @@ mod tests {
         let next = 1.0f64.next_up();
         let ticks = number_ticks(1.0, next, nice_step(next - 1.0, 5));
         assert_eq!(ticks, [1.0, next]);
-        let (low, high, step) = y_domain(Some((0.0, 1e-323)), (None, None), 5, false);
+        let (low, high, _, ticks) = y_axis(Some((0.0, 1e-323)), (None, None), 5, false);
         assert_eq!((low, high), (0.0, 1e-323));
-        assert!(number_ticks(low, high, step).is_empty());
+        assert!(ticks.is_empty());
+        // Given ends too close to cut keep the tick the first step has.
+        let ends = (Some(3.77), Some(3.77f64.next_up()));
+        assert_eq!(y_axis(None, ends, 5, false).3.len(), 1);
+        assert_eq!(log_ticks(3.77, 3.77f64.next_up(), 5).len(), 1);
+    }
+
+    /// The domain and step of a y axis.
+    fn y_domain(
+        values: Option<(f64, f64)>,
+        ends: (Option<f64>, Option<f64>),
+        count: usize,
+        whole: bool,
+    ) -> (f64, f64, f64) {
+        let (low, high, step, _) = y_axis(values, ends, count, whole);
+        (low, high, step)
     }
 
     #[test]
@@ -749,6 +834,44 @@ mod tests {
         assert_eq!(
             y_domain(Some((-48.0, -21.0)), (None, Some(-10.0)), 5, true),
             (-50.0, -10.0, 10.0)
+        );
+    }
+
+    #[test]
+    fn y_domains_with_ends_given_keep_two_ticks_on_short_panels() {
+        let ticks = |(_, _, _, ticks): (f64, f64, f64, Vec<f64>)| {
+            ticks
+                .into_iter()
+                .map(|v| (v * 1e9).round() / 1e9)
+                .collect::<Vec<_>>()
+        };
+        // A step of 0.5 or 50 has no multiple, or one, between the ends.
+        assert_eq!(
+            ticks(y_axis(Some((1.1, 1.3)), (Some(1.01), Some(1.45)), 2, false)),
+            [1.2, 1.4]
+        );
+        assert_eq!(
+            ticks(y_axis(
+                Some((60.0, 99.0)),
+                (Some(51.0), Some(99.0)),
+                2,
+                true
+            )),
+            [60.0, 80.0]
+        );
+        assert_eq!(
+            ticks(y_axis(Some((60.0, 99.0)), (Some(51.0), None), 2, true)),
+            [60.0, 100.0]
+        );
+        // Whole numbers keep a whole step, which ends a unit apart allow.
+        assert_eq!(
+            ticks(y_axis(None, (Some(51.0), Some(52.0)), 2, true)),
+            [51.0, 52.0]
+        );
+        // The finer step's ticks are thinned to the parts that fit.
+        assert_eq!(
+            ticks(y_axis(Some((6.0, 14.0)), (Some(5.1), Some(14.9)), 2, false)),
+            [6.0, 12.0]
         );
     }
 
@@ -915,6 +1038,18 @@ mod tests {
         assert_eq!(narrow.len(), 5);
         assert!(narrow.iter().all(|&(_, step)| (step - 0.1).abs() < 1e-12));
         assert_eq!(values(log_ticks(3.0, 30.0, 5)), [5.0, 10.0, 20.0]);
+        // At least two, even where the step the count gives has fewer.
+        assert_eq!(values(log_ticks(21.0, 49.0, 2)), [30.0, 40.0]);
+        let narrow = values(log_ticks(1.01, 1.45, 2));
+        assert_eq!(narrow.len(), 2);
+        assert!((narrow[0] - 1.2).abs() < 1e-9 && (narrow[1] - 1.4).abs() < 1e-9);
+        // Thinned where the log scale brings them together.
+        assert_eq!(values(log_ticks(5.1, 14.9, 2)), [6.0, 12.0]);
+        // Even where the range is too narrow for log10 to tell its ends
+        // apart.
+        let (low, high): (f64, f64) = (1_000_999_000.999_001, 1_000_999_000.999_001_7);
+        assert_eq!(low.log10(), high.log10());
+        assert_eq!(log_ticks(low, high, 2).len(), 2);
     }
 
     #[test]

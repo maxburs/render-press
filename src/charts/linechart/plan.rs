@@ -205,6 +205,32 @@ pub(crate) fn plan(
                 log_left_out[i] = at_or_below_zero(&mut table.columns[i]);
             }
         }
+        // As with --x-log, a chart with nothing left to draw fails rather
+        // than draw axes with no lines.
+        let cols = &table.columns;
+        let left: Vec<&str> = roles
+            .y
+            .iter()
+            .filter(|&&i| !log_left_out[i].is_empty())
+            .map(|&i| cols[i].name.as_str())
+            .collect();
+        let drawn = roles
+            .y
+            .iter()
+            .any(|&i| cols[i].values.iter().any(Option::is_some));
+        if let Some((last, rest)) = left.split_last()
+            && !drawn
+            && x_log.is_none()
+        {
+            let names = if rest.is_empty() {
+                last.to_string()
+            } else {
+                format!("{} or {last}", rest.join(", "))
+            };
+            return Err(Columns::new("linechart", cols).fail(format!(
+                "--y-log leaves nothing to draw: no value of {names} is above 0"
+            )));
+        }
     }
     if let Some(i) = x_log {
         let x = &table.columns[i];

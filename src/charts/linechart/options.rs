@@ -199,8 +199,8 @@ impl Axes {
     }
 
     /// Warnings about options that have nothing to apply to: a range end
-    /// for a kind of measure no panel shows, and a y title for more than
-    /// one panel.
+    /// for a kind of measure no panel shows, a log scale for a chart of
+    /// only bools, and a y title for more than one panel.
     pub(crate) fn warnings(&self, kinds: &[Kind], panels: usize) -> Vec<String> {
         let mut notes = Vec::new();
         for (flag, ends) in [("--y-min", &self.y_min), ("--y-max", &self.y_max)] {
@@ -214,6 +214,9 @@ impl Axes {
                     ));
                 }
             }
+        }
+        if self.y_log && !kinds.is_empty() && kinds.iter().all(|&k| k == Kind::Bool) {
+            notes.push("--y-log matches no panel: the chart has only bools".to_owned());
         }
         if self.y_title.is_some() && panels > 1 {
             notes.push(format!(
@@ -310,6 +313,19 @@ mod tests {
         assert_eq!(
             five.warnings(&[Kind::Bool], 1),
             ["--y-min 5 matches no panel: the chart has no numbers"]
+        );
+    }
+
+    #[test]
+    fn a_log_scale_on_a_chart_of_only_bools_warns() {
+        let log = Axes::new(None, (&[], &[]), true, false).unwrap();
+        assert_eq!(
+            log.warnings(&[Kind::Bool, Kind::Bool], 1),
+            ["--y-log matches no panel: the chart has only bools"]
+        );
+        assert_eq!(
+            log.warnings(&[Kind::Bool, Kind::Number], 2),
+            [] as [String; 0]
         );
     }
 

@@ -299,12 +299,32 @@ mod tests {
             }
             request
         };
-        let cases = cases
-            .iter()
-            .flat_map(|(data, request)| [(data, request.clone()), (data, titled(request))]);
+        // A line chart's y title, and its log scales' labels.
+        let logged = |request: &Request, x_log: bool| {
+            let mut request = titled(request);
+            if let Request::Linechart(flags) = &mut request {
+                flags.y_title = Some(format!("{long} per day"));
+                flags.y_log = true;
+                flags.x_log = x_log;
+            }
+            request
+        };
+        let cases = cases.iter().flat_map(|(data, request)| {
+            [
+                (data, request.clone()),
+                (data, titled(request)),
+                (data, logged(request, false)),
+                (data, logged(request, true)),
+            ]
+        });
         for (data, request) in cases {
             let table = crate::input::read(data.as_bytes()).unwrap();
-            let plan = plan(table, &request, Options::default()).unwrap();
+            let plan = match plan(table, &request, Options::default()) {
+                Ok(plan) => plan,
+                // Most of these xs are datetimes or row numbers.
+                Err(e) if e.message.starts_with("--x-log needs an x") => continue,
+                Err(e) => panic!("{}", e.message),
+            };
             for width in [240, 320, 400, 600, 800, 1200, 1600] {
                 let style = Style {
                     theme: Theme::Light,

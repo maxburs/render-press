@@ -220,8 +220,7 @@ fn layout(
                 )
             } else {
                 let whole = values().chain(min).chain(max).all(|v| v.fract() == 0.0);
-                let (d0, d1, step) = axes::y_domain(extent, (min, max), count, whole);
-                let values = axes::number_ticks(d0, d1, step);
+                let (d0, d1, step, values) = axes::y_axis(extent, (min, max), count, whole);
                 let labels = axes::number_labels(&values, step, label_room, FONT);
                 ((d0, d1), values.into_iter().zip(labels).collect())
             }
@@ -348,13 +347,18 @@ fn paint(plan: &LinePlan, looks: &Looks, layout: &Layout, colors: &Colors) -> Sc
                 if plan.steps {
                     points = step_after(&points);
                 }
-                for run in clip(&points, band, |a, b| panel.y.gap(a, b)) {
+                let (runs, alone) = clip(&points, band, |a, b| panel.y.gap(a, b));
+                for run in runs {
                     let run: Vec<(f64, f64)> =
                         run.into_iter().map(|(x, v)| (x, panel.y.map(v))).collect();
                     match looks.dash_of(line.measure) {
                         Some(dash) => c.dashed(&run, dash, color, LINE_WIDTH),
                         None => c.path(&run, color, LINE_WIDTH),
                     }
+                }
+                // A point on an end that the line only touches.
+                for (x, v) in alone {
+                    c.dot((x, panel.y.map(v)), 2.5, color);
                 }
             }
             for dot in line.dots.iter().filter(inside).map(at) {
@@ -577,16 +581,21 @@ fn step_after(points: &[(f64, f64)]) -> Vec<(f64, f64)> {
     out
 }
 
+/// Points of a line, `(x, y)`.
+type Points = Vec<(f64, f64)>;
+
 /// The runs of a line of `(x, y)` points inside a band of y values, `(low,
 /// high)`: a line that leaves the band and comes back is two runs. Points
 /// inside are kept exactly, and a line leaves at the band's edge exactly; a
-/// part that only touches the band is left out. `gap(a, b)` is how far `b`
-/// is past `a` where the y axis is even, which places the edges.
+/// part that only touches the band isn't a run, but a point inside that no
+/// run keeps, on an edge between parts outside, is returned on its own, to
+/// be drawn as a dot. `gap(a, b)` is how far `b` is past `a` where the y
+/// axis is even, which places the edges.
 fn clip(
     points: &[(f64, f64)],
     (low, high): (f64, f64),
     gap: impl Fn(f64, f64) -> f64,
-) -> Vec<Vec<(f64, f64)>> {
+) -> (Vec<Points>, Points) {
     // Below the band, inside it, or above it.
     let side = |y: f64| {
         if y < low {
@@ -597,8 +606,13 @@ fn clip(
             0
         }
     };
-    let mut runs: Vec<Vec<(f64, f64)>> = Vec::new();
-    for w in points.windows(2) {
+    let mut runs: Vec<Points> = Vec::new();
+    // A repeated point, as a step between equal values gives, adds nothing
+    // to a run and isn't alone.
+    let mut points = points.to_vec();
+    points.dedup();
+    let mut in_run = vec![false; points.len()];
+    for (i, w) in points.windows(2).enumerate() {
         let (p, q) = (w[0], w[1]);
         let (sp, sq) = (side(p.1), side(q.1));
         if sp != 0 && sp == sq {
@@ -625,12 +639,20 @@ fn clip(
         if a == b {
             continue;
         }
+        in_run[i] |= sp == 0;
+        in_run[i + 1] |= sq == 0;
         match runs.last_mut() {
             Some(run) if run.last() == Some(&a) => run.push(b),
             _ => runs.push(vec![a, b]),
         }
     }
-    runs
+    let alone = points
+        .iter()
+        .zip(&in_run)
+        .filter(|(p, kept)| !**kept && side(p.1) == 0)
+        .map(|(p, _)| *p)
+        .collect();
+    (runs, alone)
 }
 
 #[cfg(test)]
@@ -646,7 +668,7 @@ mod tests {
     fn a_line_that_leaves_and_comes_back_is_two_runs() {
         let line = [(0.0, 5.0), (1.0, 15.0), (2.0, 5.0), (3.0, 1.0)];
         assert_eq!(
-            clip(&line, (0.0, 10.0), linear),
+            clip(&line, (0.0, 10.0), linear).0,
             [
                 vec![(0.0, 5.0), (0.5, 10.0)],
                 vec![(1.5, 10.0), (2.0, 5.0), (3.0, 1.0)]
@@ -657,21 +679,32 @@ mod tests {
     #[test]
     fn a_line_crossing_the_band_keeps_the_part_inside() {
         assert_eq!(
-            clip(&[(0.0, -10.0), (4.0, 30.0)], (0.0, 10.0), linear),
+            clip(&[(0.0, -10.0), (4.0, 30.0)], (0.0, 10.0), linear).0,
             [vec![(1.0, 0.0), (2.0, 10.0)]]
         );
     }
 
     #[test]
-    fn steps_along_an_edge_stay_and_ones_touching_it_go() {
+    fn steps_along_an_edge_stay_and_points_touching_it_are_left_alone() {
         // A step that runs along the band's edge is drawn.
         let along = [(0.0, 10.0), (1.0, 10.0), (1.0, 5.0)];
-        assert_eq!(clip(&along, (0.0, 10.0), linear), [along.to_vec()]);
-        // A step that comes down to the edge and leaves draws nothing.
-        let touch = [(0.0, 20.0), (1.0, 10.0), (2.0, 20.0)];
         assert_eq!(
-            clip(&touch, (0.0, 10.0), linear),
-            [] as [Vec<(f64, f64)>; 0]
+            clip(&along, (0.0, 10.0), linear),
+            (vec![along.to_vec()], vec![])
+        );
+        // A line that comes down to the edge and leaves keeps only the
+        // point on it, as does one that comes up to the other edge.
+        for touch in [
+            [(0.0, 20.0), (1.0, 10.0), (2.0, 20.0)],
+            [(0.0, -5.0), (1.0, 0.0), (2.0, -5.0)],
+        ] {
+            assert_eq!(clip(&touch, (0.0, 10.0), linear), (vec![], vec![touch[1]]));
+        }
+        // A step between equal values repeats a point, which isn't alone.
+        let flat = [(0.0, 5.0), (1.0, 5.0), (1.0, 5.0)];
+        assert_eq!(
+            clip(&flat, (0.0, 10.0), linear),
+            (vec![flat[..2].to_vec()], vec![])
         );
     }
 
@@ -680,7 +713,7 @@ mod tests {
         // A point 1e20 above, or 1e308 below, still leaves a line from the
         // edge to the point inside, at nearly the point's x.
         for far in [1e20, -1e308] {
-            let runs = clip(&[(0.0, far), (10.0, 0.5)], (0.0, 1.0), linear);
+            let runs = clip(&[(0.0, far), (10.0, 0.5)], (0.0, 1.0), linear).0;
             let edge = if far > 0.0 { 1.0 } else { 0.0 };
             assert_eq!(runs.len(), 1);
             assert_eq!(runs[0][1], (10.0, 0.5));
@@ -689,11 +722,11 @@ mod tests {
         }
         // From one end of the floats to the other, it crosses the band in
         // the middle.
-        let runs = clip(&[(0.0, -f64::MAX), (2.0, f64::MAX)], (-1.0, 1.0), linear);
+        let runs = clip(&[(0.0, -f64::MAX), (2.0, f64::MAX)], (-1.0, 1.0), linear).0;
         assert_eq!(runs, [vec![(1.0, -1.0), (1.0, 1.0)]]);
         // Values too small to halve still cross where they should.
         let tiny = 5e-324;
-        let runs = clip(&[(0.0, 0.0), (1.0, 2.0 * tiny)], (0.0, tiny), linear);
+        let runs = clip(&[(0.0, 0.0), (1.0, 2.0 * tiny)], (0.0, tiny), linear).0;
         assert_eq!(runs, [vec![(0.0, 0.0), (0.5, tiny)]]);
     }
 
@@ -705,12 +738,12 @@ mod tests {
             log: true,
         };
         let log = |a, b| y.gap(a, b);
-        let runs = clip(&[(0.0, 0.1), (1.0, 10.0)], (1.0, 1.0000000005), log);
+        let runs = clip(&[(0.0, 0.1), (1.0, 10.0)], (1.0, 1.0000000005), log).0;
         assert!((runs[0][0].0 - 0.5).abs() < 1e-6, "{runs:?}");
         // Values too close for their own logarithms to differ still cross
         // an end between them.
         let (below, above) = (999999.9999999999, 1000000.0000000001);
-        let runs = clip(&[(0.0, below), (1.0, above)], (1e5, 1e6), log);
+        let runs = clip(&[(0.0, below), (1.0, above)], (1e5, 1e6), log).0;
         assert_eq!(runs.len(), 1);
         assert_eq!(runs[0][0], (0.0, below));
         assert!(

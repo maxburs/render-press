@@ -652,6 +652,26 @@ fn a_log_scale_puts_numbers_in_one_panel_and_keeps_one_with_no_points() {
 }
 
 #[test]
+fn a_y_log_scale_with_nothing_above_0_fails() {
+    let fails = |csv: &str| plan_csv(csv, logs(&[], true, false)).unwrap_err().message;
+    assert_eq!(
+        fails("t,a\n1,0\n2,-1\n"),
+        "--y-log leaves nothing to draw: no value of a is above 0"
+    );
+    assert_eq!(
+        fails("t,a,b,c\n1,0,-1,0\n2,,0,-2\n"),
+        "--y-log leaves nothing to draw: no value of a, b or c is above 0"
+    );
+    // A bool's panel isn't a log scale, so it still has something to draw.
+    let request = Request::Linechart(linechart::Flags {
+        y: ["a", "up"].map(str::to_owned).to_vec(),
+        y_log: true,
+        ..Default::default()
+    });
+    assert!(plan_csv("t,a,up\n1,0,true\n", request).is_ok());
+}
+
+#[test]
 fn an_x_log_scale_needs_numbers_or_durations_above_0() {
     let fails = |csv: &str, x: Option<&str>| {
         let request = Request::Linechart(linechart::Flags {
