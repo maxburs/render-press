@@ -18,7 +18,7 @@ use crate::plan::pick::Picked;
 use crate::plan::report::ColumnUse;
 use crate::plan::spans::{End, Ends, Key, SpanRole};
 use crate::plan::times::time_format;
-use crate::plan::typed::{self, TypedTable, label};
+use crate::plan::types::{self, TypedTable, label};
 use crate::plan::{Error, Zone};
 
 use columns::choose;
@@ -285,7 +285,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
     let calendar = zone.clone().unwrap_or_default();
     let text = |i: usize, r: usize| {
         let cell = &cols[i].cells[r];
-        (!typed::is_empty(cell)).then(|| label(cell))
+        (!types::is_empty(cell)).then(|| label(cell))
     };
     let mut notes = Notes::default();
 
@@ -327,7 +327,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
     };
     for node in &mut nodes {
         if node.name.is_empty() {
-            node.name = typed::NO_VALUE.to_owned();
+            node.name = types::NO_VALUE.to_owned();
         }
     }
     for node in nodes.iter_mut().take(table.rows) {

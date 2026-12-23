@@ -16,7 +16,7 @@ pub(crate) mod pick;
 pub(crate) mod report;
 pub(crate) mod spans;
 pub(crate) mod times;
-pub(crate) mod typed;
+pub(crate) mod types;
 pub(crate) mod units;
 pub(crate) mod xy;
 
@@ -24,7 +24,7 @@ use std::fmt;
 
 pub use crate::kit::zone::Zone;
 pub(crate) use spans::{End, Meaning};
-pub(crate) use typed::Kind;
+pub(crate) use types::Kind;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Options {

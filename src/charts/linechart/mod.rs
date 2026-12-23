@@ -10,7 +10,7 @@ use crate::draw::Style;
 use crate::kit::scene::Scene;
 use crate::plan::Error;
 use crate::plan::axes::Axes;
-use crate::plan::typed::TypedTable;
+use crate::plan::types::TypedTable;
 
 const HELP: &str = "\
 How it picks columns, unless flags name them:

@@ -8,7 +8,7 @@ use super::common::ChartOptions;
 use crate::draw::Style;
 use crate::kit::scene::Scene;
 use crate::plan::Error;
-use crate::plan::typed::TypedTable;
+use crate::plan::types::TypedTable;
 
 const HELP: &str = "\
 Each span is drawn on the row below its parent. Siblings that overlap in time,

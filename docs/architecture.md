@@ -14,7 +14,7 @@ flowchart TD
     module(["Nushell module"])
     bash(["bash"])
     input["input, kit::table<br/>CSV, JSON,<br/>JSON Lines, or<br/>the module's<br/>typed JSON"]
-    types["plan::typed<br/>detect each<br/>column's type"]
+    types["plan::types<br/>detect each<br/>column's type"]
     planning["charts,<br/>plan::pick,<br/>plan::xy<br/>pick columns,<br/>prepare data"]
     plan[/"plan<br/>no pixels<br/>or colors"/]
     layout["charts,<br/>draw::xy,<br/>draw::bars<br/>lay out plot<br/>areas, axes and<br/>legend, shorten<br/>texts to fit"]

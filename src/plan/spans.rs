@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::names;
 use super::pick::{Flag, Picker, Rule};
 use super::report::Role;
-use super::typed::{Caveats, Kind, TypedColumn};
+use super::types::{Caveats, Kind, TypedColumn};
 use super::{Error, Zone};
 
 /// Values without a fixed meaning that get colors of their own, longest

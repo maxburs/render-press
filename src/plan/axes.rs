@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::plan::Error;
-use crate::plan::typed::Kind;
+use crate::plan::types::Kind;
 use crate::plan::units::{Quantity, Unit};
 
 /// The axes' options, as the plan keeps them.

@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::axes::{Axes, text};
 use super::pick::{Flag, LABELS, MEASURES, Picked, Picker, Rule};
 use super::times::{DAY_MS, grid_step, time_format, time_text};
-use super::typed::{Kind, TypedColumn, TypedTable, label};
+use super::types::{Kind, TypedColumn, TypedTable, label};
 use super::units::Unit;
 use super::{Error, Zone, names, report};
 

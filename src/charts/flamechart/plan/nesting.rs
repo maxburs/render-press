@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::plan::typed::{self, label};
+use crate::plan::types::{self, label};
 
 use super::{Node, Notes};
 
@@ -63,7 +63,7 @@ pub(super) fn link_paths(
         .map(|cell| match cell {
             Value::Array(items) => items
                 .iter()
-                .filter(|v| !typed::is_empty(v))
+                .filter(|v| !types::is_empty(v))
                 .map(label)
                 .collect(),
             Value::String(s) => s

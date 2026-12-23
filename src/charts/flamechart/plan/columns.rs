@@ -4,7 +4,7 @@ use std::cmp::Reverse;
 
 use crate::plan::pick::{Flag, LABELS, Picker, Rule};
 use crate::plan::spans::{self, Ends};
-use crate::plan::typed::{Kind, TypedColumn};
+use crate::plan::types::{Kind, TypedColumn};
 use crate::plan::{Error, names};
 
 use super::{Flags, Nesting, Role, Roles};

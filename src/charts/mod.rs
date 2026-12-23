@@ -16,7 +16,7 @@ use serde::de::DeserializeOwned;
 use crate::draw::Style;
 use crate::kit::scene::{Compression, Scene};
 use crate::kit::table::Table;
-use crate::plan::typed::{self, TypedTable};
+use crate::plan::types::{self, TypedTable};
 use crate::plan::{Error, Options};
 pub use common::{ChartOptions, Common, LegendPlace};
 
@@ -144,7 +144,7 @@ macro_rules! charts {
                     help: None,
                 });
             }
-            let table = typed::detect_table(table, &options);
+            let table = types::detect_table(table, &options);
             match request {
                 $(Request::$chart(flags) => Chart::plan(flags, table).map(Plan::$chart),)*
             }

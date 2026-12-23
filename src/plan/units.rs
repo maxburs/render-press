@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::typed::parse_number;
+use super::types::parse_number;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Unit {

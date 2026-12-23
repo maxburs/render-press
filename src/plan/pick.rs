@@ -2,7 +2,7 @@
 //! rest for each role, by rules in order of preference.
 
 use super::report::{ColumnUse, Role};
-use super::typed::{Kind, TypedColumn, columns_help};
+use super::types::{Kind, TypedColumn, columns_help};
 use super::{Error, names};
 
 /// The kinds that can be plotted as values.
@@ -371,7 +371,7 @@ mod tests {
     use crate::input;
     use crate::plan::Options;
     use crate::plan::report::ignored;
-    use crate::plan::typed::detect_table;
+    use crate::plan::types::detect_table;
 
     #[derive(Debug, Clone, PartialEq)]
     enum Role {

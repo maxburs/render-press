@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use super::Zone;
 use super::times::{local_warning, zone_warning};
-use super::typed::{Caveats, Kind, TypedColumn};
+use super::types::{Caveats, Kind, TypedColumn};
 
 /// How a chart used a column, from its own list of roles.
 pub(crate) trait Role: Clone + PartialEq {

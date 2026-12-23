@@ -16,7 +16,7 @@ use crate::plan::spans::{
     self, End, Ends, Key, LISTED_COLORS, Meaning, PALETTE, SpanRole, almost_warning, natural_cmp,
 };
 use crate::plan::times::{time_format, zone_name};
-use crate::plan::typed::{self, Kind, TypedColumn, TypedTable, label};
+use crate::plan::types::{self, Kind, TypedColumn, TypedTable, label};
 use crate::plan::{Error, Zone, names};
 
 /// The most rows drawn, counting the extra rows of lanes whose spans
@@ -423,7 +423,7 @@ fn choose(rows: usize, cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Err
 
 /// Whether any value is in more than one row.
 fn repeats(c: &TypedColumn) -> bool {
-    let present = c.cells.iter().filter(|c| !typed::is_empty(c));
+    let present = c.cells.iter().filter(|c| !types::is_empty(c));
     let distinct: HashSet<String> = present.map(label).collect();
     distinct.len() < c.present
 }
@@ -556,7 +556,7 @@ impl Report for TimelinePlan {
         let numbers = self
             .keys
             .iter()
-            .filter(|k| typed::parse_number(&k.value).is_some())
+            .filter(|k| types::parse_number(&k.value).is_some())
             .count();
         if self.others() > 0 && numbers * 2 > self.keys.len() {
             let color = self.color.as_deref().unwrap_or_default();

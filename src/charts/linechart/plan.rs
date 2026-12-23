@@ -10,7 +10,7 @@ use crate::plan::axes::{Axes, ends_in_own_units, ends_in_unit};
 use crate::plan::pick::NOT_NEEDED;
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::times::{DAY_MS, zone_name};
-use crate::plan::typed::{Kind, TypedTable};
+use crate::plan::types::{Kind, TypedTable};
 use crate::plan::xy::{Line, Measure, OVER_LIMIT, RepeatedX, Role, Rows, Spacing, X, choose};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
