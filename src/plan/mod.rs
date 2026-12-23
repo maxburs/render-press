@@ -1,6 +1,7 @@
 //! Planning the charts share: the typed table each chart plans from, what
-//! column names say, time axes and zones, units, and how charts pick their
-//! columns and report how they used them.
+//! column names say, time axes and zones, units, how charts pick their
+//! columns and report how they used them, and the series, panels and axes of
+//! charts on an x–y plane.
 //!
 //! A plan holds every choice that depends on the data, so `--explain` can
 //! report them, and the same plan draws the same chart at any size or in

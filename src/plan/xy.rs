@@ -101,14 +101,14 @@ pub(crate) enum Spacing {
     /// Every time is on a grid of `step` milliseconds. `gaps` counts the
     /// grid times each series misses; its lines break there.
     Regular { step: f64, gaps: usize },
-    /// Drawn as steps.
+    /// 4 or more distinct times, on no regular grid.
     Irregular,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Line {
     pub(crate) series: Option<String>,
-    /// Index into `y`.
+    /// Index into the chart's measures.
     pub(crate) measure: usize,
     /// Runs of `[x, y]` points to join, sorted by x. A run of one point is
     /// drawn as a dot.
@@ -669,7 +669,9 @@ fn keep_measures(y: &mut Vec<usize>, cols: &[TypedColumn]) -> Vec<usize> {
     left_out
 }
 
-/// Picks the columns, as `--help` says, or as the flags name them.
+/// Picks x, y and by as the flags name them, or else by the rules in the line
+/// chart's `--help`. A flag can name a bool as y; otherwise bools are picked
+/// only when there's no other measure.
 pub(crate) fn choose(
     chart: &'static str,
     rows: usize,

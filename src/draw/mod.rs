@@ -1,5 +1,6 @@
 //! Drawing the charts share: the style to draw in, its themes and palettes,
-//! axes, bars, the title, the legend, and the warnings drawn under a chart.
+//! axes, bars, the title, the legend, the layout of charts on an x–y plane,
+//! and the warnings drawn under a chart.
 //!
 //! Each chart draws in two steps. Its layout places everything: the plot
 //! areas and their scales, and each text, fitted to the room it has, such

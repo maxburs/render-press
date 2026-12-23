@@ -15,9 +15,9 @@ flowchart TD
     bash(["bash"])
     input["input, kit::table<br/>CSV, JSON,<br/>JSON Lines, or<br/>the module's<br/>typed JSON"]
     types["plan::typed<br/>detect each<br/>column's type"]
-    planning["charts,<br/>plan::pick<br/>pick columns,<br/>prepare data"]
+    planning["charts,<br/>plan::pick,<br/>plan::xy<br/>pick columns,<br/>prepare data"]
     plan[/"plan<br/>no pixels<br/>or colors"/]
-    layout["charts, draw<br/>lay out plot<br/>areas, axes and<br/>legend, shorten<br/>texts to fit"]
+    layout["charts,<br/>draw::xy,<br/>draw::bars<br/>lay out plot<br/>areas, axes and<br/>legend, shorten<br/>texts to fit"]
     painting["charts, draw,<br/>kit::scene<br/>paint the layout<br/>as shapes"]
     scene[/"scene<br/>shapes in<br/>CSS pixels"/]
     writer["kit::scene<br/>writes the<br/>scene as SVG"]

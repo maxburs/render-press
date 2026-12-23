@@ -1,5 +1,5 @@
-//! Draws a line chart plan: a legend, stacked panels that share the x axis,
-//! and the x axis under the last panel.
+//! Draws a line chart plan: gives `draw::xy` what to lay out, then paints the
+//! layout and its lines, cut where they leave the plot.
 
 use super::plan::LinePlan;
 use crate::draw::Style;
