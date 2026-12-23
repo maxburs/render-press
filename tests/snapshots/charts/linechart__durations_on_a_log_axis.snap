@@ -1,0 +1,5 @@
+---
+source: tests/pictures/mod.rs
+extension: png
+snapshot_kind: binary
+---
