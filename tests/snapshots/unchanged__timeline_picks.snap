@@ -4550,14 +4550,14 @@ help: columns: at (datetime), took_ms (duration), tags (nested), code (mixed), n
 exit: 1
 --- stdout
 --- stderr
-render timeline: --duration code is a mixed column, not a duration or number
+render timeline: --duration code is a mixed column, not a duration
 help: columns: at (datetime), took_ms (duration), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)
 
 --- render timeline --explain --duration code
 exit: 1
 --- stdout
 --- stderr
-render timeline: --duration code is a mixed column, not a duration or number
+render timeline: --duration code is a mixed column, not a duration
 help: columns: at (datetime), took_ms (duration), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)
 
 === --color: a list

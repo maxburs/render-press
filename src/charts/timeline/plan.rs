@@ -395,7 +395,7 @@ fn choose(rows: usize, cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Err
             .as_written(),
     ]);
     let mut pick = Picker::new("timeline", cols, &given)?;
-    let (start, end) = spans::pick_times(&mut pick, cols)?;
+    let (start, end) = spans::pick_times(&mut pick)?;
     let Some(start) = start else {
         return Err(spans::no_start(&pick, cols));
     };

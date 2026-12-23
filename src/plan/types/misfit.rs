@@ -32,8 +32,8 @@ pub(crate) struct Misfits {
     /// its unit: `ms`. Otherwise it's the kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     unit: Option<String>,
-    /// The unit the numbers are likelier in, when most are out of a
-    /// datetime's range in the one the column's name gave: `milliseconds`.
+    /// What the numbers are likelier to be, when most are out of a datetime's
+    /// range in the unit the column's name gave: `milliseconds`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     likelier: Option<String>,
 }
@@ -107,13 +107,21 @@ impl Misfits {
         })
     }
 
-    /// Sets the unit for [`Misfits::fix`], when the column's name gave it: the
-    /// type `--type` takes for it, or the unit the numbers are likelier in,
-    /// with its type.
+    /// Sets the unit, when the column's name gave it: the type `--type`
+    /// takes for it, or what the numbers are likelier to be, with its type.
     pub(super) fn set_unit(&mut self, unit: &str, likelier: Option<(&str, &str)>) {
         self.likelier = likelier.map(|(unit, _)| unit.to_owned());
         let unit = likelier.map_or(unit, |(_, name)| name);
         self.unit = Some(unit.to_owned());
+    }
+
+    /// What the values aren't. In a column named with a unit, they're numbers
+    /// before they're durations or sizes: `1.5s` isn't one.
+    fn noun(&self, kind: Kind) -> &'static str {
+        match kind {
+            Kind::Duration | Kind::Filesize if self.unit.is_some() => Kind::Number.name(),
+            _ => kind.name(),
+        }
     }
 
     /// What a flag to add does, and the flag: `to draw the rest` and `--type
@@ -131,7 +139,7 @@ impl Misfits {
     /// or `left out 3 values of load that aren't numbers, first on line 4:
     /// error, n/a`.
     pub(crate) fn warning(&self, column: &str, kind: Kind, row: bool) -> String {
-        let (kind, count) = (kind.name(), self.count);
+        let (kind, count) = (self.noun(kind), self.count);
         let what = match (row, count) {
             (true, 1) => format!("1 row where {column} isn't a {kind}"),
             (true, _) => format!("{count} rows where {column} isn't a {kind}"),
@@ -143,7 +151,7 @@ impl Misfits {
 
     /// `1 value isn't a datetime`, or `3 values aren't datetimes`.
     pub(crate) fn why(&self, kind: Kind) -> String {
-        let kind = kind.name();
+        let kind = self.noun(kind);
         if self.count == 1 {
             format!("1 value isn't a {kind}")
         } else {
@@ -153,7 +161,7 @@ impl Misfits {
 
     /// `1 value that isn't a datetime`, or `3 values that aren't datetimes`.
     pub(crate) fn that(&self, kind: Kind) -> String {
-        let kind = kind.name();
+        let kind = self.noun(kind);
         if self.count == 1 {
             format!("1 value that isn't a {kind}")
         } else {

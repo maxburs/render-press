@@ -1,12 +1,15 @@
 //! Units in column names: `took_ms` holds milliseconds, and `created_unix`
 //! seconds since 1970.
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::datetime::{set_datetimes, unix_cell};
 use super::number::number_cell;
 use super::{Kind, TypedColumn, spelled};
+use crate::kit::table::Column;
 use crate::plan::Zone;
 use crate::plan::names::words;
 use crate::plan::units::Scale;
@@ -25,7 +28,8 @@ pub(crate) struct Named {
     may_be: Option<&'static str>,
 }
 
-/// A unit read from a name that may not end in one, such as `temp_min`.
+/// A unit read from a name whose numbers may be something else, such as
+/// `temp_min`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Doubt {
     /// `minutes`.
@@ -34,6 +38,8 @@ pub(crate) struct Doubt {
     may_be: String,
     /// The type `--type` takes for the unit: `min`.
     unit: String,
+    /// The type it takes if they're something else: `number`.
+    other: String,
 }
 
 impl Doubt {
@@ -44,11 +50,12 @@ impl Doubt {
             read_as,
             may_be,
             unit,
+            other,
         } = self;
-        let (unit, number) = (spelled(column, unit), spelled(column, "number"));
+        let (unit, other) = (spelled(column, unit), spelled(column, other));
         format!(
             "{column} was read as {read_as}, from its name, but may be {may_be}.\n\
-             If it's {read_as}, add {unit}; if not, {number}."
+             If it's {read_as}, add {unit}; if not, {other}."
         )
     }
 }
@@ -77,6 +84,10 @@ const ALONE: [&str; 11] = [
 const RATES: [&str; 12] = [
     "per", "d", "week", "b", "mm", "cm", "m", "km", "ft", "mi", "ml", "l",
 ];
+
+/// 1,000 million seconds, in nanoseconds: as a Unix time, September 2001,
+/// and as a duration, over 30 years.
+const LONG: f64 = 1e18;
 
 impl Named {
     /// The unit a column's name gives its numbers, if it gives one.
@@ -112,11 +123,14 @@ impl Named {
         } else {
             Some(without_in(rest).to_owned())
         };
-        let is_rate = |word: &str| {
+        // `hour_of_day` is an hour, but `number_of_days` a duration.
+        let singular = !written.ends_with(['s', 'S']);
+        let no_unit = |word: &str| {
             let rate = RATES.iter().any(|rate| rate.eq_ignore_ascii_case(word));
-            (rate || Scale::named(word).is_some()).then_some(())
+            let part = singular && word.eq_ignore_ascii_case("of");
+            (rate || part || Scale::named(word).is_some()).then_some(())
         };
-        last_word(rest, is_rate).is_none().then_some(Named {
+        last_word(rest, no_unit).is_none().then_some(Named {
             unit,
             unix: None,
             title,
@@ -157,16 +171,25 @@ impl Named {
             };
             typed.values = cells.iter().map(read).collect();
         }
-        typed.caveats.doubt = self.may_be.map(|may_be| Doubt {
+        let is_long = |v: &&f64| **v >= LONG;
+        let long = typed.values.iter().flatten().filter(is_long).count();
+        let other = match unix_type(unit) {
+            Some(unix) if typed.kind == Kind::Duration && long > typed.present / 2 => {
+                Some(("a Unix time", unix))
+            }
+            _ => self.may_be.map(|may_be| (may_be, "number")),
+        };
+        typed.caveats.doubt = other.map(|(may_be, other)| Doubt {
             read_as: unit.words().to_owned(),
             may_be: may_be.to_owned(),
             unit: self.type_name().to_owned(),
+            other: other.to_owned(),
         });
     }
 
     /// If more of a Unix time's numbers are out of a datetime's range than
-    /// in it, the unit they're likelier in, and the type `--type` takes for
-    /// it.
+    /// in it, what they're likelier to be, and the type `--type` takes for
+    /// it: another unit, or plain numbers.
     pub(super) fn likelier(
         &self,
         cells: &[Value],
@@ -176,9 +199,24 @@ impl Named {
         let outside = cells.iter().zip(values).filter(|(_, v)| v.is_none());
         let outside: Vec<f64> = outside.filter_map(|(c, _)| number_cell(c)).collect();
         let inside = values.iter().flatten().count();
-        let largest = outside.iter().fold(0.0, |most: f64, n| most.max(n.abs()));
-        (outside.len() > inside).then(|| unix_unit(largest))?
+        (outside.len() > inside).then(|| unix_unit(outside).unwrap_or(("plain numbers", "number")))
     }
+}
+
+/// The unit each column's name gives its numbers, if it gives one. In a table
+/// with `temp_max`, `temp_min` is a minimum, not minutes.
+pub(super) fn units(columns: &[Column]) -> Vec<Option<Named>> {
+    let names: HashSet<String> = columns.iter().map(|c| c.name.to_lowercase()).collect();
+    let has_max = |name: &str| {
+        let name = name.to_lowercase();
+        let max = name
+            .rsplit_once("min")
+            .map(|(before, after)| format!("{before}max{after}"));
+        max.is_some_and(|max| names.contains(&max))
+    };
+    let unit =
+        |c: &Column| Named::of(&c.name).filter(|n| n.unit.name != "min" || !has_max(&c.name));
+    columns.iter().map(unit).collect()
 }
 
 impl TypedColumn {
@@ -191,6 +229,14 @@ impl TypedColumn {
             (_, Kind::Number) => unix_time(&self.name).map_or(Some("unix"), unix_type),
             _ => None,
         }
+    }
+
+    /// The type that reads a column of plain numbers as Unix times, if most
+    /// are the size of one, for a hint.
+    pub(crate) fn unix_by_size(&self) -> Option<&'static str> {
+        let numbers = (self.kind == Kind::Number).then(|| self.values.iter().flatten().copied());
+        let (_, name) = unix_unit(numbers?.collect())?;
+        Some(name)
     }
 }
 
@@ -226,10 +272,12 @@ fn unix_type(unit: Scale) -> Option<&'static str> {
     }
 }
 
-/// The unit that puts numbers up to `largest` in the years 1973 to 5138, as
-/// Unix times, and the type `--type` takes for it.
-pub(super) fn unix_unit(largest: f64) -> Option<(&'static str, &'static str)> {
-    let unit = Scale::named(match largest {
+/// The unit that puts most numbers in the years 1973 to 5138, as Unix times,
+/// and the type `--type` takes for it.
+pub(super) fn unix_unit(mut numbers: Vec<f64>) -> Option<(&'static str, &'static str)> {
+    numbers.sort_by(|a, b| a.abs().total_cmp(&b.abs()));
+    // The middle one, as the largest may be a mistake.
+    let unit = Scale::named(match numbers.get(numbers.len() / 2)?.abs() {
         1e8..1e11 => "s",
         1e11..1e14 => "ms",
         1e14..1e17 => "us",
@@ -333,7 +381,7 @@ mod tests {
             ("took_hour", "took (h)"),
             ("wait_hrs", "wait (h)"),
             ("age_days", "age (day)"),
-            ("hour_of_day", "hour_of (day)"),
+            ("number_of_days", "number_of (day)"),
             ("age_wk", "age (wk)"),
             ("age_weeks", "age (wk)"),
             ("ops_s", "ops (s)"),
@@ -398,6 +446,9 @@ mod tests {
             "flow_ml_min",
             "rate_per_day",
             "Read MB (s)",
+            // Part of a longer unit.
+            "hour_of_day",
+            "minuteOfHour",
             // The unit doesn't start a word.
             "rxpck/s",
             "timestamp/s",

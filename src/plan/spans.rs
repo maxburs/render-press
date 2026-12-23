@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::names;
 use super::pick::{Flag, Picker, Rule};
 use super::report::Role;
-use super::types::{Kind, Named, TypedColumn, spelled};
+use super::types::{Kind, TypedColumn, spelled};
 use super::{Error, Zone};
 
 /// Values without a fixed meaning that get colors of their own, longest
@@ -250,16 +250,22 @@ pub(crate) fn time_flags<R: SpanRole>(
     vec![
         Flag::new(R::START, "start", start).takes(&[Kind::Datetime], "a datetime"),
         Flag::new(R::END, "end", end).takes(&[Kind::Datetime], "a datetime"),
-        Flag::new(R::DURATION, "duration", duration)
-            .takes(&[Kind::Duration, Kind::Number], "a duration or number"),
+        Flag::new(R::DURATION, "duration", duration).takes(&[Kind::Duration], "a duration"),
     ]
 }
 
 /// The error when no column can be the start.
 pub(crate) fn no_start<R: SpanRole>(pick: &Picker<R>, cols: &[TypedColumn]) -> Error {
     let mut message = "nothing to draw: no datetime column for the start; use --start".to_owned();
-    if cols.iter().any(|c| c.unix_type().is_some()) {
-        let flag = spelled("at", "unix");
+    let number = Rule::of(&[Kind::Number, Kind::Duration], "a number").unless_named(names::is_id);
+    let named = (number.clone()).that(|c| names::is_start(&c.name) || names::is_time(&c.name));
+    let first = |rule: &Rule<R>, unix: fn(&TypedColumn) -> Option<&'static str>| {
+        let mut columns = pick.matching(rule).into_iter().map(|i| &cols[i]);
+        columns.find_map(|c| Some(spelled(&c.name, unix(c)?)))
+    };
+    let flag =
+        first(&named, TypedColumn::unix_type).or_else(|| first(&number, TypedColumn::unix_by_size));
+    if let Some(flag) = flag {
         message.push_str(&format!(", or for Unix times, --type, as in {flag}"));
     }
     pick.fail(message)
@@ -272,7 +278,6 @@ pub(crate) fn no_start<R: SpanRole>(pick: &Picker<R>, cols: &[TypedColumn]) -> E
 /// last_updated, where neither is an end.
 pub(crate) fn pick_times<R: SpanRole>(
     pick: &mut Picker<R>,
-    cols: &[TypedColumn],
 ) -> Result<(Option<usize>, Ends), Error> {
     let duration_given = !pick.given(R::DURATION).is_empty();
     if duration_given && !pick.given(R::END).is_empty() {
@@ -283,7 +288,11 @@ pub(crate) fn pick_times<R: SpanRole>(
         .clone()
         .named(names::is_end, "an end")
         .leaving(R::START, &datetime);
-    let duration = Rule::of(&[Kind::Duration], "a duration").unless_named(names::is_id);
+    // An offset, such as `end_ms`, isn't a length.
+    let duration = Rule::of(&[Kind::Duration], "a duration")
+        .unless_named(names::is_id)
+        .unless_named(names::is_start)
+        .unless_named(names::is_end);
     let end = if duration_given {
         None
     } else {
@@ -292,20 +301,6 @@ pub(crate) fn pick_times<R: SpanRole>(
     let ends = if let Some(i) = end {
         Ends::Column(i)
     } else if let Some(i) = pick.first(R::DURATION, &[duration]) {
-        if cols[i].kind == Kind::Number {
-            let name = &cols[i].name;
-            let why = if cols[i].asked {
-                ", from --type"
-            } else if Named::of(name).is_none() {
-                " with no unit in its name"
-            } else {
-                ""
-            };
-            return Err(pick.fail(format!(
-                "--duration {name} is a number{why}; give its unit, as in {}",
-                spelled(name, "ms")
-            )));
-        }
         Ends::Duration(i)
     } else {
         Ends::Changes

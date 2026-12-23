@@ -551,18 +551,49 @@ fn a_name_that_may_not_end_in_a_unit_gets_a_warning_with_flags_that_settle_it() 
 }
 
 #[test]
+fn a_min_beside_a_max_is_a_minimum() {
+    let text = "x,y,Temp_Min,temp_max,temp (min),temp (MAX),wait_min\n1,1,2,9,2,9,3\n";
+    let plan = drawn(text, "x", "y", Options::default()).unwrap();
+    assert_eq!(
+        plan.explain()["types"],
+        "x: number, y: number, Temp_Min: number, temp_max: number, temp (min): number, \
+         temp (MAX): number, wait_min: duration (min, from its name)"
+    );
+}
+
+#[test]
+fn durations_of_over_30_years_may_be_unix_times() {
+    let name = "process_start_time_seconds";
+    let warnings = |cells: [i64; 3]| {
+        let text = csv(&cells.map(|n| json!(n))).replace("value", name);
+        drawn(&text, "x", name, Options::default())
+            .unwrap()
+            .warnings()
+    };
+    assert_eq!(
+        warnings([1_767_348_000, 1_767_348_060, 0]),
+        [format!(
+            "{name} was read as seconds, from its name, but may be a Unix time.\n\
+             If it's seconds, add --type {name}=s; if not, --type {name}=unix."
+        )]
+    );
+    // One may be a mistake.
+    assert!(warnings([1_767_348_000, 60, 0]).is_empty());
+}
+
+#[test]
 fn malformed_values_in_a_column_named_with_a_unit_suggest_its_unit() {
     for (name, cells, why, fix) in [
         (
             "load_ms",
             r#"["1", "2", "error"]"#,
-            "1 value isn't a duration, on line 4: error",
+            "1 value isn't a number, on line 4: error",
             "To draw the rest: --type load_ms=ms",
         ),
         (
             "heap_MiB",
-            r#"["1", "2", "error"]"#,
-            "1 value isn't a filesize, on line 4: error",
+            r#"["1", "2", "3GB"]"#,
+            "1 value isn't a number, on line 4: 3GB",
             "To draw the rest: --type heap_MiB=MiB",
         ),
         (
@@ -575,6 +606,12 @@ fn malformed_values_in_a_column_named_with_a_unit_suggest_its_unit() {
             "ts_s",
             r#"["1767348000000", "1767348001000", "0"]"#,
             "2 values aren't datetimes, first on line 2: 1767348000000, 1767348001000",
+            "Is the unit right? For milliseconds: --type ts_s=unix-ms",
+        ),
+        (
+            "ts_s",
+            r#"["1767348000000", "1767348001000", "1e18"]"#,
+            "3 values aren't datetimes, first on line 2: 1767348000000, 1767348001000, 1e18",
             "Is the unit right? For milliseconds: --type ts_s=unix-ms",
         ),
     ] {
@@ -691,13 +728,13 @@ const MISTAKES: &[(&str, &str, &str)] = &[
     (
         "at=datetime",
         "--type at=datetime: none of its 5 values is a datetime, first on line 2: \
-         1767348000000, 1767348001000",
+         1767348000000, 1767348001000, 1e18",
         "for Unix times in milliseconds, use --type at=unix-ms",
     ),
     (
         "at=unix",
         "--type at=unix: none of its 5 values is a datetime, first on line 2: \
-         1767348000000, 1767348001000",
+         1767348000000, 1767348001000, 1e18",
         "is the unit right? For milliseconds, use --type at=unix-ms",
     ),
     (
@@ -714,7 +751,7 @@ fn mistakes_in_the_flag_say_what_to_give() {
                later,6,1767348000000,,3s\n\
                later,6,1767348000000,idle,\n\
                \"by May, maybe\",6,1767348001000,,\n\
-               never,6,1767348001000,,\n";
+               never,6,1e18,,\n";
     for (types, message, help) in MISTAKES {
         let error = drawn(csv, "at", "took", typed(&[types])).unwrap_err();
         assert_eq!(error.message, *message);

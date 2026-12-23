@@ -206,6 +206,9 @@ impl<'a, R: Role> Picker<'a, R> {
                 {
                     let flag = spelled(&c.name, unix);
                     message.push_str(&format!("; for Unix times, add {flag}"));
+                } else if c.kind == Kind::Number && kinds == [Kind::Duration] {
+                    let flag = spelled(&c.name, "ms");
+                    message.push_str(&format!("; give its unit, as in {flag}"));
                 }
                 return Err(pick.fail(message));
             }

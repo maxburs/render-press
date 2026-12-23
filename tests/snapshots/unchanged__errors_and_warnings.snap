@@ -471,7 +471,7 @@ help: columns: id (number), parent_id (number), type (string), name (string), st
 exit: 1
 --- stdout
 --- stderr
-render timeline: --duration name is a string column, not a duration or number
+render timeline: --duration name is a string column, not a duration
 help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
 
 === render timeline --start started_at --end started_at synthetic/run-steps.json
@@ -502,7 +502,7 @@ help: columns: a (nested), n (number), start (datetime), end (datetime)
 exit: 1
 --- stdout
 --- stderr
-render timeline: --duration n is a number with no unit in its name; give its unit, as in --type n=ms
+render timeline: --duration n is a number column, not a duration; give its unit, as in --type n=ms
 help: columns: a (nested), n (number), start (datetime), end (datetime)
 
 === render timeline --explain < "start,end,state\n2026-01-01T00:00:01Z,2026-01-01T00:00:00Z,on\n"
@@ -761,7 +761,7 @@ help: columns: path (string), start (datetime)
 exit: 1
 --- stdout
 --- stderr
-render flamechart: nothing to draw: no datetime column for the start; use --start, or for Unix times, --type, as in --type at=unix
+render flamechart: nothing to draw: no datetime column for the start; use --start
 help: columns: path (string), n (number)
 
 === render flamechart --verbose --out chart.svg synthetic/run-steps.json

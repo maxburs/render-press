@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use super::datetime::{datetime_cell, read_datetimes, set_datetimes, unix_cell};
 use super::misfit::{Misfits, Missing};
-use super::names::{Named, unix_unit};
+use super::names::{Named, units, unix_unit};
 use super::number::{has_text_after, number_cell, parse_number, read_numbers};
 use super::{Kind, TypedColumn, bool_cell, columns_help, declared_kind, detect, is_empty, label};
 use crate::kit::table::{Column, Places, Table};
@@ -95,8 +95,9 @@ pub(super) fn given(table: &Table, options: &Options) -> Result<Vec<Option<Given
         for given in parse(flag, is_column)? {
             if !is_column(&given.column) {
                 let columns = table.columns.iter().cloned();
-                let columns: Vec<TypedColumn> =
-                    columns.map(|c| detect(c, &table.places, options)).collect();
+                let columns: Vec<TypedColumn> = (columns.zip(units(&table.columns)))
+                    .map(|(c, unit)| detect(c, unit, &table.places, options))
+                    .collect();
                 return Err((
                     format!("{}: no column named '{}'", given.spelled(), given.column),
                     Some(columns_help(&columns)),
@@ -266,7 +267,7 @@ impl Given {
         if let Some(declared) = declared
             && self.is_already(&column, declared)?
         {
-            let mut typed = detect(column, places, options);
+            let mut typed = detect(column, None, places, options);
             typed.asked = true;
             return Ok(typed);
         }
@@ -333,13 +334,14 @@ impl Given {
     /// What to try when none of the values fit.
     fn help(&self, cells: &[Value]) -> Option<String> {
         let present = || cells.iter().filter(|c| !is_empty(c));
-        let mut numbers = present().map(|cell| match cell {
+        let numbers = present().map(|cell| match cell {
             Value::String(s) => parse_number(s.trim()),
             _ => number_cell(cell),
         });
-        let largest = numbers.try_fold(0.0, |largest: f64, n| Some(largest.max(n?.abs())));
+        let numbers: Option<Vec<f64>> = numbers.collect();
+        let all_numbers = numbers.is_some();
         let unix = || {
-            let (unit, name) = unix_unit(largest?)?;
+            let (unit, name) = unix_unit(numbers?)?;
             Some((unit, spelled(&self.column, name)))
         };
         match self.reading {
@@ -351,7 +353,7 @@ impl Given {
                 let (unit, flag) = unix()?;
                 Some(format!("is the unit right? For {unit}, use {flag}"))
             }
-            Reading::Duration if largest.is_some() => {
+            Reading::Duration if all_numbers => {
                 let flag = spelled(&self.column, "ms");
                 Some(format!("for bare numbers, give their unit, as in {flag}"))
             }

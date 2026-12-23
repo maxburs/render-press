@@ -4334,14 +4334,14 @@ exit: 0
 exit: 1
 --- stdout
 --- stderr
-render flamechart: --duration n is a number with no unit in its name; give its unit, as in --type n=ms
+render flamechart: --duration n is a number column, not a duration; give its unit, as in --type n=ms
 help: columns: id (number), parent (number), start (datetime), end (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), type (string), n (number), path (nested)
 
 --- render flamechart --explain --duration n
 exit: 1
 --- stdout
 --- stderr
-render flamechart: --duration n is a number with no unit in its name; give its unit, as in --type n=ms
+render flamechart: --duration n is a number column, not a duration; give its unit, as in --type n=ms
 help: columns: id (number), parent (number), start (datetime), end (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), type (string), n (number), path (nested)
 
 === --id: a list

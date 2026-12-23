@@ -81,8 +81,8 @@ differ by chart, with examples.
 - Numbers named with a unit, such as `took_ms`, are durations or file sizes,
   so their range needs a unit too: `--y-max 2sec`. A bare `--y-max 2000` is
   for plain numbers.
-- If the end of a name only looks like a unit, as in `temp_min` for a minimum,
-  give `--type temp_min=number`.
+- If the end of a name only looks like a unit, as in `bbox_h` for a height, give
+  `--type bbox_h=number`.
 - `--type` reads durations and sizes with one unit, such as `90s` or `4 MB`,
   but not `1m30s`, `5m` or the `4G` that `du -h` prints. Convert those
   first, to `90s`, `5min` and `4GiB`.

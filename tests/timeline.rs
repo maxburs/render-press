@@ -204,8 +204,14 @@ fn a_number_named_with_a_unit_is_a_duration() {
     .unwrap_err();
     assert_eq!(
         unitless.message,
-        "--duration took is a number with no unit in its name; give its unit, as in --type took=ms"
+        "--duration took is a number column, not a duration; give its unit, as in --type took=ms"
     );
+    // The unit suggested leaves only the malformed value out.
+    let malformed = "job,started,took\nx,2026-01-01T00:00,90\nx,2026-01-01T02:00,30\n\
+                     x,2026-01-01T03:00,error\n";
+    let error = plan_text(malformed, "--duration took").unwrap_err();
+    assert_eq!(error.message, unitless.message);
+    assert!(plan_text(malformed, "--duration took --type took=min").is_ok());
     let table = input::read(br#"[{"started": "2026-01-01T00:00Z", "took_ms": 90}]"#.as_slice());
     let options = Options {
         detect_types: false,
@@ -215,7 +221,7 @@ fn a_number_named_with_a_unit_is_a_duration() {
     let off = charts::plan(table.unwrap(), &timeline("--duration took_ms"), options).unwrap_err();
     assert_eq!(
         off.message,
-        "--duration took_ms is a number; give its unit, as in --type took_ms=ms"
+        "--duration took_ms is a number column, not a duration; give its unit, as in --type took_ms=ms"
     );
 }
 
@@ -246,6 +252,22 @@ fn numbers_named_as_unix_times_are_starts_and_ends() {
 }
 
 #[test]
+fn a_duration_named_like_a_start_or_end_isnt_a_length() {
+    let offsets = "job,ts_ms,start_ms,end_ms,took_ms\nx,1767225600000,0,7200000,3600000\n";
+    let plan = auto(offsets);
+    assert_eq!(plan.summary(), "start=ts_ms, duration=took_ms, 1 row");
+    let given = plan_text(offsets, "--duration end_ms").unwrap();
+    assert_eq!(given.summary(), "start=ts_ms, duration=end_ms, 1 row");
+    // They may be Unix times, which the help says how to read.
+    let error = plan_text("job,end_ms,start_ms\nx,1767232800000,1767225600000\n", "");
+    let message = error.unwrap_err().message;
+    assert!(
+        message.ends_with("as in --type start_ms=unix-ms"),
+        "{message}"
+    );
+}
+
+#[test]
 fn a_type_given_says_whether_a_number_is_a_duration() {
     let runs = "job,started,took_ms,wait\nx,2026-01-01T00:00,90,60\nx,2026-01-01T02:00,30,60\n";
     // A type given wins over the unit in the column's name.
@@ -256,7 +278,7 @@ fn a_type_given_says_whether_a_number_is_a_duration() {
     let error = plan_text(runs, "--duration took_ms --type took_ms=number").unwrap_err();
     assert_eq!(
         error.message,
-        "--duration took_ms is a number, from --type; give its unit, as in --type took_ms=ms"
+        "--duration took_ms is a number column, not a duration; give its unit, as in --type took_ms=ms"
     );
 }
 
@@ -548,12 +570,12 @@ fn misspelled_columns_list_the_columns() {
 
 #[test]
 fn without_a_datetime_theres_nothing_to_draw() {
-    let err = plan_text("host,took_s\na,5\nb,6\n", "").unwrap_err();
+    let err = plan_text("host,took_s,n,seen\na,5,7,1797840000000\n", "").unwrap_err();
     assert_eq!(
         err.to_string(),
         "render timeline: nothing to draw: no datetime column for the start; use --start, \
-         or for Unix times, --type, as in --type at=unix\n\
-         help: columns: host (string), took_s (duration)"
+         or for Unix times, --type, as in --type seen=unix-ms\n\
+         help: columns: host (string), took_s (duration), n (number), seen (number)"
     );
     let unix = plan_text("host,at\na,1797840000\n", "--start at").unwrap_err();
     assert_eq!(

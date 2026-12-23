@@ -333,11 +333,12 @@ pub(crate) fn type_table(
         help,
     };
     let given = flag::given(&table, options).map_err(fail)?;
-    let columns = table.columns.into_iter().zip(given);
+    let units = names::units(&table.columns);
+    let columns = table.columns.into_iter().zip(units).zip(given);
     let columns = columns
-        .map(|(column, given)| match given {
+        .map(|((column, unit), given)| match given {
             Some(given) => given.read(column, &table.places, options),
-            None => Ok(detect(column, &table.places, options)),
+            None => Ok(detect(column, unit, &table.places, options)),
         })
         .collect::<Result<_, _>>()
         .map_err(fail)?;
@@ -352,7 +353,7 @@ pub(crate) fn type_table(
 
 /// Reads a column as its declared type, or else as the kind most of its
 /// values are, with numbers in the unit its name gives.
-fn detect(column: Column, places: &Places, options: &Options) -> TypedColumn {
+fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Options) -> TypedColumn {
     let Column {
         name,
         declared,
@@ -381,7 +382,7 @@ fn detect(column: Column, places: &Places, options: &Options) -> TypedColumn {
     }
     if typed.kind == Kind::Number
         && options.detect_types
-        && let Some(named) = Named::of(&typed.name)
+        && let Some(named) = unit
     {
         named.read(&mut typed, &cells, &options.zone);
         typed.named = Some(named);
