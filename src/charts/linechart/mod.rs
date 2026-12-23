@@ -68,7 +68,7 @@ pub struct Flags {
     pub by: Vec<String>,
     #[command(flatten)]
     pub options: ChartOptions,
-    /// Names the y axis of a chart with one panel, in place of its measures' names; "" leaves it out
+    /// Names the y axis of a chart with one panel, in place of its measures' names; "" leaves it out, and one starting with - goes after =, as in --y-title='-log10(p)'
     #[arg(long, value_name = "TEXT")]
     pub y_title: Option<String>,
     /// Where the y axis starts, such as 0, -5, 2sec or 10MB; repeat for each kind of measure

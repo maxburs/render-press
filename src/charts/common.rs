@@ -14,7 +14,7 @@ pub struct ChartOptions {
     #[arg(long, value_name = "TEXT")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// Names the x axis, in place of its column's name; "" leaves it out
+    /// Names the x axis, in place of its column's name; "" leaves it out, and one starting with - goes after =
     #[arg(long, value_name = "TEXT")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x_title: Option<String>,

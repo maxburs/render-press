@@ -102,13 +102,13 @@ Options:
           A title above the chart; one starting with - goes after =, as in --title=-5%
 
       --x-title <TEXT>
-          Names the x axis, in place of its column's name; "" leaves it out
+          Names the x axis, in place of its column's name; "" leaves it out, and one starting with - goes after =
 
       --legend <WHERE>
           Where the legend goes: top, the default, or none to leave it out
 
       --y-title <TEXT>
-          Names the y axis of a chart with one panel, in place of its measures' names; "" leaves it out
+          Names the y axis of a chart with one panel, in place of its measures' names; "" leaves it out, and one starting with - goes after =, as in --y-title='-log10(p)'
 
       --y-min <VALUE>
           Where the y axis starts, such as 0, -5, 2sec or 10MB; repeat for each kind of measure
@@ -198,9 +198,9 @@ Options:
       --y <Y>            Columns to plot, separated by commas
       --by <BY>          Columns that split the rows into one line per value, separated by commas
       --title <TEXT>     A title above the chart; one starting with - goes after =, as in --title=-5%
-      --x-title <TEXT>   Names the x axis, in place of its column's name; "" leaves it out
+      --x-title <TEXT>   Names the x axis, in place of its column's name; "" leaves it out, and one starting with - goes after =
       --legend <WHERE>   Where the legend goes: top, the default, or none to leave it out
-      --y-title <TEXT>   Names the y axis of a chart with one panel, in place of its measures' names; "" leaves it out
+      --y-title <TEXT>   Names the y axis of a chart with one panel, in place of its measures' names; "" leaves it out, and one starting with - goes after =, as in --y-title='-log10(p)'
       --y-min <VALUE>    Where the y axis starts, such as 0, -5, 2sec or 10MB; repeat for each kind of measure
       --y-max <VALUE>    Where the y axis ends, such as 100, 2sec or 10MB; repeat for each kind of measure
       --y-log            Draws the y axis on a log scale, leaving out values at or below 0
@@ -245,7 +245,7 @@ Options:
           A title above the chart; one starting with - goes after =, as in --title=-5%
 
       --x-title <TEXT>
-          Names the x axis, in place of its column's name; "" leaves it out
+          Names the x axis, in place of its column's name; "" leaves it out, and one starting with - goes after =
 
       --legend <WHERE>
           Where the legend goes: top, the default, or none to leave it out
@@ -312,7 +312,7 @@ Options:
       --by <BY>              Columns that split the spans into one lane per value, separated by commas
       --color <COLOR>        Column that colors the spans, such as a state or result
       --title <TEXT>         A title above the chart; one starting with - goes after =, as in --title=-5%
-      --x-title <TEXT>       Names the x axis, in place of its column's name; "" leaves it out
+      --x-title <TEXT>       Names the x axis, in place of its column's name; "" leaves it out, and one starting with - goes after =
       --legend <WHERE>       Where the legend goes: top, the default, or none to leave it out
       --explain              Print the chosen columns as JSON instead of drawing
       --out <OUT>            Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
@@ -363,7 +363,7 @@ Options:
           A title above the chart; one starting with - goes after =, as in --title=-5%
 
       --x-title <TEXT>
-          Names the x axis, in place of its column's name; "" leaves it out
+          Names the x axis, in place of its column's name; "" leaves it out, and one starting with - goes after =
 
       --legend <WHERE>
           Where the legend goes: top, the default, or none to leave it out
@@ -429,7 +429,7 @@ Options:
       --parent <PARENT>      Column with the id of each span's parent
       --path <PATH>          Column with each span's path from the root: a list, or text split on / or ;
       --title <TEXT>         A title above the chart; one starting with - goes after =, as in --title=-5%
-      --x-title <TEXT>       Names the x axis, in place of its column's name; "" leaves it out
+      --x-title <TEXT>       Names the x axis, in place of its column's name; "" leaves it out, and one starting with - goes after =
       --legend <WHERE>       Where the legend goes: top, the default, or none to leave it out
       --explain              Print the chosen columns as JSON instead of drawing
       --out <OUT>            Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
