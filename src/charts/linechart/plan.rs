@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 
 use crate::charts::Report;
 use crate::charts::common::ChartOptions;
-use crate::charts::linechart::options::{Axes, in_unit, text};
+use crate::charts::linechart::options::{Axes, ends_in_unit, text};
 use crate::plan::columns::Columns;
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::times::{DAY_MS, time_format, zone_name};
@@ -895,25 +895,25 @@ impl LinePlan {
         let mut notes = Vec::new();
         for (m, measure) in self.y.iter().enumerate() {
             let (min, max) = self.y_range(m);
-            let ys = || {
-                self.lines
-                    .iter()
-                    .filter(|l| l.measure == m)
-                    .flat_map(|l| l.segments.iter().flatten().chain(&l.dots))
-                    .map(|p| p[1])
+            let ys: Vec<f64> = self
+                .lines
+                .iter()
+                .filter(|l| l.measure == m)
+                .flat_map(|l| l.segments.iter().flatten().chain(&l.dots))
+                .map(|p| p[1])
+                .collect();
+            let below = min.map_or(0, |end| ys.iter().filter(|&&v| v < end).count());
+            let above = max.map_or(0, |end| ys.iter().filter(|&&v| v > end).count());
+            // A log axis has no one unit, so its ends have their own.
+            let ends = if self.axes.y_log {
+                [min, max].map(|end| end.map(|v| text(measure.kind, v)))
+            } else {
+                ends_in_unit([min, max], &ys, measure.unit)
             };
-            let ends = [("below", min, -1.0), ("above", max, 1.0)];
-            for (word, end, side) in ends {
-                let Some(end) = end else { continue };
-                let n = ys().filter(|&v| (v - end) * side > 0.0).count();
-                if n > 0 {
+            let counts = [("below", below), ("above", above)];
+            for ((word, n), end) in counts.into_iter().zip(ends) {
+                if let (Some(end), true) = (end, n > 0) {
                     let s = if n == 1 { "" } else { "s" };
-                    // A log axis has no one unit, so the end has its own.
-                    let end = if self.axes.y_log {
-                        text(measure.kind, end)
-                    } else {
-                        in_unit(end, measure.unit)
-                    };
                     notes.push(format!("{n} point{s} of {} {word} {end}", measure.column));
                 }
             }

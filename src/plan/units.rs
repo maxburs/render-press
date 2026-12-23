@@ -98,6 +98,24 @@ impl Unit {
         .unwrap_or(Unit::Bytes)
     }
 
+    /// The units values of a kind are written in, largest first.
+    pub(crate) const DURATIONS: [Unit; 6] = [
+        Unit::Hours,
+        Unit::Minutes,
+        Unit::Seconds,
+        Unit::Milliseconds,
+        Unit::Microseconds,
+        Unit::Nanoseconds,
+    ];
+    pub(crate) const FILESIZES: [Unit; 6] = [
+        Unit::Petabytes,
+        Unit::Terabytes,
+        Unit::Gigabytes,
+        Unit::Megabytes,
+        Unit::Kilobytes,
+        Unit::Bytes,
+    ];
+
     /// The units a log axis's tick labels take, largest first: those that
     /// powers of 10 of nanoseconds or bytes are whole numbers of.
     pub(crate) const LOG_DURATIONS: [Unit; 4] = [
@@ -106,14 +124,7 @@ impl Unit {
         Unit::Microseconds,
         Unit::Nanoseconds,
     ];
-    pub(crate) const LOG_FILESIZES: [Unit; 6] = [
-        Unit::Petabytes,
-        Unit::Terabytes,
-        Unit::Gigabytes,
-        Unit::Megabytes,
-        Unit::Kilobytes,
-        Unit::Bytes,
-    ];
+    pub(crate) const LOG_FILESIZES: [Unit; 6] = Unit::FILESIZES;
 }
 
 /// A value given on the command line, such as a y range's end: a number, a

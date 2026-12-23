@@ -572,6 +572,10 @@ fn points_past_the_range_are_counted_in_the_axis_unit() {
         ["1 point of took below 1.5 s", "3 points of took above 2 s"]
     );
     assert_eq!(plan.warnings(), [] as [String; 0]);
+    // An end between round values is rounded.
+    let request = ranged(None, &[Quantity::Duration(1.23456e9)], &[]);
+    let plan = plan_csv(TOOK, request).unwrap();
+    assert_eq!(plan.info(), ["1 point of took below 1.235 s"]);
 }
 
 #[test]

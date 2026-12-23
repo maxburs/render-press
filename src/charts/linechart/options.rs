@@ -251,23 +251,110 @@ pub(crate) fn text(kind: Kind, v: f64) -> String {
     text
 }
 
-/// Values of a kind of measure, in the one unit that suits the largest.
+/// Values of a kind of measure, in the one unit that suits the largest, or
+/// a smaller one where that would take more than 3 decimals: `130 s`, not
+/// `2.1666666666666665 min`. A value no unit writes in 3 decimals is exact
+/// in the smallest. Numbers are as given.
 fn texts<const N: usize>(kind: Kind, values: [f64; N]) -> [String; N] {
     let top = values.iter().map(|v| v.abs()).fold(0.0, f64::max);
-    let unit = match kind {
-        Kind::Duration => Some(Unit::for_duration(top)),
-        Kind::Filesize => Some(Unit::for_filesize(top)),
-        _ => None,
+    let (largest, units) = match kind {
+        Kind::Duration => (Unit::for_duration(top), &Unit::DURATIONS[..]),
+        Kind::Filesize => (Unit::for_filesize(top), &Unit::FILESIZES[..]),
+        _ => return values.map(exact),
     };
-    values.map(|v| in_unit(v / unit.map_or(1.0, Unit::size), unit))
+    // `v` in `unit` to 3 decimals, if that reads back as `v`.
+    let short = |v: f64, unit: Unit| {
+        let rounded = exact((v / unit.size() * 1000.0).round() / 1000.0);
+        let read = Quantity::parse(&format!("{rounded} {}", unit.name()));
+        read.is_ok_and(|q| q.value() == v).then_some(rounded)
+    };
+    let smallest = units[units.len() - 1];
+    units
+        .iter()
+        .skip_while(|&&u| u != largest)
+        .find(|&&u| values.iter().all(|&v| short(v, u).is_some()))
+        .map_or_else(
+            || values.map(|v| format!("{} {}", exact(v / smallest.size()), smallest.name())),
+            |&u| values.map(|v| format!("{} {}", short(v, u).unwrap_or_default(), u.name())),
+        )
 }
 
-/// A value already in `unit`, with its unit's name.
-pub(crate) fn in_unit(v: f64, unit: Option<Unit>) -> String {
-    match unit {
-        Some(unit) => format!("{v} {}", unit.name()),
-        None => format!("{v}"),
+/// `v` as exactly as a float can say, with an exponent where it's very
+/// large or small: `0.1`, `1e-323`.
+fn exact(v: f64) -> String {
+    if v == 0.0 || (1e-6..1e15).contains(&v.abs()) {
+        format!("{v}")
+    } else {
+        format!("{v:e}")
     }
+}
+
+/// A panel's given ends, `min` and `max`, already in `unit`, for saying how
+/// many of its points, `ys`, are past them. They have 4 significant digits,
+/// keeping the integer part, or more where fewer would put a point on the
+/// other side of an end or bring the ends together: `2.083 min`, but
+/// `1.0001 s` and `1.0002 s` beside points at 1 s. Numbers without a unit
+/// are exact.
+pub(crate) fn ends_in_unit(
+    ends: [Option<f64>; 2],
+    ys: &[f64],
+    unit: Option<Unit>,
+) -> [Option<String>; 2] {
+    let Some(unit) = unit else {
+        return ends.map(|end| end.map(exact));
+    };
+    // The points nearest each end: below `min` and not, then above `max`
+    // and not.
+    let mut nearest = [None::<f64>; 4];
+    let mut keep = |i: usize, v: f64, pick: fn(f64, f64) -> f64| {
+        nearest[i] = Some(nearest[i].map_or(v, |n| pick(n, v)));
+    };
+    for &v in ys {
+        if let Some(min) = ends[0] {
+            if v < min {
+                keep(0, v, f64::max);
+            } else {
+                keep(1, v, f64::min);
+            }
+        }
+        if let Some(max) = ends[1] {
+            if v > max {
+                keep(2, v, f64::min);
+            } else {
+                keep(3, v, f64::max);
+            }
+        }
+    }
+    let [below, from_min, above, to_max] = nearest;
+    let digits = |v: f64, digits: i32| {
+        if v == 0.0 || !(1e-6..1e15).contains(&v.abs()) {
+            return exact(v);
+        }
+        let decimals = (digits - 1 - v.abs().log10().floor() as i32).max(0) as usize;
+        let fixed = format!("{v:.decimals$}");
+        if fixed.contains('.') {
+            fixed.trim_end_matches('0').trim_end_matches('.').to_owned()
+        } else {
+            fixed
+        }
+    };
+    let true_of = |texts: &[Option<String>; 2]| {
+        let [low, high] = texts
+            .each_ref()
+            .map(|t| t.as_deref().and_then(|t| t.parse().ok()));
+        let low_holds = low.is_none_or(|end: f64| {
+            below.is_none_or(|v| v < end) && from_min.is_none_or(|v| v >= end)
+        });
+        let high_holds = high.is_none_or(|end: f64| {
+            above.is_none_or(|v| v > end) && to_max.is_none_or(|v| v <= end)
+        });
+        low_holds && high_holds && low.zip(high).is_none_or(|(low, high)| low < high)
+    };
+    let texts = (4..=17)
+        .map(|n| ends.map(|end| end.map(|v| digits(v, n))))
+        .find(true_of)
+        .unwrap_or_else(|| ends.map(|end| end.map(exact)));
+    texts.map(|text| text.map(|t| format!("{t} {}", unit.name())))
 }
 
 fn plural(kind: Kind) -> &'static str {
@@ -313,6 +400,77 @@ mod tests {
         assert_eq!(
             five.warnings(&[Kind::Bool], 1),
             ["--y-min 5 matches no panel: the chart has no numbers"]
+        );
+    }
+
+    #[test]
+    fn values_are_written_in_a_unit_that_keeps_them_short() {
+        assert_eq!(texts(Kind::Duration, [130e9, 125e9]), ["130 s", "125 s"]);
+        assert_eq!(text(Kind::Duration, 150e9), "2.5 min");
+        assert_eq!(text(Kind::Duration, 0.1), "0.1 ns");
+        assert_eq!(text(Kind::Filesize, 1_500_000.0), "1.5 MB");
+        assert_eq!(text(Kind::Filesize, 1_234_567.0), "1234.567 kB");
+        assert_eq!(text(Kind::Number, 1.0 / 3.0), "0.3333333333333333");
+        // A unit the value isn't in 3 decimals of is passed by, down to
+        // the smallest, where it's exact.
+        assert_eq!(
+            text(Kind::Duration, 86_400_000_000_001.0),
+            "86400000000.001 µs"
+        );
+        assert_eq!(
+            texts(Kind::Duration, [2e9, 1e-323]),
+            ["2000000000 ns", "1e-323 ns"]
+        );
+        // Values a few nanoseconds apart stay apart.
+        assert_eq!(
+            texts(
+                Kind::Duration,
+                [3_600_000_000_000_001.0, 3_600_000_000_000_002.0]
+            ),
+            ["3600000000000.001 µs", "3600000000000.002 µs"]
+        );
+        // An end in its axis's unit is rounded instead, but stays apart
+        // from the other end and on its side of every point.
+        let end = |v: f64, unit| ends_in_unit([Some(v), None], &[], unit)[0].clone();
+        assert_eq!(
+            end(2.0833333333333335, Some(Unit::Minutes)).unwrap(),
+            "2.083 min"
+        );
+        assert_eq!(end(12345.678, Some(Unit::Seconds)).unwrap(), "12346 s");
+        assert_eq!(
+            end(-0.000123456, Some(Unit::Seconds)).unwrap(),
+            "-0.0001235 s"
+        );
+        assert_eq!(end(1.0 / 3.0, None).unwrap(), "0.3333333333333333");
+        let ends = [Some(1.0001), Some(1.0002)];
+        assert_eq!(
+            ends_in_unit(ends, &[1.0, 1.0003], Some(Unit::Seconds)),
+            [Some("1.0001 s".to_owned()), Some("1.0002 s".to_owned())]
+        );
+        assert_eq!(
+            ends_in_unit(ends, &[], Some(Unit::Seconds)),
+            [Some("1.0001 s".to_owned()), Some("1.0002 s".to_owned())]
+        );
+        assert_eq!(
+            ends_in_unit([Some(2.08334), None], &[2.0833], Some(Unit::Minutes)),
+            [Some("2.08334 min".to_owned()), None]
+        );
+        // 1.235 s would put the point at 1.2347 s below it too.
+        assert_eq!(
+            ends_in_unit(
+                [Some(1.23456), None],
+                &[1.2, 1.2347, 1.9],
+                Some(Unit::Seconds)
+            ),
+            [Some("1.2346 s".to_owned()), None]
+        );
+        assert_eq!(
+            ends_in_unit(
+                [None, Some(1.23444)],
+                &[1.2, 1.2344, 1.9],
+                Some(Unit::Seconds)
+            ),
+            [None, Some("1.2344 s".to_owned())]
         );
     }
 
