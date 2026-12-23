@@ -384,11 +384,16 @@ compare with other tools, as of December 2026:
 ### Delivery
 
 After the [options PR](https://github.com/maxburs/render-press/pull/4)
-merges, four pull requests, each passing `tools/check.nu` with a GPT review,
+and the pull request that moves picking into one module, as the
+[picking columns RFC](../2026-12-22-picking-columns/README.md#delivery) plans,
+merge, four pull requests, each passing `tools/check.nu` with a GPT review,
 and each updating `--help`, the skill and the README for what it adds:
 
 1. **The move:** the line chart's planning and layout shared through
-   `src/plan/` and `src/draw/`, with no snapshot changed.
+   `src/plan/` and `src/draw/`, with no snapshot changed. The line
+   chart's picking rules move with it, and the test for regular times goes
+   in `src/plan/times.rs`, unless the bar chart's pull request has put it
+   there first.
 2. **Unstacked area charts,** with the polygon shape.
 3. **Stacking:** `--kind` and the rules for lining series up.
 4. **Scatter charts,** with dot opacity, merging if the timing needs it, and
@@ -492,3 +497,7 @@ charts keep the first.
 After the bar chart RFC changed `stacked100` to stretch each side of zero to
 100% on its own, as ggplot2 and Grafana do, area charts followed, rather than
 leaving values below zero out, so `--kind stacked100` means the same on both.
+
+After the [picking columns RFC](../2026-12-22-picking-columns/README.md) was
+accepted, the four pull requests wait for its pull request as well as the
+options PR, and the line chart's picking rules move with the first.
