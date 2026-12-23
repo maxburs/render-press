@@ -592,7 +592,9 @@ Empty cells, words for missing values, JSON records and Nushell rows
 without a column, a timeline's states, and any value in a column of text
 aren't malformed. A flag that takes text, such as `--by`, `--color` or
 `--name`, reads its column as written, as a timeline's states are, so
-that column has none either.
+that column has none either. A bar, column or pie chart's `--x` does too, but
+with a warning if the column is mostly dates or numbers, since one bad value
+then makes them all text, in the table's order.
 
 What `render` does with a column with malformed values depends on how the
 chart came to use it:
@@ -890,7 +892,7 @@ durations and sizes are the ones flags use.
 
 Charts see each column's kind and values, but not the format they were
 written in, as the [picking RFC](../2026-12-22-picking-columns/README.md)
-proposes. So a new format is a change to one file here and new rows in the
+decided. So a new format is a change to one file here and new rows in the
 table of test cases, and no chart changes. A typed column also marks which
 gaps were values that didn't fit, for the rows a chart leaves out.
 
@@ -1076,7 +1078,7 @@ rely on these rules:
 
 This builds on the options RFC's parser, and on the module that picks
 columns, which the [picking RFC](../2026-12-22-picking-columns/README.md)
-proposes to build first. So it starts once both are merged. It comes in five
+decided to build first. So it starts once both are merged. It comes in five
 pull requests, in this order, each in commits that pass `tools/check.nu`,
 with a GPT review of each:
 

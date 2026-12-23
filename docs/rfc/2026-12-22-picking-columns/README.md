@@ -1,6 +1,6 @@
 # RFC: Picking columns in one place
 
-**Status:** proposed, 2026-12-22.
+**Status:** accepted, 2026-12-22. See [Outcome](#outcome).
 
 `render` works out what each column holds, then each chart picks the columns
 it draws. The first step is shared: type detection runs once, before any
@@ -256,6 +256,11 @@ values have, so no rule picks it as text instead. In more detail:
   the `--type` that would keep the column. The bar chart above fails too if
   its pipelines repeat.
 
+A bar, column or pie chart's `--x` reads cells as written, since any text can
+be a category. So one bad date there makes every date text, drawn in the
+table's order rather than by date. The chart draws them, with a warning that
+names the bad value and the `--type` that puts the dates back in order.
+
 No chart has code for leaving out a column. A bar chart does look at the
 table itself to tell events from a summary, so there a time column with one
 bad value still counts as times. And a span chart needs to know which gaps
@@ -379,3 +384,27 @@ stays as planned, with the line chart's rules among what moves.
   few methods, and a chart can always choose for itself with `matching` and
   `take`.
 - A rule is one more thing to learn before changing how a chart picks.
+
+## Outcome
+
+Accepted on 2026-12-22, after a review by a panel of models, three rounds of
+review by a fresh reader, and a check of the chart RFCs' picks against it.
+The decisions:
+
+- **Picking moves into one module first,** in one pull request after chart
+  options. The data types and the new charts start once it merges, and can
+  then be built in parallel.
+- **Charts ask for kinds, not formats,** in order of preference, and can
+  still choose in their own code.
+- **A column with values that don't fit is passed over** for the next that
+  matches, with a warning, in one pass rather than by picking twice.
+- **`--explain` says why each column was picked,** in this pull request's last
+  commit rather than in the bar chart's.
+- **A line chart whose `--by` names a number may draw where it failed,**
+  against the row number, when no other measure is left. That and which of
+  two mistakes is reported first are the only other changes to what's
+  printed or drawn.
+- **A bad value in the column that a bar, column or pie chart's `--x` names**
+  makes the column text, drawn in the table's order, with a warning. Failing,
+  and leaving out the row, were the other choices: `--type day=datetime`
+  already leaves it out.
