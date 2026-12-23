@@ -9,6 +9,11 @@ that fixes it. Features we might build are in the [ideas](./ideas.md).
 
 These come up in ordinary data. Most important first.
 
+- **A timeline of state changes can drop rows with no warning.** If several
+  rows in a lane have the same time, only the last is drawn. For
+  [daily-users.csv](../tests/fixtures/synthetic/daily-users.csv), which has
+  four platforms, `render timeline` uses `platform` for the color and nothing
+  for the lanes, so all rows share one lane and it draws a single bar, `web`.
 - **Months, such as `2026-01`, are read as text,** so a line chart of monthly
   totals is drawn by row number, with no warning.
 
@@ -39,3 +44,14 @@ These come up in ordinary data. Most important first.
   On a MacBook's P3 screen, a red, `#be5c5d`, showed as `#b16160` in a chart.
   On battery they matched, probably because iTerm2 turns its GPU renderer off
   there unless set otherwise.
+- A line chart with series starts its dashes again in each panel, so its legend
+  can show measures from two panels with the same dash. For
+  [drawbridges.csv](../tests/fixtures/seattle/drawbridges.csv), `entityid` and
+  `minutesopen` both get a solid line.
+- A line chart plots an ID column as a measure if it doesn't recognize the
+  name, such as `entityid` or `row_guid`. It knows names like `id`,
+  `entity_id` and `entityId`. Matching every name that ends in `id` would also
+  match `paid` and `humid`.
+- A long legend squashes the plot in a narrow chart. With 10 lines named like
+  `test · feature/export · succeeded · pull_request`, a chart 420 CSS pixels
+  wide has a legend about 160 high and a plot 60 high.
