@@ -44,10 +44,16 @@ const TEXT: &[(&[&str], &str)] = &[
     (&["0", "1", "2s"], "number"),
     (&["0", "0", "0", "1.5s", "error"], "duration"),
     // Sizes
-    (&["1.5GB", "512 B"], "string"),
-    (&["512", "1.5M"], "string"),
-    (&["128Mi", "1Gi"], "string"),
-    (&["12K", "2K"], "string"),
+    (&["1.5GB", "512 B"], "filesize"),
+    (&["512", "1.5M"], "filesize"),
+    (&["128Mi", "1Gi"], "filesize"),
+    (&["12K", "2K"], "filesize"),
+    (&["0B", "0B"], "filesize"),
+    (&["1.2kB", "648B", "208b"], "filesize"),
+    (&["648B", "350M"], "string"),
+    (&["100mb"], "filesize"),
+    (&["0", "12 MB"], "filesize"),
+    (&["5m", "12K", "2K"], "filesize"),
     (&["7B", "1.2B"], "string"),
     (&["100mb", "100Mb"], "string"),
     (&["1.2kB / 648B", "0B / 0B"], "string"),
@@ -95,7 +101,7 @@ const VALUES: &[(&str, Option<&str>, &str, &str)] = &[
     (r#"[true, "maybe"]"#, None, "mixed", "string"),
     ("[1, true]", None, "mixed", "string"),
     (r#"[0, "1.5s"]"#, None, "duration", "duration"),
-    (r#"[512, "1.5M"]"#, None, "mixed", "string"),
+    (r#"[512, "1.5M"]"#, None, "filesize", "filesize"),
     (r#"[150, "1.5s"]"#, None, "mixed", "string"),
     (r#"[21.5, 22, "unavailable"]"#, None, "number", "number"),
     (r#"[1, 2, "bad"]"#, None, "number", "number"),
@@ -600,6 +606,85 @@ fn duration_syntax_matches_between_cells_and_ranges() {
 }
 
 #[test]
+fn size_warnings_offer_working_readings() {
+    let text = csv(&[json!("12.5k"), json!("2G")]);
+    let plan = drawn(&text, "x", "value", typed(&[])).unwrap();
+    let warnings = plan.warnings();
+    let [warning] = warnings.as_slice() else {
+        panic!("expected one warning, got {warnings:?}");
+    };
+    let flags = flags_in(warning);
+    assert_eq!(flags, ["value=filesize", "value=number"]);
+    for (flag, expected) in flags
+        .iter()
+        .zip(["filesize (from --type)", "number (from --type)"])
+    {
+        let plan = drawn(&text, "x", "value", typed(&[flag])).unwrap();
+        assert_eq!(kind(&text, typed(&[flag])), expected);
+        assert!(plan.warnings().is_empty(), "{flag}");
+    }
+    let text = csv(&[json!("12K"), json!("1.5GB")]);
+    assert!(
+        drawn(&text, "x", "value", typed(&[]))
+            .unwrap()
+            .warnings()
+            .is_empty()
+    );
+    let mass = csv(&[json!("45g"), json!("50g")]);
+    assert_eq!(
+        values("value", "number", &mass, 2, typed(&["value=number"])),
+        "45 50"
+    );
+    let mixed = csv(&[json!("12g"), json!("12p")]);
+    let plan = drawn(&mixed, "x", "value", typed(&[])).unwrap();
+    assert_eq!(
+        flags_in(&plan.warnings()[0]),
+        ["value=filesize", "value=string"]
+    );
+    assert_eq!(
+        kind(&mixed, typed(&["value=string"])),
+        "string (from --type)"
+    );
+}
+
+#[test]
+fn sizes_from_text_and_ranges_use_the_same_units() {
+    use render_press::charts::linechart::Quantity;
+
+    for (text, bytes, shown) in [
+        ("12.5k", 12_500.0, "12.5 kB"),
+        ("128Mi", 134_217_728.0, "134.217728 MB"),
+        ("1.001kB", 1001.0, "1.001 kB"),
+    ] {
+        assert_eq!(Quantity::parse(text), Ok(Quantity::Filesize(bytes)));
+        assert_eq!(
+            values("value", "filesize", &csv(&[json!(text)]), 1, typed(&[])),
+            shown
+        );
+    }
+    assert_eq!(Quantity::parse("500B"), Ok(Quantity::Filesize(500.0)));
+    assert_eq!(
+        Quantity::parse("100Mb"),
+        Ok(Quantity::Filesize(100_000_000.0))
+    );
+    assert_eq!(Quantity::parse("0.0015K"), Quantity::parse("0.0015kB"));
+}
+
+#[test]
+fn formatted_sizes_and_durations_override_names_but_do_not_convert_bare_numbers() {
+    for (name, with_unit, kind) in [
+        ("took_ms", "1.5s", "duration"),
+        ("heap_MiB", "3GB", "filesize"),
+    ] {
+        let text = csv(&[json!("1"), json!("2"), json!(with_unit)]).replace("value", name);
+        assert_eq!(kind_of(name, &text, typed(&[])), "number");
+        let text = csv(&[json!(with_unit), json!(with_unit), json!("2")]).replace("value", name);
+        assert_eq!(kind_of(name, &text, typed(&[])), kind);
+        assert!(drawn(&text, "x", name, typed(&[])).is_err());
+    }
+}
+
+#[test]
 fn a_name_that_may_not_end_in_a_unit_gets_a_warning_with_flags_that_settle_it() {
     for (name, warning, readings) in [
         (
@@ -679,8 +764,8 @@ fn malformed_values_in_a_column_named_with_a_unit_suggest_its_unit() {
         ),
         (
             "heap_MiB",
-            r#"["1", "2", "3GB"]"#,
-            "1 value isn't a number, on line 4: 3GB",
+            r#"["1", "2", "error"]"#,
+            "1 value isn't a number, on line 4: error",
             "To draw the rest: --type heap_MiB=MiB",
         ),
         (

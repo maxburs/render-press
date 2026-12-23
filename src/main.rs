@@ -45,7 +45,7 @@ in --type took=ms,day=datetime. The types are:
                       number multiplies it, so 512B is 512 billion; other text
                       after the numbers, such as %, is dropped if most have it
   duration            durations, such as 1m30s, 5m or PT5M
-  filesize            file sizes, such as 4 MB or 10MiB
+  filesize            file sizes, such as 4 MB, 10MiB or 12K; bare numbers are bytes
   ms, min, MB, ...    the same, with bare numbers in this unit: ns, us, ms, s,
                       min, h, day or wk; or B, kB, MB, KiB, MiB and so on
   datetime            ISO 8601, or a time of day such as 10:30, on today's date

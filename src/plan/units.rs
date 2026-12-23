@@ -246,9 +246,29 @@ impl Scale {
     }
 
     /// The file size unit named `unit`, in any case, as Nushell takes them.
-    fn filesize(unit: &str) -> Option<Scale> {
+    pub(crate) fn filesize(unit: &str) -> Option<Scale> {
         let named = |u: &Scale| u.name.eq_ignore_ascii_case(unit);
         FILESIZES.into_iter().find(named)
+    }
+
+    /// The scale of a suffix without `B`, and whether it's binary.
+    pub(crate) fn abbreviated_filesize(unit: &str) -> Option<(Scale, bool)> {
+        let index = match unit {
+            "k" | "K" => 1,
+            "M" => 2,
+            "g" | "G" => 3,
+            "t" | "T" => 4,
+            "p" | "P" => 5,
+            "e" | "E" => 6,
+            "Ki" => 7,
+            "Mi" => 8,
+            "Gi" => 9,
+            "Ti" => 10,
+            "Pi" => 11,
+            "Ei" => 12,
+            _ => return None,
+        };
+        Some((FILESIZES[index], index >= 7))
     }
 
     /// The unit as a sentence names it: `milliseconds`, `bytes` or `MB`.
@@ -322,7 +342,9 @@ impl Quantity {
         } else if let Some(unit) = Scale::duration_text(unit) {
             Some(unit.of(digits).map(Quantity::Duration))
         } else {
-            Scale::filesize(unit).map(|unit| unit.of(digits).map(Quantity::Filesize))
+            Scale::filesize(unit)
+                .or_else(|| Scale::abbreviated_filesize(unit).map(|(scale, _)| scale))
+                .map(|unit| unit.of(digits).map(Quantity::Filesize))
         };
         let mantissa = digits.split(['e', 'E']).next().unwrap_or_default();
         let nonzero = mantissa.bytes().any(|b| matches!(b, b'1'..=b'9'));
@@ -358,15 +380,13 @@ impl Quantity {
                 None => (v == 0.0).then_some(0.0),
             };
         }
-        match (Quantity::parse(&text).ok()?, kind) {
-            (Quantity::Duration(v), Kind::Duration) | (Quantity::Filesize(v), Kind::Filesize) => {
-                Some(v)
-            }
-            (Quantity::Number(v), _) => match unit {
-                Some(unit) => unit.of(&text),
-                None => (v == 0.0).then_some(0.0),
-            },
-            _ => None,
+        if let Some(size) = crate::plan::types::size_text(&text, true) {
+            return Some(size.bytes as f64);
+        }
+        let v = parse_number(&text)?;
+        match unit {
+            Some(unit) => crate::plan::types::whole_size(&text, unit).map(|size| size as f64),
+            None => (v == 0.0).then_some(0.0),
         }
     }
 
