@@ -1,0 +1,4560 @@
+---
+source: tests/unchanged.rs
+expression: "picks(\"timeline\", &cases)"
+---
+=== end: named like an end, before the start
+ended_at,started_at
+2026-01-01T00:02,2026-01-01T00:00
+2026-01-01T00:03,2026-01-01T00:01
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=started_at, end=ended_at, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "started_at",
+    "end": {
+      "kind": "column",
+      "column": "ended_at"
+    },
+    "by": [],
+    "color": null,
+    "columns": [
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"end"},
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225600000.0,"end":1767225720000.0}],[{"start":1767225660000.0,"end":1767225780000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "started_at",
+  "end": "ended_at",
+  "by": "",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "ended_at: datetime, started_at: datetime",
+  "converted": "ended_at, started_at",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 2,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== end: none, as the only datetime is left for the start
+ended_at,state
+2026-01-01T00:00,on
+2026-01-01T00:01,off
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=ended_at, color=state, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "ended_at",
+    "end": {
+      "kind": "changes"
+    },
+    "by": [],
+    "color": "state",
+    "columns": [
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"state","kind":"string","converted":false,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225660000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225600000.0,"end":1767225660000.0,"key":0},{"start":1767225660000.0,"end":1767225660000.0,"key":1,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"on","meaning":"good"},
+      {"value":"off","meaning":"off"}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "state changes",
+  "start": "ended_at",
+  "end": "the lane's next change",
+  "by": "",
+  "color": "state",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "ended_at: datetime, state: string",
+  "converted": "ended_at",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 1,
+      "spans": 2,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "on",
+      "meaning": "good",
+      "spans": 1
+    },
+    {
+      "value": "off",
+      "meaning": "off",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 1,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== end: a duration, as the only datetime is left for the start
+ended_at,took_ms
+2026-01-01T00:00,60000
+2026-01-01T00:01,60000
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=ended_at, duration=took_ms, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "ended_at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "by": [],
+    "color": null,
+    "columns": [
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225720000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225600000.0,"end":1767225660000.0},{"start":1767225660000.0,"end":1767225720000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "ended_at",
+  "end": "ended_at + took_ms",
+  "by": "",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "ended_at: datetime, took_ms: number",
+  "converted": "ended_at, took_ms",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== end: a datetime named like an end, before a duration
+started_at,ended_at,took_ms,task
+2026-01-01T00:00,2026-01-01T00:02,60000,a
+2026-01-01T00:01,2026-01-01T00:03,60000,b
+2026-01-01T00:04,2026-01-01T00:05,60000,a
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=started_at, end=ended_at, by=task, 3 rows",
+  "warnings": [],
+  "info": ["ignored: took_ms"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 3,
+    "start": "started_at",
+    "end": {
+      "kind": "column",
+      "column": "ended_at"
+    },
+    "by": ["task"],
+    "color": null,
+    "columns": [
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"end"},
+      {"column":"took_ms","kind":"number","converted":true,"use":{"ignored":"not needed"}},
+      {"column":"task","kind":"string","converted":false,"use":"by"}
+    ],
+    "zone": null,
+    "format": "%H:%M",
+    "domain": [1767225600000.0,1767225900000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225600000.0,"end":1767225720000.0},{"start":1767225840000.0,"end":1767225900000.0}]]},
+      {"name":"b","rows":[[{"start":1767225660000.0,"end":1767225780000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 3,
+  "drawn_as": "intervals",
+  "start": "started_at",
+  "end": "ended_at",
+  "by": "task",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M",
+  "types": "started_at: datetime, ended_at: datetime, took_ms: number, task: string",
+  "converted": "started_at, ended_at, took_ms",
+  "ignored": "took_ms (not needed)",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    },
+    {
+      "lane": "b",
+      "rows": 1,
+      "spans": 1,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: took_ms"]
+}
+--- stderr
+
+=== end: a datetime named like an end and an ID, after a duration
+path,took_s,end_id,seen,end
+a,2,2026-01-03,2026-01-01,2026-01-04
+a,2,2026-01-03,2026-01-01,2026-01-04
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=seen, end=end_id, by=path, 2 rows",
+  "warnings": [],
+  "info": ["ignored: took_s, end"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "seen",
+    "end": {
+      "kind": "column",
+      "column": "end_id"
+    },
+    "by": ["path"],
+    "color": null,
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"by"},
+      {"column":"took_s","kind":"number","converted":true,"use":{"ignored":"not needed"}},
+      {"column":"end_id","kind":"datetime","converted":true,"use":"end"},
+      {"column":"seen","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}}
+    ],
+    "zone": null,
+    "format": "%b %d",
+    "domain": [1767225600000.0,1767398400000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225600000.0,"end":1767398400000.0}],[{"start":1767225600000.0,"end":1767398400000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "seen",
+  "end": "end_id",
+  "by": "path",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "types": "path: string, took_s: number, end_id: datetime, seen: datetime, end: datetime",
+  "converted": "took_s, end_id, seen, end",
+  "ignored": "took_s (not needed), end (another datetime)",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 2,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: took_s, end"]
+}
+--- stderr
+
+=== --end: another datetime is the start
+path,took_s,end_id,seen,end
+a,2,2026-01-03,2026-01-01,2026-01-04
+a,2,2026-01-03,2026-01-01,2026-01-04
+--- render timeline --plan --end end
+exit: 0
+--- stdout
+{
+  "summary": "start=end_id, end=end, by=path, 2 rows",
+  "warnings": [],
+  "info": ["ignored: took_s, seen"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "end_id",
+    "end": {
+      "kind": "column",
+      "column": "end"
+    },
+    "by": ["path"],
+    "color": null,
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"by"},
+      {"column":"took_s","kind":"number","converted":true,"use":{"ignored":"not needed"}},
+      {"column":"end_id","kind":"datetime","converted":true,"use":"start"},
+      {"column":"seen","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"end","kind":"datetime","converted":true,"use":"end"}
+    ],
+    "zone": null,
+    "format": "%b %d",
+    "domain": [1767398400000.0,1767484800000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767398400000.0,"end":1767484800000.0}],[{"start":1767398400000.0,"end":1767484800000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --end end
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "end_id",
+  "end": "end",
+  "by": "path",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "types": "path: string, took_s: number, end_id: datetime, seen: datetime, end: datetime",
+  "converted": "took_s, end_id, seen, end",
+  "ignored": "took_s (not needed), seen (another datetime)",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 2,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: took_s, seen"]
+}
+--- stderr
+
+=== end: a duration, before a later number with a unit
+at,n,spent:duration,took_ms
+2026-01-01T00:00,1,60000000000,5
+2026-01-01T00:01,2,60000000000,5
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=spent, 2 rows",
+  "warnings": [],
+  "info": ["ignored: n, took_ms"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "spent"
+    },
+    "by": [],
+    "color": null,
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"n","kind":"number","converted":true,"use":{"ignored":"not needed"}},
+      {"column":"spent","kind":"duration","converted":false,"use":"duration"},
+      {"column":"took_ms","kind":"number","converted":true,"use":{"ignored":"not needed"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225720000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225600000.0,"end":1767225660000.0},{"start":1767225660000.0,"end":1767225720000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "at",
+  "end": "at + spent",
+  "by": "",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, n: number, spent: duration, took_ms: number",
+  "converted": "at, n, took_ms",
+  "ignored": "n (not needed), took_ms (not needed)",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: n, took_ms"]
+}
+--- stderr
+
+=== end: a number with a unit, before a later duration
+at,took_ms,spent:duration
+2026-01-01T00:00,60000,5
+2026-01-01T00:01,60000,5
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=took_ms, 2 rows",
+  "warnings": [],
+  "info": ["ignored: spent"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "by": [],
+    "color": null,
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"spent","kind":"duration","converted":false,"use":{"ignored":"not needed"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225720000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225600000.0,"end":1767225660000.0},{"start":1767225660000.0,"end":1767225720000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "at",
+  "end": "at + took_ms",
+  "by": "",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, took_ms: number, spent: duration",
+  "converted": "at, took_ms",
+  "ignored": "spent (not needed)",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: spent"]
+}
+--- stderr
+
+=== end: no duration named like an ID
+at,wait_id:duration,took_ms
+2026-01-01T00:00,5,60000
+2026-01-01T00:01,5,60000
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=took_ms, 2 rows",
+  "warnings": [],
+  "info": ["ignored: wait_id"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "by": [],
+    "color": null,
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"wait_id","kind":"duration","converted":false,"use":{"ignored":"named like an ID"}},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225720000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225600000.0,"end":1767225660000.0},{"start":1767225660000.0,"end":1767225720000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "at",
+  "end": "at + took_ms",
+  "by": "",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, wait_id: duration, took_ms: number",
+  "converted": "at, took_ms",
+  "ignored": "wait_id (named like an ID)",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: wait_id"]
+}
+--- stderr
+
+=== --duration: named like an ID, leaving a number for the color
+path,at,t:duration,result:filesize,status_s,d_id:duration
+a,2026-01-01,1000000000,1,2,3000000000
+a,2026-01-02,1000000000,1,3,3000000000
+--- render timeline --plan --duration d_id
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=d_id, by=path, color=status_s, 2 rows",
+  "warnings": [],
+  "info": ["ignored: t, result"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "d_id"
+    },
+    "by": ["path"],
+    "color": "status_s",
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"by"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"t","kind":"duration","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"result","kind":"filesize","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"status_s","kind":"number","converted":true,"use":"color"},
+      {"column":"d_id","kind":"duration","converted":false,"use":"duration"}
+    ],
+    "zone": null,
+    "format": "%H:%M",
+    "domain": [1767225600000.0,1767312003000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225600000.0,"end":1767225603000.0,"key":0},{"start":1767312000000.0,"end":1767312003000.0,"key":1}]]}
+    ],
+    "keys": [
+      {"value":"2","meaning":{"palette":0}},
+      {"value":"3","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --duration d_id
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "at",
+  "end": "at + d_id",
+  "by": "path",
+  "color": "status_s",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M",
+  "types": "path: string, at: datetime, t: duration, result: filesize, status_s: number, d_id: duration",
+  "converted": "at, status_s",
+  "ignored": "t (not needed), result (not needed)",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [
+    {
+      "value": "2",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "3",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: t, result"]
+}
+--- stderr
+
+=== --by: a duration, so a number is the interval's
+path,at,t:duration,result:filesize,status_s,d_id:duration
+a,2026-01-01,1000000000,1,2,3000000000
+a,2026-01-02,1000000000,1,3,3000000000
+--- render timeline --plan --by t
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=status_s, by=t, 2 rows",
+  "warnings": [],
+  "info": ["ignored: path, result, d_id"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "status_s"
+    },
+    "by": ["t"],
+    "color": null,
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":{"ignored":"one value"}},
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"t","kind":"duration","converted":false,"use":"by"},
+      {"column":"result","kind":"filesize","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"status_s","kind":"number","converted":true,"use":"duration"},
+      {"column":"d_id","kind":"duration","converted":false,"use":{"ignored":"named like an ID"}}
+    ],
+    "zone": null,
+    "format": "%H:%M",
+    "domain": [1767225600000.0,1767312003000.0],
+    "lanes": [
+      {"name":"1000000000","rows":[[{"start":1767225600000.0,"end":1767225602000.0},{"start":1767312000000.0,"end":1767312003000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --by t
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "at",
+  "end": "at + status_s",
+  "by": "t",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M",
+  "types": "path: string, at: datetime, t: duration, result: filesize, status_s: number, d_id: duration",
+  "converted": "at, status_s",
+  "ignored": "path (one value), result (not needed), d_id (named like an ID)",
+  "lanes": [
+    {
+      "lane": "1000000000",
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: path, result, d_id"]
+}
+--- stderr
+
+=== --color: a duration, so a number is the interval's
+path,at,t:duration,result:filesize,status_s,d_id:duration
+a,2026-01-01,1000000000,1,2,3000000000
+a,2026-01-02,1000000000,1,3,3000000000
+--- render timeline --plan --color t
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=status_s, by=path, color=t, 2 rows",
+  "warnings": [],
+  "info": ["ignored: result, d_id"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "status_s"
+    },
+    "by": ["path"],
+    "color": "t",
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"by"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"t","kind":"duration","converted":false,"use":"color"},
+      {"column":"result","kind":"filesize","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"status_s","kind":"number","converted":true,"use":"duration"},
+      {"column":"d_id","kind":"duration","converted":false,"use":{"ignored":"named like an ID"}}
+    ],
+    "zone": null,
+    "format": "%H:%M",
+    "domain": [1767225600000.0,1767312003000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225600000.0,"end":1767225602000.0,"key":0},{"start":1767312000000.0,"end":1767312003000.0,"key":0}]]}
+    ],
+    "keys": [
+      {"value":"1000000000","meaning":{"palette":0}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --color t
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "at",
+  "end": "at + status_s",
+  "by": "path",
+  "color": "t",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M",
+  "types": "path: string, at: datetime, t: duration, result: filesize, status_s: number, d_id: duration",
+  "converted": "at, status_s",
+  "ignored": "result (not needed), d_id (named like an ID)",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [
+    {
+      "value": "1000000000",
+      "meaning": "palette",
+      "spans": 2
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: result, d_id"]
+}
+--- stderr
+
+=== --duration: a datetime named like an end is ignored
+started_at,ended_at,took_ms,task
+2026-01-01T00:00,2026-01-01T00:02,60000,a
+2026-01-01T00:01,2026-01-01T00:03,60000,b
+2026-01-01T00:04,2026-01-01T00:05,60000,a
+--- render timeline --plan --duration took_ms
+exit: 0
+--- stdout
+{
+  "summary": "start=started_at, duration=took_ms, by=task, 3 rows",
+  "warnings": [],
+  "info": ["ignored: ended_at"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 3,
+    "start": "started_at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "by": ["task"],
+    "color": null,
+    "columns": [
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"ended_at","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"task","kind":"string","converted":false,"use":"by"}
+    ],
+    "zone": null,
+    "format": "%H:%M",
+    "domain": [1767225600000.0,1767225900000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225600000.0,"end":1767225660000.0},{"start":1767225840000.0,"end":1767225900000.0}]]},
+      {"name":"b","rows":[[{"start":1767225660000.0,"end":1767225720000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --duration took_ms
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 3,
+  "drawn_as": "intervals",
+  "start": "started_at",
+  "end": "started_at + took_ms",
+  "by": "task",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M",
+  "types": "started_at: datetime, ended_at: datetime, took_ms: number, task: string",
+  "converted": "started_at, ended_at, took_ms",
+  "ignored": "ended_at (another datetime)",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    },
+    {
+      "lane": "b",
+      "rows": 1,
+      "spans": 1,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: ended_at"]
+}
+--- stderr
+
+=== --end: a datetime not named like an end
+due,at
+2026-01-01T00:02,2026-01-01T00:00
+2026-01-01T00:03,2026-01-01T00:01
+--- render timeline --plan --end due
+exit: 0
+--- stdout
+{
+  "summary": "start=at, end=due, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "column",
+      "column": "due"
+    },
+    "by": [],
+    "color": null,
+    "columns": [
+      {"column":"due","kind":"datetime","converted":true,"use":"end"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225600000.0,"end":1767225720000.0}],[{"start":1767225660000.0,"end":1767225780000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --end due
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "at",
+  "end": "due",
+  "by": "",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "due: datetime, at: datetime",
+  "converted": "due, at",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 2,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --start: the only other datetime can be the end
+ended_at,seen
+2026-01-01T00:02,2026-01-01T00:00
+2026-01-01T00:03,2026-01-01T00:01
+--- render timeline --plan --start seen
+exit: 0
+--- stdout
+{
+  "summary": "start=seen, end=ended_at, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "seen",
+    "end": {
+      "kind": "column",
+      "column": "ended_at"
+    },
+    "by": [],
+    "color": null,
+    "columns": [
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"end"},
+      {"column":"seen","kind":"datetime","converted":true,"use":"start"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225600000.0,"end":1767225720000.0}],[{"start":1767225660000.0,"end":1767225780000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --start seen
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "seen",
+  "end": "ended_at",
+  "by": "",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "ended_at: datetime, seen: datetime",
+  "converted": "ended_at, seen",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 2,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --start: named like an end
+started_at,ended_at,took_ms,task
+2026-01-01T00:00,2026-01-01T00:02,60000,a
+2026-01-01T00:01,2026-01-01T00:03,60000,b
+2026-01-01T00:04,2026-01-01T00:05,60000,a
+--- render timeline --plan --start ended_at
+exit: 0
+--- stdout
+{
+  "summary": "start=ended_at, duration=took_ms, by=task, 3 rows",
+  "warnings": [],
+  "info": ["ignored: started_at"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 3,
+    "start": "ended_at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "by": ["task"],
+    "color": null,
+    "columns": [
+      {"column":"started_at","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"task","kind":"string","converted":false,"use":"by"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225720000.0,1767225960000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225720000.0,"end":1767225780000.0},{"start":1767225900000.0,"end":1767225960000.0}]]},
+      {"name":"b","rows":[[{"start":1767225780000.0,"end":1767225840000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --start ended_at
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 3,
+  "drawn_as": "intervals",
+  "start": "ended_at",
+  "end": "ended_at + took_ms",
+  "by": "task",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "started_at: datetime, ended_at: datetime, took_ms: number, task: string",
+  "converted": "started_at, ended_at, took_ms",
+  "ignored": "started_at (another datetime)",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    },
+    {
+      "lane": "b",
+      "rows": 1,
+      "spans": 1,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: started_at"]
+}
+--- stderr
+
+=== start of a change: named like a change
+created_at,last_changed,state
+2026-01-01T00:00,2026-01-01T00:02,on
+2026-01-01T00:01,2026-01-01T00:03,off
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=last_changed, color=state, 2 rows",
+  "warnings": [],
+  "info": ["ignored: created_at"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "last_changed",
+    "end": {
+      "kind": "changes"
+    },
+    "by": [],
+    "color": "state",
+    "columns": [
+      {"column":"created_at","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"last_changed","kind":"datetime","converted":true,"use":"start"},
+      {"column":"state","kind":"string","converted":false,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225720000.0,1767225780000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225720000.0,"end":1767225780000.0,"key":0},{"start":1767225780000.0,"end":1767225780000.0,"key":1,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"on","meaning":"good"},
+      {"value":"off","meaning":"off"}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "state changes",
+  "start": "last_changed",
+  "end": "the lane's next change",
+  "by": "",
+  "color": "state",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "created_at: datetime, last_changed: datetime, state: string",
+  "converted": "created_at, last_changed",
+  "ignored": "created_at (another datetime)",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 1,
+      "spans": 2,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "on",
+      "meaning": "good",
+      "spans": 1
+    },
+    {
+      "value": "off",
+      "meaning": "off",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 1,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: created_at"]
+}
+--- stderr
+
+=== start of a change: named like a start
+time,created,state
+2026-01-01T00:00,2026-01-01T00:02,on
+2026-01-01T00:01,2026-01-01T00:03,off
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=created, color=state, 2 rows",
+  "warnings": [],
+  "info": ["ignored: time"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "created",
+    "end": {
+      "kind": "changes"
+    },
+    "by": [],
+    "color": "state",
+    "columns": [
+      {"column":"time","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"created","kind":"datetime","converted":true,"use":"start"},
+      {"column":"state","kind":"string","converted":false,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225720000.0,1767225780000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225720000.0,"end":1767225780000.0,"key":0},{"start":1767225780000.0,"end":1767225780000.0,"key":1,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"on","meaning":"good"},
+      {"value":"off","meaning":"off"}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "state changes",
+  "start": "created",
+  "end": "the lane's next change",
+  "by": "",
+  "color": "state",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "time: datetime, created: datetime, state: string",
+  "converted": "time, created",
+  "ignored": "time (another datetime)",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 1,
+      "spans": 2,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "on",
+      "meaning": "good",
+      "spans": 1
+    },
+    {
+      "value": "off",
+      "meaning": "off",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 1,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: time"]
+}
+--- stderr
+
+=== start of a change: named like a time
+seen,time,state
+2026-01-01T00:00,2026-01-01T00:02,on
+2026-01-01T00:01,2026-01-01T00:03,off
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=time, color=state, 2 rows",
+  "warnings": [],
+  "info": ["ignored: seen"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "time",
+    "end": {
+      "kind": "changes"
+    },
+    "by": [],
+    "color": "state",
+    "columns": [
+      {"column":"seen","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"time","kind":"datetime","converted":true,"use":"start"},
+      {"column":"state","kind":"string","converted":false,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225720000.0,1767225780000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225720000.0,"end":1767225780000.0,"key":0},{"start":1767225780000.0,"end":1767225780000.0,"key":1,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"on","meaning":"good"},
+      {"value":"off","meaning":"off"}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "state changes",
+  "start": "time",
+  "end": "the lane's next change",
+  "by": "",
+  "color": "state",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "seen: datetime, time: datetime, state: string",
+  "converted": "seen, time",
+  "ignored": "seen (another datetime)",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 1,
+      "spans": 2,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "on",
+      "meaning": "good",
+      "spans": 1
+    },
+    {
+      "value": "off",
+      "meaning": "off",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 1,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: seen"]
+}
+--- stderr
+
+=== start of a change: the first datetime
+seen,due,state
+2026-01-01T00:00,2026-01-01T00:02,on
+2026-01-01T00:01,2026-01-01T00:03,off
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=seen, color=state, 2 rows",
+  "warnings": [],
+  "info": ["ignored: due"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "seen",
+    "end": {
+      "kind": "changes"
+    },
+    "by": [],
+    "color": "state",
+    "columns": [
+      {"column":"seen","kind":"datetime","converted":true,"use":"start"},
+      {"column":"due","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"state","kind":"string","converted":false,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225660000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225600000.0,"end":1767225660000.0,"key":0},{"start":1767225660000.0,"end":1767225660000.0,"key":1,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"on","meaning":"good"},
+      {"value":"off","meaning":"off"}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "state changes",
+  "start": "seen",
+  "end": "the lane's next change",
+  "by": "",
+  "color": "state",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "seen: datetime, due: datetime, state: string",
+  "converted": "seen, due",
+  "ignored": "due (another datetime)",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 1,
+      "spans": 2,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "on",
+      "meaning": "good",
+      "spans": 1
+    },
+    {
+      "value": "off",
+      "meaning": "off",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 1,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: due"]
+}
+--- stderr
+
+=== start with an end: named like a start, not a change
+changed,time,started,ended
+2026-01-01T00:00,2026-01-01T00:00,2026-01-01T00:01,2026-01-01T00:02
+2026-01-01T00:00,2026-01-01T00:00,2026-01-01T00:02,2026-01-01T00:03
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=started, end=ended, 2 rows",
+  "warnings": [],
+  "info": ["ignored: changed, time"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "started",
+    "end": {
+      "kind": "column",
+      "column": "ended"
+    },
+    "by": [],
+    "color": null,
+    "columns": [
+      {"column":"changed","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"time","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"started","kind":"datetime","converted":true,"use":"start"},
+      {"column":"ended","kind":"datetime","converted":true,"use":"end"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225660000.0,1767225780000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225660000.0,"end":1767225720000.0},{"start":1767225720000.0,"end":1767225780000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "started",
+  "end": "ended",
+  "by": "",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "changed: datetime, time: datetime, started: datetime, ended: datetime",
+  "converted": "changed, time, started, ended",
+  "ignored": "changed (another datetime), time (another datetime)",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: changed, time"]
+}
+--- stderr
+
+=== start with an end: named like a time
+seen,time,ended
+2026-01-01T00:00,2026-01-01T00:01,2026-01-01T00:02
+2026-01-01T00:00,2026-01-01T00:02,2026-01-01T00:03
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=time, end=ended, 2 rows",
+  "warnings": [],
+  "info": ["ignored: seen"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "time",
+    "end": {
+      "kind": "column",
+      "column": "ended"
+    },
+    "by": [],
+    "color": null,
+    "columns": [
+      {"column":"seen","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"time","kind":"datetime","converted":true,"use":"start"},
+      {"column":"ended","kind":"datetime","converted":true,"use":"end"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225660000.0,1767225780000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225660000.0,"end":1767225720000.0},{"start":1767225720000.0,"end":1767225780000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "time",
+  "end": "ended",
+  "by": "",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "seen: datetime, time: datetime, ended: datetime",
+  "converted": "seen, time, ended",
+  "ignored": "seen (another datetime)",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: seen"]
+}
+--- stderr
+
+=== start with an end: the first datetime
+changed,seen,ended
+2026-01-01T00:00,2026-01-01T00:01,2026-01-01T00:02
+2026-01-01T00:00,2026-01-01T00:02,2026-01-01T00:03
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=changed, end=ended, 2 rows",
+  "warnings": [],
+  "info": ["ignored: seen"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "changed",
+    "end": {
+      "kind": "column",
+      "column": "ended"
+    },
+    "by": [],
+    "color": null,
+    "columns": [
+      {"column":"changed","kind":"datetime","converted":true,"use":"start"},
+      {"column":"seen","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"ended","kind":"datetime","converted":true,"use":"end"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225600000.0,"end":1767225720000.0}],[{"start":1767225600000.0,"end":1767225780000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "changed",
+  "end": "ended",
+  "by": "",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "changed: datetime, seen: datetime, ended: datetime",
+  "converted": "changed, seen, ended",
+  "ignored": "seen (another datetime)",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 2,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: seen"]
+}
+--- stderr
+
+=== --by: the end, leaving only the start
+start,end,status
+2026-01-01T00:00,2026-01-01T00:02,ok
+2026-01-01T00:01,2026-01-01T00:02,failed
+--- render timeline --plan --by end
+exit: 0
+--- stdout
+{
+  "summary": "start=start, by=end, color=status, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "changes"
+    },
+    "by": ["end"],
+    "color": "status",
+    "columns": [
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end","kind":"datetime","converted":true,"use":"by"},
+      {"column":"status","kind":"string","converted":false,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225660000.0],
+    "lanes": [
+      {"name":"2026-01-01T00:02","rows":[[{"start":1767225600000.0,"end":1767225660000.0,"key":0},{"start":1767225660000.0,"end":1767225660000.0,"key":1,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"ok","meaning":"good"},
+      {"value":"failed","meaning":"bad"}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --by end
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "state changes",
+  "start": "start",
+  "end": "the lane's next change",
+  "by": "end",
+  "color": "status",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "start: datetime, end: datetime, status: string",
+  "converted": "start, end",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": "2026-01-01T00:02",
+      "rows": 1,
+      "spans": 2,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "ok",
+      "meaning": "good",
+      "spans": 1
+    },
+    {
+      "value": "failed",
+      "meaning": "bad",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 1,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --by: the start, leaving only the end
+start,end,status
+2026-01-01T00:00,2026-01-01T00:02,ok
+2026-01-01T00:01,2026-01-01T00:02,failed
+--- render timeline --plan --by start
+exit: 0
+--- stdout
+{
+  "summary": "start=end, by=start, color=status, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "end",
+    "end": {
+      "kind": "changes"
+    },
+    "by": ["start"],
+    "color": "status",
+    "columns": [
+      {"column":"start","kind":"datetime","converted":true,"use":"by"},
+      {"column":"end","kind":"datetime","converted":true,"use":"start"},
+      {"column":"status","kind":"string","converted":false,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225720000.0,1767225720000.0],
+    "lanes": [
+      {"name":"2026-01-01T00:00","rows":[[{"start":1767225720000.0,"end":1767225720000.0,"key":1,"open":true}]]},
+      {"name":"2026-01-01T00:01","rows":[[{"start":1767225720000.0,"end":1767225720000.0,"key":0,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"failed","meaning":"bad"},
+      {"value":"ok","meaning":"good"}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --by start
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "state changes",
+  "start": "end",
+  "end": "the lane's next change",
+  "by": "start",
+  "color": "status",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "start: datetime, end: datetime, status: string",
+  "converted": "start, end",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": "2026-01-01T00:00",
+      "rows": 1,
+      "spans": 1,
+      "open": 1
+    },
+    {
+      "lane": "2026-01-01T00:01",
+      "rows": 1,
+      "spans": 1,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "failed",
+      "meaning": "bad",
+      "spans": 1
+    },
+    {
+      "value": "ok",
+      "meaning": "good",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 2,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== color: text named like a state, though no value repeats
+at,device,state
+2026-01-01T00:00,a,on
+2026-01-01T00:01,a,off
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, by=device, color=state, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "changes"
+    },
+    "by": ["device"],
+    "color": "state",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"device","kind":"string","converted":false,"use":"by"},
+      {"column":"state","kind":"string","converted":false,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225660000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225600000.0,"end":1767225660000.0,"key":0},{"start":1767225660000.0,"end":1767225660000.0,"key":1,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"on","meaning":"good"},
+      {"value":"off","meaning":"off"}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "state changes",
+  "start": "at",
+  "end": "the lane's next change",
+  "by": "device",
+  "color": "state",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, device: string, state: string",
+  "converted": "at",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 1,
+      "spans": 2,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "on",
+      "meaning": "good",
+      "spans": 1
+    },
+    {
+      "value": "off",
+      "meaning": "off",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 1,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== color: a number named like a state
+at,took_ms,task,status
+2026-01-01T00:00,60000,a,200
+2026-01-01T00:01,60000,a,500
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=took_ms, by=task, color=status, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "by": ["task"],
+    "color": "status",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"task","kind":"string","converted":false,"use":"by"},
+      {"column":"status","kind":"number","converted":true,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225720000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225600000.0,"end":1767225660000.0,"key":0},{"start":1767225660000.0,"end":1767225720000.0,"key":1}]]}
+    ],
+    "keys": [
+      {"value":"200","meaning":{"palette":0}},
+      {"value":"500","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "at",
+  "end": "at + took_ms",
+  "by": "task",
+  "color": "status",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, took_ms: number, task: string, status: number",
+  "converted": "at, took_ms, status",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [
+    {
+      "value": "200",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "500",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== color: a bool named like a state
+at,task,state
+2026-01-01T00:00,a,true
+2026-01-01T00:01,a,false
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, by=task, color=state, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "changes"
+    },
+    "by": ["task"],
+    "color": "state",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"task","kind":"string","converted":false,"use":"by"},
+      {"column":"state","kind":"bool","converted":true,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225660000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225600000.0,"end":1767225660000.0,"key":0},{"start":1767225660000.0,"end":1767225660000.0,"key":1,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"true","meaning":{"palette":0}},
+      {"value":"false","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "state changes",
+  "start": "at",
+  "end": "the lane's next change",
+  "by": "task",
+  "color": "state",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, task: string, state: bool",
+  "converted": "at, state",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 1,
+      "spans": 2,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "true",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "false",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 1,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== color: not an ID named like a state
+at,took_ms,task,status_id
+2026-01-01T00:00,60000,a,1
+2026-01-01T00:01,60000,a,2
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=took_ms, by=task, 2 rows",
+  "warnings": [],
+  "info": ["ignored: status_id"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "by": ["task"],
+    "color": null,
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"task","kind":"string","converted":false,"use":"by"},
+      {"column":"status_id","kind":"number","converted":true,"use":{"ignored":"named like an ID"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225720000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225600000.0,"end":1767225660000.0},{"start":1767225660000.0,"end":1767225720000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "at",
+  "end": "at + took_ms",
+  "by": "task",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, took_ms: number, task: string, status_id: number",
+  "converted": "at, took_ms, status_id",
+  "ignored": "status_id (named like an ID)",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: status_id"]
+}
+--- stderr
+
+=== color: text named like a state's ID, as a last resort
+at,took_ms,task,status_id
+2026-01-01T00:00,60000,a,x
+2026-01-01T00:01,60000,a,y
+2026-01-01T00:02,60000,a,x
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=took_ms, by=task, color=status_id, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 3,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "by": ["task"],
+    "color": "status_id",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"task","kind":"string","converted":false,"use":"by"},
+      {"column":"status_id","kind":"string","converted":false,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225600000.0,"end":1767225660000.0,"key":0},{"start":1767225660000.0,"end":1767225720000.0,"key":1},{"start":1767225720000.0,"end":1767225780000.0,"key":0}]]}
+    ],
+    "keys": [
+      {"value":"x","meaning":{"palette":0}},
+      {"value":"y","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 3,
+  "drawn_as": "intervals",
+  "start": "at",
+  "end": "at + took_ms",
+  "by": "task",
+  "color": "status_id",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, took_ms: number, task: string, status_id: string",
+  "converted": "at, took_ms",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 1,
+      "spans": 3,
+      "open": 0
+    }
+  ],
+  "colors": [
+    {
+      "value": "x",
+      "meaning": "palette",
+      "spans": 2
+    },
+    {
+      "value": "y",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== color: the only text
+at,mode
+2026-01-01T00:00,x
+2026-01-01T00:01,y
+2026-01-01T00:02,x
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, color=mode, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 3,
+    "start": "at",
+    "end": {
+      "kind": "changes"
+    },
+    "by": [],
+    "color": "mode",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"mode","kind":"string","converted":false,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225720000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225600000.0,"end":1767225660000.0,"key":0},{"start":1767225660000.0,"end":1767225720000.0,"key":1},{"start":1767225720000.0,"end":1767225720000.0,"key":0,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"x","meaning":{"palette":0}},
+      {"value":"y","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 3,
+  "drawn_as": "state changes",
+  "start": "at",
+  "end": "the lane's next change",
+  "by": "",
+  "color": "mode",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, mode: string",
+  "converted": "at",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 1,
+      "spans": 3,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "x",
+      "meaning": "palette",
+      "spans": 2
+    },
+    {
+      "value": "y",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 1,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== color: the only bool
+at,up
+2026-01-01T00:00,true
+2026-01-01T00:01,false
+2026-01-01T00:02,true
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, color=up, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 3,
+    "start": "at",
+    "end": {
+      "kind": "changes"
+    },
+    "by": [],
+    "color": "up",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"up","kind":"bool","converted":true,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225720000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225600000.0,"end":1767225660000.0,"key":1},{"start":1767225660000.0,"end":1767225720000.0,"key":0},{"start":1767225720000.0,"end":1767225720000.0,"key":1,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"false","meaning":{"palette":0}},
+      {"value":"true","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 3,
+  "drawn_as": "state changes",
+  "start": "at",
+  "end": "the lane's next change",
+  "by": "",
+  "color": "up",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, up: bool",
+  "converted": "at, up",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 1,
+      "spans": 3,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "false",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "true",
+      "meaning": "palette",
+      "spans": 2
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 1,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== color: a bool, as the only text is the lane of an interval
+at,took_ms,up,task
+2026-01-01T00:00,60000,true,a
+2026-01-01T00:01,60000,false,a
+2026-01-01T00:02,60000,true,b
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=took_ms, by=task, color=up, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 3,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "by": ["task"],
+    "color": "up",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"up","kind":"bool","converted":true,"use":"color"},
+      {"column":"task","kind":"string","converted":false,"use":"by"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225600000.0,"end":1767225660000.0,"key":0},{"start":1767225660000.0,"end":1767225720000.0,"key":1}]]},
+      {"name":"b","rows":[[{"start":1767225720000.0,"end":1767225780000.0,"key":0}]]}
+    ],
+    "keys": [
+      {"value":"true","meaning":{"palette":0}},
+      {"value":"false","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 3,
+  "drawn_as": "intervals",
+  "start": "at",
+  "end": "at + took_ms",
+  "by": "task",
+  "color": "up",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, took_ms: number, up: bool, task: string",
+  "converted": "at, took_ms, up",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    },
+    {
+      "lane": "b",
+      "rows": 1,
+      "spans": 1,
+      "open": 0
+    }
+  ],
+  "colors": [
+    {
+      "value": "true",
+      "meaning": "palette",
+      "spans": 2
+    },
+    {
+      "value": "false",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== color: text that splits the lanes, before a bool
+at,up,device,mode
+2026-01-01T00:00,true,a,x
+2026-01-01T00:01,false,b,x
+2026-01-01T00:02,true,a,y
+2026-01-01T00:03,true,b,x
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, by=device, color=mode, 4 rows",
+  "warnings": [],
+  "info": ["ignored: up"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 4,
+    "start": "at",
+    "end": {
+      "kind": "changes"
+    },
+    "by": ["device"],
+    "color": "mode",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"up","kind":"bool","converted":true,"use":{"ignored":"not needed"}},
+      {"column":"device","kind":"string","converted":false,"use":"by"},
+      {"column":"mode","kind":"string","converted":false,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225600000.0,"end":1767225720000.0,"key":0},{"start":1767225720000.0,"end":1767225780000.0,"key":1,"open":true}]]},
+      {"name":"b","rows":[[{"start":1767225660000.0,"end":1767225780000.0,"key":0,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"x","meaning":{"palette":0}},
+      {"value":"y","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 4,
+  "drawn_as": "state changes",
+  "start": "at",
+  "end": "the lane's next change",
+  "by": "device",
+  "color": "mode",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, up: bool, device: string, mode: string",
+  "converted": "at, up",
+  "ignored": "up (not needed)",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 1,
+      "spans": 2,
+      "open": 1
+    },
+    {
+      "lane": "b",
+      "rows": 1,
+      "spans": 1,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "x",
+      "meaning": "palette",
+      "spans": 2
+    },
+    {
+      "value": "y",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 2,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: up"]
+}
+--- stderr
+
+=== color: a bool, as other text doesn't split the lanes
+at,device,room,up
+2026-01-01T00:00,a,x,true
+2026-01-01T00:01,b,y,false
+2026-01-01T00:02,a,x,false
+2026-01-01T00:03,b,y,true
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, by=device, color=up, 4 rows",
+  "warnings": [],
+  "info": ["ignored: room"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 4,
+    "start": "at",
+    "end": {
+      "kind": "changes"
+    },
+    "by": ["device"],
+    "color": "up",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"device","kind":"string","converted":false,"use":"by"},
+      {"column":"room","kind":"string","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"up","kind":"bool","converted":true,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225600000.0,"end":1767225720000.0,"key":1},{"start":1767225720000.0,"end":1767225780000.0,"key":0,"open":true}]]},
+      {"name":"b","rows":[[{"start":1767225660000.0,"end":1767225780000.0,"key":0},{"start":1767225780000.0,"end":1767225780000.0,"key":1,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"false","meaning":{"palette":0}},
+      {"value":"true","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 4,
+  "drawn_as": "state changes",
+  "start": "at",
+  "end": "the lane's next change",
+  "by": "device",
+  "color": "up",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, device: string, room: string, up: bool",
+  "converted": "at, up",
+  "ignored": "room (not needed)",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 1,
+      "spans": 2,
+      "open": 1
+    },
+    {
+      "lane": "b",
+      "rows": 1,
+      "spans": 2,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "false",
+      "meaning": "palette",
+      "spans": 2
+    },
+    {
+      "value": "true",
+      "meaning": "palette",
+      "spans": 2
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 2,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: room"]
+}
+--- stderr
+
+=== color: other text, as text named like a state's ID isn't preferred
+at,device,status_id
+2026-01-01,a,x
+2026-01-02,a,y
+2026-01-03,b,x
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, color=device, 3 rows",
+  "warnings": [],
+  "info": ["ignored: status_id"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 3,
+    "start": "at",
+    "end": {
+      "kind": "changes"
+    },
+    "by": [],
+    "color": "device",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"device","kind":"string","converted":false,"use":"color"},
+      {"column":"status_id","kind":"string","converted":false,"use":{"ignored":"not needed"}}
+    ],
+    "zone": null,
+    "format": "%b %d",
+    "domain": [1767225600000.0,1767398400000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225600000.0,"end":1767398400000.0,"key":0},{"start":1767398400000.0,"end":1767398400000.0,"key":1,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"a","meaning":{"palette":0}},
+      {"value":"b","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 3,
+  "drawn_as": "state changes",
+  "start": "at",
+  "end": "the lane's next change",
+  "by": "",
+  "color": "device",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "types": "at: datetime, device: string, status_id: string",
+  "converted": "at",
+  "ignored": "status_id (not needed)",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 1,
+      "spans": 2,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "a",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "b",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 1,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: status_id"]
+}
+--- stderr
+
+=== --by: the other text, leaving the state's ID for the color
+at,device,status_id
+2026-01-01,a,x
+2026-01-02,a,y
+2026-01-03,b,x
+--- render timeline --plan --by device
+exit: 0
+--- stdout
+{
+  "summary": "start=at, by=device, color=status_id, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 3,
+    "start": "at",
+    "end": {
+      "kind": "changes"
+    },
+    "by": ["device"],
+    "color": "status_id",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"device","kind":"string","converted":false,"use":"by"},
+      {"column":"status_id","kind":"string","converted":false,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%b %d",
+    "domain": [1767225600000.0,1767398400000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225600000.0,"end":1767312000000.0,"key":0},{"start":1767312000000.0,"end":1767398400000.0,"key":1,"open":true}]]},
+      {"name":"b","rows":[[{"start":1767398400000.0,"end":1767398400000.0,"key":0,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"x","meaning":{"palette":0}},
+      {"value":"y","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --by device
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 3,
+  "drawn_as": "state changes",
+  "start": "at",
+  "end": "the lane's next change",
+  "by": "device",
+  "color": "status_id",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "types": "at: datetime, device: string, status_id: string",
+  "converted": "at",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 1,
+      "spans": 2,
+      "open": 1
+    },
+    {
+      "lane": "b",
+      "rows": 1,
+      "spans": 1,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "x",
+      "meaning": "palette",
+      "spans": 2
+    },
+    {
+      "value": "y",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 2,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== color: none for changes, as the bool doesn't repeat
+at,mode,up
+2026-01-01,x,true
+2026-01-02,x,false
+2026-01-03,x,
+2026-01-04,x,
+--- render timeline --plan
+exit: 1
+--- stdout
+--- stderr
+render timeline: nothing to draw: no column of states; use --color, or --end or --duration for intervals
+help: columns: at (datetime), mode (string), up (bool)
+
+--- render timeline --explain
+exit: 1
+--- stdout
+--- stderr
+render timeline: nothing to draw: no column of states; use --color, or --end or --duration for intervals
+help: columns: at (datetime), mode (string), up (bool)
+
+=== color: none for changes, as nothing repeats
+at,mode,n
+2026-01-01T00:00,x,1
+2026-01-01T00:01,y,2
+--- render timeline --plan
+exit: 1
+--- stdout
+--- stderr
+render timeline: nothing to draw: no column of states; use --color, or --end or --duration for intervals
+help: columns: at (datetime), mode (string), n (number)
+
+--- render timeline --explain
+exit: 1
+--- stdout
+--- stderr
+render timeline: nothing to draw: no column of states; use --color, or --end or --duration for intervals
+help: columns: at (datetime), mode (string), n (number)
+
+=== color: none for intervals
+started_at,ended_at,took_ms,task
+2026-01-01T00:00,2026-01-01T00:02,60000,a
+2026-01-01T00:01,2026-01-01T00:03,60000,b
+2026-01-01T00:04,2026-01-01T00:05,60000,a
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=started_at, end=ended_at, by=task, 3 rows",
+  "warnings": [],
+  "info": ["ignored: took_ms"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 3,
+    "start": "started_at",
+    "end": {
+      "kind": "column",
+      "column": "ended_at"
+    },
+    "by": ["task"],
+    "color": null,
+    "columns": [
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"end"},
+      {"column":"took_ms","kind":"number","converted":true,"use":{"ignored":"not needed"}},
+      {"column":"task","kind":"string","converted":false,"use":"by"}
+    ],
+    "zone": null,
+    "format": "%H:%M",
+    "domain": [1767225600000.0,1767225900000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225600000.0,"end":1767225720000.0},{"start":1767225840000.0,"end":1767225900000.0}]]},
+      {"name":"b","rows":[[{"start":1767225660000.0,"end":1767225780000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 3,
+  "drawn_as": "intervals",
+  "start": "started_at",
+  "end": "ended_at",
+  "by": "task",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M",
+  "types": "started_at: datetime, ended_at: datetime, took_ms: number, task: string",
+  "converted": "started_at, ended_at, took_ms",
+  "ignored": "took_ms (not needed)",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    },
+    {
+      "lane": "b",
+      "rows": 1,
+      "spans": 1,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: took_ms"]
+}
+--- stderr
+
+=== by: text with more than one value, before an earlier one
+at,took_ms,env,task
+2026-01-01T00:00,60000,prod,a
+2026-01-01T00:01,60000,prod,b
+2026-01-01T00:02,60000,prod,a
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=took_ms, by=task, 3 rows",
+  "warnings": [],
+  "info": ["ignored: env"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 3,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "by": ["task"],
+    "color": null,
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"env","kind":"string","converted":false,"use":{"ignored":"one value"}},
+      {"column":"task","kind":"string","converted":false,"use":"by"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225600000.0,"end":1767225660000.0},{"start":1767225720000.0,"end":1767225780000.0}]]},
+      {"name":"b","rows":[[{"start":1767225660000.0,"end":1767225720000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 3,
+  "drawn_as": "intervals",
+  "start": "at",
+  "end": "at + took_ms",
+  "by": "task",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, took_ms: number, env: string, task: string",
+  "converted": "at, took_ms",
+  "ignored": "env (one value)",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    },
+    {
+      "lane": "b",
+      "rows": 1,
+      "spans": 1,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: env"]
+}
+--- stderr
+
+=== by: text with one value, when there's no other
+at,took_ms,env
+2026-01-01T00:00,60000,prod
+2026-01-01T00:01,60000,prod
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=took_ms, by=env, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "by": ["env"],
+    "color": null,
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"env","kind":"string","converted":false,"use":"by"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225720000.0],
+    "lanes": [
+      {"name":"prod","rows":[[{"start":1767225600000.0,"end":1767225660000.0},{"start":1767225660000.0,"end":1767225720000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "at",
+  "end": "at + took_ms",
+  "by": "env",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, took_ms: number, env: string",
+  "converted": "at, took_ms",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": "prod",
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== by: none, as no value repeats
+at,took_ms,task
+2026-01-01T00:00,60000,a
+2026-01-01T00:01,60000,b
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=took_ms, 2 rows",
+  "warnings": [],
+  "info": ["ignored: task"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "by": [],
+    "color": null,
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"task","kind":"string","converted":false,"use":{"ignored":"unique labels"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225720000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225600000.0,"end":1767225660000.0},{"start":1767225660000.0,"end":1767225720000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "at",
+  "end": "at + took_ms",
+  "by": "",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, took_ms: number, task: string",
+  "converted": "at, took_ms",
+  "ignored": "task (unique labels)",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: task"]
+}
+--- stderr
+
+=== by: none, as all the text is named like a state
+at,took_ms,result,status
+2026-01-01T00:00,60000,x,ok
+2026-01-01T00:01,60000,y,ok
+2026-01-01T00:02,60000,x,ok
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=took_ms, color=result, 3 rows",
+  "warnings": [],
+  "info": ["ignored: status"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 3,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "by": [],
+    "color": "result",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"result","kind":"string","converted":false,"use":"color"},
+      {"column":"status","kind":"string","converted":false,"use":{"ignored":"one value"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225600000.0,"end":1767225660000.0,"key":0},{"start":1767225660000.0,"end":1767225720000.0,"key":1},{"start":1767225720000.0,"end":1767225780000.0,"key":0}]]}
+    ],
+    "keys": [
+      {"value":"x","meaning":{"palette":0}},
+      {"value":"y","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 3,
+  "drawn_as": "intervals",
+  "start": "at",
+  "end": "at + took_ms",
+  "by": "",
+  "color": "result",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, took_ms: number, result: string, status: string",
+  "converted": "at, took_ms",
+  "ignored": "status (one value)",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 1,
+      "spans": 3,
+      "open": 0
+    }
+  ],
+  "colors": [
+    {
+      "value": "x",
+      "meaning": "palette",
+      "spans": 2
+    },
+    {
+      "value": "y",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: status"]
+}
+--- stderr
+
+=== --by: the state, so another label is the color
+at,device,state
+2026-01-01T00:00,a,on
+2026-01-01T00:01,b,on
+2026-01-01T00:02,a,off
+2026-01-01T00:03,b,on
+--- render timeline --plan --by state
+exit: 0
+--- stdout
+{
+  "summary": "start=at, by=state, color=device, 4 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 4,
+    "start": "at",
+    "end": {
+      "kind": "changes"
+    },
+    "by": ["state"],
+    "color": "device",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"device","kind":"string","converted":false,"use":"color"},
+      {"column":"state","kind":"string","converted":false,"use":"by"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "lanes": [
+      {"name":"off","rows":[[{"start":1767225720000.0,"end":1767225780000.0,"key":0,"open":true}]]},
+      {"name":"on","rows":[[{"start":1767225600000.0,"end":1767225660000.0,"key":0},{"start":1767225660000.0,"end":1767225780000.0,"key":1,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"a","meaning":{"palette":0}},
+      {"value":"b","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --by state
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 4,
+  "drawn_as": "state changes",
+  "start": "at",
+  "end": "the lane's next change",
+  "by": "state",
+  "color": "device",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, device: string, state: string",
+  "converted": "at",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": "off",
+      "rows": 1,
+      "spans": 1,
+      "open": 1
+    },
+    {
+      "lane": "on",
+      "rows": 1,
+      "spans": 2,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "a",
+      "meaning": "palette",
+      "spans": 2
+    },
+    {
+      "value": "b",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 2,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --by: two columns
+at,took_ms,device,mode
+2026-01-01T00:00,60000,a,x
+2026-01-01T00:01,60000,a,y
+--- render timeline --plan --by device --by mode --duration took_ms
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=took_ms, by=device · mode, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "by": ["device","mode"],
+    "color": null,
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"device","kind":"string","converted":false,"use":"by"},
+      {"column":"mode","kind":"string","converted":false,"use":"by"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225720000.0],
+    "lanes": [
+      {"name":"a · x","rows":[[{"start":1767225600000.0,"end":1767225660000.0}]]},
+      {"name":"a · y","rows":[[{"start":1767225660000.0,"end":1767225720000.0}]]}
+    ],
+    "keys": [],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --by device --by mode --duration took_ms
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 2,
+  "drawn_as": "intervals",
+  "start": "at",
+  "end": "at + took_ms",
+  "by": "device, mode",
+  "color": "",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, took_ms: number, device: string, mode: string",
+  "converted": "at, took_ms",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": "a · x",
+      "rows": 1,
+      "spans": 1,
+      "open": 0
+    },
+    {
+      "lane": "a · y",
+      "rows": 1,
+      "spans": 1,
+      "open": 0
+    }
+  ],
+  "colors": [],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --by: two columns, and a color that splits their lanes
+at,a,b,c,d
+2026-01-01,x,u,m,p
+2026-01-02,x,v,m,p
+2026-01-03,y,v,n,p
+2026-01-04,y,v,n,q
+--- render timeline --plan --by b,a
+exit: 0
+--- stdout
+{
+  "summary": "start=at, by=b · a, color=d, 4 rows",
+  "warnings": [],
+  "info": ["ignored: c"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 4,
+    "start": "at",
+    "end": {
+      "kind": "changes"
+    },
+    "by": ["b","a"],
+    "color": "d",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"a","kind":"string","converted":false,"use":"by"},
+      {"column":"b","kind":"string","converted":false,"use":"by"},
+      {"column":"c","kind":"string","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"d","kind":"string","converted":false,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%b %d",
+    "domain": [1767225600000.0,1767484800000.0],
+    "lanes": [
+      {"name":"u · x","rows":[[{"start":1767225600000.0,"end":1767484800000.0,"key":0,"open":true}]]},
+      {"name":"v · x","rows":[[{"start":1767312000000.0,"end":1767484800000.0,"key":0,"open":true}]]},
+      {"name":"v · y","rows":[[{"start":1767398400000.0,"end":1767484800000.0,"key":0},{"start":1767484800000.0,"end":1767484800000.0,"key":1,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"p","meaning":{"palette":0}},
+      {"value":"q","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --by b,a
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 4,
+  "drawn_as": "state changes",
+  "start": "at",
+  "end": "the lane's next change",
+  "by": "b, a",
+  "color": "d",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "types": "at: datetime, a: string, b: string, c: string, d: string",
+  "converted": "at",
+  "ignored": "c (not needed)",
+  "lanes": [
+    {
+      "lane": "u · x",
+      "rows": 1,
+      "spans": 1,
+      "open": 1
+    },
+    {
+      "lane": "v · x",
+      "rows": 1,
+      "spans": 1,
+      "open": 1
+    },
+    {
+      "lane": "v · y",
+      "rows": 1,
+      "spans": 2,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "p",
+      "meaning": "palette",
+      "spans": 3
+    },
+    {
+      "value": "q",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 3,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: c"]
+}
+--- stderr
+
+=== --by: one label, leaving the other for the color
+at,device,mode
+2026-01-01T00:00,a,x
+2026-01-01T00:01,b,x
+2026-01-01T00:02,a,y
+2026-01-01T00:03,b,x
+--- render timeline --plan --by mode
+exit: 0
+--- stdout
+{
+  "summary": "start=at, by=mode, color=device, 4 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 4,
+    "start": "at",
+    "end": {
+      "kind": "changes"
+    },
+    "by": ["mode"],
+    "color": "device",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"device","kind":"string","converted":false,"use":"color"},
+      {"column":"mode","kind":"string","converted":false,"use":"by"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "lanes": [
+      {"name":"x","rows":[[{"start":1767225600000.0,"end":1767225660000.0,"key":0},{"start":1767225660000.0,"end":1767225780000.0,"key":1,"open":true}]]},
+      {"name":"y","rows":[[{"start":1767225720000.0,"end":1767225780000.0,"key":0,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"a","meaning":{"palette":0}},
+      {"value":"b","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --by mode
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 4,
+  "drawn_as": "state changes",
+  "start": "at",
+  "end": "the lane's next change",
+  "by": "mode",
+  "color": "device",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, device: string, mode: string",
+  "converted": "at",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": "x",
+      "rows": 1,
+      "spans": 2,
+      "open": 1
+    },
+    {
+      "lane": "y",
+      "rows": 1,
+      "spans": 1,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "a",
+      "meaning": "palette",
+      "spans": 2
+    },
+    {
+      "value": "b",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 2,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --color: a label, leaving the state unused
+at,device,state
+2026-01-01T00:00,a,on
+2026-01-01T00:01,b,on
+2026-01-01T00:02,a,off
+2026-01-01T00:03,b,on
+--- render timeline --plan --color device
+exit: 0
+--- stdout
+{
+  "summary": "start=at, color=device, 4 rows",
+  "warnings": [],
+  "info": ["ignored: state"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 4,
+    "start": "at",
+    "end": {
+      "kind": "changes"
+    },
+    "by": [],
+    "color": "device",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"device","kind":"string","converted":false,"use":"color"},
+      {"column":"state","kind":"string","converted":false,"use":{"ignored":"not needed"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "lanes": [
+      {"name":null,"rows":[[{"start":1767225600000.0,"end":1767225660000.0,"key":0},{"start":1767225660000.0,"end":1767225720000.0,"key":1},{"start":1767225720000.0,"end":1767225780000.0,"key":0},{"start":1767225780000.0,"end":1767225780000.0,"key":1,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"a","meaning":{"palette":0}},
+      {"value":"b","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --color device
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 4,
+  "drawn_as": "state changes",
+  "start": "at",
+  "end": "the lane's next change",
+  "by": "",
+  "color": "device",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, device: string, state: string",
+  "converted": "at",
+  "ignored": "state (not needed)",
+  "lanes": [
+    {
+      "lane": null,
+      "rows": 1,
+      "spans": 4,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "a",
+      "meaning": "palette",
+      "spans": 2
+    },
+    {
+      "value": "b",
+      "meaning": "palette",
+      "spans": 2
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 1,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: state"]
+}
+--- stderr
+
+=== --color: a label, leaving the other for the lanes
+at,device,mode
+2026-01-01T00:00,a,x
+2026-01-01T00:01,b,x
+2026-01-01T00:02,a,y
+2026-01-01T00:03,b,x
+--- render timeline --plan --color device
+exit: 0
+--- stdout
+{
+  "summary": "start=at, by=mode, color=device, 4 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 4,
+    "start": "at",
+    "end": {
+      "kind": "changes"
+    },
+    "by": ["mode"],
+    "color": "device",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"device","kind":"string","converted":false,"use":"color"},
+      {"column":"mode","kind":"string","converted":false,"use":"by"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "lanes": [
+      {"name":"x","rows":[[{"start":1767225600000.0,"end":1767225660000.0,"key":0},{"start":1767225660000.0,"end":1767225780000.0,"key":1,"open":true}]]},
+      {"name":"y","rows":[[{"start":1767225720000.0,"end":1767225780000.0,"key":0,"open":true}]]}
+    ],
+    "keys": [
+      {"value":"a","meaning":{"palette":0}},
+      {"value":"b","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --color device
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 4,
+  "drawn_as": "state changes",
+  "start": "at",
+  "end": "the lane's next change",
+  "by": "mode",
+  "color": "device",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, device: string, mode: string",
+  "converted": "at",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": "x",
+      "rows": 1,
+      "spans": 2,
+      "open": 1
+    },
+    {
+      "lane": "y",
+      "rows": 1,
+      "spans": 1,
+      "open": 1
+    }
+  ],
+  "colors": [
+    {
+      "value": "a",
+      "meaning": "palette",
+      "spans": 2
+    },
+    {
+      "value": "b",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 2,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --color: a number with a unit
+started_at,ended_at,took_ms,task
+2026-01-01T00:00,2026-01-01T00:02,60000,a
+2026-01-01T00:01,2026-01-01T00:03,60000,b
+2026-01-01T00:04,2026-01-01T00:05,60000,a
+--- render timeline --plan --color took_ms --end ended_at
+exit: 0
+--- stdout
+{
+  "summary": "start=started_at, end=ended_at, by=task, color=took_ms, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "timeline",
+    "rows": 3,
+    "start": "started_at",
+    "end": {
+      "kind": "column",
+      "column": "ended_at"
+    },
+    "by": ["task"],
+    "color": "took_ms",
+    "columns": [
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"end"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"color"},
+      {"column":"task","kind":"string","converted":false,"use":"by"}
+    ],
+    "zone": null,
+    "format": "%H:%M",
+    "domain": [1767225600000.0,1767225900000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225600000.0,"end":1767225720000.0,"key":0},{"start":1767225840000.0,"end":1767225900000.0,"key":0}]]},
+      {"name":"b","rows":[[{"start":1767225660000.0,"end":1767225780000.0,"key":0}]]}
+    ],
+    "keys": [
+      {"value":"60000","meaning":{"palette":0}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --color took_ms --end ended_at
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 3,
+  "drawn_as": "intervals",
+  "start": "started_at",
+  "end": "ended_at",
+  "by": "task",
+  "color": "took_ms",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M",
+  "types": "started_at: datetime, ended_at: datetime, took_ms: number, task: string",
+  "converted": "started_at, ended_at, took_ms",
+  "ignored": "",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    },
+    {
+      "lane": "b",
+      "rows": 1,
+      "spans": 1,
+      "open": 0
+    }
+  ],
+  "colors": [
+    {
+      "value": "60000",
+      "meaning": "palette",
+      "spans": 3
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== columns ignored for their kind or name
+[{"at": "2026-01-01T00:00", "took_ms": 60000, "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "host": "h1", "env": "prod", "task": "a", "mode": "x", "n": 5},
+ {"at": "2026-01-01T00:01", "took_ms": 60000, "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "host": "h2", "env": "prod", "task": "b", "mode": "x", "n": 5},
+ {"at": "2026-01-01T00:02", "took_ms": 60000, "tags": ["b"], "code": "x", "note": null, "run_id": 3, "due": "2026-02-01", "up": false, "host": "h3", "env": "prod", "task": "a", "mode": "y", "n": 6}]
+--- render timeline --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=took_ms, by=task, color=mode, 3 rows",
+  "warnings": [],
+  "info": ["ignored: tags, code, note, run_id, due, up, host, env, n"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 3,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "by": ["task"],
+    "color": "mode",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":false,"use":"duration"},
+      {"column":"tags","kind":"nested","converted":false,"use":{"ignored":"nested"}},
+      {"column":"code","kind":"mixed","converted":false,"use":{"ignored":"mixed"}},
+      {"column":"note","kind":"empty","converted":false,"use":{"ignored":"empty"}},
+      {"column":"run_id","kind":"number","converted":false,"use":{"ignored":"named like an ID"}},
+      {"column":"due","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"up","kind":"bool","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"host","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"env","kind":"string","converted":false,"use":{"ignored":"one value"}},
+      {"column":"task","kind":"string","converted":false,"use":"by"},
+      {"column":"mode","kind":"string","converted":false,"use":"color"},
+      {"column":"n","kind":"number","converted":false,"use":{"ignored":"not needed"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "lanes": [
+      {"name":"a","rows":[[{"start":1767225600000.0,"end":1767225660000.0,"key":0},{"start":1767225720000.0,"end":1767225780000.0,"key":1}]]},
+      {"name":"b","rows":[[{"start":1767225660000.0,"end":1767225720000.0,"key":0}]]}
+    ],
+    "keys": [
+      {"value":"x","meaning":{"palette":0}},
+      {"value":"y","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 3,
+  "drawn_as": "intervals",
+  "start": "at",
+  "end": "at + took_ms",
+  "by": "task",
+  "color": "mode",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, took_ms: number, tags: nested, code: mixed, note: empty, run_id: number, due: datetime, up: bool, host: string, env: string, task: string, mode: string, n: number",
+  "converted": "at, due",
+  "ignored": "tags (nested), code (mixed), note (empty), run_id (named like an ID), due (another datetime), up (not needed), host (unique labels), env (one value), n (not needed)",
+  "lanes": [
+    {
+      "lane": "a",
+      "rows": 1,
+      "spans": 2,
+      "open": 0
+    },
+    {
+      "lane": "b",
+      "rows": 1,
+      "spans": 1,
+      "open": 0
+    }
+  ],
+  "colors": [
+    {
+      "value": "x",
+      "meaning": "palette",
+      "spans": 2
+    },
+    {
+      "value": "y",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: tags, code, note, run_id, due, up, host, env, n"]
+}
+--- stderr
+
+=== columns ignored with every flag given
+[{"at": "2026-01-01T00:00", "took_ms": 60000, "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "host": "h1", "env": "prod", "task": "a", "mode": "x", "n": 5},
+ {"at": "2026-01-01T00:01", "took_ms": 60000, "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "host": "h2", "env": "prod", "task": "b", "mode": "x", "n": 5},
+ {"at": "2026-01-01T00:02", "took_ms": 60000, "tags": ["b"], "code": "x", "note": null, "run_id": 3, "due": "2026-02-01", "up": false, "host": "h3", "env": "prod", "task": "a", "mode": "y", "n": 6}]
+--- render timeline --plan --start at --duration took_ms --by note --color code
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=took_ms, by=note, color=code, 3 rows",
+  "warnings": [],
+  "info": ["ignored: tags, run_id, due, up, host, env, task, mode, n"],
+  "plan": {
+    "chart": "timeline",
+    "rows": 3,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "by": ["note"],
+    "color": "code",
+    "columns": [
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":false,"use":"duration"},
+      {"column":"tags","kind":"nested","converted":false,"use":{"ignored":"nested"}},
+      {"column":"code","kind":"mixed","converted":false,"use":"color"},
+      {"column":"note","kind":"empty","converted":false,"use":"by"},
+      {"column":"run_id","kind":"number","converted":false,"use":{"ignored":"named like an ID"}},
+      {"column":"due","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"up","kind":"bool","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"host","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"env","kind":"string","converted":false,"use":{"ignored":"one value"}},
+      {"column":"task","kind":"string","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"mode","kind":"string","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"n","kind":"number","converted":false,"use":{"ignored":"not needed"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "lanes": [
+      {"name":"(none)","rows":[[{"start":1767225600000.0,"end":1767225660000.0,"key":1},{"start":1767225660000.0,"end":1767225720000.0,"key":0},{"start":1767225720000.0,"end":1767225780000.0,"key":0}]]}
+    ],
+    "keys": [
+      {"value":"x","meaning":{"palette":0}},
+      {"value":"1","meaning":{"palette":1}}
+    ],
+    "left_out": [],
+    "crowded": [],
+    "rows_without_start": 0,
+    "rows_ending_before_start": 0
+  }
+}
+--- stderr
+
+--- render timeline --explain --start at --duration took_ms --by note --color code
+exit: 0
+--- stdout
+{
+  "chart": "timeline",
+  "rows": 3,
+  "drawn_as": "intervals",
+  "start": "at",
+  "end": "at + took_ms",
+  "by": "note",
+  "color": "code",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "at: datetime, took_ms: number, tags: nested, code: mixed, note: empty, run_id: number, due: datetime, up: bool, host: string, env: string, task: string, mode: string, n: number",
+  "converted": "at, due",
+  "ignored": "tags (nested), run_id (named like an ID), due (another datetime), up (not needed), host (unique labels), env (one value), task (not needed), mode (not needed), n (not needed)",
+  "lanes": [
+    {
+      "lane": "(none)",
+      "rows": 1,
+      "spans": 3,
+      "open": 0
+    }
+  ],
+  "colors": [
+    {
+      "value": "x",
+      "meaning": "palette",
+      "spans": 2
+    },
+    {
+      "value": "1",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "rows_without_start": 0,
+  "rows_ending_before_start": 0,
+  "left_out": "",
+  "warnings": [],
+  "info": ["ignored: tags, run_id, due, up, host, env, task, mode, n"]
+}
+--- stderr
+
+=== --end: empty
+[{"at": "2026-01-01T00:00", "took_ms": 60000, "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "host": "h1", "env": "prod", "task": "a", "mode": "x", "n": 5},
+ {"at": "2026-01-01T00:01", "took_ms": 60000, "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "host": "h2", "env": "prod", "task": "b", "mode": "x", "n": 5},
+ {"at": "2026-01-01T00:02", "took_ms": 60000, "tags": ["b"], "code": "x", "note": null, "run_id": 3, "due": "2026-02-01", "up": false, "host": "h3", "env": "prod", "task": "a", "mode": "y", "n": 6}]
+--- render timeline --plan --end note
+exit: 1
+--- stdout
+--- stderr
+render timeline: --end note is an empty column, not a datetime
+help: columns: at (datetime), took_ms (number), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)
+
+--- render timeline --explain --end note
+exit: 1
+--- stdout
+--- stderr
+render timeline: --end note is an empty column, not a datetime
+help: columns: at (datetime), took_ms (number), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)
+
+=== --duration: a mix of kinds
+[{"at": "2026-01-01T00:00", "took_ms": 60000, "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "host": "h1", "env": "prod", "task": "a", "mode": "x", "n": 5},
+ {"at": "2026-01-01T00:01", "took_ms": 60000, "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "host": "h2", "env": "prod", "task": "b", "mode": "x", "n": 5},
+ {"at": "2026-01-01T00:02", "took_ms": 60000, "tags": ["b"], "code": "x", "note": null, "run_id": 3, "due": "2026-02-01", "up": false, "host": "h3", "env": "prod", "task": "a", "mode": "y", "n": 6}]
+--- render timeline --plan --duration code
+exit: 1
+--- stdout
+--- stderr
+render timeline: --duration code is a mixed column, not a duration or number
+help: columns: at (datetime), took_ms (number), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)
+
+--- render timeline --explain --duration code
+exit: 1
+--- stdout
+--- stderr
+render timeline: --duration code is a mixed column, not a duration or number
+help: columns: at (datetime), took_ms (number), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)
+
+=== --color: a list
+[{"at": "2026-01-01T00:00", "took_ms": 60000, "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "host": "h1", "env": "prod", "task": "a", "mode": "x", "n": 5},
+ {"at": "2026-01-01T00:01", "took_ms": 60000, "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "host": "h2", "env": "prod", "task": "b", "mode": "x", "n": 5},
+ {"at": "2026-01-01T00:02", "took_ms": 60000, "tags": ["b"], "code": "x", "note": null, "run_id": 3, "due": "2026-02-01", "up": false, "host": "h3", "env": "prod", "task": "a", "mode": "y", "n": 6}]
+--- render timeline --plan --color tags
+exit: 1
+--- stdout
+--- stderr
+render timeline: --color tags is a nested column, not a label
+help: columns: at (datetime), took_ms (number), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)
+
+--- render timeline --explain --color tags
+exit: 1
+--- stdout
+--- stderr
+render timeline: --color tags is a nested column, not a label
+help: columns: at (datetime), took_ms (number), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)
+
+=== a column given twice
+[{"at": "2026-01-01T00:00", "took_ms": 60000, "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "host": "h1", "env": "prod", "task": "a", "mode": "x", "n": 5},
+ {"at": "2026-01-01T00:01", "took_ms": 60000, "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "host": "h2", "env": "prod", "task": "b", "mode": "x", "n": 5},
+ {"at": "2026-01-01T00:02", "took_ms": 60000, "tags": ["b"], "code": "x", "note": null, "run_id": 3, "due": "2026-02-01", "up": false, "host": "h3", "env": "prod", "task": "a", "mode": "y", "n": 6}]
+--- render timeline --plan --by task --color task
+exit: 1
+--- stdout
+--- stderr
+render timeline: 'task' is given twice
+help: columns: at (datetime), took_ms (number), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)
+
+--- render timeline --explain --by task --color task
+exit: 1
+--- stdout
+--- stderr
+render timeline: 'task' is given twice
+help: columns: at (datetime), took_ms (number), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)

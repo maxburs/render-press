@@ -1,0 +1,3778 @@
+---
+source: tests/unchanged.rs
+expression: "picks(\"linechart\", &cases)"
+---
+=== x: a datetime named like a time, before an earlier one
+seen,date,v
+2026-02-01,2026-01-01,1
+2026-02-02,2026-01-02,2
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=date, y=v, 2 rows",
+  "warnings": [],
+  "info": ["ignored: seen"],
+  "plan": {
+    "chart": "linechart",
+    "rows": 2,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "datetime",
+      "column": "date",
+      "zone": null,
+      "format": "%b %d"
+    },
+    "y": [
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"seen","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"v","kind":"number","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[1767225600000.0,1.0],[1767312000000.0,2.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "few"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 2,
+  "x": "date",
+  "y": "v",
+  "by": "",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "",
+  "types": "seen: datetime, date: datetime, v: number",
+  "converted": "seen, date, v",
+  "ignored": "seen (another datetime)",
+  "panels": "v",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "v",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": ["ignored: seen"]
+}
+--- stderr
+
+=== x: the first datetime, when none is named like a time
+v,seen,due
+1,2026-02-01,2026-01-01
+2,2026-02-02,2026-01-02
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=seen, y=v, 2 rows",
+  "warnings": [],
+  "info": ["ignored: due"],
+  "plan": {
+    "chart": "linechart",
+    "rows": 2,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "datetime",
+      "column": "seen",
+      "zone": null,
+      "format": "%b %d"
+    },
+    "y": [
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"v","kind":"number","converted":true,"use":"y"},
+      {"column":"seen","kind":"datetime","converted":true,"use":"x"},
+      {"column":"due","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[1769904000000.0,1.0],[1769990400000.0,2.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "few"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 2,
+  "x": "seen",
+  "y": "v",
+  "by": "",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "",
+  "types": "v: number, seen: datetime, due: datetime",
+  "converted": "v, seen, due",
+  "ignored": "due (another datetime)",
+  "panels": "v",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "v",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": ["ignored: due"]
+}
+--- stderr
+
+=== x: a datetime, before an earlier sorted number
+step,v,seen
+1,5,2026-02-01
+2,4,2026-02-02
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=seen, y=step,v, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 2,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "datetime",
+      "column": "seen",
+      "zone": null,
+      "format": "%b %d"
+    },
+    "y": [
+      {"column":"step","kind":"number","unit":null},
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"step","kind":"number","converted":true,"use":"y"},
+      {"column":"v","kind":"number","converted":true,"use":"y"},
+      {"column":"seen","kind":"datetime","converted":true,"use":"x"}
+    ],
+    "panels": [
+      [0,1]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[1769904000000.0,1.0],[1769990400000.0,2.0]]],"dots":[]},
+      {"series":null,"measure":1,"segments":[[[1769904000000.0,5.0],[1769990400000.0,4.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "few"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 2,
+  "x": "seen",
+  "y": "step, v",
+  "by": "",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "",
+  "types": "step: number, v: number, seen: datetime",
+  "converted": "step, v, seen",
+  "ignored": "",
+  "panels": "step, v",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "step",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "v",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== x: the first sorted number
+load,step,v
+5,1,2
+4,2,3
+6,3,1
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=step, y=load,v, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "number",
+      "column": "step"
+    },
+    "y": [
+      {"column":"load","kind":"number","unit":null},
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"load","kind":"number","converted":true,"use":"y"},
+      {"column":"step","kind":"number","converted":true,"use":"x"},
+      {"column":"v","kind":"number","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0,1]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[1.0,5.0],[2.0,4.0],[3.0,6.0]]],"dots":[]},
+      {"series":null,"measure":1,"segments":[[[1.0,2.0],[2.0,3.0],[3.0,1.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "step",
+  "y": "load, v",
+  "by": "",
+  "x_kind": "number",
+  "units": "",
+  "types": "load: number, step: number, v: number",
+  "converted": "load, step, v",
+  "ignored": "",
+  "panels": "load, v",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "load",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "v",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== x: a sorted duration
+v,elapsed:duration
+5,1000000000
+4,2000000000
+6,3000000000
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=elapsed, y=v, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "duration",
+      "column": "elapsed",
+      "unit": "s"
+    },
+    "y": [
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"v","kind":"number","converted":true,"use":"y"},
+      {"column":"elapsed","kind":"duration","converted":false,"use":"x"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[1.0,5.0],[2.0,4.0],[3.0,6.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "elapsed",
+  "y": "v",
+  "by": "",
+  "x_kind": "duration",
+  "units": "elapsed: s",
+  "types": "v: number, elapsed: duration",
+  "converted": "v",
+  "ignored": "",
+  "panels": "v",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "v",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== x: the row number, as no number is sorted
+a,b
+1,2
+3,1
+2,3
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=row, y=a,b, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "row"
+    },
+    "y": [
+      {"column":"a","kind":"number","unit":null},
+      {"column":"b","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"a","kind":"number","converted":true,"use":"y"},
+      {"column":"b","kind":"number","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0,1]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[0.0,1.0],[1.0,3.0],[2.0,2.0]]],"dots":[]},
+      {"series":null,"measure":1,"segments":[[[0.0,2.0],[1.0,1.0],[2.0,3.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "row",
+  "y": "a, b",
+  "by": "",
+  "x_kind": "row number",
+  "units": "",
+  "types": "a: number, b: number",
+  "converted": "a, b",
+  "ignored": "",
+  "panels": "a, b",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "a",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "b",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== x: the row number, as a file size isn't x
+size:filesize,v
+1000,2
+2000,1
+3000,3
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=row, y=size,v, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "row"
+    },
+    "y": [
+      {"column":"size","kind":"filesize","unit":"kB"},
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"size","kind":"filesize","converted":false,"use":"y"},
+      {"column":"v","kind":"number","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0],
+      [1]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[0.0,1.0],[1.0,2.0],[2.0,3.0]]],"dots":[]},
+      {"series":null,"measure":1,"segments":[[[0.0,2.0],[1.0,1.0],[2.0,3.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "row",
+  "y": "size, v",
+  "by": "",
+  "x_kind": "row number",
+  "units": "size: kB",
+  "types": "size: filesize, v: number",
+  "converted": "v",
+  "ignored": "",
+  "panels": "size | v",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "size",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "v",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== x: the row number, as the only measure is left for y
+step
+1
+2
+3
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=row, y=step, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "row"
+    },
+    "y": [
+      {"column":"step","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"step","kind":"number","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[0.0,1.0],[1.0,2.0],[2.0,3.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "row",
+  "y": "step",
+  "by": "",
+  "x_kind": "row number",
+  "units": "",
+  "types": "step: number",
+  "converted": "step",
+  "ignored": "",
+  "panels": "step",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "step",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== x: the row number, as an ID isn't a measure left for y
+step,run_id
+1,7
+2,8
+3,9
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=row, y=step, 3 rows",
+  "warnings": [],
+  "info": ["ignored: run_id"],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "row"
+    },
+    "y": [
+      {"column":"step","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"step","kind":"number","converted":true,"use":"y"},
+      {"column":"run_id","kind":"number","converted":true,"use":{"ignored":"named like an ID"}}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[0.0,1.0],[1.0,2.0],[2.0,3.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "row",
+  "y": "step",
+  "by": "",
+  "x_kind": "row number",
+  "units": "",
+  "types": "step: number, run_id: number",
+  "converted": "step, run_id",
+  "ignored": "run_id (named like an ID)",
+  "panels": "step",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "step",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": ["ignored: run_id"]
+}
+--- stderr
+
+=== x and y: no number named like an ID
+run_id,step,v
+1,1,2
+2,2,1
+3,3,3
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=step, y=v, 3 rows",
+  "warnings": [],
+  "info": ["ignored: run_id"],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "number",
+      "column": "step"
+    },
+    "y": [
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"run_id","kind":"number","converted":true,"use":{"ignored":"named like an ID"}},
+      {"column":"step","kind":"number","converted":true,"use":"x"},
+      {"column":"v","kind":"number","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[1.0,2.0],[2.0,1.0],[3.0,3.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "step",
+  "y": "v",
+  "by": "",
+  "x_kind": "number",
+  "units": "",
+  "types": "run_id: number, step: number, v: number",
+  "converted": "run_id, step, v",
+  "ignored": "run_id (named like an ID)",
+  "panels": "v",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "v",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": ["ignored: run_id"]
+}
+--- stderr
+
+=== x: the row number, and y the only measure, before a bool
+step,up
+1,true
+2,false
+3,true
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=row, y=step, 3 rows",
+  "warnings": [],
+  "info": ["ignored: up"],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "row"
+    },
+    "y": [
+      {"column":"step","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"step","kind":"number","converted":true,"use":"y"},
+      {"column":"up","kind":"bool","converted":true,"use":{"ignored":"a bool beside measures"}}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[0.0,1.0],[1.0,2.0],[2.0,3.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "row",
+  "y": "step",
+  "by": "",
+  "x_kind": "row number",
+  "units": "",
+  "types": "step: number, up: bool",
+  "converted": "step, up",
+  "ignored": "up (a bool beside measures)",
+  "panels": "step",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "step",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": ["ignored: up"]
+}
+--- stderr
+
+=== x and y: a datetime or a bool can be named like an ID
+when_id,up,ready_id
+2026-01-01,true,false
+2026-01-02,true,true
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=when_id, y=up,ready_id, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 2,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "datetime",
+      "column": "when_id",
+      "zone": null,
+      "format": "%b %d"
+    },
+    "y": [
+      {"column":"up","kind":"bool","unit":null},
+      {"column":"ready_id","kind":"bool","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"when_id","kind":"datetime","converted":true,"use":"x"},
+      {"column":"up","kind":"bool","converted":true,"use":"y"},
+      {"column":"ready_id","kind":"bool","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0,1]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[1767225600000.0,1.0],[1767312000000.0,1.0]]],"dots":[]},
+      {"series":null,"measure":1,"segments":[[[1767225600000.0,0.0],[1767312000000.0,1.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "few"
+    },
+    "steps": true
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 2,
+  "x": "when_id",
+  "y": "up, ready_id",
+  "by": "",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "",
+  "types": "when_id: datetime, up: bool, ready_id: bool",
+  "converted": "when_id, up, ready_id",
+  "ignored": "",
+  "panels": "up, ready_id",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "steps",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "up",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "ready_id",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== x: a number that's sorted but for ties and gaps
+a,b,t:duration,key_id,env
+1,1,1,k,x
+1,2,2,,
+,3,3,,x
+2,4,4,,x
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=a, y=b,t, 4 rows",
+  "warnings": ["left out 1 row with no a"],
+  "info": ["ignored: key_id, env"],
+  "plan": {
+    "chart": "linechart",
+    "rows": 4,
+    "rows_without_x": 1,
+    "x": {
+      "kind": "number",
+      "column": "a"
+    },
+    "y": [
+      {"column":"b","kind":"number","unit":null},
+      {"column":"t","kind":"duration","unit":"ms"}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"a","kind":"number","converted":true,"use":"x"},
+      {"column":"b","kind":"number","converted":true,"use":"y"},
+      {"column":"t","kind":"duration","converted":false,"use":"y"},
+      {"column":"key_id","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"env","kind":"string","converted":false,"use":{"ignored":"one value"}}
+    ],
+    "panels": [
+      [0],
+      [1]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[2.0,4.0]]],"dots":[[1.0,1.0],[1.0,2.0]]},
+      {"series":null,"measure":1,"segments":[[[2.0,4e-6]]],"dots":[[1.0,1e-6],[1.0,2e-6]]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 4,
+  "x": "a",
+  "y": "b, t",
+  "by": "",
+  "x_kind": "number",
+  "units": "t: ms",
+  "types": "a: number, b: number, t: duration, key_id: string, env: string",
+  "converted": "a, b",
+  "ignored": "key_id (unique labels), env (one value)",
+  "panels": "b | t",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 1,
+  "lines": [
+    {
+      "y": "b",
+      "points": 3,
+      "segments": 1,
+      "dots": 2
+    },
+    {
+      "y": "t",
+      "points": 3,
+      "segments": 1,
+      "dots": 2
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": ["left out 1 row with no a"],
+  "info": ["ignored: key_id, env"]
+}
+--- stderr
+
+=== --by: the first sorted number, so x is the next
+a,b,t:duration,key_id,env
+1,1,1,k,x
+1,2,2,,
+,3,3,,x
+2,4,4,,x
+--- render linechart --plan --by a
+exit: 0
+--- stdout
+{
+  "summary": "x=b, y=t, by=a, 4 rows",
+  "warnings": [],
+  "info": ["ignored: key_id, env"],
+  "plan": {
+    "chart": "linechart",
+    "rows": 4,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "number",
+      "column": "b"
+    },
+    "y": [
+      {"column":"t","kind":"duration","unit":"ms"}
+    ],
+    "by": ["a"],
+    "columns": [
+      {"column":"a","kind":"number","converted":true,"use":"by"},
+      {"column":"b","kind":"number","converted":true,"use":"x"},
+      {"column":"t","kind":"duration","converted":false,"use":"y"},
+      {"column":"key_id","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"env","kind":"string","converted":false,"use":{"ignored":"one value"}}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":"1","measure":0,"segments":[[[1.0,1e-6],[2.0,2e-6]]],"dots":[]},
+      {"series":"(none)","measure":0,"segments":[[[3.0,3e-6]]],"dots":[]},
+      {"series":"2","measure":0,"segments":[[[4.0,4e-6]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain --by a
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 4,
+  "x": "b",
+  "y": "t",
+  "by": "a",
+  "x_kind": "number",
+  "units": "t: ms",
+  "types": "a: number, b: number, t: duration, key_id: string, env: string",
+  "converted": "a, b",
+  "ignored": "key_id (unique labels), env (one value)",
+  "panels": "t",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "series": "1",
+      "y": "t",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "series": "(none)",
+      "y": "t",
+      "points": 1,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "series": "2",
+      "y": "t",
+      "points": 1,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": ["ignored: key_id, env"]
+}
+--- stderr
+
+=== y: every bool, when nothing else is left
+date,run_id,up,ready
+2026-01-01,1,true,false
+2026-01-02,2,false,false
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=date, y=up,ready, 2 rows",
+  "warnings": [],
+  "info": ["ignored: run_id"],
+  "plan": {
+    "chart": "linechart",
+    "rows": 2,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "datetime",
+      "column": "date",
+      "zone": null,
+      "format": "%b %d"
+    },
+    "y": [
+      {"column":"up","kind":"bool","unit":null},
+      {"column":"ready","kind":"bool","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"run_id","kind":"number","converted":true,"use":{"ignored":"named like an ID"}},
+      {"column":"up","kind":"bool","converted":true,"use":"y"},
+      {"column":"ready","kind":"bool","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0,1]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[1767225600000.0,1.0],[1767312000000.0,0.0]]],"dots":[]},
+      {"series":null,"measure":1,"segments":[[[1767225600000.0,0.0],[1767312000000.0,0.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "few"
+    },
+    "steps": true
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 2,
+  "x": "date",
+  "y": "up, ready",
+  "by": "",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "",
+  "types": "date: datetime, run_id: number, up: bool, ready: bool",
+  "converted": "date, run_id, up, ready",
+  "ignored": "run_id (named like an ID)",
+  "panels": "up, ready",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "steps",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "up",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "ready",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": ["ignored: run_id"]
+}
+--- stderr
+
+=== y: a bool against the row number
+up
+true
+false
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=row, y=up, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 2,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "row"
+    },
+    "y": [
+      {"column":"up","kind":"bool","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"up","kind":"bool","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[0.0,1.0],[1.0,0.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": true
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 2,
+  "x": "row",
+  "y": "up",
+  "by": "",
+  "x_kind": "row number",
+  "units": "",
+  "types": "up: bool",
+  "converted": "up",
+  "ignored": "",
+  "panels": "up",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "steps",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "up",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --x: the only measure, beside a bool
+step,up
+1,true
+2,false
+3,true
+--- render linechart --plan --x step
+exit: 0
+--- stdout
+{
+  "summary": "x=step, y=up, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "number",
+      "column": "step"
+    },
+    "y": [
+      {"column":"up","kind":"bool","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"step","kind":"number","converted":true,"use":"x"},
+      {"column":"up","kind":"bool","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[1.0,1.0],[2.0,0.0],[3.0,1.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": true
+  }
+}
+--- stderr
+
+--- render linechart --explain --x step
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "step",
+  "y": "up",
+  "by": "",
+  "x_kind": "number",
+  "units": "",
+  "types": "step: number, up: bool",
+  "converted": "step, up",
+  "ignored": "",
+  "panels": "up",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "steps",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "up",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --x: the only measure, with nothing left for y
+step
+1
+2
+--- render linechart --plan --x step
+exit: 1
+--- stdout
+--- stderr
+render linechart: nothing to plot: no number, duration or file-size column; use --y
+help: columns: step (number)
+
+--- render linechart --explain --x step
+exit: 1
+--- stdout
+--- stderr
+render linechart: nothing to plot: no number, duration or file-size column; use --y
+help: columns: step (number)
+
+=== --x: an ID, not sorted
+run_id,v
+3,1
+1,2
+2,3
+--- render linechart --plan --x run_id
+exit: 0
+--- stdout
+{
+  "summary": "x=run_id, y=v, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "number",
+      "column": "run_id"
+    },
+    "y": [
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"run_id","kind":"number","converted":true,"use":"x"},
+      {"column":"v","kind":"number","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[1.0,2.0],[2.0,3.0],[3.0,1.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain --x run_id
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "run_id",
+  "y": "v",
+  "by": "",
+  "x_kind": "number",
+  "units": "",
+  "types": "run_id: number, v: number",
+  "converted": "run_id, v",
+  "ignored": "",
+  "panels": "v",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "v",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --y: another measure is ignored
+step,v,w
+1,5,2
+2,4,3
+3,6,1
+--- render linechart --plan --y v
+exit: 0
+--- stdout
+{
+  "summary": "x=step, y=v, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "number",
+      "column": "step"
+    },
+    "y": [
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"step","kind":"number","converted":true,"use":"x"},
+      {"column":"v","kind":"number","converted":true,"use":"y"},
+      {"column":"w","kind":"number","converted":true,"use":{"ignored":"not needed"}}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[1.0,5.0],[2.0,4.0],[3.0,6.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain --y v
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "step",
+  "y": "v",
+  "by": "",
+  "x_kind": "number",
+  "units": "",
+  "types": "step: number, v: number, w: number",
+  "converted": "step, v, w",
+  "ignored": "w (not needed)",
+  "panels": "v",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "v",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --y: the only sorted number
+step,v
+1,5
+2,4
+3,6
+--- render linechart --plan --y step
+exit: 0
+--- stdout
+{
+  "summary": "x=row, y=step, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "row"
+    },
+    "y": [
+      {"column":"step","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"step","kind":"number","converted":true,"use":"y"},
+      {"column":"v","kind":"number","converted":true,"use":{"ignored":"not needed"}}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[0.0,1.0],[1.0,2.0],[2.0,3.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain --y step
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "row",
+  "y": "step",
+  "by": "",
+  "x_kind": "row number",
+  "units": "",
+  "types": "step: number, v: number",
+  "converted": "step, v",
+  "ignored": "v (not needed)",
+  "panels": "step",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "step",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --y: the first of two sorted numbers
+step,v
+1,4
+2,5
+3,6
+--- render linechart --plan --y step
+exit: 0
+--- stdout
+{
+  "summary": "x=v, y=step, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "number",
+      "column": "v"
+    },
+    "y": [
+      {"column":"step","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"step","kind":"number","converted":true,"use":"y"},
+      {"column":"v","kind":"number","converted":true,"use":"x"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[4.0,1.0],[5.0,2.0],[6.0,3.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain --y step
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "v",
+  "y": "step",
+  "by": "",
+  "x_kind": "number",
+  "units": "",
+  "types": "step: number, v: number",
+  "converted": "step, v",
+  "ignored": "",
+  "panels": "step",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "step",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --y: an ID isn't a measure left for y
+step,run_id
+1,7
+2,8
+3,9
+--- render linechart --plan --y run_id
+exit: 0
+--- stdout
+{
+  "summary": "x=row, y=run_id, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "row"
+    },
+    "y": [
+      {"column":"run_id","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"step","kind":"number","converted":true,"use":{"ignored":"not needed"}},
+      {"column":"run_id","kind":"number","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[0.0,7.0],[1.0,8.0],[2.0,9.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain --y run_id
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "row",
+  "y": "run_id",
+  "by": "",
+  "x_kind": "row number",
+  "units": "",
+  "types": "step: number, run_id: number",
+  "converted": "step, run_id",
+  "ignored": "step (not needed)",
+  "panels": "run_id",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "run_id",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --y: a bool, beside another measure
+step,v,up
+1,5,true
+2,4,false
+3,6,true
+--- render linechart --plan --y up
+exit: 0
+--- stdout
+{
+  "summary": "x=step, y=up, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "number",
+      "column": "step"
+    },
+    "y": [
+      {"column":"up","kind":"bool","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"step","kind":"number","converted":true,"use":"x"},
+      {"column":"v","kind":"number","converted":true,"use":{"ignored":"not needed"}},
+      {"column":"up","kind":"bool","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[1.0,1.0],[2.0,0.0],[3.0,1.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": true
+  }
+}
+--- stderr
+
+--- render linechart --explain --y up
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "step",
+  "y": "up",
+  "by": "",
+  "x_kind": "number",
+  "units": "",
+  "types": "step: number, v: number, up: bool",
+  "converted": "step, v, up",
+  "ignored": "v (not needed)",
+  "panels": "up",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "steps",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "up",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --y: a bool, beside the only measure
+step,up
+1,true
+2,false
+3,true
+--- render linechart --plan --y up
+exit: 0
+--- stdout
+{
+  "summary": "x=row, y=up, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "row"
+    },
+    "y": [
+      {"column":"up","kind":"bool","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"step","kind":"number","converted":true,"use":{"ignored":"not needed"}},
+      {"column":"up","kind":"bool","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[0.0,1.0],[1.0,0.0],[2.0,1.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": true
+  }
+}
+--- stderr
+
+--- render linechart --explain --y up
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "row",
+  "y": "up",
+  "by": "",
+  "x_kind": "row number",
+  "units": "",
+  "types": "step: number, up: bool",
+  "converted": "step, up",
+  "ignored": "step (not needed)",
+  "panels": "up",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "steps",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "up",
+      "points": 3,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --y: a bool and a file size, in the order given
+date,t:duration,n:filesize,b
+2026-01-01,1000000000,1024,true
+--- render linechart --plan --x t --y b,n
+exit: 0
+--- stdout
+{
+  "summary": "x=t, y=b,n, 1 row",
+  "warnings": [],
+  "info": ["ignored: date"],
+  "plan": {
+    "chart": "linechart",
+    "rows": 1,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "duration",
+      "column": "t",
+      "unit": "s"
+    },
+    "y": [
+      {"column":"b","kind":"bool","unit":null},
+      {"column":"n","kind":"filesize","unit":"kB"}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"date","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"t","kind":"duration","converted":false,"use":"x"},
+      {"column":"n","kind":"filesize","converted":false,"use":"y"},
+      {"column":"b","kind":"bool","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [1],
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[1.0,1.0]]],"dots":[]},
+      {"series":null,"measure":1,"segments":[[[1.0,1.024]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain --x t --y b,n
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 1,
+  "x": "t",
+  "y": "b, n",
+  "by": "",
+  "x_kind": "duration",
+  "units": "t: s, n: kB",
+  "types": "date: datetime, t: duration, n: filesize, b: bool",
+  "converted": "date, b",
+  "ignored": "date (another datetime)",
+  "panels": "n | b",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "b",
+      "points": 1,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "n",
+      "points": 1,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": ["ignored: date"]
+}
+--- stderr
+
+=== --y: a file size and a duration
+date,t:duration,n:filesize,b
+2026-01-01,1000000000,1024,true
+--- render linechart --plan --y n,t
+exit: 0
+--- stdout
+{
+  "summary": "x=date, y=n,t, 1 row",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 1,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "datetime",
+      "column": "date",
+      "zone": null,
+      "format": "%b %d"
+    },
+    "y": [
+      {"column":"n","kind":"filesize","unit":"kB"},
+      {"column":"t","kind":"duration","unit":"s"}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"t","kind":"duration","converted":false,"use":"y"},
+      {"column":"n","kind":"filesize","converted":false,"use":"y"},
+      {"column":"b","kind":"bool","converted":true,"use":{"ignored":"not needed"}}
+    ],
+    "panels": [
+      [1],
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[1767225600000.0,1.024]]],"dots":[]},
+      {"series":null,"measure":1,"segments":[[[1767225600000.0,1.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "few"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain --y n,t
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 1,
+  "x": "date",
+  "y": "n, t",
+  "by": "",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "n: kB, t: s",
+  "types": "date: datetime, t: duration, n: filesize, b: bool",
+  "converted": "date, b",
+  "ignored": "b (not needed)",
+  "panels": "t | n",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "n",
+      "points": 1,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "t",
+      "points": 1,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --by: a number, beside the only other measure
+step,status
+1,200
+2,500
+3,200
+--- render linechart --plan --by status
+exit: 1
+--- stdout
+--- stderr
+render linechart: nothing to plot: no number, duration or file-size column; use --y
+help: columns: step (number), status (number)
+
+--- render linechart --explain --by status
+exit: 1
+--- stdout
+--- stderr
+render linechart: nothing to plot: no number, duration or file-size column; use --y
+help: columns: step (number), status (number)
+
+=== --by: a number, beside two measures
+step,status,v
+1,200,5
+2,500,4
+3,200,6
+--- render linechart --plan --by status
+exit: 0
+--- stdout
+{
+  "summary": "x=step, y=v, by=status, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "number",
+      "column": "step"
+    },
+    "y": [
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": ["status"],
+    "columns": [
+      {"column":"step","kind":"number","converted":true,"use":"x"},
+      {"column":"status","kind":"number","converted":true,"use":"by"},
+      {"column":"v","kind":"number","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":"200","measure":0,"segments":[[[1.0,5.0],[3.0,6.0]]],"dots":[]},
+      {"series":"500","measure":0,"segments":[[[2.0,4.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain --by status
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "step",
+  "y": "v",
+  "by": "status",
+  "x_kind": "number",
+  "units": "",
+  "types": "step: number, status: number, v: number",
+  "converted": "step, status, v",
+  "ignored": "",
+  "panels": "v",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "series": "200",
+      "y": "v",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "series": "500",
+      "y": "v",
+      "points": 1,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --by: a number, beside a measure and a bool
+step,status,up
+1,200,true
+2,500,false
+3,200,true
+--- render linechart --plan --by status
+exit: 0
+--- stdout
+{
+  "summary": "x=step, y=up, by=status, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "number",
+      "column": "step"
+    },
+    "y": [
+      {"column":"up","kind":"bool","unit":null}
+    ],
+    "by": ["status"],
+    "columns": [
+      {"column":"step","kind":"number","converted":true,"use":"x"},
+      {"column":"status","kind":"number","converted":true,"use":"by"},
+      {"column":"up","kind":"bool","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":"200","measure":0,"segments":[[[1.0,1.0],[3.0,1.0]]],"dots":[]},
+      {"series":"500","measure":0,"segments":[[[2.0,0.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": true
+  }
+}
+--- stderr
+
+--- render linechart --explain --by status
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "step",
+  "y": "up",
+  "by": "status",
+  "x_kind": "number",
+  "units": "",
+  "types": "step: number, status: number, up: bool",
+  "converted": "step, status, up",
+  "ignored": "",
+  "panels": "up",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "steps",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "series": "200",
+      "y": "up",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "series": "500",
+      "y": "up",
+      "points": 1,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --by: a number, with --y naming a bool
+step,status,up
+1,200,true
+2,500,false
+3,200,true
+--- render linechart --plan --by status --y up
+exit: 0
+--- stdout
+{
+  "summary": "x=step, y=up, by=status, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "number",
+      "column": "step"
+    },
+    "y": [
+      {"column":"up","kind":"bool","unit":null}
+    ],
+    "by": ["status"],
+    "columns": [
+      {"column":"step","kind":"number","converted":true,"use":"x"},
+      {"column":"status","kind":"number","converted":true,"use":"by"},
+      {"column":"up","kind":"bool","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":"200","measure":0,"segments":[[[1.0,1.0],[3.0,1.0]]],"dots":[]},
+      {"series":"500","measure":0,"segments":[[[2.0,0.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": true
+  }
+}
+--- stderr
+
+--- render linechart --explain --by status --y up
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "step",
+  "y": "up",
+  "by": "status",
+  "x_kind": "number",
+  "units": "",
+  "types": "step: number, status: number, up: bool",
+  "converted": "step, status, up",
+  "ignored": "",
+  "panels": "up",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "steps",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "series": "200",
+      "y": "up",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "series": "500",
+      "y": "up",
+      "points": 1,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --by: an ID, beside the only measure
+step,run_id
+1,7
+2,8
+3,7
+--- render linechart --plan --by run_id
+exit: 0
+--- stdout
+{
+  "summary": "x=row, y=step, by=run_id, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "row"
+    },
+    "y": [
+      {"column":"step","kind":"number","unit":null}
+    ],
+    "by": ["run_id"],
+    "columns": [
+      {"column":"step","kind":"number","converted":true,"use":"y"},
+      {"column":"run_id","kind":"number","converted":true,"use":"by"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":"7","measure":0,"segments":[[[0.0,1.0],[2.0,3.0]]],"dots":[]},
+      {"series":"8","measure":0,"segments":[[[1.0,2.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "unchecked"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain --by run_id
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "row",
+  "y": "step",
+  "by": "run_id",
+  "x_kind": "row number",
+  "units": "",
+  "types": "step: number, run_id: number",
+  "converted": "step, run_id",
+  "ignored": "",
+  "panels": "step",
+  "spacing": "not checked",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "series": "7",
+      "y": "step",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "series": "8",
+      "y": "step",
+      "points": 1,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --by: a datetime named like a time
+date,seen,v
+2026-01-01,2026-02-01,1
+2026-01-01,2026-02-02,2
+--- render linechart --plan --by date
+exit: 0
+--- stdout
+{
+  "summary": "x=seen, y=v, by=date, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 2,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "datetime",
+      "column": "seen",
+      "zone": null,
+      "format": "%b %d"
+    },
+    "y": [
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": ["date"],
+    "columns": [
+      {"column":"date","kind":"datetime","converted":true,"use":"by"},
+      {"column":"seen","kind":"datetime","converted":true,"use":"x"},
+      {"column":"v","kind":"number","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":"2026-01-01","measure":0,"segments":[[[1769904000000.0,1.0],[1769990400000.0,2.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "few"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain --by date
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 2,
+  "x": "seen",
+  "y": "v",
+  "by": "date",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "",
+  "types": "date: datetime, seen: datetime, v: number",
+  "converted": "date, seen, v",
+  "ignored": "",
+  "panels": "v",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "series": "2026-01-01",
+      "y": "v",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== by: text that splits the lines
+date,region,zone,host,env,v
+2026-01-01,eu,a,h1,prod,3
+2026-01-01,us,b,h2,prod,1
+2026-01-02,eu,a,h3,prod,2
+2026-01-02,us,b,h4,prod,4
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=date, y=v, by=region, 4 rows",
+  "warnings": [],
+  "info": ["ignored: zone, host, env"],
+  "plan": {
+    "chart": "linechart",
+    "rows": 4,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "datetime",
+      "column": "date",
+      "zone": null,
+      "format": "%b %d"
+    },
+    "y": [
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": ["region"],
+    "columns": [
+      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"region","kind":"string","converted":false,"use":"by"},
+      {"column":"zone","kind":"string","converted":false,"use":{"ignored":"doesn't split the lines further"}},
+      {"column":"host","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"env","kind":"string","converted":false,"use":{"ignored":"one value"}},
+      {"column":"v","kind":"number","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":"eu","measure":0,"segments":[[[1767225600000.0,3.0],[1767312000000.0,2.0]]],"dots":[]},
+      {"series":"us","measure":0,"segments":[[[1767225600000.0,1.0],[1767312000000.0,4.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "few"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 4,
+  "x": "date",
+  "y": "v",
+  "by": "region",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "",
+  "types": "date: datetime, region: string, zone: string, host: string, env: string, v: number",
+  "converted": "date, v",
+  "ignored": "zone (doesn't split the lines further), host (unique labels), env (one value)",
+  "panels": "v",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "series": "eu",
+      "y": "v",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "series": "us",
+      "y": "v",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": ["ignored: zone, host, env"]
+}
+--- stderr
+
+=== by: text named like an ID
+date,device_id,v
+2026-01-01,a,1
+2026-01-01,b,2
+2026-01-02,a,3
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=date, y=v, by=device_id, 3 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 3,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "datetime",
+      "column": "date",
+      "zone": null,
+      "format": "%b %d"
+    },
+    "y": [
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": ["device_id"],
+    "columns": [
+      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"device_id","kind":"string","converted":false,"use":"by"},
+      {"column":"v","kind":"number","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":"a","measure":0,"segments":[[[1767225600000.0,1.0],[1767312000000.0,3.0]]],"dots":[]},
+      {"series":"b","measure":0,"segments":[[[1767225600000.0,2.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "few"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 3,
+  "x": "date",
+  "y": "v",
+  "by": "device_id",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "",
+  "types": "date: datetime, device_id: string, v: number",
+  "converted": "date, v",
+  "ignored": "",
+  "panels": "v",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "series": "a",
+      "y": "v",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "series": "b",
+      "y": "v",
+      "points": 1,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --by: other text is ignored
+date,region,zone,host,env,v
+2026-01-01,eu,a,h1,prod,3
+2026-01-01,us,b,h2,prod,1
+2026-01-02,eu,a,h3,prod,2
+2026-01-02,us,b,h4,prod,4
+--- render linechart --plan --by zone
+exit: 0
+--- stdout
+{
+  "summary": "x=date, y=v, by=zone, 4 rows",
+  "warnings": [],
+  "info": ["ignored: host, env"],
+  "plan": {
+    "chart": "linechart",
+    "rows": 4,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "datetime",
+      "column": "date",
+      "zone": null,
+      "format": "%b %d"
+    },
+    "y": [
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": ["zone"],
+    "columns": [
+      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"region","kind":"string","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"zone","kind":"string","converted":false,"use":"by"},
+      {"column":"host","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"env","kind":"string","converted":false,"use":{"ignored":"one value"}},
+      {"column":"v","kind":"number","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":"a","measure":0,"segments":[[[1767225600000.0,3.0],[1767312000000.0,2.0]]],"dots":[]},
+      {"series":"b","measure":0,"segments":[[[1767225600000.0,1.0],[1767312000000.0,4.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "few"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain --by zone
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 4,
+  "x": "date",
+  "y": "v",
+  "by": "zone",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "",
+  "types": "date: datetime, region: string, zone: string, host: string, env: string, v: number",
+  "converted": "date, v",
+  "ignored": "region (not needed), host (unique labels), env (one value)",
+  "panels": "v",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "series": "a",
+      "y": "v",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "series": "b",
+      "y": "v",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": ["ignored: host, env"]
+}
+--- stderr
+
+=== --by: two columns
+date,region,zone,host,env,v
+2026-01-01,eu,a,h1,prod,3
+2026-01-01,us,b,h2,prod,1
+2026-01-02,eu,a,h3,prod,2
+2026-01-02,us,b,h4,prod,4
+--- render linechart --plan --by region --by env
+exit: 0
+--- stdout
+{
+  "summary": "x=date, y=v, by=region · env, 4 rows",
+  "warnings": [],
+  "info": ["ignored: host"],
+  "plan": {
+    "chart": "linechart",
+    "rows": 4,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "datetime",
+      "column": "date",
+      "zone": null,
+      "format": "%b %d"
+    },
+    "y": [
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": ["region","env"],
+    "columns": [
+      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"region","kind":"string","converted":false,"use":"by"},
+      {"column":"zone","kind":"string","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"host","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"env","kind":"string","converted":false,"use":"by"},
+      {"column":"v","kind":"number","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":"eu · prod","measure":0,"segments":[[[1767225600000.0,3.0],[1767312000000.0,2.0]]],"dots":[]},
+      {"series":"us · prod","measure":0,"segments":[[[1767225600000.0,1.0],[1767312000000.0,4.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "few"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain --by region --by env
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 4,
+  "x": "date",
+  "y": "v",
+  "by": "region, env",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "",
+  "types": "date: datetime, region: string, zone: string, host: string, env: string, v: number",
+  "converted": "date, v",
+  "ignored": "zone (not needed), host (unique labels)",
+  "panels": "v",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "series": "eu · prod",
+      "y": "v",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "series": "us · prod",
+      "y": "v",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": ["ignored: host"]
+}
+--- stderr
+
+=== --y: text still splits the lines
+date,region,zone,host,env,v
+2026-01-01,eu,a,h1,prod,3
+2026-01-01,us,b,h2,prod,1
+2026-01-02,eu,a,h3,prod,2
+2026-01-02,us,b,h4,prod,4
+--- render linechart --plan --y v
+exit: 0
+--- stdout
+{
+  "summary": "x=date, y=v, by=region, 4 rows",
+  "warnings": [],
+  "info": ["ignored: zone, host, env"],
+  "plan": {
+    "chart": "linechart",
+    "rows": 4,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "datetime",
+      "column": "date",
+      "zone": null,
+      "format": "%b %d"
+    },
+    "y": [
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": ["region"],
+    "columns": [
+      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"region","kind":"string","converted":false,"use":"by"},
+      {"column":"zone","kind":"string","converted":false,"use":{"ignored":"doesn't split the lines further"}},
+      {"column":"host","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"env","kind":"string","converted":false,"use":{"ignored":"one value"}},
+      {"column":"v","kind":"number","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":"eu","measure":0,"segments":[[[1767225600000.0,3.0],[1767312000000.0,2.0]]],"dots":[]},
+      {"series":"us","measure":0,"segments":[[[1767225600000.0,1.0],[1767312000000.0,4.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "few"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain --y v
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 4,
+  "x": "date",
+  "y": "v",
+  "by": "region",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "",
+  "types": "date: datetime, region: string, zone: string, host: string, env: string, v: number",
+  "converted": "date, v",
+  "ignored": "zone (doesn't split the lines further), host (unique labels), env (one value)",
+  "panels": "v",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "series": "eu",
+      "y": "v",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "series": "us",
+      "y": "v",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": ["ignored: zone, host, env"]
+}
+--- stderr
+
+=== columns ignored for their kind or name
+[{"date": "2026-01-01", "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "v": 1},
+ {"date": "2026-01-02", "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "v": 2}]
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=date, y=v, 2 rows",
+  "warnings": [],
+  "info": ["ignored: tags, code, note, run_id, due, up"],
+  "plan": {
+    "chart": "linechart",
+    "rows": 2,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "datetime",
+      "column": "date",
+      "zone": null,
+      "format": "%b %d"
+    },
+    "y": [
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"tags","kind":"nested","converted":false,"use":{"ignored":"nested"}},
+      {"column":"code","kind":"mixed","converted":false,"use":{"ignored":"mixed"}},
+      {"column":"note","kind":"empty","converted":false,"use":{"ignored":"empty"}},
+      {"column":"run_id","kind":"number","converted":false,"use":{"ignored":"named like an ID"}},
+      {"column":"due","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"up","kind":"bool","converted":false,"use":{"ignored":"a bool beside measures"}},
+      {"column":"v","kind":"number","converted":false,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[1767225600000.0,1.0],[1767312000000.0,2.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "few"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 2,
+  "x": "date",
+  "y": "v",
+  "by": "",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "",
+  "types": "date: datetime, tags: nested, code: mixed, note: empty, run_id: number, due: datetime, up: bool, v: number",
+  "converted": "date, due",
+  "ignored": "tags (nested), code (mixed), note (empty), run_id (named like an ID), due (another datetime), up (a bool beside measures)",
+  "panels": "v",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "v",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": ["ignored: tags, code, note, run_id, due, up"]
+}
+--- stderr
+
+=== columns ignored with every flag given
+[{"date": "2026-01-01", "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "v": 1},
+ {"date": "2026-01-02", "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "v": 2}]
+--- render linechart --plan --x date --y v --by note
+exit: 0
+--- stdout
+{
+  "summary": "x=date, y=v, by=note, 2 rows",
+  "warnings": [],
+  "info": ["ignored: tags, code, run_id, due"],
+  "plan": {
+    "chart": "linechart",
+    "rows": 2,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "datetime",
+      "column": "date",
+      "zone": null,
+      "format": "%b %d"
+    },
+    "y": [
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": ["note"],
+    "columns": [
+      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"tags","kind":"nested","converted":false,"use":{"ignored":"nested"}},
+      {"column":"code","kind":"mixed","converted":false,"use":{"ignored":"mixed"}},
+      {"column":"note","kind":"empty","converted":false,"use":"by"},
+      {"column":"run_id","kind":"number","converted":false,"use":{"ignored":"named like an ID"}},
+      {"column":"due","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"up","kind":"bool","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"v","kind":"number","converted":false,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":"(none)","measure":0,"segments":[[[1767225600000.0,1.0],[1767312000000.0,2.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "few"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain --x date --y v --by note
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 2,
+  "x": "date",
+  "y": "v",
+  "by": "note",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "",
+  "types": "date: datetime, tags: nested, code: mixed, note: empty, run_id: number, due: datetime, up: bool, v: number",
+  "converted": "date, due",
+  "ignored": "tags (nested), code (mixed), run_id (named like an ID), due (another datetime), up (not needed)",
+  "panels": "v",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "series": "(none)",
+      "y": "v",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": ["ignored: tags, code, run_id, due"]
+}
+--- stderr
+
+=== --by: a list
+[{"date": "2026-01-01", "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "v": 1},
+ {"date": "2026-01-02", "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "v": 2}]
+--- render linechart --plan --by tags
+exit: 0
+--- stdout
+{
+  "summary": "x=date, y=v, by=tags, 2 rows",
+  "warnings": [],
+  "info": ["ignored: code, note, run_id, due, up"],
+  "plan": {
+    "chart": "linechart",
+    "rows": 2,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "datetime",
+      "column": "date",
+      "zone": null,
+      "format": "%b %d"
+    },
+    "y": [
+      {"column":"v","kind":"number","unit":null}
+    ],
+    "by": ["tags"],
+    "columns": [
+      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"tags","kind":"nested","converted":false,"use":"by"},
+      {"column":"code","kind":"mixed","converted":false,"use":{"ignored":"mixed"}},
+      {"column":"note","kind":"empty","converted":false,"use":{"ignored":"empty"}},
+      {"column":"run_id","kind":"number","converted":false,"use":{"ignored":"named like an ID"}},
+      {"column":"due","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"up","kind":"bool","converted":false,"use":{"ignored":"a bool beside measures"}},
+      {"column":"v","kind":"number","converted":false,"use":"y"}
+    ],
+    "panels": [
+      [0]
+    ],
+    "lines": [
+      {"series":"[\"a\"]","measure":0,"segments":[[[1767225600000.0,1.0]]],"dots":[]},
+      {"series":"[\"b\"]","measure":0,"segments":[[[1767312000000.0,2.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "few"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain --by tags
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 2,
+  "x": "date",
+  "y": "v",
+  "by": "tags",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "",
+  "types": "date: datetime, tags: nested, code: mixed, note: empty, run_id: number, due: datetime, up: bool, v: number",
+  "converted": "date, due",
+  "ignored": "code (mixed), note (empty), run_id (named like an ID), due (another datetime), up (a bool beside measures)",
+  "panels": "v",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "series": "[\"a\"]",
+      "y": "v",
+      "points": 1,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "series": "[\"b\"]",
+      "y": "v",
+      "points": 1,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": ["ignored: code, note, run_id, due, up"]
+}
+--- stderr
+
+=== measures over the line limit
+date,a,b,c,d,e,f,g,h,i,j,k,l
+2026-01-01,1,2,3,4,5,6,7,8,9,10,11,12
+2026-01-02,1,2,3,4,5,6,7,8,9,10,11,12
+--- render linechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "x=date, y=c,d,e,f,g,h,i,j,k,l, 2 rows",
+  "warnings": ["left out 2 columns: b, a"],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 2,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "datetime",
+      "column": "date",
+      "zone": null,
+      "format": "%b %d"
+    },
+    "y": [
+      {"column":"c","kind":"number","unit":null},
+      {"column":"d","kind":"number","unit":null},
+      {"column":"e","kind":"number","unit":null},
+      {"column":"f","kind":"number","unit":null},
+      {"column":"g","kind":"number","unit":null},
+      {"column":"h","kind":"number","unit":null},
+      {"column":"i","kind":"number","unit":null},
+      {"column":"j","kind":"number","unit":null},
+      {"column":"k","kind":"number","unit":null},
+      {"column":"l","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"a","kind":"number","converted":true,"use":{"ignored":"over the line limit"}},
+      {"column":"b","kind":"number","converted":true,"use":{"ignored":"over the line limit"}},
+      {"column":"c","kind":"number","converted":true,"use":"y"},
+      {"column":"d","kind":"number","converted":true,"use":"y"},
+      {"column":"e","kind":"number","converted":true,"use":"y"},
+      {"column":"f","kind":"number","converted":true,"use":"y"},
+      {"column":"g","kind":"number","converted":true,"use":"y"},
+      {"column":"h","kind":"number","converted":true,"use":"y"},
+      {"column":"i","kind":"number","converted":true,"use":"y"},
+      {"column":"j","kind":"number","converted":true,"use":"y"},
+      {"column":"k","kind":"number","converted":true,"use":"y"},
+      {"column":"l","kind":"number","converted":true,"use":"y"}
+    ],
+    "panels": [
+      [0,1,2,3,4,5,6,7,8,9]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[1767225600000.0,3.0],[1767312000000.0,3.0]]],"dots":[]},
+      {"series":null,"measure":1,"segments":[[[1767225600000.0,4.0],[1767312000000.0,4.0]]],"dots":[]},
+      {"series":null,"measure":2,"segments":[[[1767225600000.0,5.0],[1767312000000.0,5.0]]],"dots":[]},
+      {"series":null,"measure":3,"segments":[[[1767225600000.0,6.0],[1767312000000.0,6.0]]],"dots":[]},
+      {"series":null,"measure":4,"segments":[[[1767225600000.0,7.0],[1767312000000.0,7.0]]],"dots":[]},
+      {"series":null,"measure":5,"segments":[[[1767225600000.0,8.0],[1767312000000.0,8.0]]],"dots":[]},
+      {"series":null,"measure":6,"segments":[[[1767225600000.0,9.0],[1767312000000.0,9.0]]],"dots":[]},
+      {"series":null,"measure":7,"segments":[[[1767225600000.0,10.0],[1767312000000.0,10.0]]],"dots":[]},
+      {"series":null,"measure":8,"segments":[[[1767225600000.0,11.0],[1767312000000.0,11.0]]],"dots":[]},
+      {"series":null,"measure":9,"segments":[[[1767225600000.0,12.0],[1767312000000.0,12.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": ["b","a"],
+    "spacing": {
+      "spacing": "few"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 2,
+  "x": "date",
+  "y": "c, d, e, f, g, h, i, j, k, l",
+  "by": "",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "",
+  "types": "date: datetime, a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number",
+  "converted": "date, a, b, c, d, e, f, g, h, i, j, k, l",
+  "ignored": "a (over the line limit), b (over the line limit)",
+  "panels": "c, d, e, f, g, h, i, j, k, l",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "c",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "d",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "e",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "f",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "g",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "h",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "i",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "j",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "k",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "l",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "b, a",
+  "warnings": ["left out 2 columns: b, a"],
+  "info": []
+}
+--- stderr
+
+=== measures over the line limit, given
+date,a,b,c,d,e,f,g,h,i,j,k,l
+2026-01-01,1,2,3,4,5,6,7,8,9,10,11,12
+2026-01-02,1,2,3,4,5,6,7,8,9,10,11,12
+--- render linechart --plan --y a --y b,c,d,e,f,g,h,i,j,k
+exit: 0
+--- stdout
+{
+  "summary": "x=date, y=b,c,d,e,f,g,h,i,j,k, 2 rows",
+  "warnings": ["left out 1 column: a"],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 2,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "datetime",
+      "column": "date",
+      "zone": null,
+      "format": "%b %d"
+    },
+    "y": [
+      {"column":"b","kind":"number","unit":null},
+      {"column":"c","kind":"number","unit":null},
+      {"column":"d","kind":"number","unit":null},
+      {"column":"e","kind":"number","unit":null},
+      {"column":"f","kind":"number","unit":null},
+      {"column":"g","kind":"number","unit":null},
+      {"column":"h","kind":"number","unit":null},
+      {"column":"i","kind":"number","unit":null},
+      {"column":"j","kind":"number","unit":null},
+      {"column":"k","kind":"number","unit":null}
+    ],
+    "by": [],
+    "columns": [
+      {"column":"date","kind":"datetime","converted":true,"use":"x"},
+      {"column":"a","kind":"number","converted":true,"use":{"ignored":"over the line limit"}},
+      {"column":"b","kind":"number","converted":true,"use":"y"},
+      {"column":"c","kind":"number","converted":true,"use":"y"},
+      {"column":"d","kind":"number","converted":true,"use":"y"},
+      {"column":"e","kind":"number","converted":true,"use":"y"},
+      {"column":"f","kind":"number","converted":true,"use":"y"},
+      {"column":"g","kind":"number","converted":true,"use":"y"},
+      {"column":"h","kind":"number","converted":true,"use":"y"},
+      {"column":"i","kind":"number","converted":true,"use":"y"},
+      {"column":"j","kind":"number","converted":true,"use":"y"},
+      {"column":"k","kind":"number","converted":true,"use":"y"},
+      {"column":"l","kind":"number","converted":true,"use":{"ignored":"not needed"}}
+    ],
+    "panels": [
+      [0,1,2,3,4,5,6,7,8,9]
+    ],
+    "lines": [
+      {"series":null,"measure":0,"segments":[[[1767225600000.0,2.0],[1767312000000.0,2.0]]],"dots":[]},
+      {"series":null,"measure":1,"segments":[[[1767225600000.0,3.0],[1767312000000.0,3.0]]],"dots":[]},
+      {"series":null,"measure":2,"segments":[[[1767225600000.0,4.0],[1767312000000.0,4.0]]],"dots":[]},
+      {"series":null,"measure":3,"segments":[[[1767225600000.0,5.0],[1767312000000.0,5.0]]],"dots":[]},
+      {"series":null,"measure":4,"segments":[[[1767225600000.0,6.0],[1767312000000.0,6.0]]],"dots":[]},
+      {"series":null,"measure":5,"segments":[[[1767225600000.0,7.0],[1767312000000.0,7.0]]],"dots":[]},
+      {"series":null,"measure":6,"segments":[[[1767225600000.0,8.0],[1767312000000.0,8.0]]],"dots":[]},
+      {"series":null,"measure":7,"segments":[[[1767225600000.0,9.0],[1767312000000.0,9.0]]],"dots":[]},
+      {"series":null,"measure":8,"segments":[[[1767225600000.0,10.0],[1767312000000.0,10.0]]],"dots":[]},
+      {"series":null,"measure":9,"segments":[[[1767225600000.0,11.0],[1767312000000.0,11.0]]],"dots":[]}
+    ],
+    "left_out": [],
+    "y_left_out": ["a"],
+    "spacing": {
+      "spacing": "few"
+    },
+    "steps": false
+  }
+}
+--- stderr
+
+--- render linechart --explain --y a --y b,c,d,e,f,g,h,i,j,k
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 2,
+  "x": "date",
+  "y": "b, c, d, e, f, g, h, i, j, k",
+  "by": "",
+  "x_kind": "datetime",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "units": "",
+  "types": "date: datetime, a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number",
+  "converted": "date, a, b, c, d, e, f, g, h, i, j, k, l",
+  "ignored": "a (over the line limit), l (not needed)",
+  "panels": "b, c, d, e, f, g, h, i, j, k",
+  "spacing": "too few times to check",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "b",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "c",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "d",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "e",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "f",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "g",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "h",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "i",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "j",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "k",
+      "points": 2,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "a",
+  "warnings": ["left out 1 column: a"],
+  "info": []
+}
+--- stderr
+
+=== --x: empty
+[{"date": "2026-01-01", "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "v": 1},
+ {"date": "2026-01-02", "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "v": 2}]
+--- render linechart --plan --x note
+exit: 1
+--- stdout
+--- stderr
+render linechart: --x note is an empty column, not a datetime, number or duration
+help: columns: date (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), v (number)
+
+--- render linechart --explain --x note
+exit: 1
+--- stdout
+--- stderr
+render linechart: --x note is an empty column, not a datetime, number or duration
+help: columns: date (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), v (number)
+
+=== --x: a file size
+date,t:duration,n:filesize,b
+2026-01-01,1000000000,1024,true
+--- render linechart --plan --x n
+exit: 1
+--- stdout
+--- stderr
+render linechart: --x n is a filesize column, not a datetime, number or duration
+help: columns: date (datetime), t (duration), n (filesize), b (bool)
+
+--- render linechart --explain --x n
+exit: 1
+--- stdout
+--- stderr
+render linechart: --x n is a filesize column, not a datetime, number or duration
+help: columns: date (datetime), t (duration), n (filesize), b (bool)
+
+=== --y: a mix of kinds
+[{"date": "2026-01-01", "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "v": 1},
+ {"date": "2026-01-02", "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "v": 2}]
+--- render linechart --plan --y code
+exit: 1
+--- stdout
+--- stderr
+render linechart: --y code is a mixed column, not a number, duration, file size or bool
+help: columns: date (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), v (number)
+
+--- render linechart --explain --y code
+exit: 1
+--- stdout
+--- stderr
+render linechart: --y code is a mixed column, not a number, duration, file size or bool
+help: columns: date (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), v (number)
+
+=== --y: a file size and a datetime
+date,t:duration,n:filesize,b
+2026-01-01,1000000000,1024,true
+--- render linechart --plan --y n,date
+exit: 1
+--- stdout
+--- stderr
+render linechart: --y date is a datetime column, not a number, duration, file size or bool
+help: columns: date (datetime), t (duration), n (filesize), b (bool)
+
+--- render linechart --explain --y n,date
+exit: 1
+--- stdout
+--- stderr
+render linechart: --y date is a datetime column, not a number, duration, file size or bool
+help: columns: date (datetime), t (duration), n (filesize), b (bool)
+
+=== the first of two columns given twice
+[{"date": "2026-01-01", "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "v": 1},
+ {"date": "2026-01-02", "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "v": 2}]
+--- render linechart --plan --x v --by v,date --y date
+exit: 1
+--- stdout
+--- stderr
+render linechart: 'date' is given twice
+help: columns: date (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), v (number)
+
+--- render linechart --explain --x v --by v,date --y date
+exit: 1
+--- stdout
+--- stderr
+render linechart: 'date' is given twice
+help: columns: date (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), v (number)

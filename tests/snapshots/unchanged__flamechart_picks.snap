@@ -1,0 +1,4589 @@
+---
+source: tests/unchanged.rs
+expression: "picks(\"flamechart\", &cases)"
+---
+=== nested by a parent and its ID, with a state for the color
+id,parent_id,name,started_at,ended_at,status
+1,,build,2026-01-01T00:00,2026-01-01T00:03,ok
+2,1,test,2026-01-01T00:01,2026-01-01T00:02,failed
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=started_at, end=ended_at, name=name, id=id, parent=parent_id, color=status, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "started_at",
+    "end": {
+      "kind": "column",
+      "column": "ended_at"
+    },
+    "name": "name",
+    "nest": {
+      "by": "ids",
+      "id": "id",
+      "parent": "parent_id"
+    },
+    "color": "status",
+    "columns": [
+      {"column":"id","kind":"number","converted":true,"use":"id"},
+      {"column":"parent_id","kind":"number","converted":true,"use":"parent"},
+      {"column":"name","kind":"string","converted":false,"use":"name"},
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"end"},
+      {"column":"status","kind":"string","converted":false,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"build","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"test","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"ok","meaning":"good"},
+      {"value":"failed","meaning":"bad"}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "started_at",
+  "end": "ended_at",
+  "name": "name",
+  "id": "id",
+  "parent": "parent_id",
+  "color": "status",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, parent_id: number, name: string, started_at: datetime, ended_at: datetime, status: string",
+  "converted": "id, parent_id, started_at, ended_at",
+  "ignored": "",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "ok",
+      "meaning": "good",
+      "spans": 1
+    },
+    {
+      "value": "failed",
+      "meaning": "bad",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== nested by the ID its parent's name says
+id,span_id,parent_span_id,start,end
+7,1,,2026-01-01T00:00,2026-01-01T00:03
+7,2,1,2026-01-01T00:01,2026-01-01T00:02
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=start, end=end, id=span_id, parent=parent_span_id, 2 rows",
+  "warnings": [],
+  "info": ["ignored: id"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "column",
+      "column": "end"
+    },
+    "name": null,
+    "nest": {
+      "by": "ids",
+      "id": "span_id",
+      "parent": "parent_span_id"
+    },
+    "color": null,
+    "columns": [
+      {"column":"id","kind":"number","converted":true,"use":{"ignored":"named like an ID"}},
+      {"column":"span_id","kind":"number","converted":true,"use":"id"},
+      {"column":"parent_span_id","kind":"number","converted":true,"use":"parent"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end","kind":"datetime","converted":true,"use":"end"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"1","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"2","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"1","meaning":{"palette":0}},
+      {"value":"2","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "end",
+  "name": "the span_id",
+  "id": "span_id",
+  "parent": "parent_span_id",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, span_id: number, parent_span_id: number, start: datetime, end: datetime",
+  "converted": "id, span_id, parent_span_id, start, end",
+  "ignored": "id (named like an ID)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "1",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "2",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: id"]
+}
+--- stderr
+
+=== nested by a plain ID, when none has the parent's name
+id,parent_span_id,start,end
+1,,2026-01-01T00:00,2026-01-01T00:03
+2,1,2026-01-01T00:01,2026-01-01T00:02
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=start, end=end, id=id, parent=parent_span_id, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "column",
+      "column": "end"
+    },
+    "name": null,
+    "nest": {
+      "by": "ids",
+      "id": "id",
+      "parent": "parent_span_id"
+    },
+    "color": null,
+    "columns": [
+      {"column":"id","kind":"number","converted":true,"use":"id"},
+      {"column":"parent_span_id","kind":"number","converted":true,"use":"parent"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end","kind":"datetime","converted":true,"use":"end"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"1","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"2","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"1","meaning":{"palette":0}},
+      {"value":"2","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "end",
+  "name": "the id",
+  "id": "id",
+  "parent": "parent_span_id",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, parent_span_id: number, start: datetime, end: datetime",
+  "converted": "id, parent_span_id, start, end",
+  "ignored": "",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "1",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "2",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== nested by the first of two parents
+id,parent_id,span_id,parent_span_id,start,end
+7,,1,,2026-01-01T00:00,2026-01-01T00:03
+7,,2,1,2026-01-01T00:01,2026-01-01T00:02
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=start, end=end, id=id, parent=parent_id, 2 rows",
+  "warnings": ["1 id is on more than one row: 7; each child goes under the last of them to start by its start"],
+  "info": ["ignored: span_id, parent_span_id"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "column",
+      "column": "end"
+    },
+    "name": null,
+    "nest": {
+      "by": "ids",
+      "id": "id",
+      "parent": "parent_id"
+    },
+    "color": null,
+    "columns": [
+      {"column":"id","kind":"number","converted":true,"use":"id"},
+      {"column":"parent_id","kind":"empty","converted":false,"use":"parent"},
+      {"column":"span_id","kind":"number","converted":true,"use":{"ignored":"named like an ID"}},
+      {"column":"parent_span_id","kind":"number","converted":true,"use":{"ignored":"named like an ID"}},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end","kind":"datetime","converted":true,"use":"end"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"7","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"7","start":1767225660000.0,"end":1767225720000.0,"row":1,"key":0}
+    ],
+    "chart_rows": 2,
+    "bands": [
+      {"row":0,"rows":1},
+      {"row":1,"rows":1}
+    ],
+    "keys": [
+      {"value":"7","meaning":{"palette":0}}
+    ],
+    "notes": {
+      "duplicates": {"count":1,"names":["7"]}
+    }
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "end",
+  "name": "the id",
+  "id": "id",
+  "parent": "parent_id",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, parent_id: empty, span_id: number, parent_span_id: number, start: datetime, end: datetime",
+  "converted": "id, span_id, parent_span_id, start, end",
+  "ignored": "span_id (named like an ID), parent_span_id (named like an ID)",
+  "spans": 2,
+  "added": 0,
+  "roots": 2,
+  "levels": 1,
+  "chart_rows": 2,
+  "parallel": [
+    {
+      "span": "(roots)",
+      "bands": 2
+    }
+  ],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "7",
+      "meaning": "palette",
+      "spans": 2
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": ["1 id is on more than one row: 7; each child goes under the last of them to start by its start"],
+  "info": ["ignored: span_id, parent_span_id"]
+}
+--- stderr
+
+=== nested by the second parent, as the first has no ID
+parent_job,parent_step,step,start,end
+x,,a,2026-01-01T00:00,2026-01-01T00:03
+x,a,b,2026-01-01T00:01,2026-01-01T00:02
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=start, end=end, name=parent_job, id=step, parent=parent_step, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "column",
+      "column": "end"
+    },
+    "name": "parent_job",
+    "nest": {
+      "by": "ids",
+      "id": "step",
+      "parent": "parent_step"
+    },
+    "color": null,
+    "columns": [
+      {"column":"parent_job","kind":"string","converted":false,"use":"name"},
+      {"column":"parent_step","kind":"string","converted":false,"use":"parent"},
+      {"column":"step","kind":"string","converted":false,"use":"id"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end","kind":"datetime","converted":true,"use":"end"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"x","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"x","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":0}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"x","meaning":{"palette":0}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "end",
+  "name": "parent_job",
+  "id": "step",
+  "parent": "parent_step",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "parent_job: string, parent_step: string, step: string, start: datetime, end: datetime",
+  "converted": "start, end",
+  "ignored": "",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "x",
+      "meaning": "palette",
+      "spans": 2
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== nested by text named like a path
+path,started_at,took_ms,kind,detail
+a,2026-01-01T00:00,180000,x,p
+a;b,2026-01-01T00:01,60000,x,q
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=started_at, duration=took_ms, name=detail, path=path, 2 rows",
+  "warnings": [],
+  "info": ["ignored: kind"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "started_at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "name": "detail",
+    "nest": {
+      "by": "path",
+      "path": "path",
+      "split_on": ";"
+    },
+    "color": null,
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"path"},
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"kind","kind":"string","converted":false,"use":{"ignored":"one value"}},
+      {"column":"detail","kind":"string","converted":false,"use":"name"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"p","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"q","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"p","meaning":{"palette":0}},
+      {"value":"q","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "started_at",
+  "end": "started_at + took_ms",
+  "name": "detail",
+  "path": "path",
+  "split_on": ";",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "path: string, started_at: datetime, took_ms: number, kind: string, detail: string",
+  "converted": "started_at, took_ms",
+  "ignored": "kind (one value)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "p",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "q",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: kind"]
+}
+--- stderr
+
+=== nested by a list named like a path
+[{"stack": ["a"], "start": "2026-01-01T00:00", "took_ms": 180000},
+ {"stack": ["a", "b"], "start": "2026-01-01T00:01", "took_ms": 60000}]
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=start, duration=took_ms, path=stack, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "name": null,
+    "nest": {
+      "by": "path",
+      "path": "stack"
+    },
+    "color": null,
+    "columns": [
+      {"column":"stack","kind":"nested","converted":false,"use":"path"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":false,"use":"duration"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"a","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"b","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"a","meaning":{"palette":0}},
+      {"value":"b","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "start + took_ms",
+  "name": "the last part of the stack",
+  "path": "stack",
+  "split_on": "lists",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "stack: nested, start: datetime, took_ms: number",
+  "converted": "start",
+  "ignored": "",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "a",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "b",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== nested by IDs, before a path
+[{"id": 1, "parent": null, "start": "2026-01-01T00:00", "end": "2026-01-01T00:03", "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "host": "h1", "env": "prod", "type": "x", "n": 5, "path": ["a"]},
+ {"id": 2, "parent": 1, "start": "2026-01-01T00:01", "end": "2026-01-01T00:02", "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "host": "h2", "env": "prod", "type": "y", "n": 5, "path": ["a", "b"]},
+ {"id": 3, "parent": 1, "start": "2026-01-01T00:02", "end": "2026-01-01T00:03", "tags": ["b"], "code": "x", "note": null, "run_id": 3, "due": "2026-02-01", "up": true, "host": "h3", "env": "prod", "type": "y", "n": 5, "path": ["a", "c"]}]
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=start, end=end, name=host, id=id, parent=parent, 3 rows",
+  "warnings": [],
+  "info": ["ignored: tags, code, note, run_id, due, up, env, type, n, path"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 3,
+    "start": "start",
+    "end": {
+      "kind": "column",
+      "column": "end"
+    },
+    "name": "host",
+    "nest": {
+      "by": "ids",
+      "id": "id",
+      "parent": "parent"
+    },
+    "color": null,
+    "columns": [
+      {"column":"id","kind":"number","converted":false,"use":"id"},
+      {"column":"parent","kind":"number","converted":false,"use":"parent"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end","kind":"datetime","converted":true,"use":"end"},
+      {"column":"tags","kind":"nested","converted":false,"use":{"ignored":"nested"}},
+      {"column":"code","kind":"mixed","converted":false,"use":{"ignored":"mixed"}},
+      {"column":"note","kind":"empty","converted":false,"use":{"ignored":"empty"}},
+      {"column":"run_id","kind":"number","converted":false,"use":{"ignored":"named like an ID"}},
+      {"column":"due","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"up","kind":"bool","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"host","kind":"string","converted":false,"use":"name"},
+      {"column":"env","kind":"string","converted":false,"use":{"ignored":"one value"}},
+      {"column":"type","kind":"string","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"n","kind":"number","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"path","kind":"nested","converted":false,"use":{"ignored":"nested"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"h1","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"h2","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1},
+      {"name":"h3","start":1767225720000.0,"end":1767225780000.0,"row":1,"parent":0,"key":2}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"h1","meaning":{"palette":0}},
+      {"value":"h2","meaning":{"palette":1}},
+      {"value":"h3","meaning":{"palette":2}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 3,
+  "start": "start",
+  "end": "end",
+  "name": "host",
+  "id": "id",
+  "parent": "parent",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, parent: number, start: datetime, end: datetime, tags: nested, code: mixed, note: empty, run_id: number, due: datetime, up: bool, host: string, env: string, type: string, n: number, path: nested",
+  "converted": "start, end, due",
+  "ignored": "tags (nested), code (mixed), note (empty), run_id (named like an ID), due (another datetime), up (not needed), env (one value), type (not needed), n (not needed), path (nested)",
+  "spans": 3,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "h1",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "h2",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "h3",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: tags, code, note, run_id, due, up, env, type, n, path"]
+}
+--- stderr
+
+=== not nested by a bool named like a parent
+id,parent,start,end
+1,true,2026-01-01T00:00,2026-01-01T00:03
+2,false,2026-01-01T00:01,2026-01-01T00:02
+--- render flamechart --plan
+exit: 1
+--- stdout
+--- stderr
+render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline
+help: columns: id (number), parent (bool), start (datetime), end (datetime)
+
+--- render flamechart --explain
+exit: 1
+--- stdout
+--- stderr
+render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline
+help: columns: id (number), parent (bool), start (datetime), end (datetime)
+
+=== not nested by a mix of kinds named like a path
+[{"path": 1, "at": "2026-01-01", "took_s": 1, "tags": [1]},
+ {"path": true, "at": "2026-01-02", "took_s": 1, "tags": [2]}]
+--- render flamechart --plan
+exit: 1
+--- stdout
+--- stderr
+render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline
+help: columns: path (mixed), at (datetime), took_s (number), tags (nested)
+
+--- render flamechart --explain
+exit: 1
+--- stdout
+--- stderr
+render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline
+help: columns: path (mixed), at (datetime), took_s (number), tags (nested)
+
+=== nested by a path, not a bool named like an ID
+id,parent_id,log_path,call_stack,team,start,end
+true,,a,r,t,2026-01-01,2026-01-02
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=start, end=end, name=log_path, path=call_stack, 1 row",
+  "warnings": [],
+  "info": ["ignored: id, parent_id, team"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 1,
+    "start": "start",
+    "end": {
+      "kind": "column",
+      "column": "end"
+    },
+    "name": "log_path",
+    "nest": {
+      "by": "path",
+      "path": "call_stack",
+      "split_on": "/"
+    },
+    "color": null,
+    "columns": [
+      {"column":"id","kind":"bool","converted":true,"use":{"ignored":"named like an ID"}},
+      {"column":"parent_id","kind":"empty","converted":false,"use":{"ignored":"named like an ID"}},
+      {"column":"log_path","kind":"string","converted":false,"use":"name"},
+      {"column":"call_stack","kind":"string","converted":false,"use":"path"},
+      {"column":"team","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end","kind":"datetime","converted":true,"use":"end"}
+    ],
+    "zone": null,
+    "format": "%b %d",
+    "domain": [1767225600000.0,1767312000000.0],
+    "spans": [
+      {"name":"a","start":1767225600000.0,"end":1767312000000.0,"row":0,"key":0}
+    ],
+    "chart_rows": 1,
+    "bands": [],
+    "keys": [
+      {"value":"a","meaning":{"palette":0}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 1,
+  "start": "start",
+  "end": "end",
+  "name": "log_path",
+  "path": "call_stack",
+  "split_on": "/",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "types": "id: bool, parent_id: empty, log_path: string, call_stack: string, team: string, start: datetime, end: datetime",
+  "converted": "id, start, end",
+  "ignored": "id (named like an ID), parent_id (named like an ID), team (unique labels)",
+  "spans": 1,
+  "added": 0,
+  "roots": 1,
+  "levels": 1,
+  "chart_rows": 1,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "a",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: id, parent_id, team"]
+}
+--- stderr
+
+=== nested by any parent, as one ID fits both
+id,parent_job,parent,at,took_s
+1,,,2026-01-01,1
+2,1,1,2026-01-01,1
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=took_s, id=id, parent=parent_job, 2 rows",
+  "warnings": [],
+  "info": ["ignored: parent"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "took_s"
+    },
+    "name": null,
+    "nest": {
+      "by": "ids",
+      "id": "id",
+      "parent": "parent_job"
+    },
+    "color": null,
+    "columns": [
+      {"column":"id","kind":"number","converted":true,"use":"id"},
+      {"column":"parent_job","kind":"number","converted":true,"use":"parent"},
+      {"column":"parent","kind":"number","converted":true,"use":{"ignored":"not needed"}},
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_s","kind":"number","converted":true,"use":"duration"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225601000.0],
+    "spans": [
+      {"name":"1","start":1767225600000.0,"end":1767225601000.0,"row":0,"key":0},
+      {"name":"2","start":1767225600000.0,"end":1767225601000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"1","meaning":{"palette":0}},
+      {"value":"2","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "at",
+  "end": "at + took_s",
+  "name": "the id",
+  "id": "id",
+  "parent": "parent_job",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, parent_job: number, parent: number, at: datetime, took_s: number",
+  "converted": "id, parent_job, parent, at, took_s",
+  "ignored": "parent (not needed)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "1",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "2",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: parent"]
+}
+--- stderr
+
+=== --id: a plain parent, before an earlier one
+id,parent_job,parent,at,took_s
+1,,,2026-01-01,1
+2,1,1,2026-01-01,1
+--- render flamechart --plan --id id
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=took_s, id=id, parent=parent, 2 rows",
+  "warnings": [],
+  "info": ["ignored: parent_job"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "took_s"
+    },
+    "name": null,
+    "nest": {
+      "by": "ids",
+      "id": "id",
+      "parent": "parent"
+    },
+    "color": null,
+    "columns": [
+      {"column":"id","kind":"number","converted":true,"use":"id"},
+      {"column":"parent_job","kind":"number","converted":true,"use":{"ignored":"not needed"}},
+      {"column":"parent","kind":"number","converted":true,"use":"parent"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_s","kind":"number","converted":true,"use":"duration"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225601000.0],
+    "spans": [
+      {"name":"1","start":1767225600000.0,"end":1767225601000.0,"row":0,"key":0},
+      {"name":"2","start":1767225600000.0,"end":1767225601000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"1","meaning":{"palette":0}},
+      {"value":"2","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --id id
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "at",
+  "end": "at + took_s",
+  "name": "the id",
+  "id": "id",
+  "parent": "parent",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, parent_job: number, parent: number, at: datetime, took_s: number",
+  "converted": "id, parent_job, parent, at, took_s",
+  "ignored": "parent_job (not needed)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "1",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "2",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: parent_job"]
+}
+--- stderr
+
+=== --id: a bool
+id,parent_id,log_path,call_stack,team,start,end
+true,,a,r,t,2026-01-01,2026-01-02
+--- render flamechart --plan --id id
+exit: 0
+--- stdout
+{
+  "summary": "start=start, end=end, name=log_path, id=id, parent=parent_id, 1 row",
+  "warnings": [],
+  "info": ["ignored: call_stack, team"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 1,
+    "start": "start",
+    "end": {
+      "kind": "column",
+      "column": "end"
+    },
+    "name": "log_path",
+    "nest": {
+      "by": "ids",
+      "id": "id",
+      "parent": "parent_id"
+    },
+    "color": null,
+    "columns": [
+      {"column":"id","kind":"bool","converted":true,"use":"id"},
+      {"column":"parent_id","kind":"empty","converted":false,"use":"parent"},
+      {"column":"log_path","kind":"string","converted":false,"use":"name"},
+      {"column":"call_stack","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"team","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end","kind":"datetime","converted":true,"use":"end"}
+    ],
+    "zone": null,
+    "format": "%b %d",
+    "domain": [1767225600000.0,1767312000000.0],
+    "spans": [
+      {"name":"a","start":1767225600000.0,"end":1767312000000.0,"row":0,"key":0}
+    ],
+    "chart_rows": 1,
+    "bands": [],
+    "keys": [
+      {"value":"a","meaning":{"palette":0}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --id id
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 1,
+  "start": "start",
+  "end": "end",
+  "name": "log_path",
+  "id": "id",
+  "parent": "parent_id",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "types": "id: bool, parent_id: empty, log_path: string, call_stack: string, team: string, start: datetime, end: datetime",
+  "converted": "id, start, end",
+  "ignored": "call_stack (unique labels), team (unique labels)",
+  "spans": 1,
+  "added": 0,
+  "roots": 1,
+  "levels": 1,
+  "chart_rows": 1,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "a",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: call_stack, team"]
+}
+--- stderr
+
+=== --id: its parent has its name
+id,parent_id,span_id,parent_span_id,start,end
+7,,1,,2026-01-01T00:00,2026-01-01T00:03
+7,,2,1,2026-01-01T00:01,2026-01-01T00:02
+--- render flamechart --plan --id span_id
+exit: 0
+--- stdout
+{
+  "summary": "start=start, end=end, id=span_id, parent=parent_span_id, 2 rows",
+  "warnings": [],
+  "info": ["ignored: id, parent_id"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "column",
+      "column": "end"
+    },
+    "name": null,
+    "nest": {
+      "by": "ids",
+      "id": "span_id",
+      "parent": "parent_span_id"
+    },
+    "color": null,
+    "columns": [
+      {"column":"id","kind":"number","converted":true,"use":{"ignored":"named like an ID"}},
+      {"column":"parent_id","kind":"empty","converted":false,"use":{"ignored":"named like an ID"}},
+      {"column":"span_id","kind":"number","converted":true,"use":"id"},
+      {"column":"parent_span_id","kind":"number","converted":true,"use":"parent"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end","kind":"datetime","converted":true,"use":"end"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"1","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"2","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"1","meaning":{"palette":0}},
+      {"value":"2","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --id span_id
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "end",
+  "name": "the span_id",
+  "id": "span_id",
+  "parent": "parent_span_id",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, parent_id: empty, span_id: number, parent_span_id: number, start: datetime, end: datetime",
+  "converted": "id, span_id, parent_span_id, start, end",
+  "ignored": "id (named like an ID), parent_id (named like an ID)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "1",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "2",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: id, parent_id"]
+}
+--- stderr
+
+=== --id: any parent, when none has its name
+key,parent_id,start,end
+1,,2026-01-01T00:00,2026-01-01T00:03
+2,1,2026-01-01T00:01,2026-01-01T00:02
+--- render flamechart --plan --id key
+exit: 0
+--- stdout
+{
+  "summary": "start=start, end=end, id=key, parent=parent_id, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "column",
+      "column": "end"
+    },
+    "name": null,
+    "nest": {
+      "by": "ids",
+      "id": "key",
+      "parent": "parent_id"
+    },
+    "color": null,
+    "columns": [
+      {"column":"key","kind":"number","converted":true,"use":"id"},
+      {"column":"parent_id","kind":"number","converted":true,"use":"parent"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end","kind":"datetime","converted":true,"use":"end"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"1","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"2","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"1","meaning":{"palette":0}},
+      {"value":"2","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --id key
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "end",
+  "name": "the key",
+  "id": "key",
+  "parent": "parent_id",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "key: number, parent_id: number, start: datetime, end: datetime",
+  "converted": "key, parent_id, start, end",
+  "ignored": "",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "1",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "2",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --parent: its ID has its name
+id,parent_id,span_id,parent_span_id,start,end
+7,,1,,2026-01-01T00:00,2026-01-01T00:03
+7,,2,1,2026-01-01T00:01,2026-01-01T00:02
+--- render flamechart --plan --parent parent_span_id
+exit: 0
+--- stdout
+{
+  "summary": "start=start, end=end, id=span_id, parent=parent_span_id, 2 rows",
+  "warnings": [],
+  "info": ["ignored: id, parent_id"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "column",
+      "column": "end"
+    },
+    "name": null,
+    "nest": {
+      "by": "ids",
+      "id": "span_id",
+      "parent": "parent_span_id"
+    },
+    "color": null,
+    "columns": [
+      {"column":"id","kind":"number","converted":true,"use":{"ignored":"named like an ID"}},
+      {"column":"parent_id","kind":"empty","converted":false,"use":{"ignored":"named like an ID"}},
+      {"column":"span_id","kind":"number","converted":true,"use":"id"},
+      {"column":"parent_span_id","kind":"number","converted":true,"use":"parent"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end","kind":"datetime","converted":true,"use":"end"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"1","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"2","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"1","meaning":{"palette":0}},
+      {"value":"2","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --parent parent_span_id
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "end",
+  "name": "the span_id",
+  "id": "span_id",
+  "parent": "parent_span_id",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, parent_id: empty, span_id: number, parent_span_id: number, start: datetime, end: datetime",
+  "converted": "id, span_id, parent_span_id, start, end",
+  "ignored": "id (named like an ID), parent_id (named like an ID)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "1",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "2",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: id, parent_id"]
+}
+--- stderr
+
+=== --parent: a plain ID
+id,up,start,end
+1,,2026-01-01T00:00,2026-01-01T00:03
+2,1,2026-01-01T00:01,2026-01-01T00:02
+--- render flamechart --plan --parent up
+exit: 0
+--- stdout
+{
+  "summary": "start=start, end=end, id=id, parent=up, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "column",
+      "column": "end"
+    },
+    "name": null,
+    "nest": {
+      "by": "ids",
+      "id": "id",
+      "parent": "up"
+    },
+    "color": null,
+    "columns": [
+      {"column":"id","kind":"number","converted":true,"use":"id"},
+      {"column":"up","kind":"number","converted":true,"use":"parent"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end","kind":"datetime","converted":true,"use":"end"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"1","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"2","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"1","meaning":{"palette":0}},
+      {"value":"2","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --parent up
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "end",
+  "name": "the id",
+  "id": "id",
+  "parent": "up",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, up: number, start: datetime, end: datetime",
+  "converted": "id, up, start, end",
+  "ignored": "",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "1",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "2",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --id and --parent: neither named like one
+key,up,start,end
+1,,2026-01-01T00:00,2026-01-01T00:03
+2,1,2026-01-01T00:01,2026-01-01T00:02
+--- render flamechart --plan --id key --parent up
+exit: 0
+--- stdout
+{
+  "summary": "start=start, end=end, id=key, parent=up, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "column",
+      "column": "end"
+    },
+    "name": null,
+    "nest": {
+      "by": "ids",
+      "id": "key",
+      "parent": "up"
+    },
+    "color": null,
+    "columns": [
+      {"column":"key","kind":"number","converted":true,"use":"id"},
+      {"column":"up","kind":"number","converted":true,"use":"parent"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end","kind":"datetime","converted":true,"use":"end"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"1","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"2","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"1","meaning":{"palette":0}},
+      {"value":"2","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --id key --parent up
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "end",
+  "name": "the key",
+  "id": "key",
+  "parent": "up",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "key: number, up: number, start: datetime, end: datetime",
+  "converted": "key, up, start, end",
+  "ignored": "",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "1",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "2",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --path: text, beside a parent and its ID
+id,parent_id,name,started_at,ended_at,status
+1,,build,2026-01-01T00:00,2026-01-01T00:03,ok
+2,1,test,2026-01-01T00:01,2026-01-01T00:02,failed
+--- render flamechart --plan --path name
+exit: 0
+--- stdout
+{
+  "summary": "start=started_at, end=ended_at, path=name, color=status, 2 rows",
+  "warnings": [],
+  "info": ["ignored: id, parent_id"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "started_at",
+    "end": {
+      "kind": "column",
+      "column": "ended_at"
+    },
+    "name": null,
+    "nest": {
+      "by": "path",
+      "path": "name",
+      "split_on": "/"
+    },
+    "color": "status",
+    "columns": [
+      {"column":"id","kind":"number","converted":true,"use":{"ignored":"named like an ID"}},
+      {"column":"parent_id","kind":"number","converted":true,"use":{"ignored":"named like an ID"}},
+      {"column":"name","kind":"string","converted":false,"use":"path"},
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"end"},
+      {"column":"status","kind":"string","converted":false,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"build","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"test","start":1767225660000.0,"end":1767225720000.0,"row":1,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [
+      {"row":0,"rows":1},
+      {"row":1,"rows":1}
+    ],
+    "keys": [
+      {"value":"ok","meaning":"good"},
+      {"value":"failed","meaning":"bad"}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --path name
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "started_at",
+  "end": "ended_at",
+  "name": "the last part of the name",
+  "path": "name",
+  "split_on": "/",
+  "color": "status",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, parent_id: number, name: string, started_at: datetime, ended_at: datetime, status: string",
+  "converted": "id, parent_id, started_at, ended_at",
+  "ignored": "id (named like an ID), parent_id (named like an ID)",
+  "spans": 2,
+  "added": 0,
+  "roots": 2,
+  "levels": 1,
+  "chart_rows": 2,
+  "parallel": [
+    {
+      "span": "(roots)",
+      "bands": 2
+    }
+  ],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "ok",
+      "meaning": "good",
+      "spans": 1
+    },
+    {
+      "value": "failed",
+      "meaning": "bad",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: id, parent_id"]
+}
+--- stderr
+
+=== --path: lists and text
+[{"where": ["a"], "start": "2026-01-01T00:00", "took_ms": 180000},
+ {"where": "a;b", "start": "2026-01-01T00:01", "took_ms": 60000}]
+--- render flamechart --plan --path where
+exit: 0
+--- stdout
+{
+  "summary": "start=start, duration=took_ms, path=where, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "name": null,
+    "nest": {
+      "by": "path",
+      "path": "where",
+      "split_on": ";"
+    },
+    "color": null,
+    "columns": [
+      {"column":"where","kind":"nested","converted":false,"use":"path"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":false,"use":"duration"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"a","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"b","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"a","meaning":{"palette":0}},
+      {"value":"b","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --path where
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "start + took_ms",
+  "name": "the last part of the where",
+  "path": "where",
+  "split_on": ";",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "where: nested, start: datetime, took_ms: number",
+  "converted": "start",
+  "ignored": "",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "a",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "b",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --path: a mix of kinds
+[{"path": 1, "at": "2026-01-01", "took_s": 1, "tags": [1]},
+ {"path": true, "at": "2026-01-02", "took_s": 1, "tags": [2]}]
+--- render flamechart --plan --path path
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=took_s, path=path, 2 rows",
+  "warnings": [],
+  "info": ["ignored: tags"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "took_s"
+    },
+    "name": null,
+    "nest": {
+      "by": "path",
+      "path": "path"
+    },
+    "color": null,
+    "columns": [
+      {"column":"path","kind":"mixed","converted":false,"use":"path"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_s","kind":"number","converted":false,"use":"duration"},
+      {"column":"tags","kind":"nested","converted":false,"use":{"ignored":"nested"}}
+    ],
+    "zone": null,
+    "format": "%H:%M",
+    "domain": [1767225600000.0,1767312001000.0],
+    "spans": [
+      {"name":"1","start":1767225600000.0,"end":1767225601000.0,"row":0,"key":0},
+      {"name":"true","start":1767312000000.0,"end":1767312001000.0,"row":0,"key":1}
+    ],
+    "chart_rows": 1,
+    "bands": [],
+    "keys": [
+      {"value":"1","meaning":{"palette":0}},
+      {"value":"true","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --path path
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "at",
+  "end": "at + took_s",
+  "name": "the last part of the path",
+  "path": "path",
+  "split_on": "lists",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M",
+  "types": "path: mixed, at: datetime, took_s: number, tags: nested",
+  "converted": "at",
+  "ignored": "tags (nested)",
+  "spans": 2,
+  "added": 0,
+  "roots": 2,
+  "levels": 1,
+  "chart_rows": 1,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "1",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "true",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: tags"]
+}
+--- stderr
+
+=== --path: a number
+[{"id": 1, "parent": null, "start": "2026-01-01T00:00", "end": "2026-01-01T00:03", "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "host": "h1", "env": "prod", "type": "x", "n": 5, "path": ["a"]},
+ {"id": 2, "parent": 1, "start": "2026-01-01T00:01", "end": "2026-01-01T00:02", "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "host": "h2", "env": "prod", "type": "y", "n": 5, "path": ["a", "b"]},
+ {"id": 3, "parent": 1, "start": "2026-01-01T00:02", "end": "2026-01-01T00:03", "tags": ["b"], "code": "x", "note": null, "run_id": 3, "due": "2026-02-01", "up": true, "host": "h3", "env": "prod", "type": "y", "n": 5, "path": ["a", "c"]}]
+--- render flamechart --plan --path n
+exit: 1
+--- stdout
+--- stderr
+render flamechart: --path n is a number column, not a list or text
+help: columns: id (number), parent (number), start (datetime), end (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), type (string), n (number), path (nested)
+
+--- render flamechart --explain --path n
+exit: 1
+--- stdout
+--- stderr
+render flamechart: --path n is a number column, not a list or text
+help: columns: id (number), parent (number), start (datetime), end (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), type (string), n (number), path (nested)
+
+=== --path: empty
+[{"id": 1, "parent": null, "start": "2026-01-01T00:00", "end": "2026-01-01T00:03", "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "host": "h1", "env": "prod", "type": "x", "n": 5, "path": ["a"]},
+ {"id": 2, "parent": 1, "start": "2026-01-01T00:01", "end": "2026-01-01T00:02", "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "host": "h2", "env": "prod", "type": "y", "n": 5, "path": ["a", "b"]},
+ {"id": 3, "parent": 1, "start": "2026-01-01T00:02", "end": "2026-01-01T00:03", "tags": ["b"], "code": "x", "note": null, "run_id": 3, "due": "2026-02-01", "up": true, "host": "h3", "env": "prod", "type": "y", "n": 5, "path": ["a", "c"]}]
+--- render flamechart --plan --path note
+exit: 1
+--- stdout
+--- stderr
+render flamechart: --path note is an empty column, not a list or text
+help: columns: id (number), parent (number), start (datetime), end (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), type (string), n (number), path (nested)
+
+--- render flamechart --explain --path note
+exit: 1
+--- stdout
+--- stderr
+render flamechart: --path note is an empty column, not a list or text
+help: columns: id (number), parent (number), start (datetime), end (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), type (string), n (number), path (nested)
+
+=== --color: a duration, which is the interval's too
+path,at,t:duration,result:filesize,status_s,d_id:duration
+a,2026-01-01,1000000000,1,2,3000000000
+a,2026-01-02,1000000000,1,3,3000000000
+--- render flamechart --plan --color t
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=t, path=path, color=t, 2 rows",
+  "warnings": ["1 path is on more than one row: a; each child goes under the last of them to start by its start"],
+  "info": ["ignored: result, status_s, d_id"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "t"
+    },
+    "name": null,
+    "nest": {
+      "by": "path",
+      "path": "path",
+      "split_on": "/"
+    },
+    "color": "t",
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"path"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"t","kind":"duration","converted":false,"use":"duration"},
+      {"column":"result","kind":"filesize","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"status_s","kind":"number","converted":true,"use":{"ignored":"not needed"}},
+      {"column":"d_id","kind":"duration","converted":false,"use":{"ignored":"named like an ID"}}
+    ],
+    "zone": null,
+    "format": "%H:%M",
+    "domain": [1767225600000.0,1767312001000.0],
+    "spans": [
+      {"name":"a","start":1767225600000.0,"end":1767225601000.0,"row":0,"key":0},
+      {"name":"a","start":1767312000000.0,"end":1767312001000.0,"row":0,"key":0}
+    ],
+    "chart_rows": 1,
+    "bands": [],
+    "keys": [
+      {"value":"1000000000","meaning":{"palette":0}}
+    ],
+    "notes": {
+      "duplicates": {"count":1,"names":["a"]}
+    }
+  }
+}
+--- stderr
+
+--- render flamechart --explain --color t
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "at",
+  "end": "at + t",
+  "name": "the last part of the path",
+  "path": "path",
+  "split_on": "/",
+  "color": "t",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M",
+  "types": "path: string, at: datetime, t: duration, result: filesize, status_s: number, d_id: duration",
+  "converted": "at, status_s",
+  "ignored": "result (not needed), status_s (not needed), d_id (named like an ID)",
+  "spans": 2,
+  "added": 0,
+  "roots": 2,
+  "levels": 1,
+  "chart_rows": 1,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "1000000000",
+      "meaning": "palette",
+      "spans": 2
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": ["1 path is on more than one row: a; each child goes under the last of them to start by its start"],
+  "info": ["ignored: result, status_s, d_id"]
+}
+--- stderr
+
+=== --color: the start
+id,parent_id,name,started_at,ended_at,status
+1,,build,2026-01-01T00:00,2026-01-01T00:03,ok
+2,1,test,2026-01-01T00:01,2026-01-01T00:02,failed
+--- render flamechart --plan --color started_at
+exit: 0
+--- stdout
+{
+  "summary": "start=started_at, end=ended_at, name=name, id=id, parent=parent_id, color=started_at, 2 rows",
+  "warnings": [],
+  "info": ["ignored: status"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "started_at",
+    "end": {
+      "kind": "column",
+      "column": "ended_at"
+    },
+    "name": "name",
+    "nest": {
+      "by": "ids",
+      "id": "id",
+      "parent": "parent_id"
+    },
+    "color": "started_at",
+    "columns": [
+      {"column":"id","kind":"number","converted":true,"use":"id"},
+      {"column":"parent_id","kind":"number","converted":true,"use":"parent"},
+      {"column":"name","kind":"string","converted":false,"use":"name"},
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"end"},
+      {"column":"status","kind":"string","converted":false,"use":{"ignored":"unique labels"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"build","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"test","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"2026-01-01T00:00","meaning":{"palette":0}},
+      {"value":"2026-01-01T00:01","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --color started_at
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "started_at",
+  "end": "ended_at",
+  "name": "name",
+  "id": "id",
+  "parent": "parent_id",
+  "color": "started_at",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, parent_id: number, name: string, started_at: datetime, ended_at: datetime, status: string",
+  "converted": "id, parent_id, started_at, ended_at",
+  "ignored": "status (unique labels)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "2026-01-01T00:00",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "2026-01-01T00:01",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: status"]
+}
+--- stderr
+
+=== --color: the end
+id,parent_id,name,started_at,ended_at,status
+1,,build,2026-01-01T00:00,2026-01-01T00:03,ok
+2,1,test,2026-01-01T00:01,2026-01-01T00:02,failed
+--- render flamechart --plan --color ended_at
+exit: 0
+--- stdout
+{
+  "summary": "start=started_at, end=ended_at, name=name, id=id, parent=parent_id, color=ended_at, 2 rows",
+  "warnings": [],
+  "info": ["ignored: status"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "started_at",
+    "end": {
+      "kind": "column",
+      "column": "ended_at"
+    },
+    "name": "name",
+    "nest": {
+      "by": "ids",
+      "id": "id",
+      "parent": "parent_id"
+    },
+    "color": "ended_at",
+    "columns": [
+      {"column":"id","kind":"number","converted":true,"use":"id"},
+      {"column":"parent_id","kind":"number","converted":true,"use":"parent"},
+      {"column":"name","kind":"string","converted":false,"use":"name"},
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"end"},
+      {"column":"status","kind":"string","converted":false,"use":{"ignored":"unique labels"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"build","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"test","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"2026-01-01T00:03","meaning":{"palette":0}},
+      {"value":"2026-01-01T00:02","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --color ended_at
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "started_at",
+  "end": "ended_at",
+  "name": "name",
+  "id": "id",
+  "parent": "parent_id",
+  "color": "ended_at",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, parent_id: number, name: string, started_at: datetime, ended_at: datetime, status: string",
+  "converted": "id, parent_id, started_at, ended_at",
+  "ignored": "status (unique labels)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "2026-01-01T00:03",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "2026-01-01T00:02",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: status"]
+}
+--- stderr
+
+=== --color: the name
+id,parent_id,name,started_at,ended_at,status
+1,,build,2026-01-01T00:00,2026-01-01T00:03,ok
+2,1,test,2026-01-01T00:01,2026-01-01T00:02,failed
+--- render flamechart --plan --color name
+exit: 0
+--- stdout
+{
+  "summary": "start=started_at, end=ended_at, name=name, id=id, parent=parent_id, color=name, 2 rows",
+  "warnings": [],
+  "info": ["ignored: status"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "started_at",
+    "end": {
+      "kind": "column",
+      "column": "ended_at"
+    },
+    "name": "name",
+    "nest": {
+      "by": "ids",
+      "id": "id",
+      "parent": "parent_id"
+    },
+    "color": "name",
+    "columns": [
+      {"column":"id","kind":"number","converted":true,"use":"id"},
+      {"column":"parent_id","kind":"number","converted":true,"use":"parent"},
+      {"column":"name","kind":"string","converted":false,"use":"name"},
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"end"},
+      {"column":"status","kind":"string","converted":false,"use":{"ignored":"unique labels"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"build","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"test","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"build","meaning":{"palette":0}},
+      {"value":"test","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --color name
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "started_at",
+  "end": "ended_at",
+  "name": "name",
+  "id": "id",
+  "parent": "parent_id",
+  "color": "name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, parent_id: number, name: string, started_at: datetime, ended_at: datetime, status: string",
+  "converted": "id, parent_id, started_at, ended_at",
+  "ignored": "status (unique labels)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "build",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "test",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: status"]
+}
+--- stderr
+
+=== --color: the name, given too
+id,parent_id,name,started_at,ended_at,status
+1,,build,2026-01-01T00:00,2026-01-01T00:03,ok
+2,1,test,2026-01-01T00:01,2026-01-01T00:02,failed
+--- render flamechart --plan --color name --name name
+exit: 0
+--- stdout
+{
+  "summary": "start=started_at, end=ended_at, name=name, id=id, parent=parent_id, color=name, 2 rows",
+  "warnings": [],
+  "info": ["ignored: status"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "started_at",
+    "end": {
+      "kind": "column",
+      "column": "ended_at"
+    },
+    "name": "name",
+    "nest": {
+      "by": "ids",
+      "id": "id",
+      "parent": "parent_id"
+    },
+    "color": "name",
+    "columns": [
+      {"column":"id","kind":"number","converted":true,"use":"id"},
+      {"column":"parent_id","kind":"number","converted":true,"use":"parent"},
+      {"column":"name","kind":"string","converted":false,"use":"name"},
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"end"},
+      {"column":"status","kind":"string","converted":false,"use":{"ignored":"unique labels"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"build","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"test","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"build","meaning":{"palette":0}},
+      {"value":"test","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --color name --name name
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "started_at",
+  "end": "ended_at",
+  "name": "name",
+  "id": "id",
+  "parent": "parent_id",
+  "color": "name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, parent_id: number, name: string, started_at: datetime, ended_at: datetime, status: string",
+  "converted": "id, parent_id, started_at, ended_at",
+  "ignored": "status (unique labels)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "build",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "test",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: status"]
+}
+--- stderr
+
+=== --color: the parent
+id,parent_id,name,started_at,ended_at,status
+1,,build,2026-01-01T00:00,2026-01-01T00:03,ok
+2,1,test,2026-01-01T00:01,2026-01-01T00:02,failed
+--- render flamechart --plan --color parent_id
+exit: 0
+--- stdout
+{
+  "summary": "start=started_at, end=ended_at, name=name, id=id, parent=parent_id, color=parent_id, 2 rows",
+  "warnings": [],
+  "info": ["ignored: status"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "started_at",
+    "end": {
+      "kind": "column",
+      "column": "ended_at"
+    },
+    "name": "name",
+    "nest": {
+      "by": "ids",
+      "id": "id",
+      "parent": "parent_id"
+    },
+    "color": "parent_id",
+    "columns": [
+      {"column":"id","kind":"number","converted":true,"use":"id"},
+      {"column":"parent_id","kind":"number","converted":true,"use":"parent"},
+      {"column":"name","kind":"string","converted":false,"use":"name"},
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"ended_at","kind":"datetime","converted":true,"use":"end"},
+      {"column":"status","kind":"string","converted":false,"use":{"ignored":"unique labels"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"build","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"test","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"(none)","meaning":"unknown"},
+      {"value":"1","meaning":{"palette":0}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --color parent_id
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "started_at",
+  "end": "ended_at",
+  "name": "name",
+  "id": "id",
+  "parent": "parent_id",
+  "color": "parent_id",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, parent_id: number, name: string, started_at: datetime, ended_at: datetime, status: string",
+  "converted": "id, parent_id, started_at, ended_at",
+  "ignored": "status (unique labels)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "(none)",
+      "meaning": "unknown",
+      "spans": 1
+    },
+    {
+      "value": "1",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: status"]
+}
+--- stderr
+
+=== --color: the path
+path,started_at,took_ms,kind,detail
+a,2026-01-01T00:00,180000,x,p
+a;b,2026-01-01T00:01,60000,x,q
+--- render flamechart --plan --color path
+exit: 0
+--- stdout
+{
+  "summary": "start=started_at, duration=took_ms, name=detail, path=path, color=path, 2 rows",
+  "warnings": [],
+  "info": ["ignored: kind"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "started_at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "name": "detail",
+    "nest": {
+      "by": "path",
+      "path": "path",
+      "split_on": ";"
+    },
+    "color": "path",
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"path"},
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"kind","kind":"string","converted":false,"use":{"ignored":"one value"}},
+      {"column":"detail","kind":"string","converted":false,"use":"name"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"p","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"q","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"a","meaning":{"palette":0}},
+      {"value":"a;b","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --color path
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "started_at",
+  "end": "started_at + took_ms",
+  "name": "detail",
+  "path": "path",
+  "split_on": ";",
+  "color": "path",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "path: string, started_at: datetime, took_ms: number, kind: string, detail: string",
+  "converted": "started_at, took_ms",
+  "ignored": "kind (one value)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "a",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "a;b",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: kind"]
+}
+--- stderr
+
+=== --color: text that is then picked as the name
+path,started_at,took_ms,kind,detail
+a,2026-01-01T00:00,180000,x,p
+a;b,2026-01-01T00:01,60000,x,q
+--- render flamechart --plan --color detail
+exit: 0
+--- stdout
+{
+  "summary": "start=started_at, duration=took_ms, name=detail, path=path, color=detail, 2 rows",
+  "warnings": [],
+  "info": ["ignored: kind"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "started_at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "name": "detail",
+    "nest": {
+      "by": "path",
+      "path": "path",
+      "split_on": ";"
+    },
+    "color": "detail",
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"path"},
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"kind","kind":"string","converted":false,"use":{"ignored":"one value"}},
+      {"column":"detail","kind":"string","converted":false,"use":"name"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"p","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"q","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"p","meaning":{"palette":0}},
+      {"value":"q","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --color detail
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "started_at",
+  "end": "started_at + took_ms",
+  "name": "detail",
+  "path": "path",
+  "split_on": ";",
+  "color": "detail",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "path: string, started_at: datetime, took_ms: number, kind: string, detail: string",
+  "converted": "started_at, took_ms",
+  "ignored": "kind (one value)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "p",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "q",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: kind"]
+}
+--- stderr
+
+=== --color: a column with no other role
+path,started_at,took_ms,kind,detail
+a,2026-01-01T00:00,180000,x,p
+a;b,2026-01-01T00:01,60000,x,q
+--- render flamechart --plan --color kind
+exit: 0
+--- stdout
+{
+  "summary": "start=started_at, duration=took_ms, name=detail, path=path, color=kind, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "started_at",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "name": "detail",
+    "nest": {
+      "by": "path",
+      "path": "path",
+      "split_on": ";"
+    },
+    "color": "kind",
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"path"},
+      {"column":"started_at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"kind","kind":"string","converted":false,"use":"color"},
+      {"column":"detail","kind":"string","converted":false,"use":"name"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"p","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"q","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":0}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"x","meaning":{"palette":0}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --color kind
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "started_at",
+  "end": "started_at + took_ms",
+  "name": "detail",
+  "path": "path",
+  "split_on": ";",
+  "color": "kind",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "path: string, started_at: datetime, took_ms: number, kind: string, detail: string",
+  "converted": "started_at, took_ms",
+  "ignored": "",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "x",
+      "meaning": "palette",
+      "spans": 2
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== color: a number named like a state
+path,start,took_ms,status
+a,2026-01-01T00:00,180000,200
+a;b,2026-01-01T00:01,60000,500
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=start, duration=took_ms, path=path, color=status, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "name": null,
+    "nest": {
+      "by": "path",
+      "path": "path",
+      "split_on": ";"
+    },
+    "color": "status",
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"path"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"status","kind":"number","converted":true,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"a","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"b","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"200","meaning":{"palette":0}},
+      {"value":"500","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "start + took_ms",
+  "name": "the last part of the path",
+  "path": "path",
+  "split_on": ";",
+  "color": "status",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "path: string, start: datetime, took_ms: number, status: number",
+  "converted": "start, took_ms, status",
+  "ignored": "",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "200",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "500",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== color: a bool named like a state, not an ID
+path,start,took_ms,status_id,state
+a,2026-01-01T00:00,180000,1,true
+a;b,2026-01-01T00:01,60000,2,false
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=start, duration=took_ms, path=path, color=state, 2 rows",
+  "warnings": [],
+  "info": ["ignored: status_id"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "name": null,
+    "nest": {
+      "by": "path",
+      "path": "path",
+      "split_on": ";"
+    },
+    "color": "state",
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"path"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"status_id","kind":"number","converted":true,"use":{"ignored":"named like an ID"}},
+      {"column":"state","kind":"bool","converted":true,"use":"color"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"a","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"b","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"true","meaning":{"palette":0}},
+      {"value":"false","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "start + took_ms",
+  "name": "the last part of the path",
+  "path": "path",
+  "split_on": ";",
+  "color": "state",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "path: string, start: datetime, took_ms: number, status_id: number, state: bool",
+  "converted": "start, took_ms, status_id, state",
+  "ignored": "status_id (named like an ID)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "true",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "false",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: status_id"]
+}
+--- stderr
+
+=== name: the plainest, before one with more values
+path,start,took_ms,operation_name,name
+a,2026-01-01T00:00,180000,x,p
+a;b,2026-01-01T00:01,60000,y,p
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=start, duration=took_ms, name=name, path=path, 2 rows",
+  "warnings": [],
+  "info": ["ignored: operation_name"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "name": "name",
+    "nest": {
+      "by": "path",
+      "path": "path",
+      "split_on": ";"
+    },
+    "color": null,
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"path"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"operation_name","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"name","kind":"string","converted":false,"use":"name"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"p","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"p","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":0}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"p","meaning":{"palette":0}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "start + took_ms",
+  "name": "name",
+  "path": "path",
+  "split_on": ";",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "path: string, start: datetime, took_ms: number, operation_name: string, name: string",
+  "converted": "start, took_ms",
+  "ignored": "operation_name (unique labels)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "p",
+      "meaning": "palette",
+      "spans": 2
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: operation_name"]
+}
+--- stderr
+
+=== name: the one with the most values
+path,start,took_ms,service_name,operation_name
+a,2026-01-01T00:00,180000,x,p
+a;b,2026-01-01T00:01,60000,x,q
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=start, duration=took_ms, name=operation_name, path=path, 2 rows",
+  "warnings": [],
+  "info": ["ignored: service_name"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "name": "operation_name",
+    "nest": {
+      "by": "path",
+      "path": "path",
+      "split_on": ";"
+    },
+    "color": null,
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"path"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"service_name","kind":"string","converted":false,"use":{"ignored":"one value"}},
+      {"column":"operation_name","kind":"string","converted":false,"use":"name"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"p","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"q","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"p","meaning":{"palette":0}},
+      {"value":"q","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "start + took_ms",
+  "name": "operation_name",
+  "path": "path",
+  "split_on": ";",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "path: string, start: datetime, took_ms: number, service_name: string, operation_name: string",
+  "converted": "start, took_ms",
+  "ignored": "service_name (one value)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "p",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "q",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: service_name"]
+}
+--- stderr
+
+=== name: the first of two with as many values
+path,start,took_ms,service_name,operation_name
+a,2026-01-01T00:00,180000,x,p
+a;b,2026-01-01T00:01,60000,y,q
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=start, duration=took_ms, name=service_name, path=path, 2 rows",
+  "warnings": [],
+  "info": ["ignored: operation_name"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "name": "service_name",
+    "nest": {
+      "by": "path",
+      "path": "path",
+      "split_on": ";"
+    },
+    "color": null,
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"path"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"service_name","kind":"string","converted":false,"use":"name"},
+      {"column":"operation_name","kind":"string","converted":false,"use":{"ignored":"unique labels"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"x","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"y","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"x","meaning":{"palette":0}},
+      {"value":"y","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "start + took_ms",
+  "name": "service_name",
+  "path": "path",
+  "split_on": ";",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "path: string, start: datetime, took_ms: number, service_name: string, operation_name: string",
+  "converted": "start, took_ms",
+  "ignored": "operation_name (unique labels)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "x",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "y",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: operation_name"]
+}
+--- stderr
+
+=== name: other text with the most values, not a category
+path,start,took_ms,kind,team,detail
+a,2026-01-01T00:00,180000,x,t,p
+a;b,2026-01-01T00:01,60000,y,t,q
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=start, duration=took_ms, name=detail, path=path, 2 rows",
+  "warnings": [],
+  "info": ["ignored: kind, team"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "name": "detail",
+    "nest": {
+      "by": "path",
+      "path": "path",
+      "split_on": ";"
+    },
+    "color": null,
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"path"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"kind","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"team","kind":"string","converted":false,"use":{"ignored":"one value"}},
+      {"column":"detail","kind":"string","converted":false,"use":"name"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"p","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"q","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"p","meaning":{"palette":0}},
+      {"value":"q","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "start + took_ms",
+  "name": "detail",
+  "path": "path",
+  "split_on": ";",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "path: string, start: datetime, took_ms: number, kind: string, team: string, detail: string",
+  "converted": "start, took_ms",
+  "ignored": "kind (unique labels), team (one value)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "p",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "q",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: kind, team"]
+}
+--- stderr
+
+=== name: none, as text named like a category, state, ID or path isn't
+path,start,took_ms,kind,status,result,run_id,call_stack
+a,2026-01-01T00:00,180000,x,ok,r,k,a
+a;b,2026-01-01T00:01,60000,y,ok,s,l,b
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=start, duration=took_ms, path=path, color=status, 2 rows",
+  "warnings": [],
+  "info": ["ignored: kind, result, run_id, call_stack"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "duration",
+      "column": "took_ms"
+    },
+    "name": null,
+    "nest": {
+      "by": "path",
+      "path": "path",
+      "split_on": ";"
+    },
+    "color": "status",
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"path"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_ms","kind":"number","converted":true,"use":"duration"},
+      {"column":"kind","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"status","kind":"string","converted":false,"use":"color"},
+      {"column":"result","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"run_id","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"call_stack","kind":"string","converted":false,"use":{"ignored":"unique labels"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"a","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"b","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":0}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"ok","meaning":"good"}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "start + took_ms",
+  "name": "the last part of the path",
+  "path": "path",
+  "split_on": ";",
+  "color": "status",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "path: string, start: datetime, took_ms: number, kind: string, status: string, result: string, run_id: string, call_stack: string",
+  "converted": "start, took_ms",
+  "ignored": "kind (unique labels), result (unique labels), run_id (unique labels), call_stack (unique labels)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "ok",
+      "meaning": "good",
+      "spans": 2
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: kind, result, run_id, call_stack"]
+}
+--- stderr
+
+=== name: named like one, before one with more values
+task_type,detail,operation_name,span_path,status,at,took_s
+x,p,z,a,ok,2026-01-01,1
+y,q,z,b,bad,2026-01-02,1
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=took_s, name=operation_name, path=span_path, color=status, 2 rows",
+  "warnings": [],
+  "info": ["ignored: task_type, detail"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "took_s"
+    },
+    "name": "operation_name",
+    "nest": {
+      "by": "path",
+      "path": "span_path",
+      "split_on": "/"
+    },
+    "color": "status",
+    "columns": [
+      {"column":"task_type","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"detail","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"operation_name","kind":"string","converted":false,"use":"name"},
+      {"column":"span_path","kind":"string","converted":false,"use":"path"},
+      {"column":"status","kind":"string","converted":false,"use":"color"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_s","kind":"number","converted":true,"use":"duration"}
+    ],
+    "zone": null,
+    "format": "%H:%M",
+    "domain": [1767225600000.0,1767312001000.0],
+    "spans": [
+      {"name":"z","start":1767225600000.0,"end":1767225601000.0,"row":0,"key":1},
+      {"name":"z","start":1767312000000.0,"end":1767312001000.0,"row":0,"key":0}
+    ],
+    "chart_rows": 1,
+    "bands": [],
+    "keys": [
+      {"value":"bad","meaning":{"palette":0}},
+      {"value":"ok","meaning":"good"}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "at",
+  "end": "at + took_s",
+  "name": "operation_name",
+  "path": "span_path",
+  "split_on": "/",
+  "color": "status",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M",
+  "types": "task_type: string, detail: string, operation_name: string, span_path: string, status: string, at: datetime, took_s: number",
+  "converted": "at, took_s",
+  "ignored": "task_type (unique labels), detail (unique labels)",
+  "spans": 2,
+  "added": 0,
+  "roots": 2,
+  "levels": 1,
+  "chart_rows": 1,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "bad",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "ok",
+      "meaning": "good",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: task_type, detail"]
+}
+--- stderr
+
+=== --name: the state, leaving no color
+task_type,detail,operation_name,span_path,status,at,took_s
+x,p,z,a,ok,2026-01-01,1
+y,q,z,b,bad,2026-01-02,1
+--- render flamechart --plan --name status
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=took_s, name=status, path=span_path, 2 rows",
+  "warnings": [],
+  "info": ["ignored: task_type, detail, operation_name"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "took_s"
+    },
+    "name": "status",
+    "nest": {
+      "by": "path",
+      "path": "span_path",
+      "split_on": "/"
+    },
+    "color": null,
+    "columns": [
+      {"column":"task_type","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"detail","kind":"string","converted":false,"use":{"ignored":"unique labels"}},
+      {"column":"operation_name","kind":"string","converted":false,"use":{"ignored":"one value"}},
+      {"column":"span_path","kind":"string","converted":false,"use":"path"},
+      {"column":"status","kind":"string","converted":false,"use":"name"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"took_s","kind":"number","converted":true,"use":"duration"}
+    ],
+    "zone": null,
+    "format": "%H:%M",
+    "domain": [1767225600000.0,1767312001000.0],
+    "spans": [
+      {"name":"ok","start":1767225600000.0,"end":1767225601000.0,"row":0,"key":1},
+      {"name":"bad","start":1767312000000.0,"end":1767312001000.0,"row":0,"key":0}
+    ],
+    "chart_rows": 1,
+    "bands": [],
+    "keys": [
+      {"value":"bad","meaning":{"palette":0}},
+      {"value":"ok","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --name status
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "at",
+  "end": "at + took_s",
+  "name": "status",
+  "path": "span_path",
+  "split_on": "/",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M",
+  "types": "task_type: string, detail: string, operation_name: string, span_path: string, status: string, at: datetime, took_s: number",
+  "converted": "at, took_s",
+  "ignored": "task_type (unique labels), detail (unique labels), operation_name (one value)",
+  "spans": 2,
+  "added": 0,
+  "roots": 2,
+  "levels": 1,
+  "chart_rows": 1,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "bad",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "ok",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: task_type, detail, operation_name"]
+}
+--- stderr
+
+=== --name: the only path, leaving nothing to nest by
+id,parent_id,log_path,call_stack,team,start,end
+true,,a,r,t,2026-01-01,2026-01-02
+--- render flamechart --plan --name call_stack
+exit: 1
+--- stdout
+--- stderr
+render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline
+help: columns: id (bool), parent_id (empty), log_path (string), call_stack (string), team (string), start (datetime), end (datetime)
+
+--- render flamechart --explain --name call_stack
+exit: 1
+--- stdout
+--- stderr
+render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline
+help: columns: id (bool), parent_id (empty), log_path (string), call_stack (string), team (string), start (datetime), end (datetime)
+
+=== --name: a duration, so a number is the interval's
+path,at,t:duration,result:filesize,status_s,d_id:duration
+a,2026-01-01,1000000000,1,2,3000000000
+a,2026-01-02,1000000000,1,3,3000000000
+--- render flamechart --plan --name t
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=status_s, name=t, path=path, 2 rows",
+  "warnings": ["1 path is on more than one row: a; each child goes under the last of them to start by its start"],
+  "info": ["ignored: result, d_id"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "status_s"
+    },
+    "name": "t",
+    "nest": {
+      "by": "path",
+      "path": "path",
+      "split_on": "/"
+    },
+    "color": null,
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"path"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"t","kind":"duration","converted":false,"use":"name"},
+      {"column":"result","kind":"filesize","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"status_s","kind":"number","converted":true,"use":"duration"},
+      {"column":"d_id","kind":"duration","converted":false,"use":{"ignored":"named like an ID"}}
+    ],
+    "zone": null,
+    "format": "%H:%M",
+    "domain": [1767225600000.0,1767312003000.0],
+    "spans": [
+      {"name":"1000000000","start":1767225600000.0,"end":1767225602000.0,"row":0,"key":0},
+      {"name":"1000000000","start":1767312000000.0,"end":1767312003000.0,"row":0,"key":0}
+    ],
+    "chart_rows": 1,
+    "bands": [],
+    "keys": [
+      {"value":"1000000000","meaning":{"palette":0}}
+    ],
+    "notes": {
+      "duplicates": {"count":1,"names":["a"]}
+    }
+  }
+}
+--- stderr
+
+--- render flamechart --explain --name t
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "at",
+  "end": "at + status_s",
+  "name": "t",
+  "path": "path",
+  "split_on": "/",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M",
+  "types": "path: string, at: datetime, t: duration, result: filesize, status_s: number, d_id: duration",
+  "converted": "at, status_s",
+  "ignored": "result (not needed), d_id (named like an ID)",
+  "spans": 2,
+  "added": 0,
+  "roots": 2,
+  "levels": 1,
+  "chart_rows": 1,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "1000000000",
+      "meaning": "palette",
+      "spans": 2
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": ["1 path is on more than one row: a; each child goes under the last of them to start by its start"],
+  "info": ["ignored: result, d_id"]
+}
+--- stderr
+
+=== --name: a number
+id,parent_id,start,end,status
+1,,2026-01-01T00:00,2026-01-01T00:03,200
+2,1,2026-01-01T00:01,2026-01-01T00:02,500
+--- render flamechart --plan --name status --color id
+exit: 0
+--- stdout
+{
+  "summary": "start=start, end=end, name=status, id=id, parent=parent_id, color=id, 2 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "column",
+      "column": "end"
+    },
+    "name": "status",
+    "nest": {
+      "by": "ids",
+      "id": "id",
+      "parent": "parent_id"
+    },
+    "color": "id",
+    "columns": [
+      {"column":"id","kind":"number","converted":true,"use":"id"},
+      {"column":"parent_id","kind":"number","converted":true,"use":"parent"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end","kind":"datetime","converted":true,"use":"end"},
+      {"column":"status","kind":"number","converted":true,"use":"name"}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"200","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"500","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"1","meaning":{"palette":0}},
+      {"value":"2","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --name status --color id
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "end",
+  "name": "status",
+  "id": "id",
+  "parent": "parent_id",
+  "color": "id",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, parent_id: number, start: datetime, end: datetime, status: number",
+  "converted": "id, parent_id, start, end, status",
+  "ignored": "",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "1",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "2",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": []
+}
+--- stderr
+
+=== --start: named like an end, leaving no end
+id,parent_id,name,started_at,ended_at,status
+1,,build,2026-01-01T00:00,2026-01-01T00:03,ok
+2,1,test,2026-01-01T00:01,2026-01-01T00:02,failed
+--- render flamechart --plan --start ended_at
+exit: 1
+--- stdout
+--- stderr
+render flamechart: nothing to draw: no end or duration column; use --end or --duration
+help: columns: id (number), parent_id (number), name (string), started_at (datetime), ended_at (datetime), status (string)
+
+--- render flamechart --explain --start ended_at
+exit: 1
+--- stdout
+--- stderr
+render flamechart: nothing to draw: no end or duration column; use --end or --duration
+help: columns: id (number), parent_id (number), name (string), started_at (datetime), ended_at (datetime), status (string)
+
+=== --end: before a duration
+path,start,due,took_ms
+a,2026-01-01T00:00,2026-01-01T00:03,5
+a;b,2026-01-01T00:01,2026-01-01T00:02,5
+--- render flamechart --plan --end due
+exit: 0
+--- stdout
+{
+  "summary": "start=start, end=due, path=path, 2 rows",
+  "warnings": [],
+  "info": ["ignored: took_ms"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "start",
+    "end": {
+      "kind": "column",
+      "column": "due"
+    },
+    "name": null,
+    "nest": {
+      "by": "path",
+      "path": "path",
+      "split_on": ";"
+    },
+    "color": null,
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"path"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"due","kind":"datetime","converted":true,"use":"end"},
+      {"column":"took_ms","kind":"number","converted":true,"use":{"ignored":"not needed"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"a","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"b","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"a","meaning":{"palette":0}},
+      {"value":"b","meaning":{"palette":1}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --end due
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "start",
+  "end": "due",
+  "name": "the last part of the path",
+  "path": "path",
+  "split_on": ";",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "path: string, start: datetime, due: datetime, took_ms: number",
+  "converted": "start, due, took_ms",
+  "ignored": "took_ms (not needed)",
+  "spans": 2,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "a",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "b",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: took_ms"]
+}
+--- stderr
+
+=== end: a datetime named like an end and an ID, after a duration
+path,took_s,end_id,seen,end
+a,2,2026-01-03,2026-01-01,2026-01-04
+a,2,2026-01-03,2026-01-01,2026-01-04
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=seen, end=end_id, path=path, 2 rows",
+  "warnings": ["1 path is on more than one row: a; each child goes under the last of them to start by its start"],
+  "info": ["ignored: took_s, end"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "seen",
+    "end": {
+      "kind": "column",
+      "column": "end_id"
+    },
+    "name": null,
+    "nest": {
+      "by": "path",
+      "path": "path",
+      "split_on": "/"
+    },
+    "color": null,
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"path"},
+      {"column":"took_s","kind":"number","converted":true,"use":{"ignored":"not needed"}},
+      {"column":"end_id","kind":"datetime","converted":true,"use":"end"},
+      {"column":"seen","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}}
+    ],
+    "zone": null,
+    "format": "%b %d",
+    "domain": [1767225600000.0,1767398400000.0],
+    "spans": [
+      {"name":"a","start":1767225600000.0,"end":1767398400000.0,"row":0,"key":0},
+      {"name":"a","start":1767225600000.0,"end":1767398400000.0,"row":1,"key":0}
+    ],
+    "chart_rows": 2,
+    "bands": [
+      {"row":0,"rows":1},
+      {"row":1,"rows":1}
+    ],
+    "keys": [
+      {"value":"a","meaning":{"palette":0}}
+    ],
+    "notes": {
+      "duplicates": {"count":1,"names":["a"]}
+    }
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "seen",
+  "end": "end_id",
+  "name": "the last part of the path",
+  "path": "path",
+  "split_on": "/",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "types": "path: string, took_s: number, end_id: datetime, seen: datetime, end: datetime",
+  "converted": "took_s, end_id, seen, end",
+  "ignored": "took_s (not needed), end (another datetime)",
+  "spans": 2,
+  "added": 0,
+  "roots": 2,
+  "levels": 1,
+  "chart_rows": 2,
+  "parallel": [
+    {
+      "span": "(roots)",
+      "bands": 2
+    }
+  ],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "a",
+      "meaning": "palette",
+      "spans": 2
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": ["1 path is on more than one row: a; each child goes under the last of them to start by its start"],
+  "info": ["ignored: took_s, end"]
+}
+--- stderr
+
+=== --end: another datetime is the start
+path,took_s,end_id,seen,end
+a,2,2026-01-03,2026-01-01,2026-01-04
+a,2,2026-01-03,2026-01-01,2026-01-04
+--- render flamechart --plan --end end
+exit: 0
+--- stdout
+{
+  "summary": "start=end_id, end=end, path=path, 2 rows",
+  "warnings": ["1 path is on more than one row: a; each child goes under the last of them to start by its start"],
+  "info": ["ignored: took_s, seen"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "end_id",
+    "end": {
+      "kind": "column",
+      "column": "end"
+    },
+    "name": null,
+    "nest": {
+      "by": "path",
+      "path": "path",
+      "split_on": "/"
+    },
+    "color": null,
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"path"},
+      {"column":"took_s","kind":"number","converted":true,"use":{"ignored":"not needed"}},
+      {"column":"end_id","kind":"datetime","converted":true,"use":"start"},
+      {"column":"seen","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"end","kind":"datetime","converted":true,"use":"end"}
+    ],
+    "zone": null,
+    "format": "%b %d",
+    "domain": [1767398400000.0,1767484800000.0],
+    "spans": [
+      {"name":"a","start":1767398400000.0,"end":1767484800000.0,"row":0,"key":0},
+      {"name":"a","start":1767398400000.0,"end":1767484800000.0,"row":1,"key":0}
+    ],
+    "chart_rows": 2,
+    "bands": [
+      {"row":0,"rows":1},
+      {"row":1,"rows":1}
+    ],
+    "keys": [
+      {"value":"a","meaning":{"palette":0}}
+    ],
+    "notes": {
+      "duplicates": {"count":1,"names":["a"]}
+    }
+  }
+}
+--- stderr
+
+--- render flamechart --explain --end end
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "end_id",
+  "end": "end",
+  "name": "the last part of the path",
+  "path": "path",
+  "split_on": "/",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%b %d",
+  "types": "path: string, took_s: number, end_id: datetime, seen: datetime, end: datetime",
+  "converted": "took_s, end_id, seen, end",
+  "ignored": "took_s (not needed), seen (another datetime)",
+  "spans": 2,
+  "added": 0,
+  "roots": 2,
+  "levels": 1,
+  "chart_rows": 2,
+  "parallel": [
+    {
+      "span": "(roots)",
+      "bands": 2
+    }
+  ],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "a",
+      "meaning": "palette",
+      "spans": 2
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": ["1 path is on more than one row: a; each child goes under the last of them to start by its start"],
+  "info": ["ignored: took_s, seen"]
+}
+--- stderr
+
+=== --duration: named like an ID, leaving a number for the color
+path,at,t:duration,result:filesize,status_s,d_id:duration
+a,2026-01-01,1000000000,1,2,3000000000
+a,2026-01-02,1000000000,1,3,3000000000
+--- render flamechart --plan --duration d_id
+exit: 0
+--- stdout
+{
+  "summary": "start=at, duration=d_id, path=path, color=status_s, 2 rows",
+  "warnings": ["1 path is on more than one row: a; each child goes under the last of them to start by its start"],
+  "info": ["ignored: t, result"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 2,
+    "start": "at",
+    "end": {
+      "kind": "duration",
+      "column": "d_id"
+    },
+    "name": null,
+    "nest": {
+      "by": "path",
+      "path": "path",
+      "split_on": "/"
+    },
+    "color": "status_s",
+    "columns": [
+      {"column":"path","kind":"string","converted":false,"use":"path"},
+      {"column":"at","kind":"datetime","converted":true,"use":"start"},
+      {"column":"t","kind":"duration","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"result","kind":"filesize","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"status_s","kind":"number","converted":true,"use":"color"},
+      {"column":"d_id","kind":"duration","converted":false,"use":"duration"}
+    ],
+    "zone": null,
+    "format": "%H:%M",
+    "domain": [1767225600000.0,1767312003000.0],
+    "spans": [
+      {"name":"a","start":1767225600000.0,"end":1767225603000.0,"row":0,"key":0},
+      {"name":"a","start":1767312000000.0,"end":1767312003000.0,"row":0,"key":1}
+    ],
+    "chart_rows": 1,
+    "bands": [],
+    "keys": [
+      {"value":"2","meaning":{"palette":0}},
+      {"value":"3","meaning":{"palette":1}}
+    ],
+    "notes": {
+      "duplicates": {"count":1,"names":["a"]}
+    }
+  }
+}
+--- stderr
+
+--- render flamechart --explain --duration d_id
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 2,
+  "start": "at",
+  "end": "at + d_id",
+  "name": "the last part of the path",
+  "path": "path",
+  "split_on": "/",
+  "color": "status_s",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M",
+  "types": "path: string, at: datetime, t: duration, result: filesize, status_s: number, d_id: duration",
+  "converted": "at, status_s",
+  "ignored": "t (not needed), result (not needed)",
+  "spans": 2,
+  "added": 0,
+  "roots": 2,
+  "levels": 1,
+  "chart_rows": 1,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "2",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "3",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": ["1 path is on more than one row: a; each child goes under the last of them to start by its start"],
+  "info": ["ignored: t, result"]
+}
+--- stderr
+
+=== --duration: no unit in its name
+[{"id": 1, "parent": null, "start": "2026-01-01T00:00", "end": "2026-01-01T00:03", "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "host": "h1", "env": "prod", "type": "x", "n": 5, "path": ["a"]},
+ {"id": 2, "parent": 1, "start": "2026-01-01T00:01", "end": "2026-01-01T00:02", "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "host": "h2", "env": "prod", "type": "y", "n": 5, "path": ["a", "b"]},
+ {"id": 3, "parent": 1, "start": "2026-01-01T00:02", "end": "2026-01-01T00:03", "tags": ["b"], "code": "x", "note": null, "run_id": 3, "due": "2026-02-01", "up": true, "host": "h3", "env": "prod", "type": "y", "n": 5, "path": ["a", "c"]}]
+--- render flamechart --plan --duration n
+exit: 1
+--- stdout
+--- stderr
+render flamechart: --duration n is a number with no unit in its name; name it like n_s, or make it a duration
+help: columns: id (number), parent (number), start (datetime), end (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), type (string), n (number), path (nested)
+
+--- render flamechart --explain --duration n
+exit: 1
+--- stdout
+--- stderr
+render flamechart: --duration n is a number with no unit in its name; name it like n_s, or make it a duration
+help: columns: id (number), parent (number), start (datetime), end (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), type (string), n (number), path (nested)
+
+=== --id: a list
+[{"id": 1, "parent": null, "start": "2026-01-01T00:00", "end": "2026-01-01T00:03", "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "host": "h1", "env": "prod", "type": "x", "n": 5, "path": ["a"]},
+ {"id": 2, "parent": 1, "start": "2026-01-01T00:01", "end": "2026-01-01T00:02", "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "host": "h2", "env": "prod", "type": "y", "n": 5, "path": ["a", "b"]},
+ {"id": 3, "parent": 1, "start": "2026-01-01T00:02", "end": "2026-01-01T00:03", "tags": ["b"], "code": "x", "note": null, "run_id": 3, "due": "2026-02-01", "up": true, "host": "h3", "env": "prod", "type": "y", "n": 5, "path": ["a", "c"]}]
+--- render flamechart --plan --id tags
+exit: 1
+--- stdout
+--- stderr
+render flamechart: --id tags is a nested column, not an id
+help: columns: id (number), parent (number), start (datetime), end (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), type (string), n (number), path (nested)
+
+--- render flamechart --explain --id tags
+exit: 1
+--- stdout
+--- stderr
+render flamechart: --id tags is a nested column, not an id
+help: columns: id (number), parent (number), start (datetime), end (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), type (string), n (number), path (nested)
+
+=== --parent: a list
+[{"path": 1, "at": "2026-01-01", "took_s": 1, "tags": [1]},
+ {"path": true, "at": "2026-01-02", "took_s": 1, "tags": [2]}]
+--- render flamechart --plan --parent tags
+exit: 1
+--- stdout
+--- stderr
+render flamechart: --parent tags is a nested column, not an id
+help: columns: path (mixed), at (datetime), took_s (number), tags (nested)
+
+--- render flamechart --explain --parent tags
+exit: 1
+--- stdout
+--- stderr
+render flamechart: --parent tags is a nested column, not an id
+help: columns: path (mixed), at (datetime), took_s (number), tags (nested)
+
+=== --color: a list
+[{"path": 1, "at": "2026-01-01", "took_s": 1, "tags": [1]},
+ {"path": true, "at": "2026-01-02", "took_s": 1, "tags": [2]}]
+--- render flamechart --plan --color tags
+exit: 1
+--- stdout
+--- stderr
+render flamechart: --color tags is a nested column, not a label
+help: columns: path (mixed), at (datetime), took_s (number), tags (nested)
+
+--- render flamechart --explain --color tags
+exit: 1
+--- stdout
+--- stderr
+render flamechart: --color tags is a nested column, not a label
+help: columns: path (mixed), at (datetime), took_s (number), tags (nested)
+
+=== columns ignored for their kind or name
+[{"id": 1, "parent": null, "start": "2026-01-01T00:00", "end": "2026-01-01T00:03", "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "host": "h1", "env": "prod", "type": "x", "n": 5, "path": ["a"]},
+ {"id": 2, "parent": 1, "start": "2026-01-01T00:01", "end": "2026-01-01T00:02", "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "host": "h2", "env": "prod", "type": "y", "n": 5, "path": ["a", "b"]},
+ {"id": 3, "parent": 1, "start": "2026-01-01T00:02", "end": "2026-01-01T00:03", "tags": ["b"], "code": "x", "note": null, "run_id": 3, "due": "2026-02-01", "up": true, "host": "h3", "env": "prod", "type": "y", "n": 5, "path": ["a", "c"]}]
+--- render flamechart --plan
+exit: 0
+--- stdout
+{
+  "summary": "start=start, end=end, name=host, id=id, parent=parent, 3 rows",
+  "warnings": [],
+  "info": ["ignored: tags, code, note, run_id, due, up, env, type, n, path"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 3,
+    "start": "start",
+    "end": {
+      "kind": "column",
+      "column": "end"
+    },
+    "name": "host",
+    "nest": {
+      "by": "ids",
+      "id": "id",
+      "parent": "parent"
+    },
+    "color": null,
+    "columns": [
+      {"column":"id","kind":"number","converted":false,"use":"id"},
+      {"column":"parent","kind":"number","converted":false,"use":"parent"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end","kind":"datetime","converted":true,"use":"end"},
+      {"column":"tags","kind":"nested","converted":false,"use":{"ignored":"nested"}},
+      {"column":"code","kind":"mixed","converted":false,"use":{"ignored":"mixed"}},
+      {"column":"note","kind":"empty","converted":false,"use":{"ignored":"empty"}},
+      {"column":"run_id","kind":"number","converted":false,"use":{"ignored":"named like an ID"}},
+      {"column":"due","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"up","kind":"bool","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"host","kind":"string","converted":false,"use":"name"},
+      {"column":"env","kind":"string","converted":false,"use":{"ignored":"one value"}},
+      {"column":"type","kind":"string","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"n","kind":"number","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"path","kind":"nested","converted":false,"use":{"ignored":"nested"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"h1","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"h2","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":1},
+      {"name":"h3","start":1767225720000.0,"end":1767225780000.0,"row":1,"parent":0,"key":2}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"h1","meaning":{"palette":0}},
+      {"value":"h2","meaning":{"palette":1}},
+      {"value":"h3","meaning":{"palette":2}}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 3,
+  "start": "start",
+  "end": "end",
+  "name": "host",
+  "id": "id",
+  "parent": "parent",
+  "color": "the span's name",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, parent: number, start: datetime, end: datetime, tags: nested, code: mixed, note: empty, run_id: number, due: datetime, up: bool, host: string, env: string, type: string, n: number, path: nested",
+  "converted": "start, end, due",
+  "ignored": "tags (nested), code (mixed), note (empty), run_id (named like an ID), due (another datetime), up (not needed), env (one value), type (not needed), n (not needed), path (nested)",
+  "spans": 3,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "h1",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "h2",
+      "meaning": "palette",
+      "spans": 1
+    },
+    {
+      "value": "h3",
+      "meaning": "palette",
+      "spans": 1
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: tags, code, note, run_id, due, up, env, type, n, path"]
+}
+--- stderr
+
+=== columns ignored with every flag given
+[{"id": 1, "parent": null, "start": "2026-01-01T00:00", "end": "2026-01-01T00:03", "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "host": "h1", "env": "prod", "type": "x", "n": 5, "path": ["a"]},
+ {"id": 2, "parent": 1, "start": "2026-01-01T00:01", "end": "2026-01-01T00:02", "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "host": "h2", "env": "prod", "type": "y", "n": 5, "path": ["a", "b"]},
+ {"id": 3, "parent": 1, "start": "2026-01-01T00:02", "end": "2026-01-01T00:03", "tags": ["b"], "code": "x", "note": null, "run_id": 3, "due": "2026-02-01", "up": true, "host": "h3", "env": "prod", "type": "y", "n": 5, "path": ["a", "c"]}]
+--- render flamechart --plan --start start --end end --id id --parent parent --name host --color note
+exit: 0
+--- stdout
+{
+  "summary": "start=start, end=end, name=host, id=id, parent=parent, color=note, 3 rows",
+  "warnings": [],
+  "info": ["ignored: tags, code, run_id, due, up, env, type, n, path"],
+  "plan": {
+    "chart": "flamechart",
+    "rows": 3,
+    "start": "start",
+    "end": {
+      "kind": "column",
+      "column": "end"
+    },
+    "name": "host",
+    "nest": {
+      "by": "ids",
+      "id": "id",
+      "parent": "parent"
+    },
+    "color": "note",
+    "columns": [
+      {"column":"id","kind":"number","converted":false,"use":"id"},
+      {"column":"parent","kind":"number","converted":false,"use":"parent"},
+      {"column":"start","kind":"datetime","converted":true,"use":"start"},
+      {"column":"end","kind":"datetime","converted":true,"use":"end"},
+      {"column":"tags","kind":"nested","converted":false,"use":{"ignored":"nested"}},
+      {"column":"code","kind":"mixed","converted":false,"use":{"ignored":"mixed"}},
+      {"column":"note","kind":"empty","converted":false,"use":"color"},
+      {"column":"run_id","kind":"number","converted":false,"use":{"ignored":"named like an ID"}},
+      {"column":"due","kind":"datetime","converted":true,"use":{"ignored":"another datetime"}},
+      {"column":"up","kind":"bool","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"host","kind":"string","converted":false,"use":"name"},
+      {"column":"env","kind":"string","converted":false,"use":{"ignored":"one value"}},
+      {"column":"type","kind":"string","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"n","kind":"number","converted":false,"use":{"ignored":"not needed"}},
+      {"column":"path","kind":"nested","converted":false,"use":{"ignored":"nested"}}
+    ],
+    "zone": null,
+    "format": "%H:%M:%S",
+    "domain": [1767225600000.0,1767225780000.0],
+    "spans": [
+      {"name":"h1","start":1767225600000.0,"end":1767225780000.0,"row":0,"key":0},
+      {"name":"h2","start":1767225660000.0,"end":1767225720000.0,"row":1,"parent":0,"key":0},
+      {"name":"h3","start":1767225720000.0,"end":1767225780000.0,"row":1,"parent":0,"key":0}
+    ],
+    "chart_rows": 2,
+    "bands": [],
+    "keys": [
+      {"value":"(none)","meaning":"unknown"}
+    ],
+    "notes": {}
+  }
+}
+--- stderr
+
+--- render flamechart --explain --start start --end end --id id --parent parent --name host --color note
+exit: 0
+--- stdout
+{
+  "chart": "flamechart",
+  "rows": 3,
+  "start": "start",
+  "end": "end",
+  "name": "host",
+  "id": "id",
+  "parent": "parent",
+  "color": "note",
+  "time_zone": "none, shown as written",
+  "time_labels": "%H:%M:%S",
+  "types": "id: number, parent: number, start: datetime, end: datetime, tags: nested, code: mixed, note: empty, run_id: number, due: datetime, up: bool, host: string, env: string, type: string, n: number, path: nested",
+  "converted": "start, end, due",
+  "ignored": "tags (nested), code (mixed), run_id (named like an ID), due (another datetime), up (not needed), env (one value), type (not needed), n (not needed), path (nested)",
+  "spans": 3,
+  "added": 0,
+  "roots": 1,
+  "levels": 2,
+  "chart_rows": 2,
+  "parallel": [],
+  "parallel_not_listed": 0,
+  "colors": [
+    {
+      "value": "(none)",
+      "meaning": "unknown",
+      "spans": 3
+    }
+  ],
+  "colors_not_listed": 0,
+  "open": 0,
+  "left_out": 0,
+  "warnings": [],
+  "info": ["ignored: tags, code, run_id, due, up, env, type, n, path"]
+}
+--- stderr
+
+=== a column given twice
+[{"id": 1, "parent": null, "start": "2026-01-01T00:00", "end": "2026-01-01T00:03", "tags": ["a"], "code": 1, "note": null, "run_id": 1, "due": "2026-02-01", "up": true, "host": "h1", "env": "prod", "type": "x", "n": 5, "path": ["a"]},
+ {"id": 2, "parent": 1, "start": "2026-01-01T00:01", "end": "2026-01-01T00:02", "tags": ["b"], "code": "x", "note": null, "run_id": 2, "due": "2026-02-01", "up": true, "host": "h2", "env": "prod", "type": "y", "n": 5, "path": ["a", "b"]},
+ {"id": 3, "parent": 1, "start": "2026-01-01T00:02", "end": "2026-01-01T00:03", "tags": ["b"], "code": "x", "note": null, "run_id": 3, "due": "2026-02-01", "up": true, "host": "h3", "env": "prod", "type": "y", "n": 5, "path": ["a", "c"]}]
+--- render flamechart --plan --id id --name id
+exit: 1
+--- stdout
+--- stderr
+render flamechart: 'id' is given twice
+help: columns: id (number), parent (number), start (datetime), end (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), type (string), n (number), path (nested)
+
+--- render flamechart --explain --id id --name id
+exit: 1
+--- stdout
+--- stderr
+render flamechart: 'id' is given twice
+help: columns: id (number), parent (number), start (datetime), end (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), type (string), n (number), path (nested)
