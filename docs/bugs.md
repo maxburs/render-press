@@ -10,10 +10,11 @@ that fixes it. Features we might build are in the [ideas](./ideas.md).
 These come up in ordinary data. Most important first.
 
 - **A timeline of state changes can drop rows with no warning.** If several
-  rows in a lane have the same time, only the last is drawn. For
-  [daily-users.csv](../tests/fixtures/synthetic/daily-users.csv), which has
-  four platforms, `render timeline` uses `platform` for the color and nothing
-  for the lanes, so all rows share one lane and it draws a single bar, `web`.
+  rows in a lane have the same time, only the last is drawn. This is likely
+  when no column is picked for the lanes, as every row then shares one. For
+  example, if `device` is a number in a table of `time`, `device` and `state`,
+  devices that report at the same time overwrite each other. `--by device`
+  gives each its own lane.
 - **Months, such as `2026-01`, are read as text,** so a line chart of monthly
   totals is drawn by row number, with no warning.
 
