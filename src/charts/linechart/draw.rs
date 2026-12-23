@@ -43,7 +43,7 @@ fn place<'a>(
         axes: &plan.axes,
         points: plan.lines.iter().flat_map(runs).collect(),
         title: plan.options.title(),
-        x_title: plan.options.x_title(|| plan.x_name().to_owned()),
+        x_title: (plan.options).x_title(|| plan.x.title().unwrap_or("row").to_owned()),
     };
     let layout = layout(&xy, key, SWATCH, warnings, style);
     (looks, layout)

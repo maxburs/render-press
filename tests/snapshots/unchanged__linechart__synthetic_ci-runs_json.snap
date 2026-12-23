@@ -23,8 +23,10 @@ exit: 0
     "y": [
       {
         "column": "duration_s",
+        "title": "duration",
         "kind": "duration",
-        "unit": "min"
+        "unit": "min",
+        "named": "s"
       }
     ],
     "by": ["pipeline","branch","result","trigger"],

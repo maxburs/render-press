@@ -196,7 +196,7 @@ impl Report for LinePlan {
             .iter()
             .filter_map(|m| Some(format!("{}: {}", m.column, m.unit?.name())));
         let x_unit = match &self.x {
-            X::Duration { column, unit } => Some(format!("{column}: {}", unit.name())),
+            X::Duration { column, unit, .. } => Some(format!("{column}: {}", unit.name())),
             _ => None,
         };
         out.insert(
@@ -267,6 +267,7 @@ impl Report for LinePlan {
     fn info(&self) -> Vec<String> {
         report::ignored_info(&self.columns, &[NOT_NEEDED, OVER_LIMIT])
             .into_iter()
+            .chain(self.axes.hints(&self.y))
             .chain(self.clipped())
             .collect()
     }
@@ -341,8 +342,7 @@ impl Report for LinePlan {
                 ));
             }
         }
-        let kinds: Vec<Kind> = self.y.iter().map(|m| m.kind).collect();
-        notes.extend(self.axes.warnings(&kinds, self.panels.len()));
+        notes.extend(self.axes.warnings(&self.y, self.panels.len()));
         notes
     }
 }

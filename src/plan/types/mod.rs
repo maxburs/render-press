@@ -65,7 +65,7 @@ pub(crate) struct TypedColumn {
     /// What gave its kind, if its values didn't: `ms, from --type`, or `ms,
     /// from its name`.
     pub(crate) given: Option<String>,
-    /// The unit in its name, if that's how its values were read.
+    /// The unit in its name, if its numbers were read in it.
     pub(crate) named: Option<Named>,
     /// `--type` names the column, even if only to say what it is already, so
     /// a chart draws it whatever values don't fit.

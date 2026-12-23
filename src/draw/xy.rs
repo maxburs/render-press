@@ -154,7 +154,7 @@ impl<'a> Looks<'a> {
                 .iter()
                 .enumerate()
                 .map(|(m, measure)| Entry {
-                    label: measure.column.clone(),
+                    label: measure.title().to_owned(),
                     color: lines.color(m),
                     dash: None,
                 })
@@ -177,7 +177,7 @@ impl<'a> Looks<'a> {
             .collect();
         if self.dashed {
             entries.extend(self.y.iter().enumerate().map(|(m, measure)| Entry {
-                label: measure.column.clone(),
+                label: measure.title().to_owned(),
                 color: colors.text,
                 dash: self.dash_of(m),
             }));
@@ -392,7 +392,7 @@ fn panel_title(plan: &Xy, members: &[usize], legend_names: bool) -> Option<Strin
             None => Some(title.clone()),
         };
     }
-    let names: Vec<&str> = members.iter().map(|&m| plan.y[m].column.as_str()).collect();
+    let names: Vec<&str> = members.iter().map(|&m| plan.y[m].title()).collect();
     let names = if names.len() > 1 && legend_names {
         None
     } else {

@@ -124,6 +124,12 @@ impl Named {
         })
     }
 
+    /// The unit in a name whose numbers `--type` says are in `unit`, if it's
+    /// the same.
+    pub(super) fn confirmed(name: &str, unit: Scale) -> Option<Named> {
+        Named::quantity(name).filter(|named| named.unit == unit)
+    }
+
     /// The type `--type` takes to read numbers the same way: `ms`, or
     /// `unix-ms`.
     pub(super) fn type_name(&self) -> &'static str {

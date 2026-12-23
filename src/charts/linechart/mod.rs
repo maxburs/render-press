@@ -35,10 +35,9 @@ such as 100 or -5, sets the numbers' panel; a duration, such as 2sec or 500ms,
 the durations'; and a file size, such as 10MB or 2GiB, the file sizes'.
 Repeat them for more than one kind. A bare 0 sets every kind not given a value
 of its own. A number --y-max puts all the numbers in one panel. Lines are cut
-where they leave the range; --verbose counts the points past it. A column of
-numbers is plain numbers, even when named with a unit, such as took_ms, so its
-range is a number in that unit: --y-max 2000, not --y-max 2sec. Durations and
-file sizes come from Nushell, or from --type, as in --type took_ms=ms.
+where they leave the range; --verbose counts the points past it. Numbers named
+with a unit, such as took_ms, are durations or file sizes, so their range needs
+a unit too: --y-max 2000ms or --y-max 2sec, not --y-max 2000.
 
 --y-log and --x-log draw an axis on a log scale, for values that span powers
 of 10. With --y-log, every panel but a bool's is on one, and the numbers share

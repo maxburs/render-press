@@ -21,7 +21,7 @@ How it picks columns, unless flags name them:
   --path    without those, a column named like a path (path, stack, frames):
             a list, or text split on ; or /
   --start   a datetime named like a start, else the first datetime
-  --end     a datetime named like an end, else a duration column
+  --end     a datetime named like an end, else a duration, such as took_ms
   --name    a text column named like a name (name, task, step, operation),
             else the text column with the most values
   --color   a column named like a state (result, status), else the name

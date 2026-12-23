@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use super::datetime::{datetime_cell, read_datetimes, set_datetimes, unix_cell};
 use super::misfit::{Misfits, Missing};
-use super::names::unix_unit;
+use super::names::{Named, unix_unit};
 use super::number::{has_text_after, number_cell, parse_number, read_numbers};
 use super::{Kind, TypedColumn, bool_cell, columns_help, declared_kind, detect, is_empty, label};
 use crate::kit::table::{Column, Places, Table};
@@ -287,6 +287,7 @@ impl Given {
                     Reading::Filesize => Some(Scale::BYTES),
                     _ => None,
                 };
+                typed.named = unit.and_then(|unit| Named::confirmed(&typed.name, unit));
                 let read = |cell: &Value| Quantity::in_cell(cell, kind, unit);
                 typed.values = cells.iter().map(read).collect();
             }

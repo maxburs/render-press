@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::axes::{Axes, text};
 use super::pick::{Flag, LABELS, MEASURES, Picked, Picker, Rule};
 use super::times::{DAY_MS, grid_step, time_format, time_text};
-use super::types::{Kind, LeavesOut, TypedColumn, TypedTable, is_empty, label};
+use super::types::{Kind, LeavesOut, Named, TypedColumn, TypedTable, is_empty, label};
 use super::units::Unit;
 use super::{Error, Zone, names, report};
 
@@ -33,6 +33,9 @@ pub(crate) enum X {
     },
     Duration {
         column: String,
+        /// As `Measure`'s.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
         unit: Unit,
     },
     /// Milliseconds since 1970 in UTC or, with no zone, as written.
@@ -54,14 +57,37 @@ impl X {
             }
         }
     }
+
+    /// What the axis's title calls the column.
+    pub(crate) fn title(&self) -> Option<&str> {
+        match self {
+            X::Duration { title, .. } if title.is_some() => title.as_deref(),
+            _ => self.column(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Measure {
     pub(crate) column: String,
+    /// The column's name without the unit it ends in, as the axis may use
+    /// another. None if it has no unit, or if another column drawn would
+    /// have the same title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
     pub(crate) kind: Kind,
     /// The unit of a duration's or file size's values.
     pub(crate) unit: Option<Unit>,
+    /// The unit in the column's name, if its values were read in it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) named: Option<String>,
+}
+
+impl Measure {
+    /// What titles and legends call the measure.
+    pub(crate) fn title(&self) -> &str {
+        self.title.as_ref().unwrap_or(&self.column)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -375,8 +401,10 @@ impl Rows {
             .iter()
             .map(|&i| Measure {
                 column: cols[i].name.clone(),
+                title: self.without_unit(i),
                 kind: cols[i].kind,
                 unit: None,
+                named: cols[i].named.as_ref().map(|n| n.unit.name.to_owned()),
             })
             .collect();
         axes.check(roles.picked.chart, |kind| {
@@ -384,6 +412,20 @@ impl Rows {
         })?;
         let panels = axis_groups(&roles.y, cols, &self.drawn, &mut measures, axes);
         Ok((measures, panels))
+    }
+
+    /// The name of a column without its unit, for a title: see `Measure`.
+    fn without_unit(&self, column: usize) -> Option<String> {
+        let cols = &self.table.columns;
+        let title = cols[column].named.as_ref()?.title.as_deref()?;
+        let same = |other: &str| {
+            other == title || Named::of(other).is_some_and(|n| n.title.as_deref() == Some(title))
+        };
+        let drawn = self.roles.x.iter().chain(&self.roles.y);
+        let mut others = drawn.filter(|&&i| i != column);
+        // With no x, the x axis is titled `row`.
+        let taken = self.roles.x.is_none() && title == "row";
+        (!taken && !others.any(|&i| same(&cols[i].name))).then(|| title.to_owned())
     }
 
     /// Whether the times drawn are evenly spaced, and whether that's in
@@ -601,6 +643,7 @@ impl Rows {
             Some(c) => match self.x_unit {
                 Some(unit) => X::Duration {
                     column: c.name.clone(),
+                    title: self.roles.x.and_then(|i| self.without_unit(i)),
                     unit,
                 },
                 None => X::Number {

@@ -6,7 +6,8 @@ use serde_json::{Map, Value, json};
 
 use crate::plan::Error;
 use crate::plan::types::Kind;
-use crate::plan::units::{Quantity, Unit};
+use crate::plan::units::{Quantity, Scale, Unit};
+use crate::plan::xy::Measure;
 
 /// The axes' options, as the plan keeps them.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -208,21 +209,28 @@ impl Axes {
     /// Warnings about options that have nothing to apply to: a range end
     /// for a kind of measure no panel shows, a log scale for a chart of
     /// only bools, and a y title for more than one panel.
-    pub(crate) fn warnings(&self, kinds: &[Kind], panels: usize) -> Vec<String> {
+    pub(crate) fn warnings(&self, y: &[Measure], panels: usize) -> Vec<String> {
         let mut notes = Vec::new();
         for (flag, ends) in [("--y-min", &self.y_min), ("--y-max", &self.y_max)] {
             for (kind, name) in KINDS {
                 if let Some(v) = ends.own(kind)
-                    && !kinds.contains(&kind)
+                    && y.iter().all(|m| m.kind != kind)
                 {
-                    notes.push(format!(
-                        "{flag} {} matches no panel: the chart has no {name}",
-                        text(kind, v)
-                    ));
+                    let v = text(kind, v);
+                    let meant = (kind == Kind::Number).then(|| self.meant(ends, y));
+                    notes.push(match meant.flatten() {
+                        Some((column, unit)) => format!(
+                            "{flag} {v} matches no panel; {column} is in {}, so try \
+                             {flag} {v}{}",
+                            unit.words(),
+                            unit.name
+                        ),
+                        None => format!("{flag} {v} matches no panel: the chart has no {name}"),
+                    });
                 }
             }
         }
-        if self.y_log && !kinds.is_empty() && kinds.iter().all(|&k| k == Kind::Bool) {
+        if self.y_log && !y.is_empty() && y.iter().all(|m| m.kind == Kind::Bool) {
             notes.push("--y-log matches no panel: the chart has only bools".to_owned());
         }
         if self.y_title.is_some() && panels > 1 {
@@ -231,6 +239,39 @@ impl Axes {
             ));
         }
         notes
+    }
+
+    /// The measure a bare number was likely meant for, and in what unit, in
+    /// a chart where it sets no duration's or file size's range: one named
+    /// with its unit, else one drawn in the panel's.
+    fn meant<'a>(&self, ends: &Ends, y: &'a [Measure]) -> Option<(&'a str, Scale)> {
+        let mut open = y.iter().filter(|m| ends.own(m.kind).is_none());
+        let named = open.clone().find_map(named_unit);
+        named.or_else(|| {
+            // A log scale's labels are each in their own unit.
+            let unit = |m: &Measure| m.unit.filter(|_| !self.y_log);
+            open.find_map(|m| Some((m.column.as_str(), Scale::named(unit(m)?.name())?)))
+        })
+    }
+
+    /// For a range that sets the numbers' panel, how to set that of a
+    /// measure whose name has a unit, in case it was meant.
+    pub(crate) fn hints(&self, y: &[Measure]) -> Vec<String> {
+        if y.iter().all(|m| m.kind != Kind::Number) {
+            return Vec::new();
+        }
+        let hint = |(flag, ends): (&str, &Ends)| {
+            let v = text(Kind::Number, ends.number?);
+            let mut open = y.iter().filter(|m| ends.own(m.kind).is_none());
+            let (column, unit) = open.find_map(named_unit)?;
+            Some(format!(
+                "{flag} {v} is for the numbers; {column} is in {}, so for it, add {flag} {v}{}",
+                unit.words(),
+                unit.name
+            ))
+        };
+        let flags = [("--y-min", &self.y_min), ("--y-max", &self.y_max)];
+        flags.into_iter().filter_map(hint).collect()
     }
 
     /// The options given, as `--explain` lists them.
@@ -249,6 +290,12 @@ impl Axes {
             }
         }
     }
+}
+
+/// A measure's column and the unit in its name, if its values were read in
+/// it.
+fn named_unit(m: &Measure) -> Option<(&str, Scale)> {
+    Some((&m.column, Scale::named(m.named.as_ref()?)?))
 }
 
 /// A value of a kind of measure, in the unit that suits it, such as `100`,
@@ -438,6 +485,15 @@ fn error(chart: &'static str, message: String) -> Error {
 mod tests {
     use super::*;
     use Quantity::{Duration, Filesize, Number};
+    use serde_json::json;
+
+    fn measures(kinds: &[Kind]) -> Vec<Measure> {
+        let measure = |kind| json!({"column": "v", "kind": kind, "unit": null});
+        let measures = kinds.iter().map(measure);
+        measures
+            .map(|m| serde_json::from_value(m).unwrap())
+            .collect()
+    }
 
     #[test]
     fn a_bare_zero_sets_the_kinds_without_a_value_of_their_own() {
@@ -464,10 +520,13 @@ mod tests {
         }
         // And never warns of kinds the chart doesn't have.
         let zero = Axes::new("linechart", None, (&[Number(0.0)], &[]), false, false).unwrap();
-        assert_eq!(zero.warnings(&[Kind::Bool], 1), [] as [String; 0]);
+        assert_eq!(
+            zero.warnings(&measures(&[Kind::Bool]), 1),
+            [] as [String; 0]
+        );
         let five = Axes::new("linechart", None, (&[Number(5.0)], &[]), false, false).unwrap();
         assert_eq!(
-            five.warnings(&[Kind::Bool], 1),
+            five.warnings(&measures(&[Kind::Bool]), 1),
             ["--y-min 5 matches no panel: the chart has no numbers"]
         );
     }
@@ -579,11 +638,11 @@ mod tests {
     fn a_log_scale_on_a_chart_of_only_bools_warns() {
         let log = Axes::new("linechart", None, (&[], &[]), true, false).unwrap();
         assert_eq!(
-            log.warnings(&[Kind::Bool, Kind::Bool], 1),
+            log.warnings(&measures(&[Kind::Bool, Kind::Bool]), 1),
             ["--y-log matches no panel: the chart has only bools"]
         );
         assert_eq!(
-            log.warnings(&[Kind::Bool, Kind::Number], 2),
+            log.warnings(&measures(&[Kind::Bool, Kind::Number]), 2),
             [] as [String; 0]
         );
     }

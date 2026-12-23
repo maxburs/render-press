@@ -26,8 +26,10 @@ exit: 0
       },
       {
         "column": "median_s",
+        "title": "median",
         "kind": "duration",
-        "unit": "min"
+        "unit": "min",
+        "named": "s"
       }
     ],
     "by": ["pipeline"],

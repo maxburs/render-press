@@ -245,6 +245,26 @@ fn without_a_datetime_x_is_a_sorted_measure_or_the_row() {
 }
 
 #[test]
+fn x_can_be_a_duration_or_unix_time_by_its_name() {
+    let x = |csv: &str| {
+        let plan = auto(csv);
+        let explained = explain(&plan);
+        let kind = explained["x_kind"].as_str().unwrap().to_owned();
+        (plan.summary(), kind, explained["units"].clone())
+    };
+    let elapsed = x("elapsed_s,v\n0,1\n600,2\n");
+    let summary = "x=elapsed_s, y=v, 2 rows".to_owned();
+    assert_eq!(
+        elapsed,
+        (summary, "duration".into(), json!("elapsed_s: min"))
+    );
+    // A Unix time is a datetime, so it's x even when it isn't first.
+    let unix = x("v,ts_ms\n1,1767225600000\n2,1767229200000\n");
+    let summary = "x=ts_ms, y=v, 2 rows".to_owned();
+    assert_eq!(unix, (summary, "datetime".into(), json!("")));
+}
+
+#[test]
 fn by_skips_columns_that_dont_split_the_lines_further() {
     let plan = auto(
         "date,host,region,unit,v\n\
@@ -567,6 +587,24 @@ const TOOK: &str = r#"{"render-press": "table",
     {"run": 5, "took": 2200000000}
   ]}"#;
 
+/// Latencies of a cache, as the Nushell module passes them.
+const LATENCY: &str = r#"{"render-press": "table",
+  "columns": [{"name": "at", "type": "datetime"}, {"name": "latency", "type": "duration"}],
+  "rows": [
+    {"at": "2026-01-01T00:00:00Z", "latency": 120000},
+    {"at": "2026-01-01T00:01:00Z", "latency": 345500},
+    {"at": "2026-01-01T00:02:00Z", "latency": 80000}
+  ]}"#;
+
+#[test]
+fn short_durations_are_in_microseconds() {
+    let plan = auto(LATENCY);
+    insta::assert_json_snapshot!(json!({
+        "explain": plan.explain(),
+        "points": full(&plan)["lines"][0]["segments"],
+    }));
+}
+
 #[test]
 fn a_number_y_max_puts_every_number_in_one_panel() {
     let users = "synthetic/daily-users.csv";
@@ -637,10 +675,71 @@ fn explain_lists_the_y_options_given() {
     assert_eq!(
         plan.warnings(),
         [
-            "--y-max 30 matches no panel: the chart has no numbers",
+            "--y-max 30 matches no panel; took is in seconds, so try --y-max 30s",
             "--y-max 5 MB matches no panel: the chart has no file sizes"
         ]
     );
+}
+
+#[test]
+fn a_number_range_with_no_numbers_suggests_the_unit_it_may_be_in() {
+    let max = |csv: &str, max: &[Quantity]| {
+        let plan = plan_csv(csv, ranged(None, &[], max)).unwrap();
+        (plan.warnings(), plan.info())
+    };
+    let none: [String; 0] = [];
+    let number = Quantity::Number(2000.0);
+    let took = "run,took_ms\n1,1200\n2,3100\n";
+    let (warnings, info) = max(took, &[number]);
+    assert_eq!(
+        warnings,
+        ["--y-max 2000 matches no panel; took_ms is in milliseconds, so try --y-max 2000ms"]
+    );
+    assert_eq!(info, none);
+    // The value it suggests does what was meant.
+    let meant = Quantity::parse("2000ms").unwrap();
+    let (warnings, info) = max(took, &[meant]);
+    assert_eq!(warnings, none);
+    assert_eq!(info, ["1 point of took_ms above 2 s"]);
+    // A bare 0 sets the durations' panel.
+    let (warnings, info) = max("run,below_ms\n1,-5\n2,-3\n", &[Quantity::Number(0.0)]);
+    assert_eq!((warnings.len(), info.len()), (0, 0));
+
+    // Only a measure without a value of its own may be meant.
+    let (warnings, _) = max(
+        "run,took_ms,size_mb\n1,1200,5\n2,3100,7\n",
+        &[number, meant],
+    );
+    assert_eq!(
+        warnings,
+        ["--y-max 2000 matches no panel; size_mb is in MB, so try --y-max 2000MB"]
+    );
+    let (warnings, _) = max(took, &[number, meant]);
+    assert_eq!(
+        warnings,
+        ["--y-max 2000 matches no panel: the chart has no numbers"]
+    );
+}
+
+#[test]
+fn a_number_range_beside_numbers_hints_at_the_unit_in_a_name() {
+    let csv = "run,took_ms,users\n1,1200,5\n2,3100,7\n";
+    let notes = |min: &[Quantity], max: &[Quantity]| {
+        let plan = plan_csv(csv, ranged(None, min, max)).unwrap();
+        assert_eq!(plan.warnings(), [] as [String; 0]);
+        plan.info()
+    };
+    let number = Quantity::Number(2000.0);
+    assert_eq!(
+        notes(&[], &[number]),
+        [
+            "--y-max 2000 is for the numbers; took_ms is in milliseconds, so for it, add \
+             --y-max 2000ms"
+        ]
+    );
+    let none: [String; 0] = [];
+    assert_eq!(notes(&[], &[number, Quantity::Duration(5e9)]), none);
+    assert_eq!(notes(&[Quantity::Number(0.0)], &[]), none);
 }
 
 fn logs(by: &[&str], y_log: bool, x_log: bool) -> Request {

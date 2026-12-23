@@ -650,6 +650,73 @@ fn an_empty_x_title_leaves_it_out_with_its_unit_and_the_space_it_took() {
     assert_eq!(under_ticks(&untitled) + 18.0, under_ticks(&plain));
 }
 
+/// The texts a line chart of a CSV table draws besides its tick labels.
+fn line_names(csv: &str, flags: linechart::Flags, types: &[&str]) -> Vec<String> {
+    let table = input::read(csv.as_bytes()).unwrap();
+    let options = Options {
+        types: types.iter().map(|t| t.to_string()).collect(),
+        ..Options::default()
+    };
+    let plan = charts::plan(table, &Request::Linechart(flags), options).unwrap();
+    let svg = plan.svg(&Style::saved());
+    let names = texts(&svg).into_iter().map(|t| t.2.trim().to_owned());
+    names
+        .filter(|t| !t.starts_with(|c: char| c.is_ascii_digit()))
+        .collect()
+}
+
+#[test]
+fn a_unit_read_from_a_name_gives_way_to_the_axis_unit_in_titles() {
+    let names = |csv: &str| line_names(csv, linechart::Flags::default(), &[]);
+    let one = |name: &str| names(&format!("run,{name}\n1,1200\n2,3100\n"));
+    assert_eq!(one("took_ms"), ["took (s)", "run"]);
+    assert_eq!(one("Duration (ms)"), ["Duration (s)", "run"]);
+    // A name that's only a unit is kept whole.
+    assert_eq!(one("ms"), ["ms (s)", "run"]);
+
+    let two = |a: &str, b: &str| names(&format!("run,{a},{b}\n1,1200,3\n2,3100,2\n"));
+    assert_eq!(two("took_ms", "wait_s"), ["took", "wait", "(s)", "run"]);
+    // So are names that would be the same without their units.
+    let both = two("latency_ms", "latency_s");
+    assert_eq!(both, ["latency_ms", "latency_s", "(s)", "run"]);
+    let both = two("took_ms", "took");
+    assert_eq!(both, ["took_ms (s)", "took", "run"]);
+    // With no x, the x axis is titled `row`.
+    assert_eq!(names("row_ms\n120\n310\n"), ["row_ms (ms)", "row"]);
+
+    assert_eq!(names("elapsed_s,v\n0,1\n600,2\n"), ["v", "elapsed (min)"]);
+}
+
+#[test]
+fn flags_decide_what_a_title_says_of_a_unit_in_a_name() {
+    let csv = "run,took_min\n1,20\n2,50\n";
+    let typed = |unit: &str| {
+        let types = [format!("took_min={unit}")];
+        line_names(csv, linechart::Flags::default(), &[&types[0]]).swap_remove(0)
+    };
+    // The unit the name has, which a warning suggests to settle it.
+    assert_eq!(typed("min"), "took (min)");
+    // With another, `min` isn't a unit, but a minimum, say.
+    assert_eq!(typed("s"), "took_min (s)");
+    // A name that keeps its unit still clashes with one that would lose it.
+    let waits = "run,wait_ms,wait (ms)\n1,1200,3\n2,3100,2\n";
+    let both = line_names(waits, linechart::Flags::default(), &["wait (ms)=number"]);
+    assert_eq!(both, ["wait_ms (s)", "wait (ms)", "run"]);
+
+    let title = |flags: linechart::Flags| line_names(csv, flags, &[]).swap_remove(0);
+    let named = linechart::Flags {
+        y_title: Some("Build time".to_owned()),
+        ..Default::default()
+    };
+    assert_eq!(title(named), "Build time (min)");
+    // A log axis's labels have their own units.
+    let log = linechart::Flags {
+        y_log: true,
+        ..Default::default()
+    };
+    assert_eq!(title(log), "took");
+}
+
 #[test]
 fn a_timeline_with_a_title_its_own_x_title_and_no_legend() {
     let plan = timeline_options(

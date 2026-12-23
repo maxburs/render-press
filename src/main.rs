@@ -17,12 +17,20 @@ struct Cli {
 
 const RENDER_HELP: &str = "\
 render reads a table: CSV with a header row, a JSON array of records, or JSON
-Lines, from a file or stdin. Text that reads as numbers, bools or ISO 8601
-dates is read as them. One other value in a column, such as unavailable, keeps
-the whole column as text, though empty cells don't. It picks the columns
-itself, so shape the table first, by selecting, renaming or filtering columns,
-and use flags only when it picks wrong. `render <COMMAND> --help` says how each
-chart picks.
+Lines, from a file or stdin. It picks the columns itself, so shape the table
+first, by selecting, renaming or filtering columns, and use flags only when it
+picks wrong. `render <COMMAND> --help` says how each chart picks.
+
+A column of text is read as numbers, bools or ISO 8601 dates if more than half
+of its values are. Empty cells, and words for a missing value, such as
+unavailable or N/A, are gaps. If any other value doesn't fit, such as error
+among numbers, render doesn't pick the column. If it would have, it warns, with
+the value and the --type that draws the rest.
+
+Numbers in a column whose name ends in a unit, such as took_ms, size_mb or
+Duration (s), are durations or file sizes. In one named like ts_ms,
+created_at_ms or start_unix, they're times since 1970. --no-detect-types turns
+this off, and keeps text as text.
 
 If render reads a column wrongly, or as text, say what it holds with --type, as
 in --type took=ms,day=datetime. The types are:
@@ -62,8 +70,8 @@ it says why on stderr and exits with 1: use --out to write a file, or
 answers without saying it shows images, as VS Code's does until
 terminal.integrated.enableImages is on. It warns on stderr and under the
 chart when it leaves data out, such as CSV fields past the header, or when
-the data could mislead, such as a few words keeping a column as text or times
-with no offset read as local time.
+the data could mislead, such as times with no offset read as local time, or a
+name such as temp_min, whose min may not be minutes.
 
 Examples:
   render linechart daily-users.csv

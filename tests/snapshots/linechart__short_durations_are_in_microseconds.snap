@@ -1,0 +1,54 @@
+---
+source: tests/linechart.rs
+expression: "json!({\n    \"explain\": plan.explain(), \"points\": full(&plan)[\"lines\"][0][\"segments\"],\n})"
+---
+{
+  "explain": {
+    "chart": "linechart",
+    "rows": 3,
+    "x": "at",
+    "y": "latency",
+    "by": "",
+    "x_kind": "datetime",
+    "time_zone": "UTC",
+    "time_labels": "%H:%M:%S",
+    "units": "latency: µs",
+    "types": "at: datetime, latency: duration",
+    "converted": "",
+    "picked": "at (a datetime), latency (a measure)",
+    "ignored": "",
+    "panels": "latency",
+    "spacing": "too few times to check",
+    "gaps": 0,
+    "drawn_as": "lines",
+    "rows_without_x": 0,
+    "lines": [
+      {
+        "y": "latency",
+        "points": 3,
+        "segments": 1,
+        "dots": 0
+      }
+    ],
+    "left_out": "",
+    "y_left_out": "",
+    "warnings": [],
+    "info": []
+  },
+  "points": [
+    [
+      [
+        1767225600000.0,
+        120.0
+      ],
+      [
+        1767225660000.0,
+        345.5
+      ],
+      [
+        1767225720000.0,
+        80.0
+      ]
+    ]
+  ]
+}

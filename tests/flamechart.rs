@@ -601,6 +601,31 @@ t1,c,a,db,select,{},{},OK
 }
 
 #[test]
+fn starts_ends_and_lengths_are_read_by_their_names() {
+    // As OpenTelemetry writes its spans in JSON.
+    let otel = r#"[
+      {"spanId": "a", "parentSpanId": "", "name": "GET /",
+       "startTimeUnixNano": "1767225600000000000", "endTimeUnixNano": "1767225603000000000"},
+      {"spanId": "b", "parentSpanId": "a", "name": "query",
+       "startTimeUnixNano": "1767225601000000000", "endTimeUnixNano": "1767225602000000000"}]"#;
+    let lengths = r#"[
+      {"spanId": "a", "parentSpanId": "", "name": "GET /", "ts_ms": 1767225600000, "took_ms": 3000},
+      {"spanId": "b", "parentSpanId": "a", "name": "query", "ts_ms": 1767225601000, "took_ms": 1000}]"#;
+    let (otel, lengths) = (auto(otel), auto(lengths));
+    let ids = "name=name, id=spanId, parent=parentSpanId, 2 rows";
+    assert_eq!(
+        otel.summary(),
+        format!("start=startTimeUnixNano, end=endTimeUnixNano, {ids}")
+    );
+    assert_eq!(
+        lengths.summary(),
+        format!("start=ts_ms, duration=took_ms, {ids}")
+    );
+    assert_eq!(rows(&otel), ["GET /", "query"]);
+    assert_eq!(full(&otel)["spans"], full(&lengths)["spans"]);
+}
+
+#[test]
 fn without_a_state_column_spans_are_colored_by_name() {
     let plan = auto(&spans(
         "1 - run 0 9; 2 1 build 0 2; 3 1 test 2 4; 4 1 build 4 6",
