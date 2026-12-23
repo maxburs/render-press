@@ -7,6 +7,8 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use super::names;
+use super::pick::{Flag, Picker, Rule};
+use super::report::Role;
 use super::typed::{Caveats, Kind, TypedColumn};
 use super::{Error, Zone};
 
@@ -154,13 +156,6 @@ pub(crate) enum Ends {
 }
 
 impl Ends {
-    pub(crate) fn column(self) -> Option<usize> {
-        match self {
-            Ends::Column(i) | Ends::Duration(i, _) => Some(i),
-            Ends::Changes => None,
-        }
-    }
-
     /// Row `r`'s end in milliseconds, for a span starting at `start`.
     pub(crate) fn at(self, cols: &[TypedColumn], r: usize, start: f64) -> Option<f64> {
         match self {
@@ -210,150 +205,92 @@ impl Ends {
     }
 }
 
-/// The time columns the user gave, checked.
-pub(crate) struct GivenTimes {
-    pub(crate) start: Option<usize>,
-    pub(crate) end: Option<usize>,
-    /// The column, and the nanoseconds in its unit.
-    pub(crate) duration: Option<(usize, f64)>,
+/// The roles that say when spans start and end.
+pub(crate) trait SpanRole: Role {
+    const START: Self;
+    const END: Self;
+    const DURATION: Self;
 }
 
-/// `a datetime column`, `an empty column`: what a column holds, for errors.
-pub(crate) fn a_kind(c: &TypedColumn) -> String {
-    match c.kind {
-        Kind::Empty => "an empty column".to_owned(),
-        k => format!("a {} column", k.name()),
-    }
+/// The flags for the time columns.
+pub(crate) fn time_flags<R: SpanRole>(
+    start: Option<&str>,
+    end: Option<&str>,
+    duration: Option<&str>,
+) -> Vec<Flag<R>> {
+    vec![
+        Flag::new(R::START, "start", start).takes(&[Kind::Datetime], "a datetime"),
+        Flag::new(R::END, "end", end).takes(&[Kind::Datetime], "a datetime"),
+        Flag::new(R::DURATION, "duration", duration)
+            .takes(&[Kind::Duration, Kind::Number], "a duration or number"),
+    ]
 }
 
-/// Checks the time columns given: a start and an end are datetimes, and a
-/// duration is a duration, or a number with a unit in its name.
-pub(crate) fn check_times(
-    cols: &[TypedColumn],
-    start: Option<usize>,
-    end: Option<usize>,
-    duration: Option<usize>,
-    fail: &dyn Fn(String) -> Error,
-) -> Result<GivenTimes, Error> {
-    for (flag, i) in [("start", start), ("end", end)] {
-        if let Some(i) = i
-            && cols[i].kind != Kind::Datetime
-        {
-            return Err(fail(format!(
-                "--{flag} {} is {}, not a datetime",
-                cols[i].name,
-                a_kind(&cols[i])
-            )));
-        }
-    }
-    let duration = match duration {
-        None => None,
-        Some(i) => Some(match cols[i].kind {
-            Kind::Duration => (i, 1.0),
-            Kind::Number => {
-                let unit = names::duration_unit(&cols[i].name).ok_or_else(|| {
-                    fail(format!(
-                        "--duration {0} is a number with no unit in its name; name it like {0}_s, or make it a duration",
-                        cols[i].name
-                    ))
-                })?;
-                (i, unit)
-            }
-            _ => {
-                return Err(fail(format!(
-                    "--duration {} is {}, not a duration or number",
-                    cols[i].name,
-                    a_kind(&cols[i])
-                )));
-            }
-        }),
-    };
-    Ok(GivenTimes {
-        start,
-        end,
-        duration,
-    })
-}
-
-/// The start column, if there's a datetime for it, and how spans end, from
-/// the columns given and the `free` ones: those no flag named.
+/// Picks the start column, if there's a datetime for it, and how spans end.
 ///
 /// An interval needs an end named like one, or a duration. Otherwise the
 /// rows are state changes, as with Home Assistant's last_changed and
 /// last_updated, where neither is an end.
-pub(crate) fn choose_times(
+pub(crate) fn pick_times<R: SpanRole>(
+    pick: &mut Picker<R>,
     cols: &[TypedColumn],
-    given: &GivenTimes,
-    free: impl Fn(usize) -> bool,
-) -> (Option<usize>, Ends) {
-    let kind = |i: usize| cols[i].kind;
-    let all = || 0..cols.len();
-    let datetimes: Vec<usize> = all()
-        .filter(|&i| kind(i) == Kind::Datetime)
-        .filter(|&i| free(i))
-        .collect();
-    let end = if let Some(i) = given.end {
+) -> Result<(Option<usize>, Ends), Error> {
+    let duration_given = !pick.given(R::DURATION).is_empty();
+    if duration_given && !pick.given(R::END).is_empty() {
+        return Err(pick.fail("give --end or --duration, not both".to_owned()));
+    }
+    let datetime = Rule::of(&[Kind::Datetime]);
+    let named_end = datetime
+        .clone()
+        .named(names::is_end)
+        .leaving(R::START, &datetime);
+    let duration = Rule::of(&[Kind::Duration, Kind::Number])
+        .unless_named(names::is_id)
+        .that(|c| unit_of(c).is_some());
+    let end = if duration_given {
+        None
+    } else {
+        pick.first(R::END, &[named_end])
+    };
+    let ends = if let Some(i) = end {
         Ends::Column(i)
-    } else if let Some((i, unit)) = given.duration {
+    } else if let Some(i) = pick.first(R::DURATION, &[duration]) {
+        let unit = unit_of(&cols[i]).ok_or_else(|| {
+            pick.fail(format!(
+                "--duration {0} is a number with no unit in its name; name it like {0}_s, or make it a duration",
+                cols[i].name
+            ))
+        })?;
         Ends::Duration(i, unit)
     } else {
-        let room_for_start = given.start.is_some() || datetimes.len() > 1;
-        let named_end = datetimes
-            .iter()
-            .copied()
-            .find(|&i| names::is_end(&cols[i].name))
-            .filter(|_| room_for_start);
-        let duration = || {
-            all()
-                .filter(|&i| free(i))
-                .filter(|&i| !names::is_id(&cols[i].name))
-                .find_map(|i| match kind(i) {
-                    Kind::Duration => Some((i, 1.0)),
-                    Kind::Number => names::duration_unit(&cols[i].name).map(|unit| (i, unit)),
-                    _ => None,
-                })
-        };
-        match (named_end, duration()) {
-            (Some(i), _) => Ends::Column(i),
-            (None, Some((i, unit))) => Ends::Duration(i, unit),
-            (None, None) => Ends::Changes,
-        }
+        Ends::Changes
     };
-    let changes = matches!(end, Ends::Changes);
-    let end_col = end.column();
 
-    let start = given.start.or_else(|| {
-        let candidates: Vec<usize> = datetimes
-            .iter()
-            .copied()
-            .filter(|&i| Some(i) != end_col)
-            .collect();
-        let named =
-            |like: fn(&str) -> bool| candidates.iter().copied().find(|&i| like(&cols[i].name));
-        let preferred = if changes {
-            named(names::is_change).or_else(|| named(names::is_start))
-        } else {
-            named(names::is_start)
-        };
-        preferred
-            .or_else(|| named(names::is_time))
-            .or(candidates.first().copied())
-    });
-    (start, end)
+    let mut starts = vec![
+        datetime.clone().named(names::is_start),
+        datetime.clone().named(names::is_time),
+        datetime.clone(),
+    ];
+    if matches!(ends, Ends::Changes) {
+        starts.insert(0, datetime.named(names::is_change));
+    }
+    Ok((pick.first(R::START, &starts), ends))
 }
 
-/// Why a column no role took was left out.
-pub(crate) fn why_ignored(c: &TypedColumn) -> &'static str {
-    if names::is_id(&c.name) && c.kind != Kind::String {
-        return "named like an ID";
-    }
+/// The nanoseconds in a duration column's unit: a number's is in its name.
+fn unit_of(c: &TypedColumn) -> Option<f64> {
     match c.kind {
-        Kind::String if c.unique() => "unique labels",
-        Kind::String if c.distinct == 1 => "one value",
-        Kind::Datetime => "another datetime",
-        Kind::Nested | Kind::Mixed | Kind::Empty => c.kind.name(),
-        _ => "not needed",
+        Kind::Duration => Some(1.0),
+        Kind::Number => names::duration_unit(&c.name),
+        _ => None,
     }
+}
+
+/// A column named like a state, whose values color the spans.
+pub(crate) fn state<R>() -> Rule<R> {
+    Rule::of(&[Kind::String, Kind::Number, Kind::Bool])
+        .named(names::is_state)
+        .unless_named(names::is_id)
 }
 
 /// Whether a column kept as text by a few words could have been a time or

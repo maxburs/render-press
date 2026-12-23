@@ -14,8 +14,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::charts::common::ChartOptions;
 
+use crate::plan::pick::Picked;
 use crate::plan::report::ColumnUse;
-use crate::plan::spans::{End, Ends, Key, why_ignored};
+use crate::plan::spans::{End, Ends, Key, SpanRole};
 use crate::plan::times::time_format;
 use crate::plan::typed::{self, TypedTable, label};
 use crate::plan::{Error, Zone};
@@ -151,6 +152,12 @@ impl crate::plan::report::Role for Role {
     }
 }
 
+impl SpanRole for Role {
+    const START: Self = Role::Start;
+    const END: Self = Role::End;
+    const DURATION: Self = Role::Duration;
+}
+
 /// How many spans something happened to, and the first few names.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Listed {
@@ -247,6 +254,7 @@ struct Roles {
     name: Option<usize>,
     nest: Nesting,
     color: Option<usize>,
+    picked: Picked<Role>,
 }
 
 #[derive(Clone, Copy)]
@@ -444,46 +452,16 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
     let dates_only = spans
         .iter()
         .all(|s| calendar.starts_day(s.start) && calendar.starts_day(s.end));
-    let (nest, nest_roles) = match roles.nest {
-        Nesting::Ids { id, parent } => (
-            Nest::Ids {
-                id: cols[id].name.clone(),
-                parent: cols[parent].name.clone(),
-            },
-            vec![(id, Role::Id), (parent, Role::Parent)],
-        ),
-        Nesting::Path(i) => (
-            Nest::Path {
-                path: cols[i].name.clone(),
-                split_on: split_on.map(String::from),
-            },
-            vec![(i, Role::Path)],
-        ),
+    let nest = match roles.nest {
+        Nesting::Ids { id, parent } => Nest::Ids {
+            id: cols[id].name.clone(),
+            parent: cols[parent].name.clone(),
+        },
+        Nesting::Path(i) => Nest::Path {
+            path: cols[i].name.clone(),
+            split_on: split_on.map(String::from),
+        },
     };
-    let end_col = roles.end.column();
-    let columns = cols
-        .iter()
-        .enumerate()
-        .map(|(i, c)| {
-            let role = if i == roles.start {
-                Role::Start
-            } else if Some(i) == end_col {
-                match roles.end {
-                    Ends::Duration(..) => Role::Duration,
-                    _ => Role::End,
-                }
-            } else if let Some((_, role)) = nest_roles.iter().find(|(n, _)| *n == i) {
-                role.clone()
-            } else if roles.name == Some(i) {
-                Role::Name
-            } else if roles.color == Some(i) {
-                Role::Color
-            } else {
-                Role::Ignored(why_ignored(c).to_owned())
-            };
-            ColumnUse::new(c, role)
-        })
-        .collect();
     Ok(FlamePlan {
         rows: table.rows,
         start: cols[roles.start].name.clone(),
@@ -491,7 +469,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
         name: roles.name.map(|i| cols[i].name.clone()),
         nest,
         color: roles.color.map(|i| cols[i].name.clone()),
-        columns,
+        columns: roles.picked.report(&cols),
         zone,
         format: time_format(last - first, dates_only).to_owned(),
         domain: [first, last],

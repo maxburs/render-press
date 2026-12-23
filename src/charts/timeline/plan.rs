@@ -10,10 +10,10 @@ use serde_json::{Map, Value, json};
 
 use crate::charts::Report;
 use crate::charts::common::ChartOptions;
-use crate::plan::columns::Columns;
+use crate::plan::pick::{Flag, LABELS, Picked, Picker, Rule};
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::spans::{
-    self, End, Ends, Key, LISTED_COLORS, Meaning, PALETTE, almost_warning, natural_cmp, why_ignored,
+    self, End, Ends, Key, LISTED_COLORS, Meaning, PALETTE, SpanRole, almost_warning, natural_cmp,
 };
 use crate::plan::times::{time_format, zone_name};
 use crate::plan::typed::{self, Kind, TypedColumn, TypedTable, label};
@@ -107,6 +107,12 @@ impl report::Role for Role {
     fn is_time(&self) -> bool {
         matches!(self, Role::Start | Role::End)
     }
+}
+
+impl SpanRole for Role {
+    const START: Self = Role::Start;
+    const END: Self = Role::End;
+    const DURATION: Self = Role::Duration;
 }
 
 /// A row before it's laid out: its color value is an index into the
@@ -223,35 +229,13 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
 
     let spans = || kept.iter().flat_map(|l| &l.rows).flatten();
     let dates_only = spans().all(|s| calendar.starts_day(s.start) && calendar.starts_day(s.end));
-    let end_col = roles.end.column();
-    let columns = cols
-        .iter()
-        .enumerate()
-        .map(|(i, c)| {
-            let role = if i == roles.start {
-                Role::Start
-            } else if Some(i) == end_col {
-                match roles.end {
-                    Ends::Duration(..) => Role::Duration,
-                    _ => Role::End,
-                }
-            } else if roles.by.contains(&i) {
-                Role::By
-            } else if roles.color == Some(i) {
-                Role::Color
-            } else {
-                Role::Ignored(why_ignored(c).to_owned())
-            };
-            ColumnUse::new(c, role)
-        })
-        .collect();
     Ok(TimelinePlan {
         rows: table.rows,
         start: cols[roles.start].name.clone(),
         end: roles.end.end(&cols),
         by: roles.by.iter().map(|&i| cols[i].name.clone()).collect(),
         color: roles.color.map(|i| cols[i].name.clone()),
-        columns,
+        columns: roles.picked.report(&cols),
         zone,
         format: time_format(last - first, dates_only).to_owned(),
         domain: [first, last],
@@ -371,110 +355,53 @@ struct Roles {
     end: Ends,
     by: Vec<usize>,
     color: Option<usize>,
+    picked: Picked<Role>,
 }
 
 fn choose(rows: usize, cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Error> {
-    let columns = Columns::new("timeline", cols);
-    let fail = |message: String| columns.fail(message);
-    let start_given = columns.find_given(flags.start)?;
-    let end_given = columns.find_given(flags.end)?;
-    let duration_given = columns.find_given(flags.duration)?;
-    let by_given = columns.find_all(flags.by)?;
-    let color_given = columns.find_given(flags.color)?;
-    if end_given.is_some() && duration_given.is_some() {
-        return Err(fail("give --end or --duration, not both".to_owned()));
-    }
-    let given: Vec<usize> = [start_given, end_given, duration_given, color_given]
-        .into_iter()
-        .flatten()
-        .chain(by_given.iter().copied())
-        .collect();
-    columns.given_once(given.iter().copied())?;
-
-    let times = spans::check_times(cols, start_given, end_given, duration_given, &fail)?;
-    let kind = |i: usize| cols[i].kind;
-    for (flag, i) in by_given
-        .iter()
-        .map(|&i| ("by", i))
-        .chain(color_given.map(|i| ("color", i)))
-    {
-        if kind(i) == Kind::Nested {
-            return Err(fail(format!(
-                "--{flag} {} is a nested column, not a label",
-                cols[i].name
-            )));
-        }
-    }
-
-    let all = || 0..cols.len();
-    let (start, end) = spans::choose_times(cols, &times, |i| !given.contains(&i));
-    let changes = matches!(end, Ends::Changes);
-    let end_col = end.column();
+    let mut given = spans::time_flags(flags.start, flags.end, flags.duration);
+    given.extend([
+        Flag::new(Role::By, "by", flags.by).takes(LABELS, "a label"),
+        Flag::new(Role::Color, "color", flags.color).takes(LABELS, "a label"),
+    ]);
+    let mut pick = Picker::new("timeline", cols, &given)?;
+    let (start, end) = spans::pick_times(&mut pick, cols)?;
     let Some(start) = start else {
-        return Err(fail(
-            "nothing to draw: no datetime column for the start; use --start".to_owned(),
-        ));
+        return Err(
+            pick.fail("nothing to draw: no datetime column for the start; use --start".to_owned())
+        );
     };
+    let changes = matches!(end, Ends::Changes);
 
-    // Lanes and colors come from the columns left, whose values repeat.
-    let used = |i: usize| i == start || Some(i) == end_col || given.contains(&i);
-    let repeats = |i: usize| {
-        let cells = &cols[i].cells;
-        let present = cells.iter().filter(|c| !typed::is_empty(c)).count();
-        let distinct: HashSet<String> = cells
-            .iter()
-            .filter(|c| !typed::is_empty(c))
-            .map(label)
-            .collect();
-        present > 1 && distinct.len() < present
-    };
-    let labels: Vec<usize> = all()
-        .filter(|&i| !used(i) && kind(i) == Kind::String && repeats(i))
-        .collect();
-    let state_named = |i: &usize| names::is_state(&cols[*i].name);
-    let lane_from = |exclude: Option<usize>| {
-        let candidates = || {
-            labels
-                .iter()
-                .copied()
-                .filter(|i| !state_named(i) && Some(*i) != exclude)
-        };
-        candidates()
-            .find(|&i| cols[i].distinct > 1)
-            .or_else(|| candidates().next())
-    };
-    // A column named like a state colors the spans even if no value repeats,
+    // Lanes and colors come from the columns left, whose values repeat. But
+    // a column named like a state colors the spans even if no value repeats,
     // as in a short history where each change is to a new state.
-    let state = || {
-        all().filter(|&i| !used(i)).find(|i| {
-            state_named(i)
-                && !names::is_id(&cols[*i].name)
-                && matches!(kind(*i), Kind::String | Kind::Number | Kind::Bool)
-        })
-    };
-    // Another label or bool that tells apart the rows of each lane.
-    let other = |by: &[usize]| {
-        let lanes = groups(rows, cols, by, None);
-        labels
-            .iter()
-            .copied()
-            .chain(all().filter(|&i| !used(i) && kind(i) == Kind::Bool && repeats(i)))
-            .filter(|i| !by.contains(i))
-            .find(|&i| groups(rows, cols, by, Some(i)) > lanes.max(1))
-    };
-
-    let mut color = color_given.or_else(|| state().filter(|i| !by_given.contains(i)));
+    let text = Rule::of(&[Kind::String]).that(|c| !c.unique());
+    let lane = text.clone().unless_named(names::is_state);
+    let mut color = pick.first(Role::Color, &[spans::state()]);
+    let by_given = pick.given(Role::By);
     let by = if !by_given.is_empty() {
-        by_given
-    } else if changes && color.is_none() && labels.iter().filter(|i| !state_named(i)).count() < 2 {
+        by_given.to_vec()
+    } else if changes && color.is_none() && pick.matching(&lane).len() < 2 {
         // A lone label is the state, not the lane.
         Vec::new()
     } else {
-        lane_from(color).into_iter().collect()
+        let varied = lane.clone().that(|c| c.distinct > 1);
+        pick.first(Role::By, &[varied, lane]).into_iter().collect()
     };
-    color = color.or_else(|| other(&by));
+    if color.is_none() {
+        // Another label or bool that tells apart the rows of each lane.
+        let bools = pick.matching(&Rule::of(&[Kind::Bool])).into_iter();
+        let lanes = groups(rows, cols, &by, None);
+        color = (pick.matching(&text).into_iter())
+            .chain(bools.filter(|&i| repeats(&cols[i])))
+            .find(|&i| groups(rows, cols, &by, Some(i)) > lanes.max(1));
+        if let Some(i) = color {
+            pick.take(Role::Color, i);
+        }
+    }
     if changes && color.is_none() {
-        return Err(fail(
+        return Err(pick.fail(
             "nothing to draw: no column of states; use --color, or --end or --duration for intervals"
                 .to_owned(),
         ));
@@ -484,7 +411,15 @@ fn choose(rows: usize, cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Err
         end,
         by,
         color,
+        picked: pick.done(),
     })
+}
+
+/// Whether any value is in more than one row.
+fn repeats(c: &TypedColumn) -> bool {
+    let present = c.cells.iter().filter(|c| !typed::is_empty(c));
+    let distinct: HashSet<String> = present.map(label).collect();
+    distinct.len() < c.present
 }
 
 /// How many groups the rows fall into by the `by` columns' values, and by

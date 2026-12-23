@@ -2,200 +2,146 @@
 
 use std::cmp::Reverse;
 
-use crate::plan::columns::Columns;
-use crate::plan::spans::{self, Ends, GivenTimes};
+use crate::plan::pick::{Flag, LABELS, Picker, Rule};
+use crate::plan::spans::{self, Ends};
 use crate::plan::typed::{Kind, TypedColumn};
 use crate::plan::{Error, names};
 
-use super::{Flags, Nesting, Roles};
+use super::{Flags, Nesting, Role, Roles};
 
 pub(super) fn choose(cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Error> {
-    let columns = Columns::new("flamechart", cols);
-    let fail = |message: String| columns.fail(message);
-    let start_given = columns.find_given(flags.start)?;
-    let end_given = columns.find_given(flags.end)?;
-    let duration_given = columns.find_given(flags.duration)?;
-    let name_given = columns.find_given(flags.name)?;
-    let color_given = columns.find_given(flags.color)?;
-    let id_given = columns.find_given(flags.id)?;
-    let parent_given = columns.find_given(flags.parent)?;
-    let path_given = columns.find_given(flags.path)?;
-    if end_given.is_some() && duration_given.is_some() {
-        return Err(fail("give --end or --duration, not both".to_owned()));
+    let mut given = spans::time_flags(flags.start, flags.end, flags.duration);
+    given.extend([
+        Flag::new(Role::Name, "name", flags.name).takes(LABELS, "a label"),
+        // Colors can come from any column, such as the name's.
+        Flag::new(Role::Color, "color", flags.color)
+            .takes(LABELS, "a label")
+            .shared(),
+        Flag::new(Role::Id, "id", flags.id).takes(LABELS, "an id"),
+        Flag::new(Role::Parent, "parent", flags.parent).takes(LABELS, "an id"),
+        Flag::new(Role::Path, "path", flags.path)
+            .takes(&[Kind::String, Kind::Nested, Kind::Mixed], "a list or text"),
+    ]);
+    let mut pick = Picker::new("flamechart", cols, &given)?;
+    if flags.path.is_some() && (flags.id.is_some() || flags.parent.is_some()) {
+        return Err(pick.fail("give --path, or --id and --parent, not both".to_owned()));
     }
-    if path_given.is_some() && (id_given.is_some() || parent_given.is_some()) {
-        return Err(fail(
-            "give --path, or --id and --parent, not both".to_owned(),
+    let (start, end) = spans::pick_times(&mut pick, cols)?;
+    let Some(start) = start else {
+        return Err(
+            pick.fail("nothing to draw: no datetime column for the start; use --start".to_owned())
+        );
+    };
+    // Spans aren't state changes.
+    if matches!(end, Ends::Changes) {
+        return Err(pick.fail(
+            "nothing to draw: no end or duration column; use --end or --duration".to_owned(),
         ));
     }
-    // Colors can come from any column, such as the name's.
-    let given: Vec<usize> = [
-        start_given,
-        end_given,
-        duration_given,
-        name_given,
-        id_given,
-        parent_given,
-        path_given,
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    columns.given_once(given.iter().copied())?;
-
-    let times = spans::check_times(cols, start_given, end_given, duration_given, &fail)?;
-    let kind = |i: usize| cols[i].kind;
-    for (flag, i, what) in [
-        ("name", name_given, "a label"),
-        ("color", color_given, "a label"),
-        ("id", id_given, "an id"),
-        ("parent", parent_given, "an id"),
-    ] {
-        if let Some(i) = i
-            && kind(i) == Kind::Nested
-        {
-            return Err(fail(format!(
-                "--{flag} {} is a nested column, not {what}",
-                cols[i].name
-            )));
-        }
-    }
-    if let Some(i) = path_given
-        && !matches!(kind(i), Kind::String | Kind::Nested | Kind::Mixed)
-    {
-        return Err(fail(format!(
-            "--path {} is {}, not a list or text",
-            cols[i].name,
-            spans::a_kind(&cols[i])
-        )));
-    }
-
-    let (start, end) = choose_times(cols, &times, &given, &fail)?;
-    let end_col = end.column();
-    let all = || 0..cols.len();
-    let open = |i: usize| !given.contains(&i) && i != start && Some(i) != end_col;
-    let id_like = |i: usize| {
-        !matches!(
-            kind(i),
-            Kind::Nested | Kind::Datetime | Kind::Duration | Kind::Filesize | Kind::Bool
-        )
-    };
-    let name_of = |i: usize| cols[i].name.as_str();
-    let id_for = |parent: usize| {
-        let ids = || all().filter(|&i| i != parent && open(i) && id_like(i));
-        ids()
-            .find(|&i| is_parent_of(name_of(parent), name_of(i)))
-            .or_else(|| ids().find(|&i| names::words(name_of(i)) == ["id"]))
-    };
-    let parents = |id: Option<usize>| {
-        all().filter(move |&i| Some(i) != id && open(i) && id_like(i) && is_parent(name_of(i)))
-    };
-    let nest = if let Some(path) = path_given {
-        Nesting::Path(path)
-    } else if let Some(parent) = parent_given {
-        let id = id_given.or_else(|| id_for(parent)).ok_or_else(|| {
-            fail(format!(
-                "no id column for --parent {}; use --id",
-                name_of(parent)
-            ))
-        })?;
-        Nesting::Ids { id, parent }
-    } else if let Some(id) = id_given {
-        let parent = parents(Some(id))
-            .find(|&i| is_parent_of(name_of(i), name_of(id)))
-            .or_else(|| parents(Some(id)).next())
-            .ok_or_else(|| {
-                fail(format!(
-                    "no parent column for --id {}; use --parent",
-                    name_of(id)
-                ))
-            })?;
-        Nesting::Ids { id, parent }
-    } else if let Some((id, parent)) =
-        parents(None).find_map(|parent| id_for(parent).map(|id| (id, parent)))
-    {
-        Nesting::Ids { id, parent }
-    } else {
-        let path = all().find(|&i| {
-            open(i) && matches!(kind(i), Kind::String | Kind::Nested) && is_path(name_of(i))
-        });
-        Nesting::Path(path.ok_or_else(|| {
-            fail(
-                "nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline"
-                    .to_owned(),
-            )
-        })?)
-    };
-
-    let nest_cols = match nest {
-        Nesting::Ids { id, parent } => vec![id, parent],
-        Nesting::Path(i) => vec![i],
-    };
-    let used = |i: usize| !open(i) || nest_cols.contains(&i);
-    let color = color_given.or_else(|| {
-        all().filter(|&i| !used(i)).find(|&i| {
-            names::is_state(name_of(i))
-                && !names::is_id(name_of(i))
-                && matches!(kind(i), Kind::String | Kind::Number | Kind::Bool)
-        })
-    });
-    let name = name_given.or_else(|| {
-        let labels = || {
-            all().filter(|&i| {
-                !used(i)
-                    && kind(i) == Kind::String
-                    && !names::is_state(name_of(i))
-                    && !names::is_id(name_of(i))
-            })
-        };
-        // A column named like a name, the plainest name first, then the one
-        // with the most values, as `service_name` names fewer spans than
-        // `operation_name`; else the label with the most values that isn't a
-        // category, such as `type`.
-        labels()
-            .filter(|&i| is_name(name_of(i)))
-            .max_by_key(|&i| {
-                (
-                    names::words(name_of(i)).len() == 1,
-                    cols[i].distinct,
-                    Reverse(i),
-                )
-            })
-            .or_else(|| {
-                labels()
-                    .filter(|&i| !is_category(name_of(i)) && !is_path(name_of(i)))
-                    .max_by_key(|&i| (cols[i].distinct, Reverse(i)))
-            })
-    });
+    let nest = choose_nesting(&mut pick, cols)?;
+    let color = pick.first(Role::Color, &[spans::state()]);
+    let name = choose_name(&mut pick, cols);
     Ok(Roles {
         start,
         end,
         name,
         nest,
         color,
+        picked: pick.done(),
     })
 }
 
-/// The start and the end, which flame charts need: spans aren't state
-/// changes.
-fn choose_times(
-    cols: &[TypedColumn],
-    times: &GivenTimes,
-    given: &[usize],
-    fail: &dyn Fn(String) -> Error,
-) -> Result<(usize, Ends), Error> {
-    let (start, end) = spans::choose_times(cols, times, |i| !given.contains(&i));
-    let Some(start) = start else {
-        return Err(fail(
-            "nothing to draw: no datetime column for the start; use --start".to_owned(),
-        ));
+/// The columns that nest the spans: an id and its parent's, whose names
+/// match, or else a path.
+fn choose_nesting(pick: &mut Picker<Role>, cols: &[TypedColumn]) -> Result<Nesting, Error> {
+    let name_of = |i: usize| cols[i].name.as_str();
+    let ids = pick.matching(&Rule::of(&[
+        Kind::Empty,
+        Kind::Number,
+        Kind::String,
+        Kind::Mixed,
+    ]));
+    let id_for = |parent: usize| {
+        let ids = || ids.iter().copied().filter(|&i| i != parent);
+        ids()
+            .find(|&i| is_parent_of(name_of(parent), name_of(i)))
+            .or_else(|| ids().find(|&i| names::words(name_of(i)) == ["id"]))
     };
-    if matches!(end, Ends::Changes) {
-        return Err(fail(
-            "nothing to draw: no end or duration column; use --end or --duration".to_owned(),
-        ));
+    let parents = || ids.iter().copied().filter(|&i| is_parent(name_of(i)));
+    let given = |role| pick.given(role).first().copied();
+    let (id_given, parent_given) = (given(Role::Id), given(Role::Parent));
+    let (id, parent) = if let Some(path) = given(Role::Path) {
+        return Ok(Nesting::Path(path));
+    } else if let Some(parent) = parent_given {
+        let id = id_given.or_else(|| id_for(parent)).ok_or_else(|| {
+            pick.fail(format!(
+                "no id column for --parent {}; use --id",
+                name_of(parent)
+            ))
+        })?;
+        (id, parent)
+    } else if let Some(id) = id_given {
+        let parent = parents()
+            .find(|&i| is_parent_of(name_of(i), name_of(id)))
+            .or_else(|| parents().next())
+            .ok_or_else(|| {
+                pick.fail(format!(
+                    "no parent column for --id {}; use --parent",
+                    name_of(id)
+                ))
+            })?;
+        (id, parent)
+    } else if let Some(pair) = parents().find_map(|parent| Some((id_for(parent)?, parent))) {
+        pair
+    } else {
+        let path = Rule::of(&[Kind::String, Kind::Nested]).named(is_path);
+        return pick.first(Role::Path, &[path]).map(Nesting::Path).ok_or_else(|| {
+            pick.fail(
+                "nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline"
+                    .to_owned(),
+            )
+        });
+    };
+    if id_given.is_none() {
+        pick.take(Role::Id, id);
     }
-    Ok((start, end))
+    if parent_given.is_none() {
+        pick.take(Role::Parent, parent);
+    }
+    Ok(Nesting::Ids { id, parent })
+}
+
+/// The column of the spans' names. One named like a name, the plainest name
+/// first, then the one with the most values, as `service_name` names fewer
+/// spans than `operation_name`; else the label with the most values that
+/// isn't a category, such as `type`.
+fn choose_name(pick: &mut Picker<Role>, cols: &[TypedColumn]) -> Option<usize> {
+    if let Some(&i) = pick.given(Role::Name).first() {
+        return Some(i);
+    }
+    let name_of = |i: usize| cols[i].name.as_str();
+    let labels = pick.matching(
+        &Rule::of(&[Kind::String])
+            .unless_named(names::is_state)
+            .unless_named(names::is_id),
+    );
+    let labels = || labels.iter().copied();
+    let name = labels()
+        .filter(|&i| is_name(name_of(i)))
+        .max_by_key(|&i| {
+            (
+                names::words(name_of(i)).len() == 1,
+                cols[i].distinct,
+                Reverse(i),
+            )
+        })
+        .or_else(|| {
+            labels()
+                .filter(|&i| !is_category(name_of(i)) && !is_path(name_of(i)))
+                .max_by_key(|&i| (cols[i].distinct, Reverse(i)))
+        })?;
+    pick.take(Role::Name, name);
+    Some(name)
 }
 
 /// Named like what a span is called: `name`, `title`, `label`, `step`,

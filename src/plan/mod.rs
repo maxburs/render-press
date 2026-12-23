@@ -1,5 +1,5 @@
 //! Planning the charts share: the typed table each chart plans from, what
-//! column names say, time axes and zones, units, and how charts find their
+//! column names say, time axes and zones, units, and how charts pick their
 //! columns and report how they used them.
 //!
 //! A plan holds every choice that depends on the data, so `--explain` can
@@ -9,9 +9,7 @@
 //! it back to be drawn. Its warnings come from what it holds, so they go
 //! wherever it goes and are drawn with it.
 
-pub(crate) mod columns;
 pub(crate) mod names;
-#[allow(dead_code)]
 pub(crate) mod pick;
 pub(crate) mod report;
 pub(crate) mod spans;
