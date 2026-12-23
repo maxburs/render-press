@@ -32,9 +32,12 @@ pub(crate) fn chart(command: charts::Command) -> Result<(), String> {
         None => read_stdin()?,
     };
     let table = input::read(&bytes).map_err(|e| format!("render {}: {e}", request.chart()))?;
+    let zone = Zone::local();
     let options = Options {
         detect_types: !common.no_detect_types,
-        zone: Zone::local(),
+        types: common.types.clone(),
+        today: zone.today(),
+        zone,
     };
     let plan = charts::plan(table, &request, options).map_err(|e| e.to_string())?;
     finish(&plan, &common)

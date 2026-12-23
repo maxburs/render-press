@@ -16,7 +16,7 @@ use crate::plan::spans::{
     self, End, Ends, Key, LISTED_COLORS, Meaning, PALETTE, SpanRole, almost_warning, natural_cmp,
 };
 use crate::plan::times::{time_format, zone_name};
-use crate::plan::types::{self, Kind, TypedColumn, TypedTable, label};
+use crate::plan::types::{self, Kind, LeavesOut, TypedColumn, TypedTable, columns_help, label};
 use crate::plan::{Error, Zone, names};
 
 /// The most rows drawn, counting the extra rows of lanes whose spans
@@ -107,6 +107,13 @@ impl report::Role for Role {
     fn is_time(&self) -> bool {
         matches!(self, Role::Start | Role::End)
     }
+
+    fn leaves_out(&self) -> LeavesOut {
+        match self {
+            Role::Start | Role::End | Role::Duration => LeavesOut::Row,
+            Role::By | Role::Color | Role::Ignored(_) => LeavesOut::Nothing,
+        }
+    }
 }
 
 impl SpanRole for Role {
@@ -137,7 +144,12 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
     let mut lane_index: HashMap<Option<String>, usize> = HashMap::new();
     let mut raws: Vec<Vec<Raw>> = Vec::new();
     let (mut rows_without_start, mut rows_ending_before_start) = (0, 0);
+    let mut misfits = false;
     for r in 0..table.rows {
+        if cols[roles.start].misfit(r) || roles.end.misfit(&cols, r) {
+            misfits = true;
+            continue;
+        }
         let Some(start) = ms(roles.start, r) else {
             rows_without_start += 1;
             continue;
@@ -176,10 +188,18 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
     let first = times().fold(f64::INFINITY, f64::min);
     let last = times().fold(f64::NEG_INFINITY, f64::max);
     if first > last {
-        return Err(Error {
-            chart: "timeline",
-            message: "nothing to draw: every row ends before it starts".to_owned(),
-            help: None,
+        return Err(if misfits {
+            Error {
+                chart: "timeline",
+                message: spans::nothing_fits(rows_ending_before_start > 0),
+                help: Some(columns_help(&cols)),
+            }
+        } else {
+            Error {
+                chart: "timeline",
+                message: "nothing to draw: every row ends before it starts".to_owned(),
+                help: None,
+            }
         });
     }
 

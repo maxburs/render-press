@@ -30,10 +30,11 @@ export def "render linechart" [
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
   --theme: string       # dark or light (default: the terminal's colors inline, light in files)
   --height: int         # height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG (default: what the chart needs, up to the terminal's height inline)
+  --type: oneof<string, list<string>>  # how to read a column, such as took=ms or [took=ms day=datetime]
   --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
   --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
 ]: any -> any {
-  let flags = [] | append (flag x $x) | append (flag y $y) | append (flag by $by) | append (options $title $x_title $legend) | append (flag y-title $y_title) | append (values y-min $y_min) | append (values y-max $y_max) | append (if $y_log { ['--y-log'] } else { [] }) | append (if $x_log { ['--x-log'] } else { [] })
+  let flags = [] | append (flag x $x) | append (flag y $y) | append (flag by $by) | append (options $title $x_title $legend $type) | append (flag y-title $y_title) | append (values y-min $y_min) | append (values y-max $y_max) | append (if $y_log { ['--y-log'] } else { [] }) | append (if $x_log { ['--x-log'] } else { [] })
   $in | chart linechart $flags {explain: $explain, out: $out, theme: $theme, height: $height, detect: (not $no_detect_types), verbose: $verbose}
 }
 
@@ -54,10 +55,11 @@ export def "render timeline" [
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
   --theme: string       # dark or light (default: the terminal's colors inline, light in files)
   --height: int         # height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG (default: what the chart needs, up to the terminal's height inline)
+  --type: oneof<string, list<string>>  # how to read a column, such as took=ms or [took=ms day=datetime]
   --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
   --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
 ]: any -> any {
-  let flags = [] | append (flag start $start) | append (flag end $end) | append (flag duration $duration) | append (flag by $by) | append (flag color $color) | append (options $title $x_title $legend)
+  let flags = [] | append (flag start $start) | append (flag end $end) | append (flag duration $duration) | append (flag by $by) | append (flag color $color) | append (options $title $x_title $legend $type)
   $in | chart timeline $flags {explain: $explain, out: $out, theme: $theme, height: $height, detect: (not $no_detect_types), verbose: $verbose}
 }
 
@@ -82,10 +84,11 @@ export def "render flamechart" [
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
   --theme: string       # dark or light (default: the terminal's colors inline, light in files)
   --height: int         # height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG (default: what the chart needs, up to the terminal's height inline)
+  --type: oneof<string, list<string>>  # how to read a column, such as took=ms or [took=ms day=datetime]
   --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
   --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
 ]: any -> any {
-  let flags = [] | append (flag start $start) | append (flag end $end) | append (flag duration $duration) | append (flag name $name) | append (flag color $color) | append (flag id $id) | append (flag parent $parent) | append (flag path $path) | append (options $title $x_title $legend)
+  let flags = [] | append (flag start $start) | append (flag end $end) | append (flag duration $duration) | append (flag name $name) | append (flag color $color) | append (flag id $id) | append (flag parent $parent) | append (flag path $path) | append (options $title $x_title $legend $type)
   $in | chart flamechart $flags {explain: $explain, out: $out, theme: $theme, height: $height, detect: (not $no_detect_types), verbose: $verbose}
 }
 
@@ -154,8 +157,8 @@ def values [name: string, value: any]: nothing -> list<string> {
 }
 
 # The flags every chart takes.
-def options [title: any, x_title: any, legend: any]: nothing -> list<string> {
-  [] | append (flag title $title) | append (flag x-title $x_title) | append (flag legend $legend)
+def options [title: any, x_title: any, legend: any, type: any]: nothing -> list<string> {
+  [] | append (flag title $title) | append (flag x-title $x_title) | append (flag legend $legend) | append (flag type $type)
 }
 
 def chart [name: string, flags: list<string>, o: record]: any -> any {

@@ -1,0 +1,328 @@
+//! `--type`, which says how to read a column.
+
+use serde_json::Value;
+
+use super::almost::nu_path;
+use super::datetime::{read_datetimes, set_datetimes, unix_cell};
+use super::misfit::Misfits;
+use super::number::{has_text_after, number_cell, parse_number, read_numbers};
+use super::{Kind, TypedColumn, bool_cell, columns_help, declared_kind, detect, is_empty, label};
+use crate::kit::table::{Column, Places, Table};
+use crate::plan::Options;
+use crate::plan::units::{Quantity, Scale};
+
+/// The types, as an error lists them.
+const TYPES: &str = "types: number, duration, filesize, datetime, bool or string; \
+     the unit of bare numbers, such as ms, s, min, h, day, B, MB or MiB; \
+     or, for Unix times, unix, unix-ms, unix-us or unix-ns";
+
+/// How to read a column's values.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Reading {
+    Number,
+    Duration,
+    Filesize,
+    /// Durations or sizes, with bare numbers in this unit.
+    Unit(Scale),
+    Datetime,
+    /// Unix times, in units of 10 to this power microseconds.
+    Unix(i32),
+    Bool,
+    String,
+}
+
+impl Reading {
+    fn named(name: &str) -> Option<Reading> {
+        Some(match name.to_ascii_lowercase().as_str() {
+            "number" => Reading::Number,
+            "duration" => Reading::Duration,
+            "filesize" => Reading::Filesize,
+            "datetime" => Reading::Datetime,
+            "unix" => Reading::Unix(6),
+            "unix-ms" => Reading::Unix(3),
+            "unix-us" => Reading::Unix(0),
+            "unix-ns" => Reading::Unix(-3),
+            "bool" => Reading::Bool,
+            "string" => Reading::String,
+            _ => Reading::Unit(Scale::named(name)?),
+        })
+    }
+
+    fn kind(self) -> Kind {
+        match self {
+            Reading::Number => Kind::Number,
+            Reading::Duration => Kind::Duration,
+            Reading::Filesize => Kind::Filesize,
+            Reading::Unit(unit) => unit.kind,
+            Reading::Datetime | Reading::Unix(_) => Kind::Datetime,
+            Reading::Bool => Kind::Bool,
+            Reading::String => Kind::String,
+        }
+    }
+}
+
+/// A column's type, from the flag.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Given {
+    column: String,
+    /// The type's name, as given.
+    name: String,
+    reading: Reading,
+}
+
+/// A mistake in the flag: the message, and any help.
+pub(super) type Mistake = (String, Option<String>);
+
+/// The flag that gives `column` the type `name`, spelled for both bash and
+/// Nushell: `--type took=ms`, or `--type 'Duration (ms)=ms'`.
+pub(crate) fn spelled(column: &str, name: &str) -> String {
+    let plain = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | '/');
+    let quote = if column.chars().all(plain) {
+        ""
+    } else if column.contains('\'') {
+        "\""
+    } else {
+        "'"
+    };
+    format!("--type {quote}{column}={name}{quote}")
+}
+
+/// Each column's type from the flags given, in the table's order.
+pub(super) fn given(table: &Table, options: &Options) -> Result<Vec<Option<Given>>, Mistake> {
+    let mut columns: Vec<Option<Given>> = vec![None; table.columns.len()];
+    for flag in &options.types {
+        for given in parse(flag)? {
+            let Some(i) = table.columns.iter().position(|c| c.name == given.column) else {
+                let columns = table.columns.iter().cloned();
+                let columns: Vec<TypedColumn> = columns.map(|c| detect(c, options)).collect();
+                return Err((
+                    format!("{}: no column named '{}'", given.spelled(), given.column),
+                    Some(columns_help(&columns)),
+                ));
+            };
+            match &columns[i] {
+                Some(other) if other.reading != given.reading => {
+                    let (column, one, two) = (&given.column, &other.name, &given.name);
+                    return Err((
+                        format!("--type: {column} is given two types, {one} and {two}"),
+                        None,
+                    ));
+                }
+                _ => columns[i] = Some(given),
+            }
+        }
+    }
+    Ok(columns)
+}
+
+/// The columns and types in one flag: `dist=number,took=ms`. A piece with
+/// no `=` belongs to the next, as a column's name can have a comma.
+fn parse(flag: &str) -> Result<Vec<Given>, Mistake> {
+    let mut given = Vec::new();
+    let mut start = 0;
+    let ends = flag.match_indices(',').map(|(i, _)| i).chain([flag.len()]);
+    for end in ends {
+        let Some((column, name)) = flag[start..end].rsplit_once('=') else {
+            continue;
+        };
+        start = end + 1;
+        given.push(Given {
+            column: column.to_owned(),
+            name: name.to_owned(),
+            reading: Reading::named(name).ok_or_else(|| unknown(column, name))?,
+        });
+    }
+    match flag.get(start..) {
+        None => Ok(given),
+        Some(rest) => Err((
+            format!("--type '{rest}' has no type"),
+            Some("give the type after an =, as in --type took=ms".to_owned()),
+        )),
+    }
+}
+
+fn unknown(column: &str, name: &str) -> Mistake {
+    let flag = spelled(column, name);
+    if name.eq_ignore_ascii_case("m") {
+        return (
+            format!("{flag}: {name} may be minutes, meters or millions"),
+            Some("use min for minutes, or number for any others".to_owned()),
+        );
+    }
+    (
+        format!("{flag}: no type named '{name}'"),
+        Some(TYPES.to_owned()),
+    )
+}
+
+impl Given {
+    fn spelled(&self) -> String {
+        spelled(&self.column, &self.name)
+    }
+
+    /// How `--explain` says where the type came from: `ms, from --type`,
+    /// or `from --type` when the type's name is the kind's.
+    fn explained(&self) -> String {
+        if self.name.eq_ignore_ascii_case(self.reading.kind().name()) {
+            "from --type".to_owned()
+        } else {
+            format!("{}, from --type", self.name)
+        }
+    }
+
+    /// Whether a column Nushell typed as `declared` is what the flag says
+    /// already. Fails if Nushell typed it as something else to convert.
+    pub(super) fn is_already(&self, column: &Column, declared: Kind) -> Result<bool, Mistake> {
+        let to = self.reading.kind();
+        let is = match declared {
+            Kind::Duration | Kind::Filesize | Kind::Datetime if declared == to => return Ok(true),
+            Kind::Duration | Kind::Filesize | Kind::Datetime => {
+                format!("is a {} in Nushell", declared.name())
+            }
+            Kind::Mixed => "has a mix of types in Nushell".to_owned(),
+            _ => return Ok(false),
+        };
+        let convert = match (declared, to) {
+            (Kind::Duration, Kind::Number) => "$in / 1sec",
+            (Kind::Datetime, Kind::String) => "format date '%+'",
+            (Kind::Mixed, _) | (_, Kind::String) => "into string",
+            _ => "into int",
+        };
+        let sparse = column.cells.iter().any(Value::is_null);
+        let convert = if sparse {
+            format!("try {{ {convert} }}")
+        } else {
+            convert.to_owned()
+        };
+        let path = nu_path(&self.column, sparse);
+        Err((
+            format!("{}: {} {is}", self.spelled(), self.column),
+            Some(format!(
+                "convert it first, for example with `update {path} {{ {convert} }}`"
+            )),
+        ))
+    }
+
+    /// Reads the column as the flag says. Fails if none of its values fit,
+    /// or if Nushell typed it as something else to convert.
+    pub(super) fn read(
+        &self,
+        column: Column,
+        places: &Places,
+        options: &Options,
+    ) -> Result<TypedColumn, Mistake> {
+        let declared = column.declared.as_deref().and_then(declared_kind);
+        if let Some(declared) = declared
+            && self.is_already(&column, declared)?
+        {
+            return Ok(detect(column, options));
+        }
+        let mut cells = column.cells;
+        let mut typed = TypedColumn::unread(column.name, &cells);
+        if typed.present == 0 {
+            return Ok(typed.with_cells(cells));
+        }
+        let kind = self.reading.kind();
+        typed.kind = kind;
+        typed.given = Some(self.explained());
+        match self.reading {
+            Reading::Number => (typed.values, typed.integers) = read_numbers(&cells),
+            Reading::Duration | Reading::Filesize | Reading::Unit(_) => {
+                let unit = match self.reading {
+                    Reading::Unit(unit) => Some(unit),
+                    Reading::Filesize => Some(Scale::BYTES),
+                    _ => None,
+                };
+                let read = |cell: &Value| Quantity::in_cell(cell, kind, unit);
+                typed.values = cells.iter().map(read).collect();
+            }
+            Reading::Datetime => {
+                let (parsed, today) = read_datetimes(&cells, options.today, places);
+                typed.caveats.today = today;
+                set_datetimes(&mut typed, parsed, &options.zone);
+            }
+            Reading::Unix(power) => {
+                let parsed = cells.iter().map(|c| unix_cell(c, power)).collect();
+                set_datetimes(&mut typed, parsed, &options.zone);
+            }
+            Reading::Bool => typed.values = cells.iter().map(read_bool).collect(),
+            Reading::String => {
+                for cell in cells.iter_mut().filter(|c| !is_empty(c)) {
+                    *cell = Value::String(label(cell));
+                }
+                return Ok(typed.with_cells(cells));
+            }
+        }
+        let misfits = Misfits::of(&typed.values, &cells, places);
+        let misfits = match misfits {
+            Some(misfits) if misfits.count == typed.present => misfits,
+            _ => {
+                typed.caveats.misfits = misfits;
+                return Ok(typed.with_cells(cells));
+            }
+        };
+        let kind = kind.name();
+        let none = if misfits.count == 1 {
+            format!("its only value isn't a {kind}")
+        } else {
+            format!("none of its {} values is a {kind}", misfits.count)
+        };
+        Err((
+            format!("{}: {none}, {}", self.spelled(), misfits.place()),
+            self.help(&cells),
+        ))
+    }
+
+    /// What to try when none of the values fit.
+    fn help(&self, cells: &[Value]) -> Option<String> {
+        let present = || cells.iter().filter(|c| !is_empty(c));
+        let mut numbers = present().map(|cell| match cell {
+            Value::String(s) => parse_number(s.trim()),
+            _ => number_cell(cell),
+        });
+        let largest = numbers.try_fold(0.0, |largest: f64, n| Some(largest.max(n?.abs())));
+        // The unit that puts bare numbers in the years 1973 to 5138.
+        let unix = || {
+            let (unit, name) = match largest? {
+                1e8..1e11 => ("seconds", "unix"),
+                1e11..1e14 => ("milliseconds", "unix-ms"),
+                1e14..1e17 => ("microseconds", "unix-us"),
+                1e17..1e20 => ("nanoseconds", "unix-ns"),
+                _ => return None,
+            };
+            Some((unit, spelled(&self.column, name)))
+        };
+        match self.reading {
+            Reading::Datetime => {
+                let (unit, flag) = unix()?;
+                Some(format!("for Unix times in {unit}, use {flag}"))
+            }
+            Reading::Unix(_) => {
+                let (unit, flag) = unix()?;
+                Some(format!("is the unit right? For {unit}, use {flag}"))
+            }
+            Reading::Duration if largest.is_some() => {
+                let flag = spelled(&self.column, "ms");
+                Some(format!("for bare numbers, give their unit, as in {flag}"))
+            }
+            Reading::Number if present().all(has_text_after) => Some(
+                "text after the numbers is dropped if it's the same in more than half of them"
+                    .to_owned(),
+            ),
+            _ => None,
+        }
+    }
+}
+
+/// A cell as `--type`'s `bool` reads it.
+fn read_bool(cell: &Value) -> Option<f64> {
+    match cell {
+        Value::String(s) => match s.trim().to_ascii_lowercase().as_str() {
+            "true" | "yes" | "on" | "1" => Some(1.0),
+            "false" | "no" | "off" | "0" => Some(0.0),
+            _ => None,
+        },
+        Value::Number(_) => number_cell(cell).filter(|&v| v == 0.0 || v == 1.0),
+        _ => bool_cell(cell),
+    }
+}

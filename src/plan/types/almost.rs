@@ -9,6 +9,7 @@ use serde_json::Value;
 use super::Kind;
 use super::datetime::parse_datetime;
 use super::is_empty;
+use super::misfit::list;
 use super::number::parse_number;
 
 /// The most words an [`Almost`] lists.
@@ -62,22 +63,7 @@ impl Almost {
         } else {
             format!("is {is} because {} values aren't {kind}s", self.words)
         };
-        // Quoted when they'd blur the list, as `"N/A, pending"` or `" "`.
-        let mut listed: Vec<String> = self
-            .listed
-            .iter()
-            .map(|w| {
-                if w.contains(',') || w.trim() != w || w.chars().any(char::is_control) {
-                    format!("{w:?}")
-                } else {
-                    w.clone()
-                }
-            })
-            .collect();
-        if self.more {
-            listed.push("…".to_owned());
-        }
-        (because, listed.join(", "))
+        (because, list(&self.listed, self.more))
     }
 
     /// How to empty the words in Nushell: `update state { try { into float } }`.
@@ -85,18 +71,7 @@ impl Almost {
     /// datetime column's words are emptied by name, or as values without
     /// digits when there are more than are listed.
     fn cleanup(&self, column: &str) -> String {
-        let bare = column.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
-            && column
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || c == '_');
-        let mut path = if bare {
-            column.to_owned()
-        } else {
-            format!("{column:?}")
-        };
-        if self.sparse {
-            path.push('?');
-        }
+        let path = nu_path(column, self.sparse);
         match self.kind {
             Kind::Datetime if self.more => {
                 format!("update {path} {{ try {{ if $in =~ '\\d' {{ $in }} }} }}")
@@ -110,6 +85,19 @@ impl Almost {
             }
             _ => format!("update {path} {{ try {{ into float }} }}"),
         }
+    }
+}
+
+/// A column's path in Nushell, quoted if it needs to be, and optional if
+/// some records don't have it: `"load avg"?`.
+pub(super) fn nu_path(column: &str, sparse: bool) -> String {
+    let bare = column.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && (column.chars()).all(|c| c.is_ascii_alphanumeric() || c == '_');
+    let optional = if sparse { "?" } else { "" };
+    if bare {
+        format!("{column}{optional}")
+    } else {
+        format!("{column:?}{optional}")
     }
 }
 

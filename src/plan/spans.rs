@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::names;
 use super::pick::{Flag, Picker, Rule};
 use super::report::Role;
-use super::types::{Caveats, Kind, TypedColumn};
+use super::types::{Caveats, Kind, TypedColumn, spelled};
 use super::{Error, Zone};
 
 /// Values without a fixed meaning that get colors of their own, longest
@@ -165,6 +165,15 @@ impl Ends {
         }
     }
 
+    /// Row `r`'s end or duration doesn't fit its column's type, so where
+    /// its span ends isn't known. An empty one means it's still going.
+    pub(crate) fn misfit(self, cols: &[TypedColumn], r: usize) -> bool {
+        match self {
+            Ends::Column(i) | Ends::Duration(i, _) => cols[i].misfit(r),
+            Ends::Changes => false,
+        }
+    }
+
     pub(crate) fn end(self, cols: &[TypedColumn]) -> End {
         match self {
             Ends::Column(i) => End::Column {
@@ -203,6 +212,17 @@ impl Ends {
     pub(crate) fn zone(self, cols: &[TypedColumn], start: usize, zone: &Zone) -> Option<Zone> {
         (!self.naive(cols, start)).then(|| zone.clone())
     }
+}
+
+/// Why there's nothing to draw when every row was left out, some of them for
+/// a start or end that doesn't fit its column's type.
+pub(crate) fn nothing_fits(some_end_early: bool) -> String {
+    let early = if some_end_early {
+        ", or ends before it starts"
+    } else {
+        ""
+    };
+    format!("nothing to draw: every row has a start or end that can't be read{early}")
 }
 
 /// The roles that say when spans start and end.
@@ -259,9 +279,15 @@ pub(crate) fn pick_times<R: SpanRole>(
         Ends::Column(i)
     } else if let Some(i) = pick.first(R::DURATION, &[duration]) {
         let unit = unit_of(&cols[i]).ok_or_else(|| {
+            let name = &cols[i].name;
+            let why = if cols[i].given.is_some() {
+                ", from --type"
+            } else {
+                " with no unit in its name"
+            };
             pick.fail(format!(
-                "--duration {0} is a number with no unit in its name; name it like {0}_s, or make it a duration",
-                cols[i].name
+                "--duration {name} is a number{why}; give its unit, as in {}",
+                spelled(name, "ms")
             ))
         })?;
         Ends::Duration(i, unit)
@@ -280,11 +306,12 @@ pub(crate) fn pick_times<R: SpanRole>(
     Ok((pick.first(R::START, &starts), ends))
 }
 
-/// The nanoseconds in a duration column's unit: a number's is in its name.
+/// The nanoseconds in a duration column's unit: a number's is in its name,
+/// unless `--type` says it's only a number.
 fn unit_of(c: &TypedColumn) -> Option<f64> {
     match c.kind {
         Kind::Duration => Some(1.0),
-        Kind::Number => names::duration_unit(&c.name),
+        Kind::Number if c.given.is_none() => names::duration_unit(&c.name),
         _ => None,
     }
 }

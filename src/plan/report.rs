@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use super::Zone;
 use super::times::{local_warning, zone_warning};
-use super::types::{Caveats, Kind, TypedColumn};
+use super::types::{Caveats, Kind, LeavesOut, TypedColumn};
 
 /// How a chart used a column, from its own list of roles.
 pub(crate) trait Role: Clone + PartialEq {
@@ -17,6 +17,8 @@ pub(crate) trait Role: Clone + PartialEq {
     /// The column holds the chart's times, so its times without an offset
     /// may have been read as local times.
     fn is_time(&self) -> bool;
+    /// What's left out for a value that doesn't fit the column's type.
+    fn leaves_out(&self) -> LeavesOut;
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -25,6 +27,9 @@ pub(crate) struct ColumnUse<R> {
     pub(crate) kind: Kind,
     /// Read from text by type detection.
     pub(crate) converted: bool,
+    /// How `--type` gave its kind, if it did: `ms, from --type`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) given: Option<String>,
     #[serde(rename = "use")]
     pub(crate) role: R,
     /// Why it was picked for its role, unless a flag named it.
@@ -40,6 +45,7 @@ impl<R> ColumnUse<R> {
             column: c.name.clone(),
             kind: c.kind,
             converted: c.converted,
+            given: c.given.clone(),
             role,
             picked,
             caveats: c.caveats.clone(),
@@ -70,9 +76,10 @@ pub(crate) fn ignored_info<R: Role>(columns: &[ColumnUse<R>], unless: &[&str]) -
 /// a flag, and those ignored, to `--explain`'s output.
 pub(crate) fn explain_columns<R: Role>(out: &mut Map<String, Value>, columns: &[ColumnUse<R>]) {
     let join = |items: Vec<String>| items.join(", ");
-    let types = columns
-        .iter()
-        .map(|c| format!("{}: {}", c.column, c.kind.name()));
+    let types = columns.iter().map(|c| {
+        let given = (c.given.as_ref()).map_or(String::new(), |how| format!(" ({how})"));
+        format!("{}: {}{given}", c.column, c.kind.name())
+    });
     out.insert("types".into(), json!(join(types.collect())));
     let converted = columns.iter().filter(|c| c.converted);
     out.insert(
@@ -90,8 +97,9 @@ pub(crate) fn explain_columns<R: Role>(out: &mut Map<String, Value>, columns: &[
 
 /// The warnings every chart starts with, in this order: what reading the
 /// input left out; that the local zone wasn't found; then for each column,
-/// times read as local times in `zone`, and, as `almost` says, whether
-/// it's worth a warning that it was kept as text.
+/// times read as local times in `zone` or on today's date, values left out
+/// as they don't fit its type, and, as `almost` says, whether it's worth a
+/// warning that it was kept as text.
 pub(crate) fn column_warnings<R: Role>(
     input: &[String],
     zone: Option<&Zone>,
@@ -103,6 +111,14 @@ pub(crate) fn column_warnings<R: Role>(
     for c in columns {
         if c.role.is_time() {
             warnings.extend(local_warning(&c.column, c.caveats.local, zone));
+            warnings.extend(c.caveats.today.as_ref().map(|t| t.warning(&c.column)));
+        }
+        let leaves_out = c.role.leaves_out();
+        if let Some(misfits) = &c.caveats.misfits
+            && leaves_out != LeavesOut::Nothing
+        {
+            let row = leaves_out == LeavesOut::Row;
+            warnings.push(misfits.warning(&c.column, c.kind, row));
         }
         warnings.extend(almost(&c.column, &c.caveats));
     }

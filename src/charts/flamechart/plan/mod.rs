@@ -16,9 +16,9 @@ use crate::charts::common::ChartOptions;
 
 use crate::plan::pick::Picked;
 use crate::plan::report::ColumnUse;
-use crate::plan::spans::{End, Ends, Key, SpanRole};
+use crate::plan::spans::{End, Ends, Key, SpanRole, nothing_fits};
 use crate::plan::times::time_format;
-use crate::plan::types::{self, TypedTable, label};
+use crate::plan::types::{self, LeavesOut, TypedTable, columns_help, label};
 use crate::plan::{Error, Zone};
 
 use columns::choose;
@@ -150,6 +150,15 @@ impl crate::plan::report::Role for Role {
     fn is_time(&self) -> bool {
         matches!(self, Role::Start | Role::End)
     }
+
+    fn leaves_out(&self) -> LeavesOut {
+        match self {
+            Role::Start | Role::End | Role::Duration => LeavesOut::Row,
+            Role::Name | Role::Id | Role::Parent | Role::Path | Role::Color | Role::Ignored(_) => {
+                LeavesOut::Nothing
+            }
+        }
+    }
 }
 
 impl SpanRole for Role {
@@ -199,6 +208,10 @@ impl Listed {
 pub(crate) struct Notes {
     #[serde(default, skip_serializing_if = "Listed::is_empty")]
     pub(crate) without_start: Listed,
+    /// Left out as their start, end or duration doesn't fit its column's
+    /// type, which the column's own warning says.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub(crate) misfits: usize,
     #[serde(default, skip_serializing_if = "Listed::is_empty")]
     pub(crate) ending_before_start: Listed,
     #[serde(default, skip_serializing_if = "Listed::is_empty")]
@@ -330,8 +343,11 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
             node.name = types::NO_VALUE.to_owned();
         }
     }
-    for node in nodes.iter_mut().take(table.rows) {
-        if node.start.is_none() {
+    for (r, node) in nodes.iter_mut().take(table.rows).enumerate() {
+        if cols[roles.start].misfit(r) || roles.end.misfit(&cols, r) {
+            notes.misfits += 1;
+            node.whole = false;
+        } else if node.start.is_none() {
             notes.without_start.add(&node.name);
             node.whole = false;
         } else if node.end.is_some_and(|end| Some(end) < node.start) {
@@ -340,6 +356,13 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
         } else if !node.whole {
             notes.without_path.add(&node.name);
         }
+    }
+    if notes.misfits > 0 && !nodes.iter().take(table.rows).any(|n| n.whole) {
+        return Err(Error {
+            chart: "flamechart",
+            message: nothing_fits(!notes.ending_before_start.is_empty()),
+            help: Some(columns_help(&cols)),
+        });
     }
     break_loops(&mut nodes, &mut notes);
 

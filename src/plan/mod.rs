@@ -31,6 +31,11 @@ pub struct Options {
     /// Convert text columns whose every non-empty value reads as a number or
     /// a date. `--no-detect-types` turns this off.
     pub detect_types: bool,
+    /// Columns' types as `--type` gives them, such as `took=ms`, each of
+    /// which may hold several with commas between them.
+    pub types: Vec<String>,
+    /// The date `--type` gives times that have none.
+    pub today: jiff::civil::Date,
     /// The zone to show times with an offset in, and to read times without
     /// one in when they share a column or a span with times that have one.
     /// UTC by default; `render` passes the local zone.
@@ -41,6 +46,8 @@ impl Default for Options {
     fn default() -> Self {
         Options {
             detect_types: true,
+            types: Vec::new(),
+            today: jiff::civil::date(1970, 1, 1),
             zone: Zone::utc(),
         }
     }

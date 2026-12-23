@@ -114,6 +114,32 @@ def tests [] {
       assert equal $plan.color state
       assert equal ($plan.lanes | length) 7
     }
+    "--type takes text or a list": {||
+      let runs = [[n dist took]; [1 '5 km' 90] [2 '6 km' 30]]
+      let text = $runs | render linechart --type 'dist=number,took=ms' --explain
+      let list = $runs | render linechart --type [dist=number took=ms] --explain
+      assert equal $list $text
+      assert equal $list.types 'n: number, dist: number (from --type), took: duration (ms, from --type)'
+    }
+    "--type says how to convert a column Nushell typed": {||
+      for case in [
+        [value type converted];
+        [2sec number 2.0]
+        [2sec string '2sec']
+        [2kB number 2000]
+        [2026-01-02T10:00:00+01:00 string '2026-01-02T10:00:00+01:00']
+      ] {
+        for last in [$case.value null] {
+          let table = [[n took]; [1 $case.value] [2 $last]]
+          let error = try { $table | render linechart --type $"took=($case.type)" } catch {|e| $e }
+          assert ($error.msg | str contains $"took is a ($case.value | describe) in Nushell") $error.msg
+          let command = $error.rendered | str replace -ra '\s*\n\s*' ' ' | parse -r '`(?<command>[^`]+)`' | get 0.command
+          let script = $"'($table | to nuon)' | from nuon | ($command) | to nuon"
+          let converted = ^$nu.current-exe -n -c $script | from nuon
+          assert equal $converted.took [$case.converted (if $last == null { null } else { $case.converted })] $command
+        }
+      }
+    }
     "a timeline takes a duration column": {||
       let plan = [[stage at took]; [build 2026-01-01T00:00:00Z 5min] [test 2026-01-01T00:05:00Z 12min] [build 2026-01-01T01:00:00Z 4min]]
       | render timeline --duration took --explain

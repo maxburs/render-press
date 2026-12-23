@@ -502,7 +502,7 @@ help: columns: a (nested), n (number), start (datetime), end (datetime)
 exit: 1
 --- stdout
 --- stderr
-render timeline: --duration n is a number with no unit in its name; name it like n_s, or make it a duration
+render timeline: --duration n is a number with no unit in its name; give its unit, as in --type n=ms
 help: columns: a (nested), n (number), start (datetime), end (datetime)
 
 === render timeline --explain < "start,end,state\n2026-01-01T00:00:01Z,2026-01-01T00:00:00Z,on\n"

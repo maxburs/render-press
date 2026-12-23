@@ -5,7 +5,7 @@
 use std::fmt;
 
 use jiff::Timestamp;
-use jiff::civil::DateTime;
+use jiff::civil::{Date, DateTime};
 use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 
@@ -103,6 +103,11 @@ impl Zone {
             tz,
             fallback: None,
         }
+    }
+
+    /// Today's date in this zone.
+    pub fn today(&self) -> Date {
+        self.tz.to_datetime(Timestamp::now()).date()
     }
 
     pub fn name(&self) -> &str {

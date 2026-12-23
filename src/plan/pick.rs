@@ -371,7 +371,7 @@ mod tests {
     use crate::input;
     use crate::plan::Options;
     use crate::plan::report::ignored;
-    use crate::plan::types::detect_table;
+    use crate::plan::types::{LeavesOut, type_table};
 
     #[derive(Debug, Clone, PartialEq)]
     enum Role {
@@ -397,11 +397,16 @@ mod tests {
         fn is_time(&self) -> bool {
             false
         }
+
+        fn leaves_out(&self) -> LeavesOut {
+            LeavesOut::Nothing
+        }
     }
 
     fn columns(table: &str) -> Vec<TypedColumn> {
         let table = input::read(table.as_bytes()).unwrap();
-        detect_table(table, &Options::default()).columns
+        let table = type_table(table, "chart", &Options::default()).unwrap();
+        table.columns
     }
 
     fn picker<'a>(cols: &'a [TypedColumn], flags: &[Flag<Role>]) -> Picker<'a, Role> {

@@ -4,6 +4,8 @@
 
 mod almost;
 mod datetime;
+mod flag;
+mod misfit;
 mod number;
 
 use std::collections::HashSet;
@@ -11,12 +13,15 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{Options, Zone, names};
+use super::{Error, Options, Zone, names};
 use crate::kit::table::{Column, Table};
 pub(crate) use almost::Almost;
 use almost::almost;
-use datetime::{parse_datetime, set_datetimes};
-pub(crate) use number::parse_number;
+use datetime::{datetime_cell, parse_datetime, set_datetimes};
+pub(crate) use flag::spelled;
+pub(crate) use misfit::LeavesOut;
+use misfit::Misfits;
+pub(crate) use number::{Decimal, parse_number};
 use number::{is_integer, number_cell};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,11 +61,13 @@ pub(crate) struct TypedColumn {
     pub(crate) kind: Kind,
     /// Read from text by type detection.
     pub(crate) converted: bool,
+    /// How `--type` gave its kind, if it did: `ms, from --type`.
+    pub(crate) given: Option<String>,
     /// Datetimes written without an offset, to be shown as written.
     pub(crate) naive: bool,
     /// Every value is written as a whole number.
     pub(crate) integers: bool,
-    /// One value per row, `None` where it's empty: numbers; durations in
+    /// One value per row, `None` where it's empty or a misfit: numbers; durations in
     /// nanoseconds; file sizes in bytes; bools as 0 or 1; and datetimes in
     /// microseconds since 1970-01-01 in UTC, or as written when naive.
     /// Other kinds have no values.
@@ -75,6 +82,39 @@ pub(crate) struct TypedColumn {
 }
 
 impl TypedColumn {
+    /// A column whose cells haven't been read.
+    fn unread(name: String, cells: &[Value]) -> TypedColumn {
+        TypedColumn {
+            name,
+            kind: Kind::Empty,
+            converted: false,
+            given: None,
+            naive: false,
+            integers: false,
+            values: Vec::new(),
+            distinct: 0,
+            present: cells.iter().filter(|c| !is_empty(c)).count(),
+            caveats: Caveats::default(),
+            cells: Vec::new(),
+        }
+    }
+
+    /// The column with its cells, as they were read.
+    fn with_cells(mut self, cells: Vec<Value>) -> TypedColumn {
+        if self.kind == Kind::String {
+            let texts = cells.iter().filter_map(Value::as_str);
+            let distinct: HashSet<&str> = texts.filter(|s| !s.is_empty()).collect();
+            self.distinct = distinct.len();
+        }
+        self.cells = cells;
+        self
+    }
+
+    /// Row `r`'s cell isn't empty, but has no value of the column's kind.
+    pub(crate) fn misfit(&self, r: usize) -> bool {
+        self.caveats.misfits.is_some() && self.values[r].is_none() && !is_empty(&self.cells[r])
+    }
+
     /// Leaves out the values of the rows given, keeping `integers` true to
     /// the values left.
     pub(crate) fn leave_out(&mut self, rows: &[usize]) {
@@ -84,8 +124,9 @@ impl TypedColumn {
         for &r in rows {
             self.values[r] = None;
         }
-        self.integers =
-            (self.cells.iter().zip(&self.values)).all(|(cell, v)| v.is_none() || is_integer(cell));
+        self.integers = self.integers
+            || (self.cells.iter().zip(&self.values))
+                .all(|(cell, v)| v.is_none() || is_integer(cell));
     }
 
     /// Every row's value of a string column is different.
@@ -109,6 +150,37 @@ pub(crate) struct Caveats {
     /// column, or in the other column of a span, have one.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub(crate) local: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) today: Option<Today>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) misfits: Option<Misfits>,
+}
+
+/// Times of day read as `today`'s, as they came with no date.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Today {
+    /// The date they were given.
+    pub(crate) date: String,
+    /// The first place they jump by more than half a day, and so may pass
+    /// midnight: `on line 5, from 23:59:50 to 00:00:10`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) midnight: Option<String>,
+}
+
+impl Today {
+    /// `at has times with no date, so they were drawn on today's,
+    /// 2026-12-22`, and where they may pass midnight.
+    pub(crate) fn warning(&self, column: &str) -> String {
+        let date = &self.date;
+        let drawn =
+            format!("{column} has times with no date, so they were drawn on today's, {date}");
+        match &self.midnight {
+            None => drawn,
+            Some(place) => {
+                format!("{drawn}. They may pass midnight {place}: add dates if so.")
+            }
+        }
+    }
 }
 
 impl Caveats {
@@ -120,8 +192,9 @@ impl Caveats {
 fn is_zero(n: &usize) -> bool {
     *n == 0
 }
-/// The help for an error about columns: each column and its kind, and how
-/// to clean any kept as text by a few words.
+
+/// The help for an error about columns: each column and its kind, how to
+/// clean any kept as text by a few words, and values that don't fit.
 pub(crate) fn columns_help(cols: &[TypedColumn]) -> String {
     let columns: Vec<String> = cols
         .iter()
@@ -132,6 +205,10 @@ pub(crate) fn columns_help(cols: &[TypedColumn]) -> String {
         if let Some(almost) = &c.caveats.almost {
             help.push('\n');
             help.push_str(&almost.help(&c.name));
+        }
+        if let Some(misfits) = &c.caveats.misfits {
+            help.push('\n');
+            help.push_str(&misfits.warning(&c.name, c.kind, false));
         }
     }
     help
@@ -171,67 +248,63 @@ pub(crate) struct TypedTable {
     pub(crate) columns: Vec<TypedColumn>,
 }
 
-/// Detects the type of each of the table's columns, keeping their cells.
-pub(crate) fn detect_table(table: Table, options: &Options) -> TypedTable {
-    TypedTable {
+/// Finds the type of each of the table's columns, from `--type` or else by
+/// looking at its values, keeping their cells.
+pub(crate) fn type_table(
+    table: Table,
+    chart: &'static str,
+    options: &Options,
+) -> Result<TypedTable, Error> {
+    let fail = |(message, help)| Error {
+        chart,
+        message,
+        help,
+    };
+    let given = flag::given(&table, options).map_err(fail)?;
+    let columns = table.columns.into_iter().zip(given);
+    Ok(TypedTable {
         rows: table.rows,
         zone: options.zone.clone(),
         warnings: table.warnings,
-        columns: table
-            .columns
-            .into_iter()
-            .map(|c| detect(c, options))
-            .collect(),
-    }
+        columns: columns
+            .map(|(column, given)| match given {
+                Some(given) => given.read(column, &table.places, options),
+                None => Ok(detect(column, options)),
+            })
+            .collect::<Result<_, _>>()
+            .map_err(fail)?,
+    })
 }
 
 fn detect(column: Column, options: &Options) -> TypedColumn {
-    let present = column.cells.iter().filter(|c| !is_empty(c)).count();
-    let mut typed = TypedColumn {
-        name: column.name,
-        kind: Kind::Empty,
-        converted: false,
-        naive: false,
-        integers: false,
-        values: Vec::new(),
-        distinct: 0,
-        present,
-        caveats: Caveats::default(),
-        cells: Vec::new(),
-    };
-    if present == 0 {
-        typed.cells = column.cells;
-        return typed;
+    let Column {
+        name,
+        declared,
+        cells,
+    } = column;
+    let mut typed = TypedColumn::unread(name, &cells);
+    if typed.present == 0 {
+        return typed.with_cells(cells);
     }
-    let declared = column.declared.as_deref().and_then(declared_kind);
-    match declared {
+    match declared.as_deref().and_then(declared_kind) {
         Some(kind @ (Kind::Number | Kind::Duration | Kind::Filesize)) => {
             typed.kind = kind;
-            typed.values = column.cells.iter().map(number_cell).collect();
-            typed.integers = column.cells.iter().all(|c| is_empty(c) || is_integer(c));
+            typed.values = cells.iter().map(number_cell).collect();
+            typed.integers = cells.iter().all(|c| is_empty(c) || is_integer(c));
         }
         Some(Kind::Datetime) => {
             typed.kind = Kind::Datetime;
-            set_datetimes(&mut typed, &column.cells, &options.zone);
+            let parsed = cells.iter().map(datetime_cell).collect();
+            set_datetimes(&mut typed, parsed, &options.zone);
         }
         Some(Kind::Bool) => {
             typed.kind = Kind::Bool;
-            typed.values = column.cells.iter().map(bool_cell).collect();
+            typed.values = cells.iter().map(bool_cell).collect();
         }
         Some(kind) => typed.kind = kind,
-        None => infer(&mut typed, &column.cells, options),
+        None => infer(&mut typed, &cells, options),
     }
-    if typed.kind == Kind::String {
-        let distinct: HashSet<&str> = column
-            .cells
-            .iter()
-            .filter_map(|c| c.as_str())
-            .filter(|s| !s.is_empty())
-            .collect();
-        typed.distinct = distinct.len();
-    }
-    typed.cells = column.cells;
-    typed
+    typed.with_cells(cells)
 }
 
 /// The kind a Nushell type name fixes, or `None` to look at the values, as
@@ -287,7 +360,10 @@ fn infer(typed: &mut TypedColumn, cells: &[Value], options: &Options) {
     typed.kind = kind;
     typed.converted = strings && matches!(kind, Kind::Datetime | Kind::Number | Kind::Bool);
     match kind {
-        Kind::Datetime => set_datetimes(typed, cells, &options.zone),
+        Kind::Datetime => {
+            let parsed = cells.iter().map(datetime_cell).collect();
+            set_datetimes(typed, parsed, &options.zone);
+        }
         Kind::Number => {
             typed.values = cells.iter().map(number_cell).collect();
             typed.integers = cells.iter().all(|c| is_empty(c) || is_integer(c));
@@ -300,6 +376,7 @@ fn infer(typed: &mut TypedColumn, cells: &[Value], options: &Options) {
         _ => {}
     }
 }
+
 fn bool_cell(cell: &Value) -> Option<f64> {
     match cell {
         Value::Bool(b) => Some(f64::from(u8::from(*b))),
@@ -307,6 +384,7 @@ fn bool_cell(cell: &Value) -> Option<f64> {
         _ => None,
     }
 }
+
 fn parse_bool(s: &str) -> Option<bool> {
     if s.eq_ignore_ascii_case("true") {
         Some(true)

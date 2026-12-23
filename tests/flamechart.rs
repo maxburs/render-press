@@ -68,9 +68,17 @@ fn flamechart(flags: &str) -> Request {
     })
 }
 
+/// The plan of a table with these flags, `--type` last if it's among them.
 fn plan_text(text: &str, flags: &str) -> Result<Plan, Error> {
     let table = input::read(text.as_bytes()).unwrap();
-    charts::plan(table, &flamechart(flags), Options::default())
+    let types = flags
+        .split_once("--type ")
+        .map(|(_, types)| types.to_owned());
+    let options = Options {
+        types: types.into_iter().collect(),
+        ..Default::default()
+    };
+    charts::plan(table, &flamechart(flags), options)
 }
 
 /// A time `hours` after midnight on 2026-01-01, or empty for `-`.
@@ -346,6 +354,34 @@ fn spans_without_times_are_left_out_and_their_children_move_up() {
             "left out 1 span that ends before it starts: late",
             "moved 1 span up past a parent that was left out: orphan"
         ]
+    );
+}
+
+#[test]
+fn spans_with_a_time_that_doesnt_fit_are_left_out() {
+    let csv = "id,parent_id,name,start,took\n\
+               1,,run,2026-01-01T00:00,9\n\
+               2,1,build,2026-01-01T00:01,error\n\
+               3,2,compile,2026-01-01T00:02,1\n\
+               4,1,test,2026-01-01T00:04,\n";
+    let plan = plan_text(csv, "--type took=min").unwrap();
+    assert_eq!(parents(&plan), ["run: -", "compile: run", "test: run"]);
+    assert_eq!(
+        plan.warnings(),
+        [
+            "left out 1 row where took isn't a duration, on line 3: error",
+            "moved 1 span up past a parent that was left out: compile"
+        ]
+    );
+    assert_eq!(plan.explain()["left_out"], 1);
+    let none = plan_text(
+        "id,parent_id,start,end\n1,,2026-01-01T00:00,soon\n2,1,later,2026-01-01T00:00\n",
+        "--type start=datetime,end=datetime",
+    )
+    .unwrap_err();
+    assert_eq!(
+        none.message,
+        "nothing to draw: every row has a start or end that can't be read"
     );
 }
 

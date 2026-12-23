@@ -1,9 +1,12 @@
 //! Units for durations and file sizes, chosen from the largest value so tick
 //! labels stay short.
 
-use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 
-use super::types::parse_number;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::types::{Decimal, Kind, parse_number};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Unit {
@@ -171,24 +174,59 @@ const FILESIZES: [(&str, i32, u64); 13] = [
     ("eib", 0, 1 << 60),
 ];
 
+/// A unit bare numbers can be in: its kind, and the nanoseconds or bytes in
+/// one, as a power of 10 times a whole number.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Scale {
+    pub(crate) kind: Kind,
+    times: (i32, u64),
+}
+
+impl Scale {
+    pub(crate) const BYTES: Scale = Scale {
+        kind: Kind::Filesize,
+        times: (0, 1),
+    };
+
+    /// The unit named `name`, short or long, in any case, as in `ms`,
+    /// `Minutes` or `KiB`. `m` and `d` aren't units, as they may be meters
+    /// or something else, and of a lone `b` and `B`, only `B` is bytes.
+    pub(crate) fn named(name: &str) -> Option<Scale> {
+        let lower = name.to_lowercase();
+        let short = match lower.as_str() {
+            "b" if name == "b" => return None,
+            "nsec" | "nanos" | "nanosecond" | "nanoseconds" => "ns",
+            "usec" | "micros" | "microsecond" | "microseconds" => "us",
+            "msec" | "millis" | "millisecond" | "milliseconds" => "ms",
+            "secs" | "second" | "seconds" => "s",
+            "mins" | "minute" | "minutes" => "min",
+            "hrs" | "hour" | "hours" => "h",
+            "days" => "day",
+            "wks" | "weeks" => "wk",
+            "bytes" => "b",
+            other => other,
+        };
+        let find = |units: &[(&str, i32, u64)], kind| {
+            let &(_, power, times) = units.iter().find(|(u, ..)| *u == short)?;
+            Some(Scale {
+                kind,
+                times: (power, times),
+            })
+        };
+        find(&DURATIONS, Kind::Duration).or_else(|| find(&FILESIZES, Kind::Filesize))
+    }
+}
+
 /// The number written `digits`, a valid number, times 10 to the `power`
 /// and `times`. The digits are multiplied as written and rounded once, so
 /// `0.067` seconds is exactly 67,000,000 nanoseconds.
-fn scaled(digits: &str, (power, times): (i32, u64)) -> Option<f64> {
-    let (mantissa, exponent) = match digits.find(['e', 'E']) {
-        Some(i) => (&digits[..i], digits[i + 1..].parse::<i32>().ok()?),
-        None => (digits, 0),
-    };
-    let (sign, mantissa) = match mantissa.strip_prefix('-') {
-        Some(rest) => ("-", rest),
-        None => ("", mantissa.trim_start_matches('+')),
-    };
-    let (whole, fraction) = mantissa.split_once('.').unwrap_or((mantissa, ""));
+pub(crate) fn scaled(digits: &str, (power, times): (i32, u64)) -> Option<f64> {
+    let number = Decimal::new(digits)?;
     // The digits times `times`, least significant first.
     let mut product = Vec::new();
     let mut carry = 0u128;
-    for digit in whole.bytes().chain(fraction.bytes()).rev() {
-        let v = u128::from(digit - b'0') * u128::from(times) + carry;
+    for digit in number.digits.iter().rev() {
+        let v = u128::from(*digit) * u128::from(times) + carry;
         product.push(b'0' + (v % 10) as u8);
         carry = v / 10;
     }
@@ -198,9 +236,8 @@ fn scaled(digits: &str, (power, times): (i32, u64)) -> Option<f64> {
     }
     product.reverse();
     let product = String::from_utf8(product).ok()?;
-    let exponent = exponent
-        .checked_add(power)?
-        .checked_sub(i32::try_from(fraction.len()).ok()?)?;
+    let sign = if number.negative { "-" } else { "" };
+    let exponent = number.exponent.checked_add(power)?;
     parse_number(&format!("{sign}{product}e{exponent}"))
 }
 
@@ -248,6 +285,27 @@ impl Quantity {
                 "unknown unit '{unit}': durations take ns, us, ms, sec, min, hr, day or wk, \
                  and file sizes B, kB to EB, or KiB to EiB"
             )),
+        }
+    }
+
+    /// A cell as a duration or a file size, whichever `kind` is. Bare
+    /// numbers are in `unit`; without one, only 0 fits, as it's the same in
+    /// any.
+    pub(crate) fn in_cell(cell: &Value, kind: Kind, unit: Option<Scale>) -> Option<f64> {
+        let text = match cell {
+            Value::String(s) => Cow::Borrowed(s.trim()),
+            Value::Number(n) => Cow::Owned(n.to_string()),
+            _ => return None,
+        };
+        match (Quantity::parse(&text).ok()?, kind) {
+            (Quantity::Duration(v), Kind::Duration) | (Quantity::Filesize(v), Kind::Filesize) => {
+                Some(v)
+            }
+            (Quantity::Number(v), _) => match unit {
+                Some(unit) => scaled(&text, unit.times),
+                None => (v == 0.0).then_some(0.0),
+            },
+            _ => None,
         }
     }
 

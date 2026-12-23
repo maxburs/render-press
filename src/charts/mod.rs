@@ -135,7 +135,7 @@ macro_rules! charts {
         }
 
         /// Plans the chart `request` asks for: checks the table has rows,
-        /// detects its columns' types, then picks the chart's columns.
+        /// finds its columns' types, then picks the chart's columns.
         pub fn plan(table: Table, request: &Request, options: Options) -> Result<Plan, Error> {
             if table.rows == 0 {
                 return Err(Error {
@@ -144,7 +144,7 @@ macro_rules! charts {
                     help: None,
                 });
             }
-            let table = types::detect_table(table, &options);
+            let table = types::type_table(table, request.chart(), &options)?;
             match request {
                 $(Request::$chart(flags) => Chart::plan(flags, table).map(Plan::$chart),)*
             }

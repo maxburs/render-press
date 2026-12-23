@@ -40,9 +40,17 @@ fn timeline(flags: &str) -> Request {
     })
 }
 
+/// The plan of a table with these flags, `--type` last if it's among them.
 fn plan_text(text: &str, flags: &str) -> Result<Plan, Error> {
     let table = input::read(text.as_bytes()).unwrap();
-    charts::plan(table, &timeline(flags), Options::default())
+    let types = flags
+        .split_once("--type ")
+        .map(|(_, types)| types.to_owned());
+    let options = Options {
+        types: types.into_iter().collect(),
+        ..Default::default()
+    };
+    charts::plan(table, &timeline(flags), options)
 }
 
 /// The plan of a CSV or JSON table with every column picked automatically.
@@ -189,7 +197,56 @@ fn a_number_named_with_a_unit_is_a_duration() {
     .unwrap_err();
     assert_eq!(
         unitless.message,
-        "--duration took is a number with no unit in its name; name it like took_s, or make it a duration"
+        "--duration took is a number with no unit in its name; give its unit, as in --type took=ms"
+    );
+}
+
+#[test]
+fn a_type_given_says_whether_a_number_is_a_duration() {
+    let runs = "job,started,took_ms,wait\nx,2026-01-01T00:00,90,60\nx,2026-01-01T02:00,30,60\n";
+    // A type given wins over the unit in the column's name.
+    let plan = plan_text(runs, "--type took_ms=min").unwrap();
+    assert_eq!(spans(&plan), ["x: 0-1.5 2-2.5"]);
+    let plan = plan_text(runs, "--type took_ms=number,wait=min").unwrap();
+    assert_eq!(spans(&plan), ["x: 0-1 2-3"]);
+    let error = plan_text(runs, "--duration took_ms --type took_ms=number").unwrap_err();
+    assert_eq!(
+        error.message,
+        "--duration took_ms is a number, from --type; give its unit, as in --type took_ms=ms"
+    );
+}
+
+#[test]
+fn spans_with_a_time_that_doesnt_fit_are_left_out() {
+    let runs = "job,start,end\n\
+                a,2026-01-01T00:00,2026-01-01T04:00\n\
+                b,2026-01-01T01:00,soon\n\
+                c,2026-01-01T02:00,\n\
+                d,later,2026-01-01T03:00\n";
+    // Not known to be running still, as `c` is.
+    let plan = plan_text(runs, "--by job --type start=datetime,end=datetime").unwrap();
+    assert_eq!(spans(&plan), ["a: 0-4", "c: 2-4+"]);
+    assert_eq!(
+        plan.warnings(),
+        [
+            "left out 1 row where start isn't a datetime, on line 5: later",
+            "left out 1 row where end isn't a datetime, on line 3: soon",
+        ]
+    );
+    let none = plan_text(
+        "start,end\n2026-01-01T00:00,soon\nlater,2026-01-01T00:00\n",
+        "--type start=datetime,end=datetime",
+    )
+    .unwrap_err();
+    assert_eq!(
+        none.message,
+        "nothing to draw: every row has a start or end that can't be read"
+    );
+    assert_eq!(
+        none.help.unwrap(),
+        "columns: start (datetime), end (datetime)\n\
+         left out 1 value of start that isn't a datetime, on line 3: later\n\
+         left out 1 value of end that isn't a datetime, on line 2: soon"
     );
 }
 

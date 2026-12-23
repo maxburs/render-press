@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::axes::{Axes, text};
 use super::pick::{Flag, LABELS, MEASURES, Picked, Picker, Rule};
 use super::times::{DAY_MS, grid_step, time_format, time_text};
-use super::types::{Kind, TypedColumn, TypedTable, label};
+use super::types::{Kind, LeavesOut, TypedColumn, TypedTable, label};
 use super::units::Unit;
 use super::{Error, Zone, names, report};
 
@@ -87,6 +87,14 @@ impl report::Role for Role {
 
     fn is_time(&self) -> bool {
         *self == Role::X
+    }
+
+    fn leaves_out(&self) -> LeavesOut {
+        match self {
+            Role::X => LeavesOut::Row,
+            Role::Y => LeavesOut::Value,
+            Role::By | Role::Ignored(_) => LeavesOut::Nothing,
+        }
     }
 }
 
@@ -189,10 +197,9 @@ impl Rows {
     /// Fails if there's nothing to draw, or a log scale can't show x.
     pub(crate) fn new(mut table: TypedTable, roles: Roles, axes: &Axes) -> Result<Rows, Error> {
         let without_x = roles.x.map_or(0, |i| {
-            table.columns[i]
-                .values
-                .iter()
-                .filter(|v| v.is_none())
+            let c = &table.columns[i];
+            (0..table.rows)
+                .filter(|&r| c.values[r].is_none() && !c.misfit(r))
                 .count()
         });
         let log_left_out = leave_out_undrawable(&mut table, &roles, axes)?;

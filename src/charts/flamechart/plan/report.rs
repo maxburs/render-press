@@ -121,7 +121,7 @@ impl Report for FlamePlan {
         ];
         out.insert(
             "left_out".into(),
-            json!(left_out.iter().map(|l| l.count).sum::<usize>()),
+            json!(n.misfits + left_out.iter().map(|l| l.count).sum::<usize>()),
         );
         Value::Object(out)
     }

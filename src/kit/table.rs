@@ -26,6 +26,16 @@ pub enum Places {
     Lines(Vec<usize>),
 }
 
+impl Places {
+    /// `on line 4` or `in row 1`.
+    pub(crate) fn of(&self, row: usize) -> String {
+        match self {
+            Places::Rows => format!("in row {row}"),
+            Places::Lines(lines) => format!("on line {}", lines[row]),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct Column {
     pub name: String,

@@ -134,6 +134,9 @@ Options:
       --height <ROWS>
           Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
 
+      --type <COLUMN=TYPE>
+          How to read a column: --type took=ms,day=datetime
+
       --no-detect-types
           Keep text columns as text, instead of reading numbers and dates in them
 
@@ -194,24 +197,25 @@ Arguments:
   [FILE]  A CSV, JSON or JSON Lines file; without one, reads stdin
 
 Options:
-      --x <X>            Column for the x axis
-      --y <Y>            Columns to plot, separated by commas
-      --by <BY>          Columns that split the rows into one line per value, separated by commas
-      --title <TEXT>     A title above the chart; one starting with - goes after =, as in --title=-5%
-      --x-title <TEXT>   Names the x axis, in place of its column's name; "" leaves it out, and one starting with - goes after =
-      --legend <WHERE>   Where the legend goes: top, the default, or none to leave it out
-      --y-title <TEXT>   Names the y axis of a chart with one panel, in place of its measures' names; "" leaves it out, and one starting with - goes after =, as in --y-title='-log10(p)'
-      --y-min <VALUE>    Where the y axis starts, such as 0, -5, 2sec or 10MB; repeat for each kind of measure
-      --y-max <VALUE>    Where the y axis ends, such as 100, 2sec or 10MB; repeat for each kind of measure
-      --y-log            Draws the y axis on a log scale, leaving out values at or below 0
-      --x-log            Draws the x axis on a log scale, leaving out rows with x at or below 0
-      --explain          Print the chosen columns as JSON instead of drawing
-      --out <OUT>        Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
-      --theme <THEME>    dark or light [default: the terminal's colors inline, light for --out]
-      --height <ROWS>    Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
-      --no-detect-types  Keep text columns as text, instead of reading numbers and dates in them
-      --verbose          Also print info on stderr, such as the columns ignored; warnings are always printed
-  -h, --help             Print help (see more with '--help')
+      --x <X>               Column for the x axis
+      --y <Y>               Columns to plot, separated by commas
+      --by <BY>             Columns that split the rows into one line per value, separated by commas
+      --title <TEXT>        A title above the chart; one starting with - goes after =, as in --title=-5%
+      --x-title <TEXT>      Names the x axis, in place of its column's name; "" leaves it out, and one starting with - goes after =
+      --legend <WHERE>      Where the legend goes: top, the default, or none to leave it out
+      --y-title <TEXT>      Names the y axis of a chart with one panel, in place of its measures' names; "" leaves it out, and one starting with - goes after =, as in --y-title='-log10(p)'
+      --y-min <VALUE>       Where the y axis starts, such as 0, -5, 2sec or 10MB; repeat for each kind of measure
+      --y-max <VALUE>       Where the y axis ends, such as 100, 2sec or 10MB; repeat for each kind of measure
+      --y-log               Draws the y axis on a log scale, leaving out values at or below 0
+      --x-log               Draws the x axis on a log scale, leaving out rows with x at or below 0
+      --explain             Print the chosen columns as JSON instead of drawing
+      --out <OUT>           Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
+      --theme <THEME>       dark or light [default: the terminal's colors inline, light for --out]
+      --height <ROWS>       Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
+      --type <COLUMN=TYPE>  How to read a column: --type took=ms,day=datetime
+      --no-detect-types     Keep text columns as text, instead of reading numbers and dates in them
+      --verbose             Also print info on stderr, such as the columns ignored; warnings are always printed
+  -h, --help                Print help (see more with '--help')
 --- stderr
 
 === render timeline --help
@@ -261,6 +265,9 @@ Options:
 
       --height <ROWS>
           Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
+
+      --type <COLUMN=TYPE>
+          How to read a column: --type took=ms,day=datetime
 
       --no-detect-types
           Keep text columns as text, instead of reading numbers and dates in them
@@ -318,6 +325,7 @@ Options:
       --out <OUT>            Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
       --theme <THEME>        dark or light [default: the terminal's colors inline, light for --out]
       --height <ROWS>        Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
+      --type <COLUMN=TYPE>   How to read a column: --type took=ms,day=datetime
       --no-detect-types      Keep text columns as text, instead of reading numbers and dates in them
       --verbose              Also print info on stderr, such as the columns ignored; warnings are always printed
   -h, --help                 Print help (see more with '--help')
@@ -380,6 +388,9 @@ Options:
       --height <ROWS>
           Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
 
+      --type <COLUMN=TYPE>
+          How to read a column: --type took=ms,day=datetime
+
       --no-detect-types
           Keep text columns as text, instead of reading numbers and dates in them
 
@@ -435,6 +446,7 @@ Options:
       --out <OUT>            Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
       --theme <THEME>        dark or light [default: the terminal's colors inline, light for --out]
       --height <ROWS>        Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
+      --type <COLUMN=TYPE>   How to read a column: --type took=ms,day=datetime
       --no-detect-types      Keep text columns as text, instead of reading numbers and dates in them
       --verbose              Also print info on stderr, such as the columns ignored; warnings are always printed
   -h, --help                 Print help (see more with '--help')
