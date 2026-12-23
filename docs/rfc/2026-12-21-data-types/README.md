@@ -608,7 +608,8 @@ chart came to use it:
   error names the column and its values too, rather than only saying
   there's no end. Today such a column is text, so it's left out, or splits
   a line chart's lines as text does, with a warning only when a few words
-  without digits are all that keep it so.
+  without digits are all that keep it so. (A few such columns still split
+  lines: see the [Outcome](#outcome).)
 - **When a flag names the column,** such as `--x day` or `--start`,
   `render` fails, as today, but names the values. A flag naming a column
   of text, which isn't mostly any kind, fails as today.
@@ -705,6 +706,10 @@ have one likely meaning, and a warning on each would bury the ones that
 matter. So `hour_of_day` reads as days and `ops_s` as seconds, without a
 warning, until the user gives their type, as with
 `--type hour_of_day=number`.
+
+The [Outcome](#outcome) changes this for some names: `temp_min` beside a
+`temp_max`, and `hour_of_day`, are plain numbers, and a duration that's likely
+to be a Unix time gets a warning.
 
 #### Unix times
 
@@ -1488,8 +1493,8 @@ real tables, or in none.
 | `1,234` beside `1,5` | 1.234, with a warning | The same. The warning gives a Nushell line, and a flag that settles it for any rows is in [ideas.md](../../ideas.md#inputs) |
 | Pull requests | Three | Five, after the [picking RFC's](../2026-12-22-picking-columns/README.md): `--type`; malformed data and names; formats; offsets and ticks; less common formats |
 
-**Settled while building malformed data and names.** These two change the
-body's rules:
+**Settled while building malformed data and names.** These change the body's
+rules:
 
 - **A unit in a name makes a Unix time only if it's seconds, milliseconds,
   microseconds or nanoseconds,** decided 2026-12-22. Names that would give a
@@ -1513,9 +1518,53 @@ body's rules:
   named like a Unix time are out of a datetime's range.** The body asks it for
   any value out of range. One bad value among good ones isn't a wrong unit, so
   its warning gives `--type ts_s=unix`, which draws the rest.
+- **A column of numbers with a few words can still split lines.** The body
+  leaves every such column out. But a column of device IDs such as `1`, `2` and
+  `A`, HTTP statuses with the odd `timeout`, or Prometheus's `le`, whose last
+  bucket is `+Inf`, says which line a row belongs to. Without it, one line ran
+  through every device's points. So in a line chart, such a column splits the
+  lines if it's named like an ID and its values repeat, or if it both tells
+  apart all the rows that share an x and has no more different values than the
+  busiest x has rows. In a timeline, only one named like an ID makes lanes.
+  Others, such as a `load` with the odd `error`, are left out as the body says,
+  with a warning if they'd have been picked had every value fit. Columns of
+  durations or dates with a few words follow the same rule.
+- **`temp_min` is a plain number, with no warning, in a table that also has
+  `temp_max`,** as `min` then means minimum. Weather data has such pairs, as
+  in Vega's `seattle-weather.csv`. Without a `temp_max`, it's still minutes,
+  with a warning.
+- **`hour_of_day` and `minuteOfHour` are plain numbers.** Each is a position in
+  one day or hour, not a length of time. Looker names columns this way. The
+  sign is a singular unit after `of`: `number_of_days` counts days, so it's
+  still a duration.
+- **A duration that's likely to be a Unix time gets a warning.** Prometheus's
+  `process_start_time_seconds` and Google Fit's `startTimeNanos` are Unix times,
+  but their names read as durations, so they were drawn as over 50 years long.
+  They're still durations, since the unit comes from the name, never from how
+  large the numbers are. But if more than half of the values are 10^18 ns, about
+  32 years, or more, the warning says the column may be a Unix time, and gives
+  both flags that settle it. The body warns only about names that end in `min`,
+  `h` or `hr`.
 
 The body doesn't say these:
 
+- **Duration measures get separate panels if their largest values are more than
+  10 times apart, and so do sizes,** as plain numbers do. The panels are
+  stacked, and share the x axis.
+  Durations used to share one panel whatever their size, so once `db_ms` and
+  `job_s` were both durations, 40 ms was a flat line below 90 s. This also
+  splits durations and sizes that Nushell gives, which shared a panel before.
+  `--y-max 2min` puts every duration in one panel, and `--y-max 2GB` every
+  size. `--y-log` gives each kind one panel.
+- **A duration named like a start or an end isn't picked as a span's length.**
+  `end_ms` is when a span ended, counted from some start, not how long it took.
+  `--duration end_ms` still uses it.
+- **In a column named with a unit, the warning says that a value that doesn't fit
+  "isn't a number",** not "isn't a duration": `1.5s` is a duration, but doesn't
+  fit in `took_ms`.
+- **Unix times in seconds, in a column named `ts_ms`, are drawn in January 1970,
+  with no warning.** We found no tool that writes them, so there's no check for
+  it.
 - **A `--type` that repeats the name's unit doesn't change the title.**
   `--type took_min=min`, which the warning about `took_min` suggests, still
   gives `took (min)`. With another unit, as in `took_min=s`, the title keeps

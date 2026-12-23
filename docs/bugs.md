@@ -16,9 +16,14 @@ These come up in ordinary data. Most important first.
 
 - A line chart with series tells measures that share a panel apart by their
   dashes, but has only 4, so a fifth measure looks like the first, and lone
-  points, drawn as dots, have no dash at all. `--y-log`, or `--y-max` with a
-  plain number, puts every column of numbers in one panel, which makes this
-  more likely.
+  points, drawn as dots, have no dash at all. `--y-log`, or a `--y-max`, puts
+  every measure of a kind in one panel, which makes this more likely.
+- `--type load=number` reads `0xFF` as 0 and `1e+` as 1, with no warning, if
+  it's the only value in the column with something after its number: it takes
+  what's after for a unit, and drops it.
+- With Unix times in `at`, `--start at --type at=number` suggests adding
+  `--type at=unix`, which fails, as `at` then has two types. Replacing the
+  first one works.
 - Numbers too far apart for a 64-bit float, such as −1e308 and 1e308 in one
   column, overflow their axis's scale: a line chart draws the line, but no
   ticks on that axis.
