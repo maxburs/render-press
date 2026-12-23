@@ -38,7 +38,8 @@ flowchart TD
     png --> out
 ```
 
-- **From bash,** `render linechart` (or `timeline` or `flamechart`) reads a
+- **From bash,** `render linechart` (or `barchart`, `columnchart`, `timeline`
+  or `flamechart`) reads a
   table, plans the chart and draws it, inline or to a file with `--out`.
 - **From Nushell,** the module's `render linechart` passes the table, with its
   column types, to `render linechart --plan`, and returns a record holding
@@ -48,3 +49,6 @@ flowchart TD
   would. The module is embedded in `render`, and `render init nu` prints it.
 - **Inline,** the chart is drawn to fit the terminal, in its colors unless
   `--theme` is given.
+- **At layout time,** a column chart can leave out categories that don't
+  fit at two pixels per bar. It warns under the chart and on stderr; the
+  saved plan can still draw those categories at a wider size.

@@ -8,7 +8,7 @@ use std::path::Path;
 use render_press::charts::{self, Common, Plan};
 use render_press::draw::{Height, Style, TerminalColors, Theme};
 use render_press::input;
-use render_press::kit::scene::Compression;
+use render_press::kit::scene::{Compression, Scene};
 use render_press::kit::terminal;
 use render_press::plan::{Options, Zone};
 
@@ -87,9 +87,17 @@ pub(crate) fn draw(
     };
     match to {
         DrawTo::Terminal => show(&plan, theme, height),
-        DrawTo::Png => write_stdout(&plan.png(&saved, Compression::Balanced)),
-        DrawTo::Svg => write_stdout(plan.svg(&saved).as_bytes()),
+        DrawTo::Png => write_stdout(&scene(&plan, &saved).png(Compression::Balanced)),
+        DrawTo::Svg => write_stdout(scene(&plan, &saved).svg().as_bytes()),
     }
+}
+
+fn scene(plan: &Plan, style: &Style) -> Scene {
+    let (scene, warnings) = plan.scene_with_warnings(style);
+    for warning in warnings {
+        eprintln!("render {}: warning: {warning}", plan.chart());
+    }
+    scene
 }
 
 /// `--height` rows as a height to fill.
@@ -131,7 +139,7 @@ fn show(plan: &Plan, theme: Option<Theme>, rows: Option<u16>) -> Result<(), Stri
         width: fit.width,
         height: fill(rows).unwrap_or(fit.max_height.map_or(Height::Auto, Height::AtMost)),
     };
-    let png = plan.png(&style, Compression::Fast);
+    let png = scene(plan, &style).png(Compression::Fast);
     terminal::show(&png, &fit, &mut io::stdout().lock()).map_err(|e| format!("render: {e}"))
 }
 
@@ -157,16 +165,16 @@ fn save(plan: &Plan, out: &Path, theme: Option<Theme>, rows: Option<u16>) -> Res
     );
     match out.extension().and_then(|e| e.to_str()) {
         Some("png") => {
-            write(out, &plan.png(&style, Compression::Balanced))?;
+            write(out, &scene(plan, &style).png(Compression::Balanced))?;
             println!("wrote {} ({what})", out.display());
         }
         Some("svg") => {
-            write(out, plan.svg(&style).as_bytes())?;
+            write(out, scene(plan, &style).svg().as_bytes())?;
             println!("wrote {} ({what})", out.display());
         }
         Some("md") => {
             let png = out.with_extension("png");
-            write(&png, &plan.png(&style, Compression::Balanced))?;
+            write(&png, &scene(plan, &style).png(Compression::Balanced))?;
             let name = png.file_name().expect("has a file name").to_string_lossy();
             let alt = markdown_text(&what);
             write(out, format!("![{alt}]({name})\n").as_bytes())?;

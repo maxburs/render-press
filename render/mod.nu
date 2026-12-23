@@ -34,8 +34,60 @@ export def "render linechart" [
   --no-detect-types     # keep text columns as text, and ignore units in columns' names
   --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
 ]: any -> any {
-  let flags = [] | append (flag x $x) | append (flag y $y) | append (flag by $by) | append (options $title $x_title $legend $type) | append (flag y-title $y_title) | append (values y-min $y_min) | append (values y-max $y_max) | append (if $y_log { ['--y-log'] } else { [] }) | append (if $x_log { ['--x-log'] } else { [] })
+  let flags = [] | append (flag x $x) | append (flag y $y) | append (flag by $by) | append (options $title $x_title $legend $type) | append (measure-axis linechart $y_title $y_min $y_max $y_log) | append (if $x_log { ['--x-log'] } else { [] })
   $in | chart linechart $flags {explain: $explain, out: $out, theme: $theme, height: $height, detect: (not $no_detect_types), verbose: $verbose}
+}
+
+# Draw horizontal bars of a summarized table, picking the columns by itself
+#
+# `^render barchart --help` says how it picks the columns.
+export def "render barchart" [
+  --x: string                        # column for the categories
+  --y: oneof<string, list<string>>   # measure or measures to plot
+  --by: oneof<string, list<string>>  # column or columns that split each category into series
+  --title: string                    # a title above the chart
+  --x-title: string                  # names the categories; "" leaves it out
+  --legend: string                   # top, or none to leave it out
+  --y-title: string                  # names the value axis of a chart with one panel; "" leaves it out
+  --y-min: any                       # where the value axis starts, or a list with one end per kind
+  --y-max: any                       # where the value axis ends, or a list with one end per kind
+  --y-log                            # draw the value axis on a log scale
+  --explain                          # return the chosen columns instead of a chart
+  --out: path                        # write a .png, a .svg, or a .md with a .png beside it
+  --theme: string                    # dark or light
+  --height: int                      # height in terminal rows
+  --type: oneof<string, list<string>> # how to read a column, such as took=ms
+  --no-detect-types                  # keep text as text and ignore units in names
+  --verbose                          # also print info on stderr; warnings are always printed
+]: any -> any {
+  let flags = [] | append (flag x $x) | append (flag y $y) | append (flag by $by) | append (options $title $x_title $legend $type) | append (measure-axis barchart $y_title $y_min $y_max $y_log)
+  $in | chart barchart $flags {explain: $explain, out: $out, theme: $theme, height: $height, detect: (not $no_detect_types), verbose: $verbose}
+}
+
+# Draw vertical columns of a summarized table, picking the columns by itself
+#
+# `^render columnchart --help` says how it picks the columns.
+export def "render columnchart" [
+  --x: string                        # column for the categories
+  --y: oneof<string, list<string>>   # measure or measures to plot
+  --by: oneof<string, list<string>>  # column or columns that split each category into series
+  --title: string                    # a title above the chart
+  --x-title: string                  # names the categories; "" leaves it out
+  --legend: string                   # top, or none to leave it out
+  --y-title: string                  # names the value axis of a chart with one panel; "" leaves it out
+  --y-min: any                       # where the value axis starts, or a list with one end per kind
+  --y-max: any                       # where the value axis ends, or a list with one end per kind
+  --y-log                            # draw the value axis on a log scale
+  --explain                          # return the chosen columns instead of a chart
+  --out: path                        # write a .png, a .svg, or a .md with a .png beside it
+  --theme: string                    # dark or light
+  --height: int                      # height in terminal rows
+  --type: oneof<string, list<string>> # how to read a column, such as took=ms
+  --no-detect-types                  # keep text as text and ignore units in names
+  --verbose                          # also print info on stderr; warnings are always printed
+]: any -> any {
+  let flags = [] | append (flag x $x) | append (flag y $y) | append (flag by $by) | append (options $title $x_title $legend $type) | append (measure-axis columnchart $y_title $y_min $y_max $y_log)
+  $in | chart columnchart $flags {explain: $explain, out: $out, theme: $theme, height: $height, detect: (not $no_detect_types), verbose: $verbose}
 }
 
 # Draw spans of time in lanes, picking the columns by itself: intervals with a
@@ -142,7 +194,7 @@ def flag [name: string, value: any]: nothing -> list<string> {
 # A flag given once for each value, as `--name=value`: numbers as they are,
 # durations in nanoseconds and file sizes in bytes, since `into string` writes
 # `1sec 500ms` and rounds sizes.
-def values [name: string, value: any]: nothing -> list<string> {
+def values [chart: string, name: string, value: any]: nothing -> list<string> {
   if $value == null { return [] }
   let list = if ($value | describe) starts-with 'list' { $value } else { [$value] }
   $list | each {|v|
@@ -150,10 +202,14 @@ def values [name: string, value: any]: nothing -> list<string> {
       'duration' => $"($v | into int)ns"
       'filesize' => $"($v | into int)B"
       'int' | 'float' | 'string' => ($v | into string)
-      $type => (error make --unspanned {msg: $"render linechart: --($name) takes numbers, durations and file sizes, not ($type)"})
+      $type => (error make --unspanned {msg: $"render ($chart): --($name) takes numbers, durations and file sizes, not ($type)"})
     }
     $"--($name)=($text)"
   }
+}
+
+def measure-axis [chart: string, title: any, min: any, max: any, log: bool]: nothing -> list<string> {
+  [] | append (flag y-title $title) | append (values $chart y-min $min) | append (values $chart y-max $max) | append (if $log { ['--y-log'] } else { [] })
 }
 
 # The flags every chart takes.

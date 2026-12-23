@@ -58,7 +58,6 @@ pub(crate) struct Categories {
     pub(crate) by: Vec<usize>,
     pub(crate) groups: Vec<Category>,
     pub(crate) series: Vec<Series>,
-    pub(crate) dates: bool,
     pub(crate) zone: Option<Zone>,
     pub(crate) dates_only: bool,
     pub(crate) columns: Vec<ColumnUse<Role>>,
@@ -430,7 +429,6 @@ pub(crate) fn plan(
         by,
         groups,
         series,
-        dates,
         zone,
         dates_only,
         columns,
@@ -533,8 +531,9 @@ fn summarize(keys: &[&str], sum: Option<&TypedColumn>) -> String {
                 );
             }
             jq.push(format!(
-                "{}: map({} | select(. != null) | tonumber) | if length == 0 then null else add end",
-                literal(y), jq_field(y)
+                "{}: (map({} | select(. != null) | tonumber) | add)",
+                literal(y),
+                jq_field(y)
             ));
             format!(
                 "group-by {select} --to-table | update items {{ get {}? | compact | if ($in | is-empty) {{ null }} else {{ math sum }} }} | rename {select} {}",
@@ -623,7 +622,7 @@ mod tests {
         }
         let p = bars(&data, None, &[], &[]).unwrap();
         assert_eq!(p.x, 1);
-        assert!(p.dates && p.dates_only);
+        assert!(p.dates_only);
         assert!(p.zone.is_none());
         assert_eq!(p.groups.len(), 24);
         assert_eq!(p.groups[0].label, "2026-02-05");
@@ -638,7 +637,7 @@ mod tests {
         assert_eq!(auto.x, 1);
         assert!(auto.warnings.join("\n").contains("--type day=datetime"));
         let explicit = bars(data, Some("day"), &[], &[]).unwrap();
-        assert!(!explicit.dates);
+        assert_eq!(explicit.columns[explicit.x].kind, Kind::String);
         assert_eq!(explicit.groups[0].label, "2026-02-02");
         assert!(explicit.warnings[0].contains("drawn as text"));
         assert!(explicit.warnings[0].contains("2026-13-45"));
