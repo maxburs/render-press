@@ -8,6 +8,7 @@ mod flag;
 mod misfit;
 mod names;
 mod number;
+mod size;
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -27,6 +28,8 @@ use names::Doubt;
 pub(crate) use names::Named;
 pub(crate) use number::{Decimal, parse_number};
 use number::{is_integer, number_cell};
+use size::Size;
+pub(crate) use size::{parse as size_text, rounded as whole_size};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -373,6 +376,7 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
     if typed.present == 0 {
         return typed.with_cells(cells);
     }
+    let mut has_size_text = false;
     match declared.as_deref().and_then(declared_kind) {
         Some(kind) => {
             typed.kind = kind;
@@ -384,16 +388,33 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
             read(&mut typed, &cells, fits, &options.zone);
         }
         None => {
-            typed.kind = infer(&cells, options);
-            if typed.kind == Kind::Duration {
-                let values: Vec<_> = cells.iter().map(Duration::cell).collect();
-                typed.caveats.doubt = Duration::doubt(&values);
-                typed.values = values
-                    .into_iter()
-                    .map(|v| v.map(|d| d.nanos as f64))
-                    .collect();
+            let sizes = if options.detect_types {
+                Size::column(&cells)
             } else {
-                read(&mut typed, &cells, |_| true, &options.zone);
+                Vec::new()
+            };
+            has_size_text = cells
+                .iter()
+                .zip(&sizes)
+                .any(|(c, size)| size.is_some() && number_cell(c).is_none());
+            typed.kind = infer(&cells, options, sizes.iter().flatten().count());
+            match typed.kind {
+                Kind::Duration => {
+                    let values: Vec<_> = cells.iter().map(Duration::cell).collect();
+                    typed.caveats.doubt = Duration::doubt(&values);
+                    typed.values = values
+                        .into_iter()
+                        .map(|v| v.map(|d| d.nanos as f64))
+                        .collect();
+                }
+                Kind::Filesize => {
+                    typed.caveats.doubt = Size::doubt(&sizes, &cells);
+                    typed.values = sizes
+                        .into_iter()
+                        .map(|v| v.map(|s| s.bytes as f64))
+                        .collect();
+                }
+                _ => read(&mut typed, &cells, |_| true, &options.zone),
             }
             let text = |(c, v): (&Value, &Option<f64>)| c.is_string() && v.is_some();
             typed.converted = cells.iter().zip(&typed.values).any(text);
@@ -401,6 +422,7 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
     }
     if typed.kind == Kind::Number
         && options.detect_types
+        && !has_size_text
         && !cells.iter().any(|c| {
             c.as_str()
                 .is_some_and(|s| duration_text(trimmed(s)).is_some())
@@ -466,7 +488,7 @@ fn declared_kind(declared: &str) -> Option<Kind> {
 /// its values read as, or else text if they all are. Empty cells and words
 /// for missing values don't count. Without type detection, it's the one
 /// JSON type all its values have.
-fn infer(cells: &[Value], options: &Options) -> Kind {
+fn infer(cells: &[Value], options: &Options, sizes: usize) -> Kind {
     if cells.iter().any(|c| c.is_array() || c.is_object()) {
         return Kind::Nested;
     }
@@ -495,6 +517,7 @@ fn infer(cells: &[Value], options: &Options) -> Kind {
         (Kind::Datetime, datetimes),
         (Kind::Number, numbers),
         (Kind::Duration, durations),
+        (Kind::Filesize, sizes),
         (Kind::Bool, bools),
     ]
     .into_iter()
