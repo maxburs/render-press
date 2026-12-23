@@ -55,6 +55,8 @@
           default = pkgs.mkShell {
             packages = [
               pkgs.nushell
+              # For the dataframe tests, at the same version as Nushell.
+              pkgs.nushellPlugins.polars
               pkgs.nodejs_24
               pkgs.pnpm
               pkgs.cargo
