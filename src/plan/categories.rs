@@ -9,7 +9,7 @@ use super::pick::{Flag, LABELS, MEASURES, Picker, Rule};
 use super::report::{self, ColumnUse};
 use super::times::{DAY_MS, grid_step, time_text};
 use super::types::{Kind, NO_VALUE, TypedColumn, TypedTable, is_empty, label};
-use super::xy::Role;
+use super::xy::{Role, telling_apart};
 use super::{Error, Zone, names};
 
 const MAX_BARS: usize = 10;
@@ -196,7 +196,8 @@ pub(crate) fn plan(
         .as_written()
         .that(|c| {
             let mut seen = HashSet::new();
-            TEXT.contains(&c.kind)
+            (TEXT.contains(&c.kind)
+                || (!c.fits() && names::is_id(&c.name) && c.distinct > 1 && !c.unique()))
                 && c.cells.iter().any(|cell| !seen.insert(written(cell)))
                 && different(c)
         });
@@ -220,6 +221,27 @@ pub(crate) fn plan(
                 true
             })
             .collect();
+        // Then numbers with a few words, such as devices 1, 2 and A, if they
+        // tell apart the rows that share a category, as in a line chart.
+        let words = Rule::of(&[Kind::String], "a repeated category")
+            .as_written()
+            .that(|c| !c.fits() && c.distinct > 1 && !c.unique());
+        let mut shared: HashMap<usize, Vec<usize>> = HashMap::new();
+        for (r, group) in row_groups.iter().enumerate() {
+            if let Some(g) = group {
+                shared.entry(*g).or_default().push(r);
+            }
+        }
+        let shared: Vec<_> = shared.into_values().filter(|rows| rows.len() > 1).collect();
+        if let Some(i) = telling_apart(cols, pick.matching(&words), &shared) {
+            pick.take(
+                Role::By,
+                i,
+                "tells apart rows that share a category".to_owned(),
+            );
+            (row_groups, distinct) = split(&row_groups, &cols[i]);
+            by.push(i);
+        }
     } else {
         for &i in &by {
             (row_groups, distinct) = split(&row_groups, &cols[i]);
@@ -690,6 +712,37 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(!err.contains("--by"), "{err}");
+    }
+
+    #[test]
+    fn numbers_with_a_few_words_split_series_as_in_a_line_chart() {
+        let mut data = "day,device_id,readings\n".to_owned();
+        for day in 1..=2 {
+            for device in ["1", "2", "3", "A"] {
+                data.push_str(&format!("2026-02-0{day},{device},{day}\n"));
+            }
+        }
+        for name in ["device_id", "device"] {
+            let p = bars(&data.replace("device_id", name), None, &[], &[]).unwrap();
+            assert_eq!((p.x, p.by.as_slice()), (0, &[1][..]), "{name}");
+            let series: Vec<_> = p.series.iter().map(|s| s.label.as_str()).collect();
+            assert_eq!(series, ["1", "2", "3", "A"], "{name}");
+        }
+        let err = bars(
+            &data.replace(",3,", ",1,").replace("device_id", "device"),
+            None,
+            &[],
+            &[],
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("nothing tells them apart"), "{err}");
+        let mut blanks = "day,device_id,readings\n".to_owned();
+        for (day, device) in [(1, "1"), (1, "2"), (1, ""), (2, "A"), (2, "3"), (2, "")] {
+            blanks.push_str(&format!("2026-02-0{day},{device},1\n"));
+        }
+        let err = bars(&blanks, None, &[], &[]).unwrap_err().to_string();
+        assert!(err.contains("nothing tells them apart"), "{err}");
     }
 
     #[test]
