@@ -3,7 +3,7 @@
 
 use render_press::charts::linechart::Quantity;
 use render_press::charts::{
-    self, ChartOptions, LegendPlace, Plan, Request, flamechart, linechart, timeline,
+    self, ChartOptions, LegendPlace, Plan, Request, barchart, flamechart, linechart, timeline,
 };
 use render_press::draw::{Height, Style, TerminalColors, Theme};
 use render_press::input;
@@ -85,6 +85,127 @@ fn dark(max_height: u32) -> Style {
 fn svg_height(svg: &str) -> u32 {
     let rest = svg.split_once(" height=\"").unwrap().1;
     rest.split_once('"').unwrap().0.parse().unwrap()
+}
+
+#[test]
+fn side_by_side_bars_with_a_negative_value_and_a_gap() {
+    let plan = plan_request(
+        b"pipeline,result,runs\nbuild,succeeded,24\nbuild,failed,3\ntest,succeeded,18\ntest,failed,-2\npublish,succeeded,9",
+        &Request::Barchart(barchart::BarFlags::default()),
+    );
+    insta::assert_snapshot!(plan.svg(&Style::saved()));
+}
+
+#[test]
+fn columns_leave_a_missing_day_on_the_time_axis() {
+    let plan = plan_request(
+        b"day,count\n2026-03-01,3\n2026-03-02,4\n2026-03-04,8\n2026-03-05,5",
+        &Request::Columnchart(barchart::ColumnFlags::default()),
+    );
+    insta::assert_snapshot!(plan.svg(&Style::saved()));
+}
+
+#[test]
+fn narrow_columns_keep_first_categories_and_are_at_least_two_pixels_wide() {
+    use render_press::kit::scene::Shape;
+
+    let mut input = "group,status,runs,retries\n".to_owned();
+    for i in 0..50 {
+        for state in 0..5 {
+            input.push_str(&format!("group-{i},state-{state},100000000,120000000\n"));
+        }
+    }
+    let plan = plan_request(
+        input.as_bytes(),
+        &Request::Columnchart(barchart::ColumnFlags::default()),
+    );
+    let style = Style {
+        width: 240,
+        ..Style::saved()
+    };
+    let (scene, warnings) = plan.scene_with_warnings(&style);
+    assert!(warnings[0].contains("left out"), "{warnings:?}");
+    assert!(warnings[1].contains("use render barchart"), "{warnings:?}");
+    let bars: Vec<_> = scene
+        .shapes
+        .iter()
+        .filter_map(|s| match s {
+            Shape::Rect { from, to, .. } if to.1 - from.1 > 10.0 && *from != (0.0, 0.0) => {
+                Some(to.0 - from.0)
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(bars.len() >= 70 && bars.len() < 100, "{bars:?}");
+    assert!(bars.iter().all(|w| *w >= 2.0), "{bars:?}");
+    let (_, wide_warnings) = plan.scene_with_warnings(&Style::saved());
+    assert!(wide_warnings.is_empty(), "{wide_warnings:?}");
+}
+
+#[test]
+fn months_stay_in_input_order_and_log_bars_skip_nonpositive_values() {
+    let plan = plan_request(
+        b"month,runs\n2026-03,10\n2026-01,100\n2026-02,0",
+        &Request::Columnchart(barchart::ColumnFlags {
+            fields: barchart::Flags {
+                y_log: true,
+                ..Default::default()
+            },
+        }),
+    );
+    assert_eq!(
+        plan.explain()["categories"],
+        serde_json::json!(["2026-03", "2026-01", "2026-02"])
+    );
+    assert!(
+        plan.warnings()
+            .iter()
+            .any(|w| w.contains("--y-log left out 1"))
+    );
+    let svg = plan.svg(&Style::saved());
+    assert!(svg.find("\n2026-03\n").unwrap() < svg.find("\n2026-01\n").unwrap());
+}
+
+#[test]
+fn subsecond_date_labels_keep_their_time_and_no_title_when_hidden() {
+    let plan = plan_request(
+        b"at,count\n2026-03-01T00:00:00.100Z,3\n2026-03-01T00:00:00.200Z,5\n2026-03-01T00:00:00.300Z,6\n2026-03-01T00:00:00.400Z,7",
+        &Request::Columnchart(barchart::ColumnFlags {
+            fields: barchart::Flags {
+                x: Some("at".into()),
+                options: ChartOptions { x_title: Some(String::new()), ..Default::default() },
+                ..Default::default()
+            },
+        }),
+    );
+    let svg = plan.svg(&Style::saved());
+    assert!(svg.contains("00:00:00.1"), "{svg}");
+    assert!(!svg.contains("(UTC)"), "{svg}");
+}
+
+#[test]
+fn width_is_shared_by_the_panels_and_requested_height_includes_warnings() {
+    let mut csv = "group,status,runs,took_ms\n".to_owned();
+    for i in 0..10 {
+        for state in 0..5 {
+            csv.push_str(&format!("group-{i},state-{state},100000000,120000000\n"));
+        }
+    }
+    let plan = plan_request(
+        csv.as_bytes(),
+        &Request::Columnchart(barchart::ColumnFlags::default()),
+    );
+    let style = Style {
+        width: 240,
+        height: Height::Fill(320),
+        ..Style::saved()
+    };
+    let (scene, warnings) = plan.scene_with_warnings(&style);
+    assert!(
+        warnings.iter().all(|w| !w.contains("left out")),
+        "{warnings:?}"
+    );
+    assert_eq!(scene.height, 320.0);
 }
 
 /// Checks that each line the plan keeps is drawn: one polyline per segment

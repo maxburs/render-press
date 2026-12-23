@@ -10,11 +10,13 @@ Draw a chart of a table inline in the terminal, picking the columns by itself
 Usage: render <COMMAND>
 
 Commands:
-  linechart   Draw lines over time, or over any sorted measure
-  timeline    Draw spans of time in lanes: intervals, or state changes that last until the next
-  flamechart  Draw nested spans of time, each on the row below its parent, such as a pipeline's steps
-  init        Print the module that adds the `render` commands to a shell
-  help        Print this message or the help of the given subcommand(s)
+  linechart    Draw lines over time, or over any sorted measure
+  timeline     Draw spans of time in lanes: intervals, or state changes that last until the next
+  flamechart   Draw nested spans of time, each on the row below its parent, such as a pipeline's steps
+  barchart     Draw horizontal bars for summarized categories
+  columnchart  Draw vertical columns for summarized categories
+  init         Print the module that adds the `render` commands to a shell
+  help         Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help
@@ -98,11 +100,13 @@ Draw a chart of a table inline in the terminal, picking the columns by itself
 Usage: render <COMMAND>
 
 Commands:
-  linechart   Draw lines over time, or over any sorted measure
-  timeline    Draw spans of time in lanes: intervals, or state changes that last until the next
-  flamechart  Draw nested spans of time, each on the row below its parent, such as a pipeline's steps
-  init        Print the module that adds the `render` commands to a shell
-  help        Print this message or the help of the given subcommand(s)
+  linechart    Draw lines over time, or over any sorted measure
+  timeline     Draw spans of time in lanes: intervals, or state changes that last until the next
+  flamechart   Draw nested spans of time, each on the row below its parent, such as a pipeline's steps
+  barchart     Draw horizontal bars for summarized categories
+  columnchart  Draw vertical columns for summarized categories
+  init         Print the module that adds the `render` commands to a shell
+  help         Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help     Print help (see more with '--help')
@@ -484,6 +488,252 @@ Options:
       --no-detect-types      Keep text columns as text, and ignore units in columns' names
       --verbose              Also print info on stderr, such as the columns ignored; warnings are always printed
   -h, --help                 Print help (see more with '--help')
+--- stderr
+
+=== render barchart --help
+exit: 0
+--- stdout
+Draw horizontal bars for summarized categories
+
+Usage: render barchart [OPTIONS] [FILE]
+
+Arguments:
+  [FILE]
+          A CSV, JSON or JSON Lines file; without one, reads stdin
+
+Options:
+      --x <X>
+          Column for the categories
+
+      --y <Y>
+          Measures to plot, separated by commas
+
+      --by <BY>
+          Columns that split each category into series, separated by commas
+
+      --title <TEXT>
+          A title above the chart; one starting with - goes after =, as in --title=-5%
+
+      --x-title <TEXT>
+          Names the x axis, in place of its column's name; "" leaves it out, and one starting with - goes after =
+
+      --legend <WHERE>
+          Where the legend goes: top, the default, or none to leave it out
+
+      --y-title <TEXT>
+          Names the value axis of a chart with one panel; "" leaves it out
+
+      --y-min <VALUE>
+          Where the value axis starts (e.g. 0, -5, 2sec or 10MB); repeat for each kind
+
+      --y-max <VALUE>
+          Where the value axis ends (e.g. 100, 2sec or 10MB); repeat for each kind
+
+      --y-log
+          Draws the value axis on a log scale, leaving out values at or below 0
+
+      --explain
+          Print the chosen columns as JSON instead of drawing
+
+      --out <OUT>
+          Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
+
+      --theme <THEME>
+          dark or light [default: the terminal's colors inline, light for --out]
+
+      --height <ROWS>
+          Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
+
+      --type <COLUMN=TYPE>
+          How to read a column, as in --type took=ms,day=datetime; `render --help` lists the types
+
+      --no-detect-types
+          Keep text columns as text, and ignore units in columns' names
+
+      --verbose
+          Also print info on stderr, such as the columns ignored; warnings are always printed
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+How it picks columns, unless flags name them:
+  --x   the first datetime binned by day or on a regular grid of whole
+        minutes; else the first text or bool with more than one value,
+        preferring it to an ID (id, *_id) unique to each row
+  --by  repeated text or bool values, and columns named like a state
+        (such as status), each kept if it splits rows with the same x
+  --y   every number, duration and file size left, except IDs and states
+
+These charts draw summarized tables: x and the series must tell every row
+apart. When x repeats, unbinned times or unique IDs suggest these are events.
+Count them first; the error shows how. --by skips the check for events.
+The first 10 bars per category are kept, counting measures and series
+together. A bar chart keeps at most 24 categories; a column chart keeps
+at most 100 columns and fewer if they don't fit at 2 pixels each.
+
+Measures of different kinds or very different sizes get separate panels.
+--y-min and --y-max take one value per kind (for example 100, 2sec or 10MB).
+--y-log draws from the bottom of the value axis and leaves out values at
+or below 0. --x-title always names the categories, even on a bar chart.
+
+Examples:
+  render columnchart ci-daily.csv
+  open ci-runs.json | select pipeline result | uniq --count | flatten | render barchart
+  render barchart --by result --out runs.png ci-summary.csv
+--- stderr
+
+=== render barchart -h
+exit: 0
+--- stdout
+Draw horizontal bars for summarized categories
+
+Usage: render barchart [OPTIONS] [FILE]
+
+Arguments:
+  [FILE]  A CSV, JSON or JSON Lines file; without one, reads stdin
+
+Options:
+      --x <X>               Column for the categories
+      --y <Y>               Measures to plot, separated by commas
+      --by <BY>             Columns that split each category into series, separated by commas
+      --title <TEXT>        A title above the chart; one starting with - goes after =, as in --title=-5%
+      --x-title <TEXT>      Names the x axis, in place of its column's name; "" leaves it out, and one starting with - goes after =
+      --legend <WHERE>      Where the legend goes: top, the default, or none to leave it out
+      --y-title <TEXT>      Names the value axis of a chart with one panel; "" leaves it out
+      --y-min <VALUE>       Where the value axis starts (e.g. 0, -5, 2sec or 10MB); repeat for each kind
+      --y-max <VALUE>       Where the value axis ends (e.g. 100, 2sec or 10MB); repeat for each kind
+      --y-log               Draws the value axis on a log scale, leaving out values at or below 0
+      --explain             Print the chosen columns as JSON instead of drawing
+      --out <OUT>           Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
+      --theme <THEME>       dark or light [default: the terminal's colors inline, light for --out]
+      --height <ROWS>       Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
+      --type <COLUMN=TYPE>  How to read a column, as in --type took=ms,day=datetime; `render --help` lists the types
+      --no-detect-types     Keep text columns as text, and ignore units in columns' names
+      --verbose             Also print info on stderr, such as the columns ignored; warnings are always printed
+  -h, --help                Print help (see more with '--help')
+--- stderr
+
+=== render columnchart --help
+exit: 0
+--- stdout
+Draw vertical columns for summarized categories
+
+Usage: render columnchart [OPTIONS] [FILE]
+
+Arguments:
+  [FILE]
+          A CSV, JSON or JSON Lines file; without one, reads stdin
+
+Options:
+      --x <X>
+          Column for the categories
+
+      --y <Y>
+          Measures to plot, separated by commas
+
+      --by <BY>
+          Columns that split each category into series, separated by commas
+
+      --title <TEXT>
+          A title above the chart; one starting with - goes after =, as in --title=-5%
+
+      --x-title <TEXT>
+          Names the x axis, in place of its column's name; "" leaves it out, and one starting with - goes after =
+
+      --legend <WHERE>
+          Where the legend goes: top, the default, or none to leave it out
+
+      --y-title <TEXT>
+          Names the value axis of a chart with one panel; "" leaves it out
+
+      --y-min <VALUE>
+          Where the value axis starts (e.g. 0, -5, 2sec or 10MB); repeat for each kind
+
+      --y-max <VALUE>
+          Where the value axis ends (e.g. 100, 2sec or 10MB); repeat for each kind
+
+      --y-log
+          Draws the value axis on a log scale, leaving out values at or below 0
+
+      --explain
+          Print the chosen columns as JSON instead of drawing
+
+      --out <OUT>
+          Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
+
+      --theme <THEME>
+          dark or light [default: the terminal's colors inline, light for --out]
+
+      --height <ROWS>
+          Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
+
+      --type <COLUMN=TYPE>
+          How to read a column, as in --type took=ms,day=datetime; `render --help` lists the types
+
+      --no-detect-types
+          Keep text columns as text, and ignore units in columns' names
+
+      --verbose
+          Also print info on stderr, such as the columns ignored; warnings are always printed
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+How it picks columns, unless flags name them:
+  --x   the first datetime binned by day or on a regular grid of whole
+        minutes; else the first text or bool with more than one value,
+        preferring it to an ID (id, *_id) unique to each row
+  --by  repeated text or bool values, and columns named like a state
+        (such as status), each kept if it splits rows with the same x
+  --y   every number, duration and file size left, except IDs and states
+
+These charts draw summarized tables: x and the series must tell every row
+apart. When x repeats, unbinned times or unique IDs suggest these are events.
+Count them first; the error shows how. --by skips the check for events.
+The first 10 bars per category are kept, counting measures and series
+together. A bar chart keeps at most 24 categories; a column chart keeps
+at most 100 columns and fewer if they don't fit at 2 pixels each.
+
+Measures of different kinds or very different sizes get separate panels.
+--y-min and --y-max take one value per kind (for example 100, 2sec or 10MB).
+--y-log draws from the bottom of the value axis and leaves out values at
+or below 0. --x-title always names the categories, even on a bar chart.
+
+Examples:
+  render columnchart ci-daily.csv
+  open ci-runs.json | select pipeline result | uniq --count | flatten | render barchart
+  render barchart --by result --out runs.png ci-summary.csv
+--- stderr
+
+=== render columnchart -h
+exit: 0
+--- stdout
+Draw vertical columns for summarized categories
+
+Usage: render columnchart [OPTIONS] [FILE]
+
+Arguments:
+  [FILE]  A CSV, JSON or JSON Lines file; without one, reads stdin
+
+Options:
+      --x <X>               Column for the categories
+      --y <Y>               Measures to plot, separated by commas
+      --by <BY>             Columns that split each category into series, separated by commas
+      --title <TEXT>        A title above the chart; one starting with - goes after =, as in --title=-5%
+      --x-title <TEXT>      Names the x axis, in place of its column's name; "" leaves it out, and one starting with - goes after =
+      --legend <WHERE>      Where the legend goes: top, the default, or none to leave it out
+      --y-title <TEXT>      Names the value axis of a chart with one panel; "" leaves it out
+      --y-min <VALUE>       Where the value axis starts (e.g. 0, -5, 2sec or 10MB); repeat for each kind
+      --y-max <VALUE>       Where the value axis ends (e.g. 100, 2sec or 10MB); repeat for each kind
+      --y-log               Draws the value axis on a log scale, leaving out values at or below 0
+      --explain             Print the chosen columns as JSON instead of drawing
+      --out <OUT>           Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
+      --theme <THEME>       dark or light [default: the terminal's colors inline, light for --out]
+      --height <ROWS>       Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
+      --type <COLUMN=TYPE>  How to read a column, as in --type took=ms,day=datetime; `render --help` lists the types
+      --no-detect-types     Keep text columns as text, and ignore units in columns' names
+      --verbose             Also print info on stderr, such as the columns ignored; warnings are always printed
+  -h, --help                Print help (see more with '--help')
 --- stderr
 
 === render draw --help

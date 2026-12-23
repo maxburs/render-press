@@ -5,6 +5,7 @@
 //! table, and the plan draws it. The [`charts!`] list below names each chart
 //! once, and makes the enums that hold any of them.
 
+pub mod barchart;
 pub mod common;
 pub mod flamechart;
 pub mod linechart;
@@ -29,6 +30,13 @@ pub(crate) trait Chart: clap::Args + Default {
     fn plan(&self, table: TypedTable) -> Result<Self::Plan, Error>;
     /// The chart as a scene of shapes.
     fn draw(plan: &Self::Plan, warnings: &[String], style: &Style) -> Scene;
+    fn draw_with_warnings(
+        plan: &Self::Plan,
+        warnings: &[String],
+        style: &Style,
+    ) -> (Scene, Vec<String>) {
+        (Self::draw(plan, warnings, style), Vec::new())
+    }
 }
 
 /// What a plan says about itself.
@@ -127,9 +135,14 @@ macro_rules! charts {
 
             /// The chart as a scene of shapes, in CSS pixels.
             pub fn scene(&self, style: &Style) -> Scene {
+                self.scene_with_warnings(style).0
+            }
+
+            /// The scene and warnings that depend on the layout, not the table.
+            pub fn scene_with_warnings(&self, style: &Style) -> (Scene, Vec<String>) {
                 let warnings = self.warnings();
                 match self {
-                    $(Plan::$chart(plan) => <$flags as Chart>::draw(plan, &warnings, style),)*
+                    $(Plan::$chart(plan) => <$flags as Chart>::draw_with_warnings(plan, &warnings, style),)*
                 }
             }
         }
@@ -156,6 +169,8 @@ charts! {
     "linechart" => Linechart(linechart::Flags, linechart::LinePlan),
     "timeline" => Timeline(timeline::Flags, timeline::TimelinePlan),
     "flamechart" => Flamechart(flamechart::Flags, flamechart::FlamePlan),
+    "barchart" => Barchart(barchart::BarFlags, barchart::BarPlan),
+    "columnchart" => Columnchart(barchart::ColumnFlags, barchart::BarPlan),
 }
 
 impl Plan {
@@ -217,7 +232,16 @@ mod tests {
         use clap::Subcommand;
         let command = Command::augment_subcommands(clap::Command::new("render"));
         let names: Vec<&str> = command.get_subcommands().map(|c| c.get_name()).collect();
-        assert_eq!(names, ["linechart", "timeline", "flamechart"]);
+        assert_eq!(
+            names,
+            [
+                "linechart",
+                "timeline",
+                "flamechart",
+                "barchart",
+                "columnchart"
+            ]
+        );
         for name in names {
             let err = serde_json::from_value::<Plan>(serde_json::json!({ "chart": name }))
                 .unwrap_err()
@@ -246,6 +270,18 @@ mod tests {
             ..Default::default()
         });
         let flames = Request::Flamechart(flamechart::Flags::default());
+        let bars = Request::Barchart(barchart::BarFlags::default());
+        let columns = Request::Columnchart(barchart::ColumnFlags::default());
+        let sales = format!(
+            "{long},result,{long}_count,{long}_ms\n\
+             {long},succeeded,1e60,2000\n{long},failed,-1e60,3000\n\
+             shorter,succeeded,12,100000\nshorter,failed,3,200000\n"
+        );
+        let dates = jiff::civil::date(2026, 1, 1)
+            .series(jiff::Span::new().days(1))
+            .take(100)
+            .map(|day| format!("{day},12\n"))
+            .collect::<String>();
         let cases = [
             (
                 format!(
@@ -288,6 +324,9 @@ mod tests {
                 ),
                 flames,
             ),
+            (sales.clone(), bars),
+            (sales, columns.clone()),
+            (format!("date,count\n{dates}"), columns),
         ];
         let titled = |request: &Request| {
             let options = ChartOptions {
@@ -300,6 +339,8 @@ mod tests {
                 Request::Linechart(flags) => flags.options = options,
                 Request::Timeline(flags) => flags.options = options,
                 Request::Flamechart(flags) => flags.options = options,
+                Request::Barchart(flags) => flags.fields.options = options,
+                Request::Columnchart(flags) => flags.fields.options = options,
             }
             request
         };

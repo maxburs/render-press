@@ -15,7 +15,6 @@ use crate::kit::scene::font;
 use crate::plan::Kind;
 use crate::plan::axes::Axes;
 use crate::plan::times::DAY_MS;
-use crate::plan::units::Unit;
 use crate::plan::xy::{Line, Measure, X};
 
 /// Text size in CSS pixels.
@@ -300,7 +299,7 @@ pub(crate) fn layout(
             if log {
                 let (d0, d1) = axes::log_domain(extent, (min, max));
                 let ticks = axes::log_ticks(d0, d1, count);
-                let units = log_units(plan.y[members[0]].kind);
+                let units = axes::log_units(plan.y[members[0]].kind);
                 let labels = axes::log_labels(&ticks, units, label_room, FONT);
                 (
                     (d0, d1),
@@ -465,7 +464,7 @@ fn fit_ticks(plan: &Xy, x: Scale, room: f64) -> Vec<(f64, String)> {
     let (low, high) = x.domain;
     if x.log {
         let units = match plan.x {
-            X::Duration { .. } => log_units(Kind::Duration),
+            X::Duration { .. } => axes::log_units(Kind::Duration),
             _ => &[],
         };
         let make = |count: usize| -> Vec<(f64, String)> {
@@ -496,13 +495,4 @@ fn fit_ticks(plan: &Xy, x: Scale, room: f64) -> Vec<(f64, String)> {
     };
     let sample = font::width(&axes::number_labels(&[high], 1.0, room, FONT)[0], FONT);
     axes::fit_ticks(&x, sample, FONT, make)
-}
-
-/// The units a log axis's labels take for a kind of measure, largest first.
-fn log_units(kind: Kind) -> &'static [Unit] {
-    match kind {
-        Kind::Duration => &Unit::LOG_DURATIONS,
-        Kind::Filesize => &Unit::LOG_FILESIZES,
-        _ => &[],
-    }
 }

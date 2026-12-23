@@ -1,0 +1,803 @@
+use super::plan::BarPlan;
+use crate::draw::axes::{self, Scale, XAxis};
+use crate::draw::layout::{Area, LABEL_SHARE, Label};
+use crate::draw::legend::Legend;
+use crate::draw::theme::{self, Colors};
+use crate::draw::title::Title;
+use crate::draw::warnings::Warnings;
+use crate::draw::{Height, Style};
+use crate::kit::color::Rgb;
+use crate::kit::scene::{self, Anchor, Canvas, Scene, font};
+use crate::plan::categories::{Category, Direction, cap_warning};
+use crate::plan::spans::meaning_of;
+use crate::plan::times::{grid_step, time_format};
+use crate::plan::xy::Measure;
+use crate::plan::{Meaning, Zone};
+
+const PAD: f64 = 8.0;
+const TICK: f64 = 6.0;
+const FONT: f64 = 12.0;
+const VALUE_FONT: f64 = 11.0;
+const ROW: f64 = 20.0;
+const SWATCH: f64 = 10.0;
+const PANEL_GAP: f64 = 12.0;
+
+pub(super) fn draw(plan: &BarPlan, warnings: &[String], style: &Style) -> (Scene, Vec<String>) {
+    let colors = theme::colors(style.theme);
+    let key = Key::new(plan, style);
+    let width = f64::from(style.width.max(240));
+    let title = Title::new(plan.options.title(), width);
+    let legend = Legend::new(
+        title.height,
+        key.title.as_deref(),
+        key.entries.iter().map(|(name, _)| name.as_str()),
+        SWATCH,
+        width,
+    );
+    let mut notes = Vec::new();
+    let top = PAD + title.height + legend.height;
+    let plot = match plan.direction {
+        Direction::Horizontal => horizontal(plan, width, top, style.height),
+        Direction::Vertical => vertical(plan, width, top, style.height, warnings, &mut notes),
+    };
+    let mut all_notes = warnings.to_vec();
+    all_notes.extend(notes.iter().cloned());
+    let warnings = Warnings::new(&all_notes, width);
+    let height = (plot.bottom + warnings.height() + PAD).ceil();
+    let result = scene::scene(width as u32, height as u32, |c| {
+        if let Some(bg) = colors.background {
+            c.rect((0.0, 0.0), (width, height), bg);
+        }
+        title.paint(c, colors.text);
+        if let Some(label) = &legend.title {
+            label.paint(c, colors.text);
+        }
+        for ((_, color), ((x, y), label)) in key.entries.iter().zip(&legend.entries) {
+            c.rect((*x, y - 4.0), (x + SWATCH, y + 4.0), *color);
+            label.paint(c, colors.text);
+        }
+        plot.paint(c, plan, &key, &colors);
+        warnings.place(plot.bottom).paint(c, &colors);
+    });
+    (result, notes)
+}
+
+struct Key {
+    title: Option<String>,
+    entries: Vec<(String, Rgb)>,
+    bars: Vec<Rgb>,
+    states: Option<Vec<Rgb>>,
+}
+
+impl Key {
+    fn new(plan: &BarPlan, style: &Style) -> Self {
+        let count = plan.y.len() * plan.series.len();
+        let palette = theme::lines(style.theme, count);
+        let mut next = 0;
+        let mut meaning = |s: &str| {
+            meaning_of(s).unwrap_or_else(|| {
+                let i = next;
+                next += 1;
+                Meaning::Palette(i)
+            })
+        };
+        let states = (count == 1 && plan.by.is_empty() && plan.x_state).then(|| {
+            let meanings: Vec<_> = plan.groups.iter().map(|g| meaning(&g.label)).collect();
+            let colors = theme::states(style.theme, meanings.iter().copied());
+            meanings.into_iter().map(|m| colors.color(m)).collect()
+        });
+        let meanings: Vec<_> = plan
+            .series
+            .iter()
+            .map(|s| s.state.as_deref().map(&mut meaning))
+            .collect();
+        let state_colors = theme::states(style.theme, meanings.iter().copied().flatten());
+        let shared = |m| {
+            plan.panels
+                .iter()
+                .any(|panel| panel.len() > 1 && panel.contains(&m))
+        };
+        let mut bars = Vec::new();
+        let mut entries = Vec::new();
+        let visible = plan.options.legend() && (plan.series.len() > 1 || plan.y.len() > 1);
+        for (s, series) in plan.series.iter().enumerate() {
+            for (m, measure) in plan.y.iter().enumerate() {
+                let color = match (shared(m), meanings[s]) {
+                    (true, _) => palette.color(s * plan.y.len() + m),
+                    (false, Some(meaning)) => state_colors.color(meaning),
+                    (false, None) if !plan.by.is_empty() => palette.color(s),
+                    _ => palette.color(m),
+                };
+                bars.push(color);
+                if visible {
+                    let name = match (plan.by.is_empty(), shared(m), plan.series.len()) {
+                        (true, _, _) => measure.title().to_owned(),
+                        (_, true, _) => format!("{} · {}", series.label, measure.title()),
+                        (_, _, 1) => measure.title().to_owned(),
+                        _ => series.label.clone(),
+                    };
+                    if !entries.contains(&(name.clone(), color)) {
+                        entries.push((name, color));
+                    }
+                }
+            }
+        }
+        let title = (visible && !plan.by.is_empty()).then(|| plan.by.join(" · "));
+        Self {
+            title,
+            entries,
+            bars,
+            states,
+        }
+    }
+
+    fn color(&self, category: usize, bar: usize) -> Rgb {
+        self.states
+            .as_ref()
+            .map_or(self.bars[bar], |colors| colors[category])
+    }
+}
+
+struct Panel {
+    members: Vec<usize>,
+    area: Area,
+    scale: Scale,
+    ticks: Vec<(f64, String)>,
+    title: Option<Label>,
+}
+
+struct Slot {
+    category: usize,
+    center: f64,
+}
+
+struct Plot {
+    direction: Direction,
+    panels: Vec<Panel>,
+    slots: Vec<Slot>,
+    slot_size: f64,
+    labels: Vec<Label>,
+    x_axis: Option<XAxis>,
+    bottom: f64,
+}
+
+fn title(plan: &BarPlan, members: &[usize]) -> String {
+    let m = &plan.y[members[0]];
+    let title = plan
+        .axes
+        .y_title
+        .as_deref()
+        .filter(|_| plan.panels.len() == 1)
+        .map_or_else(
+            || {
+                members
+                    .iter()
+                    .map(|&m| plan.y[m].title())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            },
+            str::to_owned,
+        );
+    with_unit(&title, m, plan.axes.y_log)
+}
+
+fn with_unit(title: &str, m: &Measure, log: bool) -> String {
+    match m.unit {
+        Some(unit) if !log && !title.is_empty() => format!("{title} ({})", unit.name()),
+        _ => title.to_owned(),
+    }
+}
+
+fn value_axis(
+    plan: &BarPlan,
+    members: &[usize],
+    range: (f64, f64),
+    count: usize,
+    room: f64,
+    category_limit: usize,
+) -> (Scale, Vec<(f64, String)>) {
+    let m = &plan.y[members[0]];
+    let (min, max) = plan.axes.y_range(m.kind, m.unit);
+    let log = plan.axes.y_log;
+    let values = || {
+        plan.groups
+            .iter()
+            .filter(|group| group.first < category_limit)
+            .flat_map(|group| {
+                group.values.iter().enumerate().filter_map(|(i, v)| {
+                    members
+                        .contains(&(i % plan.y.len()))
+                        .then_some(*v)
+                        .flatten()
+                })
+            })
+            .filter(|&v| min.is_none_or(|lo| v >= lo) && max.is_none_or(|hi| v <= hi))
+    };
+    let extent = values().fold(None, |extent, v| match extent {
+        None => Some((v, v)),
+        Some((lo, hi)) => Some((v.min(lo), v.max(hi))),
+    });
+    let (domain, ticks) = if log {
+        let (low, high) = axes::log_domain(extent, (min, max));
+        let low = if min.is_none() && extent.is_some_and(|(v, _)| v == low) {
+            (low / 10.0).max(f64::from_bits(1))
+        } else {
+            low
+        };
+        let ticks = axes::log_ticks(low, high, count);
+        let labels = axes::log_labels(&ticks, axes::log_units(m.kind), room, FONT);
+        (
+            (low, high),
+            ticks.into_iter().map(|t| t.0).zip(labels).collect(),
+        )
+    } else {
+        let whole = values().chain(min).chain(max).all(|v| v.fract() == 0.0);
+        let (low, high, step, ticks) = axes::y_axis(extent, (min, max), count, whole);
+        let labels = axes::number_labels(&ticks, step, room, FONT);
+        ((low, high), ticks.into_iter().zip(labels).collect())
+    };
+    (Scale { domain, range, log }, ticks)
+}
+
+fn horizontal(plan: &BarPlan, width: f64, mut top: f64, height: Height) -> Plot {
+    let cat_title = plan.options.x_title.as_deref().unwrap_or(&plan.x);
+    let count = plan.groups.len() as f64;
+    let bars = plan.panels.iter().map(|p| p.len()).max().unwrap_or(1) * plan.series.len();
+    let natural =
+        (width * 0.4).max((top + 3.0 * ROW + count * 16.0 * bars as f64).min(width * 0.65));
+    let height_wanted = match height {
+        Height::Auto => natural,
+        Height::Fill(h) => f64::from(h),
+        Height::AtMost(h) => f64::from(h).min(natural),
+    };
+    let minimum = (6.0 * bars as f64 + 4.0).max(16.0);
+    let maximum = if bars == 1 { 28.0 } else { 16.0 * bars as f64 };
+    let slot_size = ((height_wanted - top - 3.0 * ROW) / count).clamp(minimum, maximum);
+    let label_room = (width * LABEL_SHARE).floor();
+    let label_top = top;
+    if !cat_title.is_empty() {
+        top += ROW + 2.0;
+    }
+    let slots: Vec<_> = (0..plan.groups.len())
+        .map(|i| Slot {
+            category: i,
+            center: top + (i as f64 + 0.5) * slot_size,
+        })
+        .collect();
+    let mut labels: Vec<_> = slots
+        .iter()
+        .map(|slot| {
+            Label::new(
+                &plan.groups[slot.category].label,
+                (PAD, slot.center),
+                Anchor::Left,
+                FONT,
+                label_room,
+            )
+        })
+        .collect();
+    if !cat_title.is_empty() {
+        labels.push(Label::new(
+            cat_title,
+            (PAD, label_top + FONT / 2.0),
+            Anchor::Left,
+            FONT,
+            label_room,
+        ));
+    }
+    let left = PAD + TICK + labels.iter().map(|l| l.width).fold(0.0, f64::max);
+    let bottom = top + slot_size * count;
+    let n = plan.panels.len() as f64;
+    let pane = (width - left - PAD - PANEL_GAP * (n - 1.0)) / n;
+    let panels = plan
+        .panels
+        .iter()
+        .enumerate()
+        .map(|(p, members)| {
+            let l = left + p as f64 * (pane + PANEL_GAP);
+            let r = l + pane;
+            let room = (pane * 0.45).max(0.0);
+            let (mut scale, ticks) = value_axis(
+                plan,
+                members,
+                (l, r),
+                (pane / 68.0) as usize + 2,
+                room,
+                plan.groups.len(),
+            );
+            let gutter = (pane * 0.22).min(60.0);
+            let tick_inset = (pane * 0.1).min(14.0);
+            scale.range.0 += if !scale.log && scale.domain.0 < 0.0 {
+                gutter
+            } else {
+                tick_inset
+            };
+            scale.range.1 -= if scale.log || scale.domain.1 > 0.0 {
+                gutter
+            } else {
+                tick_inset
+            };
+            let name = title(plan, members);
+            let title = fit(
+                &name,
+                ((l + r) / 2.0, bottom + TICK + ROW),
+                Anchor::Top,
+                FONT,
+                pane,
+            );
+            Panel {
+                members: members.clone(),
+                area: Area {
+                    left: l,
+                    right: r,
+                    top,
+                    bottom,
+                },
+                scale,
+                ticks,
+                title,
+            }
+        })
+        .collect();
+    Plot {
+        direction: plan.direction,
+        panels,
+        slots,
+        slot_size,
+        labels,
+        x_axis: None,
+        bottom: bottom + TICK + 2.0 * ROW,
+    }
+}
+
+fn vertical(
+    plan: &BarPlan,
+    width: f64,
+    mut top: f64,
+    height: Height,
+    warnings: &[String],
+    notes: &mut Vec<String>,
+) -> Plot {
+    let cat_title = plan.options.x_title.as_deref().unwrap_or(&plan.x);
+    let axis_h = XAxis::height(cat_title);
+    let label_room = (width * LABEL_SHARE).floor();
+    let n = plan.panels.len() as f64;
+    let chrome = top + axis_h + n * ROW + (n - 1.0) * PANEL_GAP + PAD;
+    let natural = (width * 0.38).max(90.0) * (1.0 + 0.45 * (n - 1.0));
+    let note_h = Warnings::new(warnings, width).height();
+    let h = match height {
+        Height::Auto => natural,
+        Height::Fill(h) => f64::from(h) - chrome - note_h,
+        Height::AtMost(h) => natural.min(f64::from(h) - chrome - note_h),
+    };
+    let plot_h = (h / n).max(52.0);
+    let mut panels: Vec<_> = plan
+        .panels
+        .iter()
+        .map(|members| {
+            let name = title(plan, members);
+            let title = fit(
+                &name,
+                (PAD, top + FONT / 2.0),
+                Anchor::Left,
+                FONT,
+                width - 2.0 * PAD,
+            );
+            top += ROW;
+            let bottom = top + plot_h;
+            let (scale, ticks) = value_axis(
+                plan,
+                members,
+                (bottom, top),
+                (plot_h / 32.0) as usize + 1,
+                label_room,
+                plan.groups.len(),
+            );
+            let area = Area {
+                left: 0.0,
+                right: 0.0,
+                top,
+                bottom,
+            };
+            top = bottom + PANEL_GAP;
+            Panel {
+                members: members.clone(),
+                area,
+                scale,
+                ticks,
+                title,
+            }
+        })
+        .collect();
+    let bottom = panels.last().expect("at least one panel").area.bottom;
+    let max_label = panels
+        .iter()
+        .flat_map(|p| &p.ticks)
+        .map(|(_, text)| font::width(text, FONT))
+        .filter(|&w| w <= label_room)
+        .fold(0.0, f64::max);
+    let left = (PAD + max_label + TICK).ceil();
+    let right = width - PAD;
+    let max_bars = (plan.panels.iter().map(Vec::len).max().unwrap_or(1) * plan.series.len()) as f64;
+    let capacity = ((right - left) / (2.0 * max_bars)).floor().max(1.0) as usize;
+    let mut categories: Vec<_> = plan
+        .groups
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| c.first < capacity)
+        .collect();
+    if categories.len() < plan.groups.len() {
+        notes.push(cap_warning(
+            plan.groups.len() - categories.len(),
+            plan.dates(),
+        ));
+        for panel in &mut panels {
+            (panel.scale, panel.ticks) = value_axis(
+                plan,
+                &panel.members,
+                panel.scale.range,
+                (plot_h / 32.0) as usize + 1,
+                max_label,
+                capacity,
+            );
+        }
+    }
+    let zone = plan.zone.clone().unwrap_or_default();
+    let time_grid = plan
+        .dates()
+        .then(|| grid(&categories, &zone, capacity))
+        .flatten();
+    let (domain, grid_step, local) = match time_grid {
+        Some((lo, hi, step, local)) => ((lo - step / 2.0, hi + step / 2.0), step, local),
+        None => ((0.0, categories.len() as f64), 1.0, false),
+    };
+    let position = |ms: f64| {
+        if local {
+            zone.wall((ms * 1000.0) as i64) as f64 / 1000.0
+        } else {
+            ms
+        }
+    };
+    let dates = plan.dates();
+    let title = if dates && !cat_title.is_empty() {
+        let low = categories
+            .first()
+            .and_then(|(_, c)| c.position)
+            .unwrap_or(0.0);
+        let high = categories
+            .last()
+            .and_then(|(_, c)| c.position)
+            .unwrap_or(low);
+        axes::time_title(cat_title, plan.zone.as_ref(), low, high)
+    } else {
+        cat_title.to_owned()
+    };
+    let mut axis = XAxis::new(
+        (domain, false),
+        (left, bottom),
+        width,
+        0.0,
+        &title,
+        |scale| {
+            if time_grid.is_some() && grid_step < 1000.0 {
+                spaced_labels(&categories, scale, width, |_, c| {
+                    position(c.position.unwrap())
+                })
+            } else if time_grid.is_some() {
+                let format = time_format(domain.1 - domain.0, plan.dates_only);
+                let actual_domain = if local {
+                    let instant = |ms: f64| zone.instant((ms * 1000.0) as i64) as f64 / 1000.0;
+                    (instant(domain.0), instant(domain.1))
+                } else {
+                    domain
+                };
+                let clock = Scale {
+                    domain: actual_domain,
+                    ..*scale
+                };
+                axes::fit_times(&clock, format, &zone)
+                    .into_iter()
+                    .filter_map(|(t, label)| {
+                        let t = position(t);
+                        let at = scale.map(t);
+                        (at >= left && at <= right).then(|| {
+                            let label = if at + font::width(&label, FONT) / 2.0 > width - PAD {
+                                String::new()
+                            } else {
+                                label
+                            };
+                            (t, label)
+                        })
+                    })
+                    .collect()
+            } else if dates || categories[0].1.position.is_some() {
+                spaced_labels(&categories, scale, width, |i, _| i as f64 + 0.5)
+            } else {
+                let room = (scale.range.1 - scale.range.0) / categories.len() as f64 - 2.0;
+                if room < font::width("M…", FONT) {
+                    return Vec::new();
+                }
+                categories
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (_, c))| {
+                        (
+                            i as f64 + 0.5,
+                            Label::new(&c.label, (0.0, 0.0), Anchor::Top, FONT, room).text,
+                        )
+                    })
+                    .collect()
+            }
+        },
+    );
+    if !dates && categories[0].1.position.is_none() && axis.ticks.is_empty() {
+        notes.push("category labels do not fit; use render barchart to read them".to_owned());
+    }
+    let slot_size = (axis.x.range.1 - axis.x.range.0) * grid_step / (domain.1 - domain.0);
+    let slots = categories
+        .drain(..)
+        .enumerate()
+        .map(|(i, (category, c))| Slot {
+            category,
+            center: axis.x.map(if time_grid.is_some() {
+                position(c.position.unwrap())
+            } else {
+                i as f64 + 0.5
+            }),
+        })
+        .collect();
+    // Width determines the extra warnings. Shorten the plots after fitting
+    // the x labels so the warnings also fit the requested height.
+    let reduce = if !notes.is_empty() && height != Height::Auto {
+        let all: Vec<_> = warnings.iter().chain(notes.iter()).cloned().collect();
+        let warning_h = Warnings::new(&all, width).height();
+        let limit = match height {
+            Height::Fill(h) | Height::AtMost(h) => f64::from(h),
+            Height::Auto => unreachable!(),
+        };
+        ((chrome + n * plot_h + warning_h - limit) / n).clamp(0.0, plot_h - 52.0)
+    } else {
+        0.0
+    };
+    for (i, panel) in panels.iter_mut().enumerate() {
+        panel.area.left = left;
+        panel.area.right = axis.right;
+        panel.area.top -= i as f64 * reduce;
+        panel.area.bottom -= (i + 1) as f64 * reduce;
+        panel.scale.range = (panel.area.bottom, panel.area.top);
+        if let Some(title) = &mut panel.title {
+            title.at.1 -= i as f64 * reduce;
+        }
+    }
+    let shortened = n * reduce;
+    axis.bottom -= shortened;
+    for (_, label) in &mut axis.ticks {
+        label.at.1 -= shortened;
+    }
+    if let Some(title) = &mut axis.title {
+        title.at.1 -= shortened;
+    }
+    Plot {
+        direction: plan.direction,
+        panels,
+        slots,
+        slot_size,
+        labels: Vec::new(),
+        x_axis: Some(axis),
+        bottom: bottom - shortened + axis_h,
+    }
+}
+
+fn grid(
+    categories: &[(usize, &Category)],
+    zone: &Zone,
+    capacity: usize,
+) -> Option<(f64, f64, f64, bool)> {
+    let utc: Vec<i64> = categories
+        .iter()
+        .map(|(_, c)| (c.position.unwrap() * 1000.0).round() as i64)
+        .collect();
+    let fits = |times: &[i64], local| {
+        let step = grid_step(times)?;
+        let (&low, &high) = times.first().zip(times.last())?;
+        if (high - low) / step >= capacity as i64 {
+            return None;
+        }
+        Some((
+            low as f64 / 1000.0,
+            high as f64 / 1000.0,
+            step as f64 / 1000.0,
+            local,
+        ))
+    };
+    fits(&utc, false).or_else(|| {
+        let wall: Vec<_> = utc.iter().map(|&t| zone.wall(t)).collect();
+        (wall.windows(2).all(|w| w[0] < w[1]))
+            .then(|| fits(&wall, true))
+            .flatten()
+    })
+}
+
+fn spaced_labels(
+    categories: &[(usize, &Category)],
+    scale: &Scale,
+    width: f64,
+    position: impl Fn(usize, &Category) -> f64,
+) -> Vec<(f64, String)> {
+    let mut last = 0.0;
+    categories
+        .iter()
+        .enumerate()
+        .filter_map(|(i, (_, c))| {
+            let v = position(i, c);
+            let at = scale.map(v);
+            let label = Label::new(&c.label, (at, 0.0), Anchor::Top, FONT, width * LABEL_SHARE);
+            let b = label.bounds();
+            (b.left >= last + 4.0 && b.right <= width - PAD).then(|| {
+                last = b.right;
+                (v, label.text)
+            })
+        })
+        .collect()
+}
+
+fn fit(text: &str, at: (f64, f64), anchor: Anchor, size: f64, room: f64) -> Option<Label> {
+    if text.is_empty() {
+        return None;
+    }
+    let label = Label::new(text, at, anchor, size, room);
+    (label.width <= room).then_some(label)
+}
+
+impl Plot {
+    fn paint(&self, c: &mut Canvas, plan: &BarPlan, key: &Key, colors: &Colors) {
+        let horizontal = self.direction == Direction::Horizontal;
+        for label in &self.labels {
+            label.paint(c, colors.text);
+        }
+        for panel in &self.panels {
+            let area = panel.area;
+            let baseline = if panel.scale.log {
+                panel.scale.domain.0
+            } else {
+                0.0_f64.clamp(panel.scale.domain.0, panel.scale.domain.1)
+            };
+            let baseline = panel.scale.map(baseline);
+            let mut last = area.left - 4.0;
+            let mut last_y = area.bottom + ROW;
+            for (tick, text) in &panel.ticks {
+                let at = panel.scale.map(*tick);
+                if horizontal {
+                    c.line((at, area.top), (at, area.bottom), colors.grid, 1.0);
+                    let label = Label::new(
+                        text,
+                        (at, area.bottom + TICK),
+                        Anchor::Top,
+                        FONT,
+                        f64::INFINITY,
+                    );
+                    let bounds = label.bounds();
+                    if bounds.left >= last + 4.0
+                        && bounds.right <= area.right
+                        && bounds.left >= area.left
+                    {
+                        last = bounds.right;
+                        label.paint(c, colors.text);
+                    }
+                } else {
+                    c.line((area.left, at), (area.right, at), colors.grid, 1.0);
+                    let label = Label::new(
+                        text,
+                        (area.left - TICK, at),
+                        Anchor::Right,
+                        FONT,
+                        f64::INFINITY,
+                    );
+                    if last_y - at >= FONT + 2.0 && label.bounds().left >= PAD {
+                        last_y = at;
+                        label.paint(c, colors.text);
+                    }
+                }
+            }
+            if horizontal {
+                c.line(
+                    (area.left, area.bottom),
+                    (area.right, area.bottom),
+                    colors.axis,
+                    1.0,
+                );
+                c.line(
+                    (baseline, area.top),
+                    (baseline, area.bottom),
+                    colors.axis,
+                    1.0,
+                );
+            } else {
+                c.line(
+                    (area.left, area.top),
+                    (area.left, area.bottom),
+                    colors.axis,
+                    1.0,
+                );
+                c.line(
+                    (area.left, baseline),
+                    (area.right, baseline),
+                    colors.axis,
+                    1.0,
+                );
+            }
+            if let Some(title) = &panel.title {
+                title.paint(c, colors.text);
+            }
+            let bars = panel.members.len() * plan.series.len();
+            let thickness = if horizontal { 6.0 } else { 2.0 };
+            let occupied = (self.slot_size * 0.8)
+                .max(thickness * bars as f64)
+                .min(self.slot_size);
+            let pitch = occupied / bars as f64;
+            let thickness = (pitch - if horizontal { 2.0 } else { 1.0 })
+                .max(thickness)
+                .min(pitch);
+            for slot in &self.slots {
+                for (i, (s, m)) in (0..plan.series.len())
+                    .flat_map(|s| panel.members.iter().map(move |&m| (s, m)))
+                    .enumerate()
+                {
+                    let bar = s * plan.y.len() + m;
+                    if let Some(v) = plan.groups[slot.category].values[bar] {
+                        let end = panel
+                            .scale
+                            .map(v.clamp(panel.scale.domain.0, panel.scale.domain.1));
+                        let center = slot.center - occupied / 2.0 + (i as f64 + 0.5) * pitch;
+                        let (a, b) = (end.min(baseline), end.max(baseline));
+                        let (lo, hi) = (center - thickness / 2.0, center + thickness / 2.0);
+                        let color = key.color(slot.category, bar);
+                        if b > a {
+                            if horizontal {
+                                c.rect((a, lo), (b, hi), color);
+                            } else {
+                                c.rect((lo, a), (hi, b), color);
+                            }
+                        }
+                        if horizontal
+                            && pitch >= VALUE_FONT + 1.0
+                            && (panel.scale.domain.0..=panel.scale.domain.1).contains(&v)
+                        {
+                            let step = if v.fract() == 0.0 {
+                                1.0
+                            } else {
+                                v.abs() * 0.001
+                            };
+                            let text = axes::number_labels(&[v], step, 60.0, VALUE_FONT).remove(0);
+                            let text = if text.contains('.') && !text.contains('e') {
+                                text.trim_end_matches('0').trim_end_matches('.')
+                            } else {
+                                &text
+                            };
+                            let right = end >= baseline;
+                            let at = if right { end + 4.0 } else { end - 4.0 };
+                            let room = if right {
+                                area.right - at
+                            } else {
+                                at - area.left
+                            };
+                            if font::width(text, VALUE_FONT) <= room {
+                                Label::new(
+                                    text,
+                                    (at, center),
+                                    if right { Anchor::Left } else { Anchor::Right },
+                                    VALUE_FONT,
+                                    room,
+                                )
+                                .paint(c, colors.text);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(axis) = &self.x_axis {
+            axis.paint(c, colors);
+        }
+    }
+}
