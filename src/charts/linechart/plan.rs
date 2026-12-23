@@ -987,7 +987,7 @@ fn largest(values: impl Iterator<Item = f64>) -> f64 {
 pub(crate) const OVER_LIMIT: &str = "over the line limit";
 
 impl LinePlan {
-    fn x_name(&self) -> &str {
+    pub(crate) fn x_name(&self) -> &str {
         self.x.column().unwrap_or("row")
     }
 

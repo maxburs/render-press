@@ -1,7 +1,8 @@
 //! Draws a line chart plan: a legend, stacked panels that share the x axis,
 //! and the x axis under the last panel.
 
-use super::plan::{Line, LinePlan, X};
+use super::options::Axes;
+use super::plan::{Line, LinePlan, Measure, X};
 use crate::draw::axes::{self, Scale, XAxis};
 use crate::draw::layout::{Area, EDGE, LABEL_SHARE, Label};
 use crate::draw::legend::Legend;
@@ -34,49 +35,91 @@ const SWATCH: f64 = 16.0;
 const DASHES: [Option<(f64, f64)>; 4] =
     [None, Some((6.0, 4.0)), Some((1.5, 3.0)), Some((12.0, 4.0))];
 
-struct Entry {
-    label: String,
-    color: Rgb,
-    dash: Option<(f64, f64)>,
+/// The parts of a chart's plan that `layout` needs.
+pub(crate) struct Xy<'a> {
+    pub(crate) x: &'a X,
+    pub(crate) y: &'a [Measure],
+    /// Stacked panels, top first, each holding indexes into `y`.
+    pub(crate) panels: &'a [Vec<usize>],
+    pub(crate) axes: &'a Axes,
+    /// Every point, in runs, each with its measure's index in `y`.
+    pub(crate) points: Vec<(usize, &'a [[f64; 2]])>,
+    /// The chart's title, at the top.
+    pub(crate) title: Option<&'a str>,
+    /// The x axis's title, before its unit or zone, or `None` to leave it
+    /// out.
+    pub(crate) x_title: Option<String>,
+}
+
+impl Xy<'_> {
+    /// Every point's x.
+    fn xs(&self) -> impl Iterator<Item = f64> {
+        self.points.iter().flat_map(|(_, run)| *run).map(|p| p[0])
+    }
+}
+
+/// What a legend shows, before it's placed.
+#[derive(Default)]
+pub(crate) struct Key {
+    pub(crate) title: Option<String>,
+    pub(crate) entries: Vec<Entry>,
+    /// Whether the entries name the measures. If so, a panel with several
+    /// doesn't name them too.
+    pub(crate) names_measures: bool,
+}
+
+pub(crate) struct Entry {
+    pub(crate) label: String,
+    pub(crate) color: Rgb,
+    pub(crate) dash: Option<(f64, f64)>,
 }
 
 /// How each line looks: its color, and its dash when measures share a
 /// panel.
-struct Looks<'a> {
-    plan: &'a LinePlan,
+pub(crate) struct Looks<'a> {
+    lines: &'a [Line],
+    y: &'a [Measure],
+    panels: &'a [Vec<usize>],
     series: Vec<&'a str>,
     dashed: bool,
-    lines: Lines,
+    colors: Lines,
 }
 
 impl<'a> Looks<'a> {
-    fn new(plan: &'a LinePlan, theme: Theme) -> Looks<'a> {
+    pub(crate) fn new(
+        lines: &'a [Line],
+        y: &'a [Measure],
+        panels: &'a [Vec<usize>],
+        theme: Theme,
+    ) -> Looks<'a> {
         let mut series: Vec<&str> = Vec::new();
-        for name in plan.lines.iter().filter_map(|l| l.series.as_deref()) {
+        for name in lines.iter().filter_map(|l| l.series.as_deref()) {
             if !series.contains(&name) {
                 series.push(name);
             }
         }
-        let dashed = !series.is_empty() && plan.panels.iter().any(|p| p.len() > 1);
+        let dashed = !series.is_empty() && panels.iter().any(|p| p.len() > 1);
         let count = if series.is_empty() {
-            plan.y.len()
+            y.len()
         } else {
             series.len()
         };
         Looks {
-            plan,
+            lines,
+            y,
+            panels,
             series,
             dashed,
-            lines: theme::lines(theme, count),
+            colors: theme::lines(theme, count),
         }
     }
 
-    fn panel_of(&self, measure: usize) -> Option<usize> {
-        self.plan.panels.iter().position(|p| p.contains(&measure))
+    pub(crate) fn panel_of(&self, measure: usize) -> Option<usize> {
+        self.panels.iter().position(|p| p.contains(&measure))
     }
 
-    fn dash_of(&self, measure: usize) -> Option<(f64, f64)> {
-        let p = &self.plan.panels[self.panel_of(measure).unwrap_or(0)];
+    pub(crate) fn dash_of(&self, measure: usize) -> Option<(f64, f64)> {
+        let p = &self.panels[self.panel_of(measure).unwrap_or(0)];
         let i = p.iter().position(|&m| m == measure).unwrap_or(0);
         if self.dashed {
             DASHES[i % DASHES.len()]
@@ -85,58 +128,139 @@ impl<'a> Looks<'a> {
         }
     }
 
-    fn color_of(&self, line: &Line) -> Rgb {
+    pub(crate) fn color_of(&self, line: &Line) -> Rgb {
         match &line.series {
             Some(name) => {
                 let i = self.series.iter().position(|s| s == name).unwrap_or(0);
-                self.lines.color(i)
+                self.colors.color(i)
             }
-            None => self.lines.color(line.measure),
+            None => self.colors.color(line.measure),
+        }
+    }
+
+    /// The legend's title and entries: series by color, then measures by dash
+    /// if they share panels; or the measures by color, with no series.
+    pub(crate) fn legend(&self, by: &[String], colors: &Colors) -> Key {
+        let lines = &self.colors;
+        if self.lines.len() < 2 {
+            return Key::default();
+        }
+        if self.series.is_empty() {
+            // Panels with one measure each are named by their titles.
+            if self.panels.iter().all(|p| p.len() == 1) {
+                return Key::default();
+            }
+            let entries = self
+                .y
+                .iter()
+                .enumerate()
+                .map(|(m, measure)| Entry {
+                    label: measure.column.clone(),
+                    color: lines.color(m),
+                    dash: None,
+                })
+                .collect();
+            return Key {
+                title: None,
+                entries,
+                names_measures: true,
+            };
+        }
+        let mut entries: Vec<Entry> = self
+            .series
+            .iter()
+            .enumerate()
+            .map(|(i, name)| Entry {
+                label: (*name).to_owned(),
+                color: lines.color(i),
+                dash: None,
+            })
+            .collect();
+        if self.dashed {
+            entries.extend(self.y.iter().enumerate().map(|(m, measure)| Entry {
+                label: measure.column.clone(),
+                color: colors.text,
+                dash: self.dash_of(m),
+            }));
+        }
+        Key {
+            title: Some(by.join(" · ")),
+            entries,
+            names_measures: false,
         }
     }
 }
 
 /// A panel, placed: its title above it, where it plots, and its y axis.
-struct Panel {
-    title: Option<Label>,
-    area: Area,
-    y: Scale,
-    ticks: Vec<(f64, Label)>,
+pub(crate) struct Panel {
+    pub(crate) title: Option<Label>,
+    pub(crate) area: Area,
+    pub(crate) y: Scale,
+    pub(crate) ticks: Vec<(f64, Label)>,
 }
 
 /// Where everything goes: the image's size, the legend, the panels and the
 /// x axis.
-struct Layout {
-    width: f64,
-    height: f64,
-    title: Title,
-    legend_title: Option<Label>,
+pub(crate) struct Layout {
+    pub(crate) width: f64,
+    pub(crate) height: f64,
+    pub(crate) title: Title,
+    pub(crate) legend_title: Option<Label>,
     /// Each entry's look, where its swatch goes, and its name.
-    legend: Vec<(Entry, (f64, f64), Label)>,
-    panels: Vec<Panel>,
-    axis: XAxis,
-    warnings: Placed,
+    pub(crate) legend: Vec<(Entry, (f64, f64), Label)>,
+    pub(crate) panels: Vec<Panel>,
+    pub(crate) axis: XAxis,
+    pub(crate) warnings: Placed,
 }
 
 pub(crate) fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene {
     let colors = theme::colors(style.theme);
-    let looks = Looks::new(plan, style.theme);
-    let layout = layout(plan, &looks, warnings, style, &colors);
+    let (looks, layout) = place(plan, warnings, style, &colors);
     paint(plan, &looks, &layout, &colors)
 }
 
-fn layout(
-    plan: &LinePlan,
-    looks: &Looks,
+/// How a plan's lines look, and where everything goes.
+fn place<'a>(
+    plan: &'a LinePlan,
     warnings: &[String],
     style: &Style,
     colors: &Colors,
+) -> (Looks<'a>, Layout) {
+    let looks = Looks::new(&plan.lines, &plan.y, &plan.panels, style.theme);
+    let key = if plan.options.legend() {
+        looks.legend(&plan.by, colors)
+    } else {
+        Key::default()
+    };
+    let runs = |l: &'a Line| {
+        let runs = l.segments.iter().chain([&l.dots]);
+        runs.map(|run| (l.measure, run.as_slice()))
+    };
+    let xy = Xy {
+        x: &plan.x,
+        y: &plan.y,
+        panels: &plan.panels,
+        axes: &plan.axes,
+        points: plan.lines.iter().flat_map(runs).collect(),
+        title: plan.options.title(),
+        x_title: plan.options.x_title(|| plan.x_name().to_owned()),
+    };
+    let layout = layout(&xy, key, SWATCH, warnings, style);
+    (looks, layout)
+}
+
+/// Lays out a chart, with a legend whose swatches are `swatch` wide.
+pub(crate) fn layout(
+    plan: &Xy,
+    key: Key,
+    swatch: f64,
+    warnings: &[String],
+    style: &Style,
 ) -> Layout {
     let width = f64::from(style.width.max(240));
-    let heading = Title::new(plan.options.title(), width);
-    let (title, entries) = legend(plan, looks, colors);
-    let names = entries.iter().map(|e| e.label.as_str());
-    let legend = Legend::new(heading.height, title.as_deref(), names, SWATCH, width);
+    let heading = Title::new(plan.title, width);
+    let names = key.entries.iter().map(|e| e.label.as_str());
+    let legend = Legend::new(heading.height, key.title.as_deref(), names, swatch, width);
     let domain = x_domain(plan);
     let x_title = x_title(plan, domain);
     let axis_h = XAxis::height(&x_title);
@@ -144,7 +268,7 @@ fn layout(
     let titles: Vec<Option<String>> = plan
         .panels
         .iter()
-        .map(|p| panel_title(plan, p, looks.series.is_empty() && plan.options.legend()))
+        .map(|p| panel_title(plan, p, key.names_measures))
         .collect();
     let n = plan.panels.len().max(1) as f64;
     let titles_h: f64 = titles
@@ -195,12 +319,13 @@ fn layout(
             ((0.0, 1.0), ticks)
         } else {
             // A panel's measures share a kind and a unit, so a range.
-            let (min, max) = plan.y_range(members[0]);
+            let measure = &plan.y[members[0]];
+            let (min, max) = plan.axes.y_range(measure.kind, measure.unit);
             let values = || {
-                plan.lines
+                plan.points
                     .iter()
-                    .filter(|l| members.contains(&l.measure))
-                    .flat_map(|l| l.segments.iter().flatten().chain(&l.dots))
+                    .filter(|(m, _)| members.contains(m))
+                    .flat_map(|(_, run)| *run)
                     .map(|p| p[1])
                     .filter(|&v| min.is_none_or(|lo| v >= lo) && max.is_none_or(|hi| v <= hi))
             };
@@ -268,7 +393,8 @@ fn layout(
     }
 
     let legend_title = legend.title;
-    let legend = entries
+    let legend = key
+        .entries
         .into_iter()
         .zip(legend.entries)
         .map(|(entry, (at, label))| (entry, at, label))
@@ -370,50 +496,6 @@ fn paint(plan: &LinePlan, looks: &Looks, layout: &Layout, colors: &Colors) -> Sc
     })
 }
 
-/// The legend's title and entries: series by color, then measures by dash
-/// if they share panels; or the measures by color, with no series.
-fn legend(plan: &LinePlan, looks: &Looks, colors: &Colors) -> (Option<String>, Vec<Entry>) {
-    let lines = &looks.lines;
-    if plan.lines.len() < 2 || !plan.options.legend() {
-        return (None, Vec::new());
-    }
-    if looks.series.is_empty() {
-        // Panels with one measure each are named by their titles.
-        if plan.panels.iter().all(|p| p.len() == 1) {
-            return (None, Vec::new());
-        }
-        let entries = plan
-            .y
-            .iter()
-            .enumerate()
-            .map(|(m, measure)| Entry {
-                label: measure.column.clone(),
-                color: lines.color(m),
-                dash: None,
-            })
-            .collect();
-        return (None, entries);
-    }
-    let mut entries: Vec<Entry> = looks
-        .series
-        .iter()
-        .enumerate()
-        .map(|(i, name)| Entry {
-            label: (*name).to_owned(),
-            color: lines.color(i),
-            dash: None,
-        })
-        .collect();
-    if looks.dashed {
-        entries.extend(plan.y.iter().enumerate().map(|(m, measure)| Entry {
-            label: measure.column.clone(),
-            color: colors.text,
-            dash: looks.dash_of(m),
-        }));
-    }
-    (Some(plan.by.join(" · ")), entries)
-}
-
 fn swatch(c: &mut Canvas, (x, y): (f64, f64), color: Rgb, dash: Option<(f64, f64)>) {
     let points = [(x, y), (x + SWATCH, y)];
     match dash {
@@ -425,7 +507,7 @@ fn swatch(c: &mut Canvas, (x, y): (f64, f64), color: Rgb, dash: Option<(f64, f64
 /// A panel's title, which names its y axis: `--y-title` on a chart with one
 /// panel, or the measure with its unit, or the measures, unless the legend
 /// names them. A log axis's labels have their own units.
-fn panel_title(plan: &LinePlan, members: &[usize], legend_names: bool) -> Option<String> {
+fn panel_title(plan: &Xy, members: &[usize], legend_names: bool) -> Option<String> {
     let unit = members
         .iter()
         .find_map(|&m| plan.y[m].unit)
@@ -457,17 +539,11 @@ fn panel_title(plan: &LinePlan, members: &[usize], legend_names: bool) -> Option
 /// The x axis's title: `--x-title` or the column's name, with its unit or
 /// zone, or empty to leave the title out. A log axis's labels have their own
 /// units.
-fn x_title(plan: &LinePlan, (low, high): (f64, f64)) -> String {
-    let title = plan.options.x_title(|| match &plan.x {
-        X::Row => "row".to_owned(),
-        X::Number { column } | X::Duration { column, .. } | X::Datetime { column, .. } => {
-            column.clone()
-        }
-    });
-    let Some(title) = title else {
+fn x_title(plan: &Xy, (low, high): (f64, f64)) -> String {
+    let Some(title) = plan.x_title.clone() else {
         return String::new();
     };
-    match &plan.x {
+    match plan.x {
         X::Duration { .. } if plan.axes.x_log => title,
         X::Duration { unit, .. } => format!("{title} ({})", unit.name()),
         X::Datetime { zone, .. } => axes::time_title(&title, zone.as_ref(), low, high),
@@ -477,13 +553,11 @@ fn x_title(plan: &LinePlan, (low, high): (f64, f64)) -> String {
 
 /// The x extent of every point, widened when it's a single value: by a
 /// power of 10 each way on a log scale.
-fn x_domain(plan: &LinePlan) -> (f64, f64) {
+fn x_domain(plan: &Xy) -> (f64, f64) {
     let (low, high) = plan
-        .lines
-        .iter()
-        .flat_map(|l| l.segments.iter().flatten().chain(&l.dots))
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
-            (lo.min(p[0]), hi.max(p[0]))
+        .xs()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+            (lo.min(x), hi.max(x))
         });
     if plan.axes.x_log {
         return if low > high {
@@ -514,7 +588,7 @@ fn x_domain(plan: &LinePlan) -> (f64, f64) {
 
 /// As many x ticks as fit without their labels touching. Numbers wider than
 /// `room` are in scientific notation.
-fn fit_ticks(plan: &LinePlan, x: Scale, room: f64) -> Vec<(f64, String)> {
+fn fit_ticks(plan: &Xy, x: Scale, room: f64) -> Vec<(f64, String)> {
     let (low, high) = x.domain;
     if x.log {
         let units = match plan.x {
@@ -532,17 +606,13 @@ fn fit_ticks(plan: &LinePlan, x: Scale, room: f64) -> Vec<(f64, String)> {
             .fold(0.0, f64::max);
         return axes::fit_ticks(&x, sample, FONT, make);
     }
-    let whole = plan
-        .lines
-        .iter()
-        .flat_map(|line| line.segments.iter().flatten().chain(&line.dots))
-        .all(|p| p[0].fract() == 0.0);
-    let calendar = match &plan.x {
+    let whole = plan.xs().all(|x| x.fract() == 0.0);
+    let calendar = match plan.x {
         X::Datetime { zone, .. } => zone.clone().unwrap_or_default(),
         _ => Zone::utc(),
     };
     let make = |count: usize| -> Vec<(f64, String)> {
-        match &plan.x {
+        match plan.x {
             X::Datetime { format, .. } => axes::time_ticks(low, high, format, count, &calendar),
             _ => {
                 let mut step = axes::nice_step(high - low, count);
@@ -560,7 +630,7 @@ fn fit_ticks(plan: &LinePlan, x: Scale, room: f64) -> Vec<(f64, String)> {
             }
         }
     };
-    let sample = match &plan.x {
+    let sample = match plan.x {
         X::Datetime { format, .. } => font::width(&calendar.label(low as i64, format), FONT),
         _ => font::width(&axes::number_labels(&[high], 1.0, room, FONT)[0], FONT),
     };
@@ -782,8 +852,7 @@ mod tests {
                     height,
                 };
                 let about = format!("at width {width}, {flags:?}\n{data}");
-                let looks = Looks::new(&plan, theme);
-                let layout = layout(&plan, &looks, &[], &style, &theme::colors(theme));
+                let (looks, layout) = place(&plan, &[], &style, &theme::colors(theme));
                 assert!(!layout.axis.ticks.is_empty(), "no x labels: {about}");
                 for panel in &layout.panels {
                     assert!(panel.ticks.len() >= 2, "too few y labels: {about}");
