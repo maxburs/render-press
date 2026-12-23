@@ -34,7 +34,7 @@ pub(super) fn choose(cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Error
     if flags.path.is_some() && (flags.id.is_some() || flags.parent.is_some()) {
         return Err(pick.fail("give --path, or --id and --parent, not both".to_owned()));
     }
-    let (start, end) = spans::pick_times(&mut pick)?;
+    let (start, end) = spans::pick_times(&mut pick, |c| !c.text_quantity() || !is_path(&c.name))?;
     let Some(start) = start else {
         return Err(spans::no_start(&pick, cols));
     };
@@ -96,9 +96,13 @@ fn choose_nesting(pick: &mut Picker<Role>, cols: &[TypedColumn]) -> Result<Nesti
     } else if let Some(pair) = parents().find_map(|parent| Some((id_for(parent)?, parent))) {
         pair
     } else {
-        let path = Rule::of(&[Kind::String, Kind::Nested], "a column")
-            .named(is_path, "a path")
-            .as_written();
+        let path = Rule::of(
+            &[Kind::String, Kind::Nested, Kind::Duration, Kind::Filesize],
+            "a column",
+        )
+        .named(is_path, "a path")
+        .that(|c| matches!(c.kind, Kind::String | Kind::Nested) || !c.fits() || c.text_quantity())
+        .as_written();
         return pick.first(Role::Path, &[path]).map(Nesting::Path).ok_or_else(|| {
             pick.fail(
                 "nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline"

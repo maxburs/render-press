@@ -40,9 +40,27 @@ pub(crate) struct Doubt {
     unit: String,
     /// The type it takes if they're something else: `number`.
     other: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source: Option<String>,
 }
 
 impl Doubt {
+    pub(super) fn value(
+        read_as: &str,
+        source: &str,
+        may_be: &str,
+        unit: &str,
+        other: &str,
+    ) -> Doubt {
+        Doubt {
+            read_as: read_as.to_owned(),
+            may_be: may_be.to_owned(),
+            unit: unit.to_owned(),
+            other: other.to_owned(),
+            source: Some(source.to_owned()),
+        }
+    }
+
     /// `temp_min was read as minutes, from its name, but may be a minimum.`
     /// and on a second line, the flags that settle it.
     pub(crate) fn warning(&self, column: &str) -> String {
@@ -51,10 +69,12 @@ impl Doubt {
             may_be,
             unit,
             other,
+            source,
         } = self;
+        let source = source.as_deref().unwrap_or("from its name");
         let (unit, other) = (spelled(column, unit), spelled(column, other));
         format!(
-            "{column} was read as {read_as}, from its name, but may be {may_be}.\n\
+            "{column} was read as {read_as}, {source}, but may be {may_be}.\n\
              If it's {read_as}, add {unit}; if not, {other}."
         )
     }
@@ -184,6 +204,7 @@ impl Named {
             may_be: may_be.to_owned(),
             unit: self.type_name().to_owned(),
             other: other.to_owned(),
+            source: None,
         });
     }
 

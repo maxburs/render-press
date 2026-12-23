@@ -3,6 +3,7 @@
 //! empty cells and words for missing values. Shared by every chart kind.
 
 mod datetime;
+mod duration;
 mod flag;
 mod misfit;
 mod names;
@@ -17,6 +18,8 @@ use serde_json::Value;
 use super::{Error, Options, Zone};
 use crate::kit::table::{Column, Places, Table};
 use datetime::{datetime_cell, set_datetimes};
+use duration::Duration;
+pub(crate) use duration::parse as duration_text;
 pub(crate) use flag::spelled;
 pub(crate) use misfit::{LeavesOut, left_out};
 use misfit::{Misfits, Missing};
@@ -111,7 +114,7 @@ impl TypedColumn {
 
     /// The column with its cells, as they were read.
     fn with_cells(mut self, cells: Vec<Value>) -> TypedColumn {
-        if self.kind == Kind::String || self.caveats.misfits.is_some() {
+        if self.kind == Kind::String || self.text_quantity() || self.caveats.misfits.is_some() {
             let present = cells.iter().filter(|c| !is_empty(c));
             let distinct: HashSet<Cow<str>> = present
                 .map(|c| c.as_str().map_or_else(|| label(c).into(), Cow::from))
@@ -153,6 +156,13 @@ impl TypedColumn {
         self.distinct == self.present
     }
 
+    pub(crate) fn text_quantity(&self) -> bool {
+        self.converted
+            && self.named.is_none()
+            && self.given.is_none()
+            && matches!(self.kind, Kind::Duration | Kind::Filesize)
+    }
+
     /// No value is below the one before it, passing over empty cells.
     pub(crate) fn is_sorted(&self) -> bool {
         self.values.iter().flatten().is_sorted()
@@ -173,7 +183,7 @@ pub(crate) struct Caveats {
     pub(crate) misfits: Option<Misfits>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) missing: Option<Missing>,
-    /// The name gave the unit, but may not end in one.
+    /// The values or name could mean something other than their inferred kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) doubt: Option<Doubt>,
     /// Nushell typed the column as durations, sizes or datetimes beside
@@ -375,13 +385,26 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
         }
         None => {
             typed.kind = infer(&cells, options);
-            read(&mut typed, &cells, |_| true, &options.zone);
+            if typed.kind == Kind::Duration {
+                let values: Vec<_> = cells.iter().map(Duration::cell).collect();
+                typed.caveats.doubt = Duration::doubt(&values);
+                typed.values = values
+                    .into_iter()
+                    .map(|v| v.map(|d| d.nanos as f64))
+                    .collect();
+            } else {
+                read(&mut typed, &cells, |_| true, &options.zone);
+            }
             let text = |(c, v): (&Value, &Option<f64>)| c.is_string() && v.is_some();
             typed.converted = cells.iter().zip(&typed.values).any(text);
         }
     }
     if typed.kind == Kind::Number
         && options.detect_types
+        && !cells.iter().any(|c| {
+            c.as_str()
+                .is_some_and(|s| duration_text(trimmed(s)).is_some())
+        })
         && let Some(named) = unit
     {
         named.read(&mut typed, &cells, &options.zone);
@@ -450,7 +473,7 @@ fn infer(cells: &[Value], options: &Options) -> Kind {
     let detect = options.detect_types;
     let ignored = if detect { is_gap } else { is_empty };
     let (mut values, mut texts) = (0, 0);
-    let (mut datetimes, mut numbers, mut bools) = (0, 0, 0);
+    let (mut datetimes, mut numbers, mut durations, mut bools) = (0, 0, 0, 0);
     for cell in cells.iter().filter(|c| !ignored(c)) {
         values += 1;
         let is_text = cell.is_string();
@@ -460,6 +483,7 @@ fn infer(cells: &[Value], options: &Options) -> Kind {
         }
         datetimes += usize::from(datetime_cell(cell).is_some());
         numbers += usize::from(number_cell(cell).is_some());
+        durations += usize::from(detect && Duration::cell(cell).is_some());
         bools += usize::from(bool_cell(cell).is_some());
     }
     let enough = if detect {
@@ -467,13 +491,24 @@ fn infer(cells: &[Value], options: &Options) -> Kind {
     } else {
         values.max(1)
     };
-    match () {
-        () if datetimes >= enough => Kind::Datetime,
-        () if numbers >= enough => Kind::Number,
-        () if bools >= enough => Kind::Bool,
-        () if texts == values => Kind::String,
-        () => Kind::Mixed,
-    }
+    [
+        (Kind::Datetime, datetimes),
+        (Kind::Number, numbers),
+        (Kind::Duration, durations),
+        (Kind::Bool, bools),
+    ]
+    .into_iter()
+    .rev()
+    .max_by_key(|&(_, count)| count)
+    .filter(|&(_, count)| count >= enough)
+    .map_or(
+        if texts == values {
+            Kind::String
+        } else {
+            Kind::Mixed
+        },
+        |(kind, _)| kind,
+    )
 }
 
 fn bool_cell(cell: &Value) -> Option<f64> {

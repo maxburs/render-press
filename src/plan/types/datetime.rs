@@ -89,7 +89,7 @@ fn time_of_day(s: &str, today: Date) -> Option<Parsed> {
         _ => (s, None),
     };
     let (hour, rest) = time.split_once(':')?;
-    if !matches!(hour.len(), 1 | 2) || !hour.bytes().all(|b| b.is_ascii_digit()) {
+    if hour.is_empty() || !hour.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     let mut hour: u32 = hour.parse().ok()?;

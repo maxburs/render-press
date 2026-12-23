@@ -38,6 +38,19 @@ pub(crate) fn parse_number(s: &str) -> Option<f64> {
 /// The number `s` starts with, as long as it can be, and the text after it:
 /// `21.5` and ` °C`.
 fn split_number(s: &str) -> Option<(&str, &str)> {
+    let (mantissa, rest) = decimal_prefix(s)?;
+    let b = rest.as_bytes();
+    if matches!(b.first(), Some(b'e' | b'E')) {
+        let start = 1 + usize::from(matches!(b.get(1), Some(b'-' | b'+')));
+        let digits = b[start..].iter().take_while(|b| b.is_ascii_digit()).count();
+        if digits > 0 {
+            return Some(s.split_at(mantissa.len() + start + digits));
+        }
+    }
+    Some((mantissa, rest))
+}
+
+pub(super) fn decimal_prefix(s: &str) -> Option<(&str, &str)> {
     let b = s.as_bytes();
     let mut i = usize::from(matches!(b.first(), Some(b'-' | b'+')));
     let digits = |i: &mut usize| {
@@ -56,16 +69,53 @@ fn split_number(s: &str) -> Option<(&str, &str)> {
     if whole == 0 && fraction == 0 {
         return None;
     }
-    if matches!(b.get(i), Some(b'e' | b'E')) {
-        let mut end = i + 1;
-        if matches!(b.get(end), Some(b'-' | b'+')) {
-            end += 1;
-        }
-        if digits(&mut end) > 0 {
-            i = end;
-        }
-    }
     Some(s.split_at(i))
+}
+
+/// Adds magnitudes in a base unit before rounding, without going through a float.
+#[derive(Default)]
+pub(super) struct WholeUnits {
+    whole: u64,
+    fraction: Vec<u8>,
+}
+
+impl WholeUnits {
+    pub(super) fn add(&mut self, number: Decimal) -> Option<()> {
+        let mut place = number.exponent;
+        let mut whole = 0u64;
+        for digit in number.digits.into_iter().rev() {
+            if digit != 0 {
+                if place < 0 {
+                    let i = usize::try_from(-1 - place).ok()?;
+                    if self.fraction.len() <= i {
+                        self.fraction.resize(i + 1, 0);
+                    }
+                    self.fraction[i] = self.fraction[i].checked_add(digit)?;
+                } else {
+                    whole = whole
+                        .checked_add(10u64.checked_pow(place as u32)?.checked_mul(digit.into())?)?;
+                }
+            }
+            place = place.checked_add(1)?;
+        }
+        self.whole = self.whole.checked_add(whole)?;
+        Some(())
+    }
+
+    pub(super) fn rounded(self, negative: bool) -> Option<i64> {
+        let mut carry = 0;
+        let mut tenths = 0;
+        for digit in self.fraction.into_iter().rev() {
+            let sum = digit + carry;
+            carry = sum / 10;
+            tenths = sum % 10;
+        }
+        let magnitude = self
+            .whole
+            .checked_add(u64::from(carry + u8::from(tenths >= 5)))?;
+        let signed = i128::from(magnitude);
+        i64::try_from(if negative { -signed } else { signed }).ok()
+    }
 }
 
 /// A valid number as its digits, most significant first, times 10 to the
@@ -132,6 +182,15 @@ struct Written<'a> {
 /// dropping the text would change its value.
 fn written(s: &str) -> Option<Written<'_>> {
     let (number, after) = split_number(s.trim())?;
+    if matches!(after.as_bytes(), [b'e' | b'E', b'+' | b'-', ..])
+        || (matches!(number.trim_start_matches(['+', '-']), "0")
+            && matches!(
+                after.as_bytes(),
+                [b'x' | b'X' | b'o' | b'O' | b'b' | b'B', _, ..]
+            ))
+    {
+        return None;
+    }
     let text = after.trim_start();
     let first = text.chars().find(|c| c.is_alphanumeric());
     if first.is_some_and(char::is_numeric) {
