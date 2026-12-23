@@ -31,7 +31,7 @@ export def "render linechart" [
   --theme: string       # dark or light (default: the terminal's colors inline, light in files)
   --height: int         # height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG (default: what the chart needs, up to the terminal's height inline)
   --type: oneof<string, list<string>>  # how to read a column, such as took=ms or [took=ms day=datetime]
-  --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
+  --no-detect-types     # keep text columns as text, and ignore units in columns' names
   --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
 ]: any -> any {
   let flags = [] | append (flag x $x) | append (flag y $y) | append (flag by $by) | append (options $title $x_title $legend $type) | append (flag y-title $y_title) | append (values y-min $y_min) | append (values y-max $y_max) | append (if $y_log { ['--y-log'] } else { [] }) | append (if $x_log { ['--x-log'] } else { [] })
@@ -56,7 +56,7 @@ export def "render timeline" [
   --theme: string       # dark or light (default: the terminal's colors inline, light in files)
   --height: int         # height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG (default: what the chart needs, up to the terminal's height inline)
   --type: oneof<string, list<string>>  # how to read a column, such as took=ms or [took=ms day=datetime]
-  --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
+  --no-detect-types     # keep text columns as text, and ignore units in columns' names
   --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
 ]: any -> any {
   let flags = [] | append (flag start $start) | append (flag end $end) | append (flag duration $duration) | append (flag by $by) | append (flag color $color) | append (options $title $x_title $legend $type)
@@ -85,7 +85,7 @@ export def "render flamechart" [
   --theme: string       # dark or light (default: the terminal's colors inline, light in files)
   --height: int         # height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG (default: what the chart needs, up to the terminal's height inline)
   --type: oneof<string, list<string>>  # how to read a column, such as took=ms or [took=ms day=datetime]
-  --no-detect-types     # keep text columns as text, instead of reading numbers and dates in them
+  --no-detect-types     # keep text columns as text, and ignore units in columns' names
   --verbose             # also print info on stderr, such as the columns ignored; warnings are always printed
 ]: any -> any {
   let flags = [] | append (flag start $start) | append (flag end $end) | append (flag duration $duration) | append (flag name $name) | append (flag color $color) | append (flag id $id) | append (flag parent $parent) | append (flag path $path) | append (options $title $x_title $legend $type)
@@ -165,9 +165,8 @@ def chart [name: string, flags: list<string>, o: record]: any -> any {
   if $o.explain and $o.out != null {
     error make --unspanned {msg: $"render ($name): --explain can't be used with --out"}
   }
-  let table = $in | as-table $name
-  let flags = $flags | append (if $o.detect and not $table.typed { [] } else { ['--no-detect-types'] })
-  let json = $table.rows | typed-json
+  let json = $in | as-rows $name | typed-json
+  let flags = $flags | append (if $o.detect { [] } else { ['--no-detect-types'] })
   if $o.explain { return (call-render $name ($flags | append '--explain') $json | from json) }
   if $o.out != null {
     let verbose = if $o.verbose { ['--verbose'] } else { [] }
@@ -193,18 +192,15 @@ def call-render [name: string, flags: list<string>, input: string]: nothing -> s
   $result.stdout
 }
 
-# A table as rows, and whether its types are already known.
-def as-table [name: string]: any -> any {
+# The rows of a table, a dataframe or a list of numbers.
+def as-rows [name: string]: any -> any {
   let input = $in
   let type = $input | describe
-  # Dataframes are typed already, so their columns aren't converted.
-  if $type =~ 'lazyframe' { return {rows: ($input | polars collect | polars into-nu), typed: true} }
-  if $type =~ 'dataframe' { return {rows: ($input | polars into-nu), typed: true} }
-  if $type =~ '^(table|list)' and ($input | is-empty) { return {rows: [], typed: false} }
-  if $type =~ '^(table|list)' and (($input | first | describe) starts-with record) {
-    return {rows: $input, typed: false}
-  }
-  if $type =~ '^list<(int|float|number|duration|filesize)>' { return {rows: ($input | wrap value), typed: false} }
+  if $type =~ 'lazyframe' { return ($input | polars collect | polars into-nu) }
+  if $type =~ 'dataframe' { return ($input | polars into-nu) }
+  if $type =~ '^(table|list)' and ($input | is-empty) { return [] }
+  if $type =~ '^(table|list)' and (($input | first | describe) starts-with record) { return $input }
+  if $type =~ '^list<(int|float|number|duration|filesize)>' { return ($input | wrap value) }
   error make --unspanned {msg: $"render ($name): expected a table or a list of numbers, got ($type)"}
 }
 

@@ -159,7 +159,7 @@ Options:
           How to read a column, as in --type took=ms,day=datetime; `render --help` lists the types
 
       --no-detect-types
-          Keep text columns as text, instead of reading numbers and dates in them
+          Keep text columns as text, and ignore units in columns' names
 
       --verbose
           Also print info on stderr, such as the columns ignored; warnings are always printed
@@ -234,7 +234,7 @@ Options:
       --theme <THEME>       dark or light [default: the terminal's colors inline, light for --out]
       --height <ROWS>       Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
       --type <COLUMN=TYPE>  How to read a column, as in --type took=ms,day=datetime; `render --help` lists the types
-      --no-detect-types     Keep text columns as text, instead of reading numbers and dates in them
+      --no-detect-types     Keep text columns as text, and ignore units in columns' names
       --verbose             Also print info on stderr, such as the columns ignored; warnings are always printed
   -h, --help                Print help (see more with '--help')
 --- stderr
@@ -291,7 +291,7 @@ Options:
           How to read a column, as in --type took=ms,day=datetime; `render --help` lists the types
 
       --no-detect-types
-          Keep text columns as text, instead of reading numbers and dates in them
+          Keep text columns as text, and ignore units in columns' names
 
       --verbose
           Also print info on stderr, such as the columns ignored; warnings are always printed
@@ -348,7 +348,7 @@ Options:
       --theme <THEME>        dark or light [default: the terminal's colors inline, light for --out]
       --height <ROWS>        Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
       --type <COLUMN=TYPE>   How to read a column, as in --type took=ms,day=datetime; `render --help` lists the types
-      --no-detect-types      Keep text columns as text, instead of reading numbers and dates in them
+      --no-detect-types      Keep text columns as text, and ignore units in columns' names
       --verbose              Also print info on stderr, such as the columns ignored; warnings are always printed
   -h, --help                 Print help (see more with '--help')
 --- stderr
@@ -414,7 +414,7 @@ Options:
           How to read a column, as in --type took=ms,day=datetime; `render --help` lists the types
 
       --no-detect-types
-          Keep text columns as text, instead of reading numbers and dates in them
+          Keep text columns as text, and ignore units in columns' names
 
       --verbose
           Also print info on stderr, such as the columns ignored; warnings are always printed
@@ -469,7 +469,7 @@ Options:
       --theme <THEME>        dark or light [default: the terminal's colors inline, light for --out]
       --height <ROWS>        Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
       --type <COLUMN=TYPE>   How to read a column, as in --type took=ms,day=datetime; `render --help` lists the types
-      --no-detect-types      Keep text columns as text, instead of reading numbers and dates in them
+      --no-detect-types      Keep text columns as text, and ignore units in columns' names
       --verbose              Also print info on stderr, such as the columns ignored; warnings are always printed
   -h, --help                 Print help (see more with '--help')
 --- stderr
@@ -539,8 +539,10 @@ drawing, read its chart's summary field, or pass --explain to the render
 command it calls.
 
 `polars into-df` turns durations into nanoseconds and file sizes into bytes, as
-plain integers, so render can't tell what they are. Give their types, as in
---type [took=ns size=B].
+plain integers, so render can't tell what they are, and would read those in a
+column named took_ms as milliseconds. Give their types, as in
+--type [took=ns size=B], or cast durations back first, as in
+`polars cast duration<ns> took`.
 
 Without the module, render in Nushell runs this program instead, and Nushell
 pipes tables to it drawn as text, which it can't read.

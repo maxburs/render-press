@@ -79,22 +79,22 @@ def tests [] {
       let plan = [3 1 4 1 5] | render linechart --explain
       assert (($plan | describe) starts-with record)
     }
-    "a dataframe plans as the Nushell values it holds, its text kept as text": {||
+    "a dataframe plans as the Nushell values it holds": {||
       # polars into-df stores durations as integers, so they're cast.
       let script = $"
         use '($REPO)/render/mod.nu' *
         let df = [
-          [n small ratio stage ok at took size day code];
-          [1 5 1.5 build true 2026-01-02T10:00:00Z 2sec 1MB '2026-01-02' '12']
-          [2 6 2.5 test false 2026-01-02T11:00:00Z 3sec 2MB '2026-01-03' '13']
-          [3 null null null null null null null null null]
+          [n small ratio stage ok at took size day code wait_ms];
+          [1 5 1.5 build true 2026-01-02T10:00:00Z 2sec 1MB '2026-01-02' '12' 5]
+          [2 6 2.5 test false 2026-01-02T11:00:00Z 3sec 2MB '2026-01-03' '13' 6]
+          [3 null null null null null null null null null null]
         ] | polars into-df | polars cast i8 small | polars cast f32 ratio | polars cast duration<ns> took
         | polars with-column \(polars col at | polars cast date | polars as date\) | polars collect
         let values = $df | polars into-nu
         {
           dataframe: \($df | render linechart --x n --y ratio --explain\)
           lazy: \($df | polars into-lazy | render linechart --x n --y ratio --explain\)
-          values: \($values | render linechart --x n --y ratio --no-detect-types --explain\)
+          values: \($values | render linechart --x n --y ratio --explain\)
         } | to nuon"
       let polars = which nu_plugin_polars | get path.0
       let result = ^$nu.current-exe -n --plugins $"[($polars)]" -c $script | complete
@@ -104,7 +104,8 @@ def tests [] {
       assert equal $plans.lazy $plans.values
       assert equal $plans.dataframe.types ([
         'n: number' 'small: number' 'ratio: number' 'stage: string' 'ok: bool' 'at: datetime'
-        'took: duration' 'size: number' 'day: string' 'code: string' 'date: datetime'
+        'took: duration' 'size: number' 'day: datetime' 'code: number'
+        'wait_ms: duration (ms, from its name)' 'date: datetime'
       ] | str join ', ')
     }
     "a timeline reads Home Assistant history as state changes": {||

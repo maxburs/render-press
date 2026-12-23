@@ -92,8 +92,10 @@ drawing, read its chart's summary field, or pass --explain to the render
 command it calls.
 
 `polars into-df` turns durations into nanoseconds and file sizes into bytes, as
-plain integers, so render can't tell what they are. Give their types, as in
---type [took=ns size=B].
+plain integers, so render can't tell what they are, and would read those in a
+column named took_ms as milliseconds. Give their types, as in
+--type [took=ns size=B], or cast durations back first, as in
+`polars cast duration<ns> took`.
 
 Without the module, render in Nushell runs this program instead, and Nushell
 pipes tables to it drawn as text, which it can't read.";

@@ -28,8 +28,8 @@ pub(crate) use types::Kind;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Options {
-    /// Convert text columns whose every non-empty value reads as a number or
-    /// a date. `--no-detect-types` turns this off.
+    /// Read numbers, bools and dates in text, and units and Unix times in
+    /// the names of columns of numbers. `--no-detect-types` turns this off.
     pub detect_types: bool,
     /// Columns' types as `--type` gives them, such as `took=ms`, each of
     /// which may hold several with commas between them.

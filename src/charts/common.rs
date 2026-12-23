@@ -99,7 +99,7 @@ pub struct Common {
     /// How to read a column, as in --type took=ms,day=datetime; `render --help` lists the types
     #[arg(long = "type", value_name = "COLUMN=TYPE")]
     pub types: Vec<String>,
-    /// Keep text columns as text, instead of reading numbers and dates in them
+    /// Keep text columns as text, and ignore units in columns' names
     #[arg(long)]
     pub no_detect_types: bool,
     /// Also print info on stderr, such as the columns ignored; warnings are always printed
