@@ -13,7 +13,7 @@ row, and its name from the other rows' "Waits for".
 
 | Pull request | Track | Waits for | RFC |
 |---|---|---|---|
-| **Bar and column charts,** with series side by side | Charts | | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 1 of 3 |
+| **Bar and column charts,** with series side by side ([#10](https://github.com/maxburs/render-press/pull/10)) | Charts | | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 1 of 3 |
 | **Main formats:** text such as `1.5s`, `12 MB`, `45%` and `1,234` | Types | | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 3 of 5 |
 | **Stacked bars,** with `--kind` | Charts | Bar and column charts, main formats | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 2 of 3 |
 | **Offsets and ticks:** starts and ends given as time since the run began, such as `start_ms`, in timelines and flame charts, and ticks below a second | Types | Main formats | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 4 of 5 |
