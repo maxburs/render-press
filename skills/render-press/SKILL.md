@@ -86,9 +86,6 @@ differ by chart, with examples.
   `--type bbox_h=number`.
 - Bare size suffixes such as `1.5G` are decimal; GNU `du -h` uses binary units.
   Use bytes from `du -b` or `df -B1`, or typed sizes from Nushell's `ls` or `du`.
-- `--type` reads durations and sizes with one unit, such as `90s` or `4 MB`,
-  but not `1m30s`, `5m` or the `4G` that `du -h` prints. Convert those
-  first, to `90s`, `5min` and `4GiB`.
 - If a value doesn't fit its column, such as `error` among numbers, `render`
   doesn't pick the column, and using it for numbers or times, as in
   `--y load`, is an error. Give the column's type, as in `--type load=number`,

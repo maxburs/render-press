@@ -950,7 +950,7 @@ rely on these rules:
   that matches no panel, saying how they were read, when it doesn't.
 - **Text that stays text,** in the same table, in columns of their own:
   `1,2,3`, `05:23`, `1h, 30m`, `5m ago`, `+1s`, `1s -5s`, `1min -59sec`,
-  `1.2kB / 648B`, `45%` beside `0.5`, `5mi`, a column of only
+  `1.2kB / 648B`, `45%` beside `0.5`, `5mi`, `720p`, a column of only
   `unavailable`, and RFC 2822 dates and `01/02/2026`, until a later RFC
   reads them. The [less common formats](#less-common-formats) are rows
   here too, as they're read today, until each one's commit changes its row.
@@ -1591,7 +1591,15 @@ The body doesn't say these:
   still reads `45g` as 45, not 45 billion. If `--type number` can't read every
   suffix in a column, the warning offers `--type string`
   to keep the labels instead.
-- **Repeated text intervals can still split lines.** A column of values
-  like `5s` and `1m` can label lines if it's named like an interval or
-  tells apart rows with the same x. If it's the only measure, it stays a
-  measure. Timeline states and flame-chart paths still use the text as written.
+- **A lowercase `p` alone isn't petabytes,** unless a flag says so. `render`
+  reads `720p` and `1080p` as text, since they're far likelier resolutions,
+  which changes the rule above that bare suffixes are read in any case.
+  `1.5P` is still 1.5 PB, and `--type size=filesize` and `--y-max 5p` still
+  read `p` as petabytes.
+- **Repeated quantities written as text can still split lines.** After text
+  columns have split the lines, a column of durations, sizes or percents
+  read from text, such as `5s` and `1m`, `4G` and `5G`, or `50%` and
+  `99%`, labels lines if it tells apart rows that still share an x. One named
+  like an interval labels lines unless text has already told those rows
+  apart. Either way, the first such column in the table is used. If it's the only measure, it stays a measure. Timeline states and
+  flame-chart paths still use the text as written.
