@@ -22,6 +22,8 @@ pub(crate) enum Unit {
     Minutes,
     #[serde(rename = "h")]
     Hours,
+    #[serde(rename = "day")]
+    Days,
     #[serde(rename = "B")]
     Bytes,
     #[serde(rename = "kB")]
@@ -45,6 +47,7 @@ impl Unit {
             Unit::Seconds => "s",
             Unit::Minutes => "min",
             Unit::Hours => "h",
+            Unit::Days => "day",
             Unit::Bytes => "B",
             Unit::Kilobytes => "kB",
             Unit::Megabytes => "MB",
@@ -63,6 +66,7 @@ impl Unit {
             Unit::Seconds => 1e9,
             Unit::Minutes => 60e9,
             Unit::Hours => 3600e9,
+            Unit::Days => 86_400e9,
             Unit::Bytes => 1.0,
             Unit::Kilobytes => 1e3,
             Unit::Megabytes => 1e6,
@@ -72,17 +76,19 @@ impl Unit {
         }
     }
 
-    /// The unit for durations whose largest is `nanos`: ms under a second,
-    /// s under 2 minutes, min under 2 hours, and h beyond.
+    /// The unit for durations whose largest is `nanos`: the largest one it
+    /// reaches, except that seconds go up to 2 minutes, minutes to 2 hours
+    /// and hours to 2 days. All zeros are in ms.
     pub(crate) fn for_duration(nanos: f64) -> Unit {
-        if nanos < 1e9 {
-            Unit::Milliseconds
-        } else if nanos < 120e9 {
-            Unit::Seconds
-        } else if nanos < 7200e9 {
-            Unit::Minutes
-        } else {
-            Unit::Hours
+        match nanos {
+            0.0 => Unit::Milliseconds,
+            ..1e3 => Unit::Nanoseconds,
+            ..1e6 => Unit::Microseconds,
+            ..1e9 => Unit::Milliseconds,
+            ..120e9 => Unit::Seconds,
+            ..7200e9 => Unit::Minutes,
+            ..172_800e9 => Unit::Hours,
+            _ => Unit::Days,
         }
     }
 
@@ -102,7 +108,8 @@ impl Unit {
     }
 
     /// The units values of a kind are written in, largest first.
-    pub(crate) const DURATIONS: [Unit; 6] = [
+    pub(crate) const DURATIONS: [Unit; 7] = [
+        Unit::Days,
         Unit::Hours,
         Unit::Minutes,
         Unit::Seconds,
@@ -139,54 +146,61 @@ pub enum Quantity {
     Filesize(f64),
 }
 
-/// Duration units, as Nushell writes them, and `s` and `h`: nanoseconds in
-/// one, as a power of 10 times a whole number.
-const DURATIONS: [(&str, i32, u64); 12] = [
-    ("ns", 0, 1),
-    ("us", 3, 1),
-    ("µs", 3, 1),
-    ("μs", 3, 1),
-    ("ms", 6, 1),
-    ("sec", 9, 1),
-    ("s", 9, 1),
-    ("min", 9, 60),
-    ("hr", 9, 3600),
-    ("h", 9, 3600),
-    ("day", 9, 86_400),
-    ("wk", 9, 604_800),
-];
-
-/// File size units in lowercase, since Nushell takes any case: bytes in
-/// one, as a power of 10 times a whole number.
-const FILESIZES: [(&str, i32, u64); 13] = [
-    ("b", 0, 1),
-    ("kb", 3, 1),
-    ("mb", 6, 1),
-    ("gb", 9, 1),
-    ("tb", 12, 1),
-    ("pb", 15, 1),
-    ("eb", 18, 1),
-    ("kib", 0, 1 << 10),
-    ("mib", 0, 1 << 20),
-    ("gib", 0, 1 << 30),
-    ("tib", 0, 1 << 40),
-    ("pib", 0, 1 << 50),
-    ("eib", 0, 1 << 60),
-];
-
-/// A unit bare numbers can be in: its kind, and the nanoseconds or bytes in
-/// one, as a power of 10 times a whole number.
+/// A unit numbers can be in: its kind, its name as `--type` and `--y-max`
+/// take it, and the nanoseconds or bytes in one, as a power of 10 times a
+/// whole number.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Scale {
     pub(crate) kind: Kind,
+    pub(crate) name: &'static str,
     times: (i32, u64),
 }
 
-impl Scale {
-    pub(crate) const BYTES: Scale = Scale {
+const fn duration(name: &'static str, power: i32, times: u64) -> Scale {
+    Scale {
+        kind: Kind::Duration,
+        name,
+        times: (power, times),
+    }
+}
+
+const fn filesize(name: &'static str, power: i32, times: u64) -> Scale {
+    Scale {
         kind: Kind::Filesize,
-        times: (0, 1),
-    };
+        name,
+        times: (power, times),
+    }
+}
+
+const DURATIONS: [Scale; 8] = [
+    duration("ns", 0, 1),
+    duration("us", 3, 1),
+    duration("ms", 6, 1),
+    duration("s", 9, 1),
+    duration("min", 9, 60),
+    duration("h", 9, 3600),
+    duration("day", 9, 86_400),
+    duration("wk", 9, 604_800),
+];
+
+const FILESIZES: [Scale; 13] = [
+    Scale::BYTES,
+    filesize("kB", 3, 1),
+    filesize("MB", 6, 1),
+    filesize("GB", 9, 1),
+    filesize("TB", 12, 1),
+    filesize("PB", 15, 1),
+    filesize("EB", 18, 1),
+    filesize("KiB", 0, 1 << 10),
+    filesize("MiB", 0, 1 << 20),
+    filesize("GiB", 0, 1 << 30),
+    filesize("TiB", 0, 1 << 40),
+    filesize("PiB", 0, 1 << 50),
+    filesize("EiB", 0, 1 << 60),
+];
+
+impl Scale {
+    pub(crate) const BYTES: Scale = filesize("B", 0, 1);
 
     /// The unit named `name`, short or long, in any case, as in `ms`,
     /// `Minutes` or `KiB`. `m` and `d` aren't units, as they may be meters
@@ -196,24 +210,47 @@ impl Scale {
         let short = match lower.as_str() {
             "b" if name == "b" => return None,
             "nsec" | "nanos" | "nanosecond" | "nanoseconds" => "ns",
-            "usec" | "micros" | "microsecond" | "microseconds" => "us",
+            "µs" | "μs" | "usec" | "micros" | "microsecond" | "microseconds" => "us",
             "msec" | "millis" | "millisecond" | "milliseconds" => "ms",
-            "secs" | "second" | "seconds" => "s",
+            "sec" | "secs" | "second" | "seconds" => "s",
             "mins" | "minute" | "minutes" => "min",
-            "hrs" | "hour" | "hours" => "h",
+            "hr" | "hrs" | "hour" | "hours" => "h",
             "days" => "day",
             "wks" | "weeks" => "wk",
             "bytes" => "b",
             other => other,
         };
-        let find = |units: &[(&str, i32, u64)], kind| {
-            let &(_, power, times) = units.iter().find(|(u, ..)| *u == short)?;
-            Some(Scale {
-                kind,
-                times: (power, times),
-            })
+        let duration = DURATIONS.into_iter().find(|u| u.name == short);
+        duration.or_else(|| Scale::filesize(short))
+    }
+
+    /// The duration unit written `unit` after a number, as Nushell writes
+    /// them, or `s` or `h`.
+    fn duration(unit: &str) -> Option<Scale> {
+        let short = match unit {
+            "µs" | "μs" => "us",
+            "sec" => "s",
+            "hr" => "h",
+            other => other,
         };
-        find(&DURATIONS, Kind::Duration).or_else(|| find(&FILESIZES, Kind::Filesize))
+        DURATIONS.into_iter().find(|u| u.name == short)
+    }
+
+    /// The file size unit named `unit`, in any case, as Nushell takes them.
+    fn filesize(unit: &str) -> Option<Scale> {
+        let named = |u: &Scale| u.name.eq_ignore_ascii_case(unit);
+        FILESIZES.into_iter().find(named)
+    }
+
+    /// The number written `digits`, a valid number, in nanoseconds or bytes.
+    pub(crate) fn of(self, digits: &str) -> Option<f64> {
+        scaled(digits, self.times)
+    }
+
+    /// Microseconds in one of a duration's unit, as a power of 10 times a
+    /// whole number.
+    pub(crate) fn micros(self) -> (i32, u64) {
+        (self.times.0 - 3, self.times.1)
     }
 }
 
@@ -221,21 +258,8 @@ impl Scale {
 /// and `times`. The digits are multiplied as written and rounded once, so
 /// `0.067` seconds is exactly 67,000,000 nanoseconds.
 pub(crate) fn scaled(digits: &str, (power, times): (i32, u64)) -> Option<f64> {
-    let number = Decimal::new(digits)?;
-    // The digits times `times`, least significant first.
-    let mut product = Vec::new();
-    let mut carry = 0u128;
-    for digit in number.digits.iter().rev() {
-        let v = u128::from(*digit) * u128::from(times) + carry;
-        product.push(b'0' + (v % 10) as u8);
-        carry = v / 10;
-    }
-    while carry > 0 {
-        product.push(b'0' + (carry % 10) as u8);
-        carry /= 10;
-    }
-    product.reverse();
-    let product = String::from_utf8(product).ok()?;
+    let number = Decimal::new(digits)?.times(times);
+    let product: String = number.digits.iter().map(|d| char::from(b'0' + d)).collect();
     let sign = if number.negative { "-" } else { "" };
     let exponent = number.exponent.checked_add(power)?;
     parse_number(&format!("{sign}{product}e{exponent}"))
@@ -262,16 +286,12 @@ impl Quantity {
             );
         };
         // None for an unknown unit, and Some(None) for a value too large.
-        let in_unit = |units: &[(&str, i32, u64)], name: &str| {
-            let &(_, power, times) = units.iter().find(|(u, ..)| *u == name)?;
-            Some(scaled(digits, (power, times)))
-        };
         let found = if unit.is_empty() {
             Some(Some(Quantity::Number(n)))
-        } else if let Some(ns) = in_unit(&DURATIONS, unit) {
-            Some(ns.map(Quantity::Duration))
+        } else if let Some(unit) = Scale::duration(unit) {
+            Some(unit.of(digits).map(Quantity::Duration))
         } else {
-            in_unit(&FILESIZES, &unit.to_lowercase()).map(|bytes| bytes.map(Quantity::Filesize))
+            Scale::filesize(unit).map(|unit| unit.of(digits).map(Quantity::Filesize))
         };
         let mantissa = digits.split(['e', 'E']).next().unwrap_or_default();
         let nonzero = mantissa.bytes().any(|b| matches!(b, b'1'..=b'9'));
@@ -302,7 +322,7 @@ impl Quantity {
                 Some(v)
             }
             (Quantity::Number(v), _) => match unit {
-                Some(unit) => scaled(&text, unit.times),
+                Some(unit) => unit.of(&text),
                 None => (v == 0.0).then_some(0.0),
             },
             _ => None,
@@ -320,6 +340,51 @@ impl Quantity {
 #[cfg(test)]
 mod tests {
     use super::Quantity::{self, Duration, Filesize, Number};
+    use super::{Scale, Unit};
+
+    #[test]
+    fn durations_are_in_the_unit_their_largest_reaches() {
+        for (nanos, unit) in [
+            (0.0, "ms"),
+            (999.0, "ns"),
+            (1e3, "µs"),
+            (999_999.0, "µs"),
+            (1e6, "ms"),
+            (999_999_999.0, "ms"),
+            (1e9, "s"),
+            (119e9, "s"),
+            (120e9, "min"),
+            (7199e9, "min"),
+            (7200e9, "h"),
+            (47.0 * 3600e9, "h"),
+            (48.0 * 3600e9, "day"),
+            (1e18, "day"),
+        ] {
+            assert_eq!(Unit::for_duration(nanos).name(), unit, "{nanos}");
+        }
+    }
+
+    #[test]
+    fn units_have_one_name_however_they_are_spelled() {
+        let name = |s: &str| Scale::named(s).map(|u| u.name);
+        for (spelled, unit) in [
+            ("USEC", "us"),
+            ("µs", "us"),
+            ("μs", "us"),
+            ("Seconds", "s"),
+            ("hr", "h"),
+            ("weeks", "wk"),
+            ("bytes", "B"),
+            ("B", "B"),
+            ("kb", "kB"),
+            ("MIB", "MiB"),
+        ] {
+            assert_eq!(name(spelled), Some(unit), "{spelled}");
+        }
+        for other in ["m", "d", "week", "b", "sec s", ""] {
+            assert_eq!(name(other), None, "{other}");
+        }
+    }
 
     #[test]
     fn quantities_read_numbers_durations_and_file_sizes() {

@@ -24,8 +24,8 @@ enum Reading {
     /// Durations or sizes, with bare numbers in this unit.
     Unit(Scale),
     Datetime,
-    /// Unix times, in units of 10 to this power microseconds.
-    Unix(i32),
+    /// Unix times, in this unit.
+    Unix(Scale),
     Bool,
     String,
 }
@@ -37,10 +37,10 @@ impl Reading {
             "duration" => Reading::Duration,
             "filesize" => Reading::Filesize,
             "datetime" => Reading::Datetime,
-            "unix" => Reading::Unix(6),
-            "unix-ms" => Reading::Unix(3),
-            "unix-us" => Reading::Unix(0),
-            "unix-ns" => Reading::Unix(-3),
+            "unix" => Reading::Unix(Scale::named("s")?),
+            "unix-ms" => Reading::Unix(Scale::named("ms")?),
+            "unix-us" => Reading::Unix(Scale::named("us")?),
+            "unix-ns" => Reading::Unix(Scale::named("ns")?),
             "bool" => Reading::Bool,
             "string" => Reading::String,
             _ => Reading::Unit(Scale::named(name)?),
@@ -287,8 +287,8 @@ impl Given {
                 typed.caveats.today = today;
                 set_datetimes(&mut typed, parsed, &options.zone);
             }
-            Reading::Unix(power) => {
-                let parsed = cells.iter().map(|c| unix_cell(c, power)).collect();
+            Reading::Unix(unit) => {
+                let parsed = cells.iter().map(|c| unix_cell(c, unit)).collect();
                 set_datetimes(&mut typed, parsed, &options.zone);
             }
             Reading::Bool => typed.values = cells.iter().map(read_bool).collect(),

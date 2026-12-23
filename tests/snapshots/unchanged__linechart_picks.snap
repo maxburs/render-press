@@ -1027,7 +1027,7 @@ exit: 0
     },
     "y": [
       {"column":"b","kind":"number","unit":null},
-      {"column":"t","kind":"duration","unit":"ms"}
+      {"column":"t","kind":"duration","unit":"ns"}
     ],
     "by": [],
     "columns": [
@@ -1043,7 +1043,7 @@ exit: 0
     ],
     "lines": [
       {"series":null,"measure":0,"segments":[[[2.0,4.0]]],"dots":[[1.0,1.0],[1.0,2.0]]},
-      {"series":null,"measure":1,"segments":[[[2.0,4e-6]]],"dots":[[1.0,1e-6],[1.0,2e-6]]}
+      {"series":null,"measure":1,"segments":[[[2.0,4.0]]],"dots":[[1.0,1.0],[1.0,2.0]]}
     ],
     "left_out": [],
     "y_left_out": [],
@@ -1069,7 +1069,7 @@ exit: 0
   "y": "b, t",
   "by": "",
   "x_kind": "number",
-  "units": "t: ms",
+  "units": "t: ns",
   "types": "a: number, b: number, t: duration, key_id: string, env: string",
   "converted": "a, b",
   "picked": "a (a sorted number or duration), b (a measure), t (a measure)",
@@ -1122,7 +1122,7 @@ exit: 0
       "column": "b"
     },
     "y": [
-      {"column":"t","kind":"duration","unit":"ms"}
+      {"column":"t","kind":"duration","unit":"ns"}
     ],
     "by": ["a"],
     "columns": [
@@ -1136,9 +1136,9 @@ exit: 0
       [0]
     ],
     "lines": [
-      {"series":"1","measure":0,"segments":[[[1.0,1e-6],[2.0,2e-6]]],"dots":[]},
-      {"series":"(none)","measure":0,"segments":[[[3.0,3e-6]]],"dots":[]},
-      {"series":"2","measure":0,"segments":[[[4.0,4e-6]]],"dots":[]}
+      {"series":"1","measure":0,"segments":[[[1.0,1.0],[2.0,2.0]]],"dots":[]},
+      {"series":"(none)","measure":0,"segments":[[[3.0,3.0]]],"dots":[]},
+      {"series":"2","measure":0,"segments":[[[4.0,4.0]]],"dots":[]}
     ],
     "left_out": [],
     "y_left_out": [],
@@ -1160,7 +1160,7 @@ exit: 0
   "y": "t",
   "by": "a",
   "x_kind": "number",
-  "units": "t: ms",
+  "units": "t: ns",
   "types": "a: number, b: number, t: duration, key_id: string, env: string",
   "converted": "a, b",
   "picked": "b (a sorted number or duration), t (a measure)",

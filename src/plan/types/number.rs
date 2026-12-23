@@ -95,6 +95,28 @@ impl Decimal {
             exponent: exponent.checked_sub(i32::try_from(fraction.len()).ok()?)?,
         })
     }
+
+    /// The number times `times`, exactly.
+    pub(crate) fn times(mut self, times: u64) -> Decimal {
+        if times == 1 {
+            return self;
+        }
+        // Least significant first.
+        let mut product = Vec::new();
+        let mut carry = 0u128;
+        for digit in self.digits.iter().rev() {
+            let v = u128::from(*digit) * u128::from(times) + carry;
+            product.push((v % 10) as u8);
+            carry = v / 10;
+        }
+        while carry > 0 {
+            product.push((carry % 10) as u8);
+            carry /= 10;
+        }
+        product.reverse();
+        self.digits = product;
+        self
+    }
 }
 
 /// A number and any text after it, as `--type` reads them.

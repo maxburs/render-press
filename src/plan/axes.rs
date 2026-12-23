@@ -550,7 +550,7 @@ mod tests {
         );
         assert_eq!(
             ends_in_own_units([Some(1e5), Some(7.2e12)], &[], ns),
-            [Some("0.1 ms".to_owned()), Some("2 h".to_owned())]
+            [Some("100 µs".to_owned()), Some("2 h".to_owned())]
         );
         // Ends in different units still don't read the same, and are checked
         // against the points in nanoseconds.
@@ -558,10 +558,10 @@ mod tests {
             ends_in_own_units([Some(999_990_000.0), Some(1_000_100_000.0)], &[], ns),
             [Some("999.99 ms".to_owned()), Some("1.0001 s".to_owned())]
         );
-        let above = 9_000_000_000_000_001.0;
+        let (below, min) = (150_000_000_000_001.0, 150_000_000_000_002.0);
         assert_eq!(
-            ends_in_own_units([Some(9_000_000_000_000_002.0), None], &[above], ns),
-            [Some("2500.0000000000005 h".to_owned()), None]
+            ends_in_own_units([Some(min), None], &[below, min], ns),
+            [Some("41.666666666667 h".to_owned()), None]
         );
         // Read back as a flag would be: `1.001 s` is 1,001,000,000 ns, which
         // isn't above it.

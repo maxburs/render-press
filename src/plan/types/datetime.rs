@@ -7,6 +7,7 @@ use super::number::{Decimal, parse_number};
 use super::{Today, TypedColumn, trimmed};
 use crate::kit::table::Places;
 use crate::plan::Zone;
+use crate::plan::units::Scale;
 
 /// A datetime as [`parse_datetime`] returns it.
 type Parsed = (i64, bool);
@@ -106,18 +107,18 @@ fn time_of_day(s: &str, today: Date) -> Option<Parsed> {
 /// to 9999.
 const YEARS: std::ops::RangeInclusive<i64> = -62_167_219_200_000_000..=253_402_300_799_999_999;
 
-/// A bare number as a Unix time, in units of 10 to the `power`
-/// microseconds: microseconds since 1970, rounded down. The digits are
-/// moved as written, so an integer too large for a float keeps its
-/// microseconds.
-pub(super) fn unix_cell(cell: &Value, power: i32) -> Option<Parsed> {
+/// A bare number as a Unix time in `unit`: microseconds since 1970, rounded
+/// down. The digits are multiplied as written, so an integer too large for
+/// a float keeps its microseconds.
+pub(super) fn unix_cell(cell: &Value, unit: Scale) -> Option<Parsed> {
     let text = match cell {
         Value::Number(n) => n.to_string(),
         Value::String(s) => s.trim().to_owned(),
         _ => return None,
     };
     parse_number(&text)?;
-    let number = Decimal::new(&text)?;
+    let (power, times) = unit.micros();
+    let number = Decimal::new(&text)?.times(times);
     let first = number.digits.iter().position(|&d| d > 0);
     let digits = &number.digits[first.unwrap_or(number.digits.len())..];
     // The digits before the point, once it's moved.
