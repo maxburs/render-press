@@ -4,10 +4,11 @@ RFCs propose changes and record decisions; research records what we found and
 why. Each lives in a dated folder, listed here newest first. How to add one is
 in [AGENTS.md](../AGENTS.md#where-things-go).
 
-Four documents sit alongside them: the [principles](./principles.md), with
+Five documents sit alongside them: the [principles](./principles.md), with
 positions to check proposals against; the [vision](./vision.md), with the
 example commands v0.1 worked towards, now frozen; the [ideas](./ideas.md),
-with features we might build and the problems we know about; and the
+with features we might build and the problems we know about; the
+[backlog](./backlog.md), with what we've decided to build, in order; and the
 [architecture](./architecture.md), a diagram of how a table becomes a chart.
 
 ## RFCs

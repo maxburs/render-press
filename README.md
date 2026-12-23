@@ -11,20 +11,10 @@ source is organized so each chart has a folder of its own, as an
 [RFC](docs/rfc/2026-12-19-source-layout/README.md) decided. Charts are laid
 out, then drawn as a scene of shapes that our own code writes as SVG, as
 another [RFC](docs/rfc/2026-12-20-scene/README.md) decided, as the base for
-the next charts and chart options. Next are titles, y ranges, log scales and
-a choice of legend, as an
-[RFC](docs/rfc/2026-12-20-chart-options/README.md) decided; the
-[ideas](docs/ideas.md) list other options. Then the code that picks columns
-moves into one module, as another
-[RFC](docs/rfc/2026-12-22-picking-columns/README.md) decided, so that types
-and charts can be built in parallel. After that, `render` will read
-durations, sizes, percents and Unix times from text and column names, as a
-third [RFC](docs/rfc/2026-12-21-data-types/README.md) decided, and draw bar,
-column and pie charts, as a fourth
-[RFC](docs/rfc/2026-12-21-bar-and-pie-charts/README.md) decided, and area,
-stacked area and scatter charts, as a fifth
-[RFC](docs/rfc/2026-12-22-area-and-scatter-charts/README.md) decided. The
-decisions and the research behind them are in [docs/](docs/README.md).
+the next charts and chart options. What's next is in the
+[backlog](docs/backlog.md), in order, and what else might be built is in the
+[ideas](docs/ideas.md). The decisions and the research behind them are in
+[docs/](docs/README.md).
 
 ## Install
 

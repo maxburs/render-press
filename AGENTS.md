@@ -2,10 +2,10 @@
 
 render-press is a `render` command for Nushell and bash that draws charts
 inline in the terminal and picks columns by itself, like Kusto's `render`. Read
-[README.md](README.md) for the current status, then [docs/](docs/README.md) for
-the RFCs (the plan and the decisions made) and the research behind them. The
-newest accepted RFC is the current plan; don't build from a proposed RFC unless
-the user asks you to.
+[README.md](README.md) for the current status, [docs/backlog.md](docs/backlog.md)
+for what's planned next, and [docs/](docs/README.md) for the RFCs (the
+decisions made) and the research behind them. Don't build from a proposed RFC
+unless the user asks you to.
 
 ## Where things go
 
@@ -14,6 +14,7 @@ the user asks you to.
 | `docs/principles.md` | The outcomes we want for users, the design principles that lead to them, and examples from decisions made. Living. |
 | `docs/vision.md` | The example commands v0.1 worked towards. Frozen: don't update it. |
 | `docs/ideas.md` | Features we might build and the problems we know about. None is a commitment. Living. |
+| `docs/backlog.md` | The pull requests we've decided on and haven't merged, in order. Living. |
 | `docs/architecture.md` | A diagram of how a table becomes a chart. Living: update it in the change that adds, removes or moves a box or an arrow, so the change's diff shows the architecture before and after. |
 | `docs/research/YYYY-MM-DD-slug/` | One investigation: `README.md` with the findings, and optionally `prompt.md` (the questions asked), `reports/` (detailed sources) and `spikes/` (prototypes and experiments). |
 | `docs/rfc/YYYY-MM-DD-slug/` | One proposal: `README.md` beginning with a `**Status:**` line. |
@@ -34,6 +35,20 @@ the user asks you to.
   [docs/principles.md](docs/principles.md) before writing an RFC or a pull
   request that changes what `render` does. If your proposal departs from a
   principle, explain why in the RFC or pull request.
+- **Work goes from idea to RFC to backlog to pull request.**
+  - *Idea:* anything we might build goes in [docs/ideas.md](docs/ideas.md).
+  - *RFC:* decides whether and how to build it. Small changes don't need one,
+    nor a row in the backlog if they're built right away, and
+    [Workflow](#workflow) says when they can go straight to main.
+  - *Backlog:* once an RFC is accepted, add its pull requests to
+    [docs/backlog.md](docs/backlog.md) where they fit in the order, and take
+    the idea out of the ideas list. Anything cut from the RFC goes back in the
+    ideas list.
+  - *Pull request:* start one when the user asks, not because it's next. The
+    backlog says how to update its row when it opens and when it merges.
+
+  Edit the backlog on main, not in a feature branch, so that pull requests
+  open at the same time don't conflict over it.
 - **RFCs are where decisions happen.** Write one for an inflection point, such
   as architecture, user-facing behavior or a new dependency, not for routine
   changes. Status is one of proposed, accepted, rejected, or superseded by a
@@ -42,9 +57,9 @@ the user asks you to.
   into the RFC and update its status. Accepted RFCs are the record of what was
   decided.
 - **Keep the indexes current.** Add each new RFC and research folder at the top
-  of its table in [docs/README.md](docs/README.md), newest first, and update the
-  status in [README.md](README.md) when an RFC is decided or the project's
-  status changes.
+  of its table in [docs/README.md](docs/README.md), newest first, and update its
+  status there when it's decided. Update the status in [README.md](README.md)
+  when what `render` can do changes.
 - **Code that's kept goes in `src/`, `render/`, `tools/` or `tests/`**, not
   inside a research folder.
 - **Keep examples and data generic.** This is a personal project: use public,

@@ -1,10 +1,12 @@
 # Ideas
 
 Features we might build and the problems we know about. None of it is a
-plan: some ideas are speculative, and many may never be built. What `render`
-does today is in `render --help` and the [README](../README.md); what v0.1
-set out to build is in its [RFC](./rfc/2026-12-13-first-release/README.md).
-Add ideas freely, and remove them once they're built or no longer wanted.
+plan: some ideas are speculative, and many may never be built. What we've
+decided to build is in the [backlog](./backlog.md). What `render` does today
+is in `render --help` and the [README](../README.md); what v0.1 set out to
+build is in its [RFC](./rfc/2026-12-13-first-release/README.md). Add ideas
+freely, and remove them once they move to the backlog, are built or are no
+longer wanted.
 
 ## Known problems
 
@@ -34,7 +36,7 @@ Add ideas freely, and remove them once they're built or no longer wanted.
   [bar chart RFC](rfc/2026-12-21-bar-and-pie-charts/README.md) keeps the
   table's order and leaves sorting to the query.
 - Icicles or flamegraphs: where time went in total, across many runs.
-- Scatter plots, histograms and heatmaps.
+- Histograms and heatmaps.
 - Bare `render`, which picks the chart type as well as the columns.
 - Several charts in one image. Needs a layout system; Vega-Lite can place
   charts side by side or in a grid, but only for its own renderer.
