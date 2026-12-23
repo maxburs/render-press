@@ -11,6 +11,8 @@
 //! wherever it goes and are drawn with it.
 
 pub(crate) mod axes;
+#[cfg(test)]
+pub(crate) mod categories;
 pub(crate) mod names;
 pub(crate) mod pick;
 pub(crate) mod report;
