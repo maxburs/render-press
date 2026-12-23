@@ -13,7 +13,7 @@ row, and its name from the other rows' "Waits for".
 
 | Pull request | Track | Waits for | RFC |
 |---|---|---|---|
-| **Picking columns** in one module | Both | | [Picking columns](./rfc/2026-12-22-picking-columns/README.md#delivery) |
+| **Picking columns** in one module ([#5](https://github.com/maxburs/render-press/pull/5)) | Both | | [Picking columns](./rfc/2026-12-22-picking-columns/README.md#delivery) |
 | **`--type`:** say how to read a column | Types | Picking columns | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 1 of 5 |
 | **Shared line chart code:** its planning and layout, moved to where area and scatter charts can use them; nothing drawn changes | Charts | Picking columns | [Areas and scatters](./rfc/2026-12-22-area-and-scatter-charts/README.md#delivery), 1 of 4 |
 | **Malformed data and names:** warnings for values that don't fit their column, and units from names such as `took_ms` | Types | `--type`, shared line chart code | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 2 of 5 |
