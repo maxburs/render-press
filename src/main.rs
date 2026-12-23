@@ -24,6 +24,26 @@ itself, so shape the table first, by selecting, renaming or filtering columns,
 and use flags only when it picks wrong. `render <COMMAND> --help` says how each
 chart picks.
 
+If render reads a column wrongly, or as text, say what it holds with --type, as
+in --type took=ms,day=datetime. The types are:
+
+  number              45%, 21.5 °C or 12k. A k, M, G, B or T right after a
+                      number multiplies it, so 512B is 512 billion; other text
+                      after the numbers, such as %, is dropped if most have it
+  duration, filesize  one number and one unit, such as 1.5min or 4 MB, but not
+                      1m30s, 5m or 4G
+  ms, min, MB, ...    the same, with bare numbers in this unit: ns, us, ms, s,
+                      min, h, day or wk; or B, kB, MB, KiB, MiB and so on
+  datetime            ISO 8601, or a time of day such as 10:30, on today's date
+  unix, unix-ms,      time since 1970, in seconds, milliseconds, microseconds
+  unix-us, unix-ns    or nanoseconds
+  bool                true or false, yes or no, on or off, or 1 or 0
+  string              text as written, such as a numeric code that names a line
+
+A value that doesn't fit leaves a gap, except in an x, a start, an end or a
+length, where its row is left out. A warning says where the first one is. If no
+value in the column fits, that's an error.
+
 Times with an offset, such as Z or -07:00, are drawn in the local time zone:
 the one TZ names, else the system's. The axis shows the zone, such as PDT/PST;
 set TZ=UTC for UTC. Times without an offset are drawn as written, unless a
@@ -47,6 +67,7 @@ with no offset read as local time.
 
 Examples:
   render linechart daily-users.csv
+  render linechart --type started=unix,took=ms builds.csv
   render timeline --out runs.png < ci-runs.json
   render flamechart --explain run-steps.json";
 
@@ -69,6 +90,10 @@ their names. A command or script that ends with a chart draws it, as at the
 prompt; in a loop or a list, use `render show`. To test a command without
 drawing, read its chart's summary field, or pass --explain to the render
 command it calls.
+
+`polars into-df` turns durations into nanoseconds and file sizes into bytes, as
+plain integers, so render can't tell what they are. Give their types, as in
+--type [took=ns size=B].
 
 Without the module, render in Nushell runs this program instead, and Nushell
 pipes tables to it drawn as text, which it can't read.";

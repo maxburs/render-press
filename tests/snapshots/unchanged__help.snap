@@ -31,6 +31,26 @@ itself, so shape the table first, by selecting, renaming or filtering columns,
 and use flags only when it picks wrong. `render <COMMAND> --help` says how each
 chart picks.
 
+If render reads a column wrongly, or as text, say what it holds with --type, as
+in --type took=ms,day=datetime. The types are:
+
+  number              45%, 21.5 °C or 12k. A k, M, G, B or T right after a
+                      number multiplies it, so 512B is 512 billion; other text
+                      after the numbers, such as %, is dropped if most have it
+  duration, filesize  one number and one unit, such as 1.5min or 4 MB, but not
+                      1m30s, 5m or 4G
+  ms, min, MB, ...    the same, with bare numbers in this unit: ns, us, ms, s,
+                      min, h, day or wk; or B, kB, MB, KiB, MiB and so on
+  datetime            ISO 8601, or a time of day such as 10:30, on today's date
+  unix, unix-ms,      time since 1970, in seconds, milliseconds, microseconds
+  unix-us, unix-ns    or nanoseconds
+  bool                true or false, yes or no, on or off, or 1 or 0
+  string              text as written, such as a numeric code that names a line
+
+A value that doesn't fit leaves a gap, except in an x, a start, an end or a
+length, where its row is left out. A warning says where the first one is. If no
+value in the column fits, that's an error.
+
 Times with an offset, such as Z or -07:00, are drawn in the local time zone:
 the one TZ names, else the system's. The axis shows the zone, such as PDT/PST;
 set TZ=UTC for UTC. Times without an offset are drawn as written, unless a
@@ -54,6 +74,7 @@ with no offset read as local time.
 
 Examples:
   render linechart daily-users.csv
+  render linechart --type started=unix,took=ms builds.csv
   render timeline --out runs.png < ci-runs.json
   render flamechart --explain run-steps.json
 --- stderr
@@ -135,7 +156,7 @@ Options:
           Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
 
       --type <COLUMN=TYPE>
-          How to read a column: --type took=ms,day=datetime
+          How to read a column, as in --type took=ms,day=datetime; `render --help` lists the types
 
       --no-detect-types
           Keep text columns as text, instead of reading numbers and dates in them
@@ -168,10 +189,10 @@ such as 100 or -5, sets the numbers' panel; a duration, such as 2sec or 500ms,
 the durations'; and a file size, such as 10MB or 2GiB, the file sizes'.
 Repeat them for more than one kind. A bare 0 sets every kind not given a value
 of its own. A number --y-max puts all the numbers in one panel. Lines are cut
-where they leave the range; --verbose counts the points past it. Columns in
-CSV or JSON are numbers, even when named with a unit, such as took_ms, so
-their range is a number in that unit: --y-max 2000, not --y-max 2sec.
-Durations and file sizes come from Nushell.
+where they leave the range; --verbose counts the points past it. A column of
+numbers is plain numbers, even when named with a unit, such as took_ms, so its
+range is a number in that unit: --y-max 2000, not --y-max 2sec. Durations and
+file sizes come from Nushell, or from --type, as in --type took_ms=ms.
 
 --y-log and --x-log draw an axis on a log scale, for values that span powers
 of 10. With --y-log, every panel but a bool's is on one, and the numbers share
@@ -212,7 +233,7 @@ Options:
       --out <OUT>           Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
       --theme <THEME>       dark or light [default: the terminal's colors inline, light for --out]
       --height <ROWS>       Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
-      --type <COLUMN=TYPE>  How to read a column: --type took=ms,day=datetime
+      --type <COLUMN=TYPE>  How to read a column, as in --type took=ms,day=datetime; `render --help` lists the types
       --no-detect-types     Keep text columns as text, instead of reading numbers and dates in them
       --verbose             Also print info on stderr, such as the columns ignored; warnings are always printed
   -h, --help                Print help (see more with '--help')
@@ -267,7 +288,7 @@ Options:
           Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
 
       --type <COLUMN=TYPE>
-          How to read a column: --type took=ms,day=datetime
+          How to read a column, as in --type took=ms,day=datetime; `render --help` lists the types
 
       --no-detect-types
           Keep text columns as text, instead of reading numbers and dates in them
@@ -278,11 +299,12 @@ Options:
   -h, --help
           Print help (see a summary with '-h')
 
-Rows are intervals when they have an end: --end or --duration, a datetime
-named like an end (end, finished_at, completed_at, until), or a duration
-column, such as a number named took_ms. Otherwise they're state changes, as in
-Home Assistant history: each state lasts until its lane's next change, and the
-last one runs to the end of the data.
+Rows are intervals when they have an end or a length: --end, --duration, a
+datetime named like an end (end, finished_at, completed_at, until), or a
+duration column, which can be a number named like took_ms, or one given
+--type took=ms. Otherwise they're state changes, as in Home Assistant history:
+each state lasts until its lane's next change, and the last one runs to the end
+of the data.
 
 How it picks columns, unless flags name them:
   --start  a datetime named like a start (started_at, created_at), or for
@@ -325,7 +347,7 @@ Options:
       --out <OUT>            Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
       --theme <THEME>        dark or light [default: the terminal's colors inline, light for --out]
       --height <ROWS>        Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
-      --type <COLUMN=TYPE>   How to read a column: --type took=ms,day=datetime
+      --type <COLUMN=TYPE>   How to read a column, as in --type took=ms,day=datetime; `render --help` lists the types
       --no-detect-types      Keep text columns as text, instead of reading numbers and dates in them
       --verbose              Also print info on stderr, such as the columns ignored; warnings are always printed
   -h, --help                 Print help (see more with '--help')
@@ -389,7 +411,7 @@ Options:
           Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
 
       --type <COLUMN=TYPE>
-          How to read a column: --type took=ms,day=datetime
+          How to read a column, as in --type took=ms,day=datetime; `render --help` lists the types
 
       --no-detect-types
           Keep text columns as text, instead of reading numbers and dates in them
@@ -446,7 +468,7 @@ Options:
       --out <OUT>            Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
       --theme <THEME>        dark or light [default: the terminal's colors inline, light for --out]
       --height <ROWS>        Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
-      --type <COLUMN=TYPE>   How to read a column: --type took=ms,day=datetime
+      --type <COLUMN=TYPE>   How to read a column, as in --type took=ms,day=datetime; `render --help` lists the types
       --no-detect-types      Keep text columns as text, instead of reading numbers and dates in them
       --verbose              Also print info on stderr, such as the columns ignored; warnings are always printed
   -h, --help                 Print help (see more with '--help')
@@ -515,6 +537,10 @@ their names. A command or script that ends with a chart draws it, as at the
 prompt; in a loop or a list, use `render show`. To test a command without
 drawing, read its chart's summary field, or pass --explain to the render
 command it calls.
+
+`polars into-df` turns durations into nanoseconds and file sizes into bytes, as
+plain integers, so render can't tell what they are. Give their types, as in
+--type [took=ns size=B].
 
 Without the module, render in Nushell runs this program instead, and Nushell
 pipes tables to it drawn as text, which it can't read.

@@ -14,6 +14,8 @@ another [RFC](docs/rfc/2026-12-20-scene/README.md) decided, as the base for
 the next charts and chart options. Every chart takes a title, an x axis title
 and a choice of legend, and line charts a y axis title, a range and log
 scales, as an [RFC](docs/rfc/2026-12-20-chart-options/README.md) decided.
+`--type` says how to read a column, as in `--type took=ms`. It's the first
+step of the [data types RFC](docs/rfc/2026-12-21-data-types/README.md).
 What's next is in the [backlog](docs/backlog.md), in order. What else might be
 built is in the [ideas](docs/ideas.md), and what we know is broken is in the
 [bugs](docs/bugs.md). The decisions and the research behind them are in

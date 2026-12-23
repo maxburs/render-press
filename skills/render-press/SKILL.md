@@ -20,9 +20,11 @@ differ by chart, with examples.
 1. Put the data in CSV, a JSON array of records, or JSON Lines, in a file or
    on stdin, filtered to what the user asked about. A wide table, with a
    column for each series, works as it is; drop columns that aren't series,
-   such as a total. Fix only what `render` can't: flatten nested records,
-   convert Unix times to ISO 8601, turn text such as `150ms` into plain
-   numbers, and count raw events per hour or day for a line chart.
+   such as a total. Fix only what `render` can't: flatten nested records, and
+   count raw events per hour or day for a line chart. Don't convert what
+   `--type` can read, such as Unix times, text like `150ms` or bare
+   milliseconds: say what the columns hold, as in
+   `--type at=unix,ping=duration,took=ms`. `render --help` lists the types.
 2. To give the user a chart, always write a file with `--out`, in a scratch
    folder such as `/tmp` unless the user asks to keep it. You can't see the
    terminal, so don't draw inline. To read stdin, leave out the file name; `-`
@@ -62,17 +64,21 @@ differ by chart, with examples.
 - Only these three charts. For a bar, pie, scatter or histogram chart, use
   another tool if you have one, or say that `render` can't draw it.
 - Times must be ISO 8601 text, such as `2026-01-02T10:00:00Z`, or Nushell
-  datetimes. Numbers aren't read as Unix times.
+  datetimes, unless `--type` says they're Unix times (`at=unix`) or times of
+  day (`at=datetime`, drawn on today's date).
 - Times without an offset are drawn as written, so spans across a daylight
   saving change come out wrong. Keep offsets such as `Z` or `-07:00`: `render`
   draws those in the local time zone, the one `TZ` names or else the system's,
   so `TZ=UTC` gives UTC.
-- Text such as `150ms` or `4 MB` isn't read as a duration or a size. Use plain
-  numbers and put the unit in the column name, such as `took_ms`. Its range
-  is then a number in that unit: `--y-max 2000`, not `--y-max 2sec`.
-- One word, such as `unavailable`, in a column of numbers or times keeps the
-  whole column as text (`render` warns when a few words do this). Drop those
-  rows or empty those values first.
+- A line chart draws a number column such as `took_ms` as plain numbers
+  (`--y-max 2000`). With `--type took_ms=ms`, they're durations
+  (`--y-max 2sec`).
+- `--type` reads durations and sizes with one unit, such as `90s` or `4 MB`,
+  but not `1m30s`, `5m` or the `4G` that `du -h` prints. Convert those
+  first, to `90s`, `5min` and `4GiB`.
+- One word, such as `unavailable`, in a column of numbers or times makes the
+  whole column text (`render` warns if only a few values do this). Give the
+  column's type, as in `--type load=number`, to leave out just those values.
 - It draws at most 10 lines, 24 rows of timeline lanes and 64 rows of flame
   chart, and warns about what it left out. Filter or aggregate to show the
   rest.

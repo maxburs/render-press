@@ -11,11 +11,12 @@ use crate::plan::Error;
 use crate::plan::types::TypedTable;
 
 const HELP: &str = "\
-Rows are intervals when they have an end: --end or --duration, a datetime
-named like an end (end, finished_at, completed_at, until), or a duration
-column, such as a number named took_ms. Otherwise they're state changes, as in
-Home Assistant history: each state lasts until its lane's next change, and the
-last one runs to the end of the data.
+Rows are intervals when they have an end or a length: --end, --duration, a
+datetime named like an end (end, finished_at, completed_at, until), or a
+duration column, which can be a number named like took_ms, or one given
+--type took=ms. Otherwise they're state changes, as in Home Assistant history:
+each state lasts until its lane's next change, and the last one runs to the end
+of the data.
 
 How it picks columns, unless flags name them:
   --start  a datetime named like a start (started_at, created_at), or for

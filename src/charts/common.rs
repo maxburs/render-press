@@ -96,7 +96,7 @@ pub struct Common {
     /// Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
     #[arg(long, value_name = "ROWS", value_parser = clap::value_parser!(u16).range(1..))]
     pub height: Option<u16>,
-    /// How to read a column: --type took=ms,day=datetime
+    /// How to read a column, as in --type took=ms,day=datetime; `render --help` lists the types
     #[arg(long = "type", value_name = "COLUMN=TYPE")]
     pub types: Vec<String>,
     /// Keep text columns as text, instead of reading numbers and dates in them
