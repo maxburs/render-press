@@ -29,12 +29,14 @@ first, by selecting, renaming or filtering columns, and use flags only when it
 picks wrong. `render <COMMAND> --help` says how each chart picks.
 
 Empty cells, and words for a missing value, such as unavailable or N/A, are
-gaps. A text column is read as numbers, bools, ISO 8601 dates or durations
-when more than half of its non-gap values fit. Percents such as 45% use their
-own axis; set its range with --y-max 100%. Durations include 1.5s, 1h 2m,
-PT5M and 00:01:30. If a duration column could mean something else, such as
-minutes versus meters (5m), render warns and suggests a --type. A month alone,
-such as 2026-01, stays text. If
+gaps. A text column is read as numbers, percents, durations, file sizes,
+bools or ISO 8601 dates when more than half of its non-gap values fit.
+Durations include 1.5s, 1h 2m, PT5M and 00:01:30; sizes include 12 MB and
+128Mi. Percents such as 45% use their own axis; set its range with --y-max
+100%. Cells take comma groups of three, as in 1,234 or 1,234 MB; ranges do
+not. Where a reading is ambiguous, such as 5m (minutes or meters) or 12K
+(sizes or counts), render warns and suggests a --type. A month alone, such
+as 2026-01, stays text. If
 any value doesn't fit, such as error among numbers, render doesn't pick the
 column, and warns if it would have. Using the column for numbers or times, as
 in --y load, is then an error. Both messages give the first value that doesn't
@@ -187,7 +189,7 @@ How it picks columns, unless flags name them:
   --x   the first datetime, preferring names like time, date or *_at; else a
         number or duration already sorted in the input, if another measure is
         left for y; else the row number
-  --y   every number, duration and file size left, except columns named like
+  --y   every number, percent, duration and file size left, except columns named like
         IDs (id, uuid, *_id); bools, drawn as steps, only if there's nothing
         else
   --by  text columns whose values repeat, each kept if it splits the rows
@@ -203,7 +205,8 @@ on change, are drawn as steps.
 
 --y-min and --y-max set the range of one kind of measure: a number, such as
 100 or -5, sets plain numbers'; a duration, such as 2sec or 500ms, durations';
-and a file size, such as 10MB or 2GiB, file sizes'. Repeat them for more than
+and a file size, such as 10MB or 2GiB, file sizes'. Use 100% for a percent
+panel. Repeat them for more than
 one kind. A bare 0 sets every kind not given a value of its own. A --y-max puts
 all measures of its kind in one panel, however far apart they are. Numbers
 named with a unit, such as took_ms, are durations or file sizes, so their range

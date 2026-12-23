@@ -14,9 +14,10 @@ const TEXT: &[(&[&str], &str)] = &[
     (&["41", "-1.5", "+.5", "2.", "1e3", ""], "number"),
     (&["0", "007"], "number"),
     (&[" 2", "1", "\t"], "number"),
-    (&["1,234", "2,500,000"], "string"),
+    (&["1,234", "2,500,000", "-12,345,678.9", "80,443"], "number"),
     (&["1,2,3", "4,5,6"], "string"),
     (&["1.234,5", "2.000,1"], "string"),
+    (&["0,125", "1,5", "1 234", "01,234"], "string"),
     (&["1_000", "2_000"], "string"),
     (&["$5", "$1.50"], "string"),
     (&["45%", "50%", "-3.5 %", "0"], "number (%)"),
@@ -26,7 +27,8 @@ const TEXT: &[(&[&str], &str)] = &[
     // Durations
     (&["1.5s", "1m30s", ""], "duration"),
     (&["150 ms", "1.5 s", "2 hours"], "duration"),
-    (&["1,500ms", "1,234ms"], "string"),
+    (&["1,500ms", "1,234ms", "1,234s500ms"], "duration"),
+    (&["1,234%", "1,345.6%"], "number (%)"),
     (&["1sec 500ms", "-2sec"], "duration"),
     (&["-1min -59sec", "2sec"], "duration"),
     (&["0", "1.5s", "2s"], "duration"),
@@ -41,11 +43,13 @@ const TEXT: &[(&[&str], &str)] = &[
     (&["1min -59sec", "5ms10h", "1s1s", "1e3ms"], "string"),
     (&["-1min 59sec -3ms", "1s-5ms", "--5ms"], "string"),
     (&["P1M", "P1Y", "1 day 01:02:03", "00:60:00"], "string"),
+    (&["PT1,234S", "00:00:01,5"], "string"),
     (&["5m", "2", "10m"], "duration"),
     (&["0", "1", "2s"], "number"),
     (&["0", "0", "0", "1.5s", "error"], "duration"),
     // Sizes
     (&["1.5GB", "512 B"], "filesize"),
+    (&["1,234 MB", "2,345kB"], "filesize"),
     (&["512", "1.5M"], "filesize"),
     (&["128Mi", "1Gi"], "filesize"),
     (&["12K", "2K"], "filesize"),
@@ -279,7 +283,7 @@ const GIVEN: &[(&str, &str, &str, &str)] = &[
         "number",
         r#"["1,234", "2026-01-02", "1.2.3", true, 5]"#,
         "number (from --type)",
-        "- - - - 5",
+        "1234 - - - 5",
     ),
     (
         "duration",
@@ -588,7 +592,7 @@ fn repeated_intervals_that_separate_shared_times_name_lines() {
 
 #[test]
 fn malformed_number_notation_is_not_a_unit_to_drop() {
-    for cell in ["0xFF", "1e+"] {
+    for cell in ["0xFF", "1e+", "1,234e,5"] {
         let text = csv(&[json!(cell)]);
         assert!(drawn(&text, "x", "value", typed(&["value=number"])).is_err());
     }
@@ -737,6 +741,36 @@ fn lines_arent_ranked_by_total_when_one_is_a_percent() {
     };
     let plan = drawn_with(text, flags, Options::default()).unwrap();
     assert_eq!(plan.explain()["left_out"], "f");
+}
+
+#[test]
+fn grouped_values_read_as_written_but_range_flags_require_plain_digits() {
+    use render_press::charts::linechart::Quantity;
+
+    for (text, kind, drawn) in [
+        ("1,234", "number", "1234"),
+        ("1,500ms", "duration", "1.5 s"),
+        ("1,234 MB", "filesize", "1.234 GB"),
+        ("1,234%", "number (%)", "1234 %"),
+    ] {
+        assert_eq!(
+            values("value", kind, &csv(&[json!(text)]), 1, typed(&[])),
+            drawn
+        );
+        assert!(
+            Quantity::parse(text)
+                .unwrap_err()
+                .contains("without separators")
+        );
+    }
+
+    let text = csv(&[json!("1,234"), json!("2,345"), json!("1,5")]);
+    let plan = drawn_with(&text, linechart::Flags::default(), typed(&[])).unwrap();
+    assert!(plan.warnings()[0].contains("1,5"));
+    assert_eq!(
+        values("value", "number", &text, 3, typed(&["value=number"])),
+        "1234 2345 -"
+    );
 }
 
 #[test]

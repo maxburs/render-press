@@ -1581,3 +1581,17 @@ The body doesn't say these:
 - **A column of numbers named with a unit,** such as `status_s`, doesn't color
   a timeline's spans, even though it's named like a state, since it's a
   duration.
+
+**Settled while building main formats.**
+
+- **A range bound can fall between whole nanoseconds or bytes.** Text cells
+  round to the nearest nanosecond or byte. Single-unit bounds aren't rounded:
+  `--y-max 0.0015kB` and `--y-max 0.0015K` both set a bound of 1.5 bytes.
+- **The size warning doesn't change what `--type number` multiplies.** It
+  still reads `45g` as 45, not 45 billion. If `--type number` can't read every
+  suffix in a column, the warning offers `--type string`
+  to keep the labels instead.
+- **Repeated text intervals can still split lines.** A column of values
+  like `5s` and `1m` can label lines if it's named like an interval or
+  tells apart rows with the same x. If it's the only measure, it stays a
+  measure. Timeline states and flame-chart paths still use the text as written.

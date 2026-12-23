@@ -27,18 +27,23 @@ fn is_whole(number: &str) -> bool {
     !number.contains(['.', 'e', 'E'])
 }
 
-/// A number written as `^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$`.
+/// A decimal number, with optional comma groups and exponent.
 pub(crate) fn parse_number(s: &str) -> Option<f64> {
     let (number, "") = split_number(s)? else {
         return None;
     };
-    number.parse::<f64>().ok().filter(|v| v.is_finite())
+    let parsed = if number.contains(',') {
+        number.replace(',', "").parse::<f64>()
+    } else {
+        number.parse::<f64>()
+    };
+    parsed.ok().filter(|v| v.is_finite())
 }
 
 /// The number `s` starts with, as long as it can be, and the text after it:
 /// `21.5` and ` °C`.
 fn split_number(s: &str) -> Option<(&str, &str)> {
-    let (mantissa, rest) = decimal_prefix(s)?;
+    let (mantissa, rest) = grouped_decimal_prefix(s)?;
     let b = rest.as_bytes();
     if matches!(b.first(), Some(b'e' | b'E')) {
         let start = 1 + usize::from(matches!(b.get(1), Some(b'-' | b'+')));
@@ -51,8 +56,17 @@ fn split_number(s: &str) -> Option<(&str, &str)> {
 }
 
 pub(super) fn decimal_prefix(s: &str) -> Option<(&str, &str)> {
+    decimal(s, false)
+}
+
+pub(super) fn grouped_decimal_prefix(s: &str) -> Option<(&str, &str)> {
+    decimal(s, true)
+}
+
+fn decimal(s: &str, grouped: bool) -> Option<(&str, &str)> {
     let b = s.as_bytes();
     let mut i = usize::from(matches!(b.first(), Some(b'-' | b'+')));
+    let start = i;
     let digits = |i: &mut usize| {
         let start = *i;
         while b.get(*i).is_some_and(u8::is_ascii_digit) {
@@ -61,6 +75,17 @@ pub(super) fn decimal_prefix(s: &str) -> Option<(&str, &str)> {
         *i - start
     };
     let whole = digits(&mut i);
+    if grouped && b.get(i) == Some(&b',') {
+        if !(1..=3).contains(&whole) || b[start] == b'0' {
+            return None;
+        }
+        while b.get(i) == Some(&b',') {
+            i += 1;
+            if digits(&mut i) != 3 {
+                return None;
+            }
+        }
+    }
     let mut fraction = 0;
     if b.get(i) == Some(&b'.') {
         i += 1;
@@ -182,7 +207,8 @@ struct Written<'a> {
 /// dropping the text would change its value.
 fn written(s: &str) -> Option<Written<'_>> {
     let (number, after) = split_number(s.trim())?;
-    if matches!(after.as_bytes(), [b'e' | b'E', b'+' | b'-', ..])
+    if after.starts_with(',')
+        || matches!(after.as_bytes(), [b'e' | b'E', b'+' | b'-' | b',', ..])
         || (matches!(number.trim_start_matches(['+', '-']), "0")
             && matches!(
                 after.as_bytes(),
@@ -275,8 +301,31 @@ mod tests {
         ] {
             assert_eq!(parse_number(s), Some(v), "{s}");
         }
-        for s in ["", ".", "1,000", "1e", "nan", "inf", "0x10", " 1", "1.2.3"] {
+        for s in ["", ".", "1,00", "1e", "nan", "inf", "0x10", " 1", "1.2.3"] {
             assert_eq!(parse_number(s), None, "{s}");
+        }
+    }
+
+    #[test]
+    fn grouping_requires_three_digits_after_a_nonzero_first_group() {
+        for (text, number) in [
+            ("1,234", 1234.0),
+            ("-12,345,678.9", -12_345_678.9),
+            ("+80,443", 80443.0),
+            ("1,234.", 1234.0),
+        ] {
+            assert_eq!(parse_number(text), Some(number), "{text}");
+        }
+        for text in [
+            "1,2,3",
+            "0,125",
+            "01,234",
+            "1234,567",
+            "1,2345",
+            "1,234,1000",
+            "1,234.5,6",
+        ] {
+            assert_eq!(parse_number(text), None, "{text}");
         }
     }
 }

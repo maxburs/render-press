@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 use super::names::Doubt;
-use super::number::{WholeUnits, decimal_prefix, number_cell};
+use super::number::{WholeUnits, decimal_prefix, grouped_decimal_prefix, number_cell};
 use super::trimmed;
 use crate::plan::units::Scale;
 
@@ -90,7 +90,7 @@ fn friendly(text: &str) -> Option<Duration> {
             more_negative = Some(signed);
             rest = rest.strip_prefix('-').unwrap_or(rest);
         }
-        let (digits, suffix) = unsigned(rest)?;
+        let (digits, suffix) = unsigned(rest, grouped_decimal_prefix)?;
         let suffix = suffix.trim_start_matches([' ', '\t']);
         let end = suffix
             .find(|c: char| !c.is_alphabetic())
@@ -131,7 +131,7 @@ fn iso(mut rest: &str) -> Option<Duration> {
             time = true;
             rest = after;
         }
-        let (digits, suffix) = unsigned(rest)?;
+        let (digits, suffix) = unsigned(rest, decimal_prefix)?;
         if !digits.as_bytes()[0].is_ascii_digit() || digits.ends_with('.') {
             return None;
         }
@@ -182,11 +182,11 @@ fn clock(text: &str) -> Option<Duration> {
     })
 }
 
-fn unsigned(text: &str) -> Option<(&str, &str)> {
+fn unsigned(text: &str, prefix: fn(&str) -> Option<(&str, &str)>) -> Option<(&str, &str)> {
     if text.starts_with(['-', '+']) {
         return None;
     }
-    decimal_prefix(text)
+    prefix(text)
 }
 
 #[cfg(test)]

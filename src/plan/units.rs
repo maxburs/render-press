@@ -320,6 +320,13 @@ impl Quantity {
     /// file size unit, such as `1.5sec`, `500 ms`, `10MiB` or `2KB`.
     pub fn parse(text: &str) -> Result<Quantity, String> {
         let text = text.trim();
+        if text.contains(',') {
+            return Err(
+                "write numbers without separators, such as 1000, and repeat the flag for \
+                 more than one value"
+                    .into(),
+            );
+        }
         if let Some(percent) = crate::plan::types::percent_text(text) {
             return Ok(Quantity::Percent(percent));
         }
@@ -333,13 +340,6 @@ impl Quantity {
         let unit = &text[digits.len()..];
         let digits = digits.trim_end();
         let Some(n) = parse_number(digits) else {
-            if text.contains(',') {
-                return Err(
-                    "write numbers without separators, such as 1000, and repeat the flag for \
-                     more than one value"
-                        .into(),
-                );
-            }
             return Err(
                 "expected a number, a percent such as 100%, a duration such as 2sec, or a file size such as 10MB".into(),
             );

@@ -3,7 +3,7 @@
 use serde_json::Value;
 
 use super::names::Doubt;
-use super::number::{WholeUnits, decimal_prefix, number_cell};
+use super::number::{WholeUnits, grouped_decimal_prefix, number_cell};
 use super::{is_gap, trimmed};
 use crate::plan::units::Scale;
 
@@ -104,7 +104,7 @@ pub(crate) fn parse(text: &str, explicit: bool) -> Option<Size> {
     if text.starts_with('+') {
         return None;
     }
-    let (number, after) = decimal_prefix(text)?;
+    let (number, after) = grouped_decimal_prefix(text)?;
     let unit = after.trim_start_matches([' ', '\t']);
     let (scale, form) = match unit {
         "B" | "b" => (

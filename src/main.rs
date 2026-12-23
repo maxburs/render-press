@@ -22,12 +22,14 @@ first, by selecting, renaming or filtering columns, and use flags only when it
 picks wrong. `render <COMMAND> --help` says how each chart picks.
 
 Empty cells, and words for a missing value, such as unavailable or N/A, are
-gaps. A text column is read as numbers, bools, ISO 8601 dates or durations
-when more than half of its non-gap values fit. Percents such as 45% use their
-own axis; set its range with --y-max 100%. Durations include 1.5s, 1h 2m,
-PT5M and 00:01:30. If a duration column could mean something else, such as
-minutes versus meters (5m), render warns and suggests a --type. A month alone,
-such as 2026-01, stays text. If
+gaps. A text column is read as numbers, percents, durations, file sizes,
+bools or ISO 8601 dates when more than half of its non-gap values fit.
+Durations include 1.5s, 1h 2m, PT5M and 00:01:30; sizes include 12 MB and
+128Mi. Percents such as 45% use their own axis; set its range with --y-max
+100%. Cells take comma groups of three, as in 1,234 or 1,234 MB; ranges do
+not. Where a reading is ambiguous, such as 5m (minutes or meters) or 12K
+(sizes or counts), render warns and suggests a --type. A month alone, such
+as 2026-01, stays text. If
 any value doesn't fit, such as error among numbers, render doesn't pick the
 column, and warns if it would have. Using the column for numbers or times, as
 in --y load, is then an error. Both messages give the first value that doesn't
