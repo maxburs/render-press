@@ -254,12 +254,25 @@ impl<'a, R: Role> Picker<'a, R> {
 
     /// The flag's column, or the first free one the earliest rule matches.
     pub(crate) fn first(&mut self, role: R, rules: &[Rule<R>]) -> Option<usize> {
+        self.first_where(role, rules.iter().map(|rule| (rule, |_| true)))
+    }
+
+    /// Like `first`, with table-dependent tests applied before a rule can
+    /// pick a column or report that bad values kept it from picking one.
+    pub(crate) fn first_where<'b, F: Fn(usize) -> bool>(
+        &mut self,
+        role: R,
+        rules: impl IntoIterator<Item = (&'b Rule<R>, F)>,
+    ) -> Option<usize>
+    where
+        R: 'b,
+    {
         if let Some(&i) = self.given(role.clone()).first() {
             return Some(i);
         }
-        for rule in rules {
+        for (rule, allows) in rules {
             for i in 0..self.cols.len() {
-                if self.reaches(rule, i) {
+                if allows(i) && self.reaches(rule, i) {
                     self.take(role, i, rule.words.clone());
                     return Some(i);
                 }

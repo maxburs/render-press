@@ -1,0 +1,793 @@
+//! Picking and ordering summarized tables for charts with categories.
+
+use std::collections::{HashMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::pick::{Flag, LABELS, MEASURES, Picker, Rule};
+use super::report::{self, ColumnUse};
+use super::times::{DAY_MS, grid_step, time_text};
+use super::types::{Kind, NO_VALUE, TypedColumn, TypedTable, is_empty, label};
+use super::xy::{Role, telling_apart};
+use super::{Error, Zone, names};
+
+const MAX_BARS: usize = 10;
+const MAX_ROWS: usize = 24;
+const MAX_COLUMNS: usize = 100;
+pub(crate) const OVER_LIMIT: &str = "over the bar limit";
+const TEXT: &[Kind] = &[Kind::String, Kind::Bool];
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Direction {
+    Horizontal,
+    Vertical,
+}
+
+impl Direction {
+    pub(crate) fn chart(self) -> &'static str {
+        match self {
+            Self::Horizontal => "barchart",
+            Self::Vertical => "columnchart",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Category {
+    pub(crate) label: String,
+    /// Datetimes in milliseconds, numbers and other measures in base units.
+    pub(crate) position: Option<f64>,
+    /// The order seen in the input, for the layout's width cap.
+    pub(crate) first: usize,
+    /// Values in series-major, measure-minor order, in base units.
+    pub(crate) values: Vec<Option<f64>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Series {
+    pub(crate) label: String,
+    pub(crate) state: Option<String>,
+}
+
+#[derive(Debug)]
+pub(crate) struct Categories {
+    pub(crate) x: usize,
+    pub(crate) y: Vec<usize>,
+    pub(crate) by: Vec<usize>,
+    pub(crate) groups: Vec<Category>,
+    pub(crate) series: Vec<Series>,
+    pub(crate) zone: Option<Zone>,
+    pub(crate) dates_only: bool,
+    pub(crate) columns: Vec<ColumnUse<Role>>,
+    pub(crate) warnings: Vec<String>,
+    pub(crate) summarized: &'static str,
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+enum Key {
+    Number(u64),
+    Text(Option<String>),
+}
+
+fn written(cell: &Value) -> Option<String> {
+    (!is_empty(cell)).then(|| label(cell))
+}
+
+fn numeric(kind: Kind) -> bool {
+    kind == Kind::Datetime || MEASURES.contains(&kind)
+}
+
+fn key(x: &TypedColumn, row: usize) -> Option<Key> {
+    if numeric(x.kind) && x.fits() {
+        x.values[row].map(|v| Key::Number(if v == 0.0 { 0 } else { v.to_bits() }))
+    } else {
+        Some(Key::Text(written(&x.cells[row])))
+    }
+}
+
+fn binned(c: &TypedColumn, zone: &Zone) -> bool {
+    if c.kind != Kind::Datetime {
+        return false;
+    }
+    let mut times: Vec<i64> = c.values.iter().flatten().map(|&v| v as i64).collect();
+    times.sort_unstable();
+    times.dedup();
+    if times.is_empty() {
+        return false;
+    }
+    let utc = times.iter().all(|&t| t % (DAY_MS as i64 * 1000) == 0);
+    let local = !c.naive && times.iter().all(|&t| zone.starts_day(t as f64 / 1000.0));
+    utc || local || grid_step(&times).is_some_and(|step| step % 60_000_000 == 0)
+}
+
+fn is_row_id(c: &TypedColumn, rows: usize) -> bool {
+    names::is_id(&c.name)
+        && c.present == rows
+        && c.kind != Kind::Nested
+        && c.cells.iter().map(label).collect::<HashSet<_>>().len() == rows
+}
+
+fn different(c: &TypedColumn) -> bool {
+    if c.kind == Kind::Datetime {
+        let mut times = c.values.iter().flatten();
+        times.next().is_some_and(|first| times.any(|t| t != first))
+    } else {
+        written_varies(c)
+    }
+}
+
+fn split(groups: &[Option<usize>], col: &TypedColumn) -> (Vec<Option<usize>>, usize) {
+    let mut ids = HashMap::new();
+    let rows = groups
+        .iter()
+        .zip(&col.cells)
+        .map(|(group, cell)| {
+            let next = ids.len();
+            group.map(|g| *ids.entry((g, written(cell))).or_insert(next))
+        })
+        .collect();
+    (rows, ids.len())
+}
+
+pub(crate) fn plan(
+    direction: Direction,
+    table: &TypedTable,
+    x: Option<&str>,
+    y: &[String],
+    by: &[String],
+) -> Result<Categories, Error> {
+    let (cols, rows) = (&table.columns, table.rows);
+    let flags = [
+        Flag::new(Role::X, "x", x)
+            .takes(LABELS, "a category")
+            .as_written(),
+        Flag::new(Role::Y, "y", y).takes(MEASURES, "a number, duration or file size"),
+        Flag::new(Role::By, "by", by)
+            .takes(LABELS, "a category")
+            .as_written(),
+    ];
+    let mut pick = Picker::new(direction.chart(), cols, &flags)?;
+    let varied = |c: &TypedColumn| different(c) || rows == 1;
+    let bins = Rule::of(&[Kind::Datetime], "a binned datetime");
+    let text = Rule::of(TEXT, "a category");
+    let ids = Rule::of(TEXT, "an identifier used as a category");
+    let is_binned: Vec<_> = cols.iter().map(|c| binned(c, &table.zone)).collect();
+    let datetime = |i: usize| varied(&cols[i]) && is_binned[i];
+    let category = |i: usize| varied(&cols[i]) && !is_row_id(&cols[i], rows);
+    let identifier = |i: usize| varied(&cols[i]);
+    let x_given = x.is_some();
+    let x = pick
+        .first_where(
+            Role::X,
+            [
+                (&bins, &datetime as &dyn Fn(usize) -> bool),
+                (&text, &category),
+                (&ids, &identifier),
+            ],
+        )
+        .ok_or_else(|| pick.fail("nothing to draw: no category column; use --x".into()))?;
+    let cat = &cols[x];
+    let mut lookup = HashMap::new();
+    let mut first_rows = Vec::new();
+    let cat_of: Vec<_> = (0..rows)
+        .map(|r| {
+            let key = key(cat, r)?;
+            Some(*lookup.entry(key).or_insert_with(|| {
+                first_rows.push(r);
+                first_rows.len() - 1
+            }))
+        })
+        .collect();
+    let present = cat_of.iter().flatten().count();
+    if present == 0 {
+        return Err(pick.fail(format!(
+            "nothing to draw: {} has no usable categories",
+            cat.name
+        )));
+    }
+    let mut row_groups = cat_of.clone();
+    let mut distinct = first_rows.len();
+    let repeated = distinct < present;
+    let by_given = !by.is_empty();
+    let mut by = pick.given(Role::By).to_vec();
+    let series = Rule::of(TEXT, "a repeated category")
+        .as_written()
+        .that(|c| {
+            let mut seen = HashSet::new();
+            (TEXT.contains(&c.kind)
+                || (!c.fits() && names::is_id(&c.name) && c.distinct > 1 && !c.unique()))
+                && c.cells.iter().any(|cell| !seen.insert(written(cell)))
+                && different(c)
+        });
+    let state = Rule::of(LABELS, "a state")
+        .named(names::is_state, "a state")
+        .as_written();
+    let states = pick.matching(&state);
+    if !by_given {
+        let repeats: HashSet<_> = pick.matching(&series).into_iter().collect();
+        let states: HashSet<_> = states.iter().copied().collect();
+        by = (0..cols.len())
+            .filter(|&i| repeats.contains(&i) || (states.contains(&i) && written_varies(&cols[i])))
+            .filter(|&i| {
+                let (groups, count) = split(&row_groups, &cols[i]);
+                if count <= distinct {
+                    return false;
+                }
+                pick.take(Role::By, i, "splits rows that share a category".to_owned());
+                row_groups = groups;
+                distinct = count;
+                true
+            })
+            .collect();
+        // Then numbers with a few words, such as devices 1, 2 and A, if they
+        // tell apart the rows that share a category, as in a line chart.
+        let words = Rule::of(&[Kind::String], "a repeated category")
+            .as_written()
+            .that(|c| !c.fits() && c.distinct > 1 && !c.unique());
+        let mut shared: HashMap<usize, Vec<usize>> = HashMap::new();
+        for (r, group) in row_groups.iter().enumerate() {
+            if let Some(g) = group {
+                shared.entry(*g).or_default().push(r);
+            }
+        }
+        let shared: Vec<_> = shared.into_values().filter(|rows| rows.len() > 1).collect();
+        if let Some(i) = telling_apart(cols, pick.matching(&words), &shared) {
+            pick.take(
+                Role::By,
+                i,
+                "tells apart rows that share a category".to_owned(),
+            );
+            (row_groups, distinct) = split(&row_groups, &cols[i]);
+            by.push(i);
+        }
+    } else {
+        for &i in &by {
+            (row_groups, distinct) = split(&row_groups, &cols[i]);
+        }
+    }
+    let measure = Rule::of(MEASURES, "a measure")
+        .unless_named(names::is_id)
+        .unless_named(names::is_state);
+    let y_given = pick.given(Role::Y).to_vec();
+    let mut y = pick.all(Role::Y, &[measure]);
+    y.sort_unstable();
+    let mut picked = pick.done();
+    let events: Vec<_> = if repeated && !by_given {
+        (cols.iter().enumerate())
+            .filter(|&(i, c)| {
+                (c.kind == Kind::Datetime && different(c) && !is_binned[i] && !(x_given && i == x))
+                    || is_row_id(c, rows)
+            })
+            .map(|(_, c)| c.name.as_str())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    if !events.is_empty() {
+        let mut keys = vec![cat.name.as_str()];
+        keys.extend(states.first().map(|&i| cols[i].name.as_str()));
+        return Err(picked.fail(format!(
+            "the {rows} rows look like events: {} repeats, and the table has unbinned times or unique IDs ({}). Count them first:\n{}",
+            cat.name, events.join(", "), summarize(&keys, None)
+        )));
+    }
+    if y.is_empty() {
+        return Err(picked.fail(format!(
+            "nothing to plot: no number, duration or file-size measure. Count the rows first:\n{}",
+            summarize(&[&cat.name], None)
+        )));
+    }
+    if distinct < present {
+        let suggested = (cols.iter().enumerate()).find(|&(i, c)| {
+            i != x
+                && !by.contains(&i)
+                && !y_given.contains(&i)
+                && c.fits()
+                && LABELS.contains(&c.kind)
+                && (y.len() > 1 || y[0] != i)
+                && split(&row_groups, c).1 == present
+        });
+        let suggestion = suggested.map_or_else(String::new, |(i, c)| {
+            let names: Vec<_> = by
+                .iter()
+                .chain(&[i])
+                .map(|&i| cols[i].name.as_str())
+                .collect();
+            let argument = names.join(",");
+            let quoted = if names.iter().all(|n| bare(n)) {
+                argument
+            } else {
+                shell_quote(&argument)
+            };
+            format!(" If {} names a series, try --by {quoted}.", c.name)
+        });
+        let sum = y
+            .iter()
+            .filter(|&&i| suggested.is_none_or(|(suggested, _)| i != suggested))
+            .map(|&i| &cols[i])
+            .find(|c| adds_up(c));
+        let what = sum.map_or_else(|| "count the rows".into(), |c| format!("add up {}", c.name));
+        return Err(picked.fail(format!(
+            "rows share a {}, and nothing tells them apart.{suggestion} To {what} by {}:\n{}",
+            cat.name,
+            cat.name,
+            summarize(&[&cat.name], sum)
+        )));
+    }
+
+    let dates = cat.kind == Kind::Datetime && cat.fits();
+    let zone = (dates && !cat.naive).then(|| table.zone.clone());
+    let utc = Zone::utc();
+    let calendar = zone.as_ref().unwrap_or(&utc);
+    let dates_only = dates
+        && first_rows
+            .iter()
+            .all(|&r| calendar.starts_day(cat.values[r].unwrap() / 1000.0));
+    let mut warnings = Vec::new();
+    if !cat.fits()
+        && let Some(m) = &cat.caveats.misfits
+    {
+        let (_, fix) = m.fix(&cat.name, cat.kind);
+        warnings.push(format!(
+            "{} is drawn as text, in the table's order: {}, {}. To draw the rest in order: {fix}",
+            cat.name,
+            m.why(cat.kind),
+            m.place()
+        ));
+    }
+    let missing = (0..rows)
+        .filter(|&r| cat_of[r].is_none() && !cat.misfit(r))
+        .count();
+    let already_reported = cat.caveats.missing.as_ref().map_or(0, |m| m.count);
+    if missing > already_reported {
+        warnings.push(format!(
+            "left out {} rows with no {}",
+            missing - already_reported,
+            cat.name
+        ));
+    }
+    let mut left = Vec::new();
+    if y.len() > MAX_BARS {
+        for i in y.split_off(MAX_BARS) {
+            picked.leave_out(i, OVER_LIMIT);
+            left.push(cols[i].name.clone());
+        }
+    }
+    let series_cap = MAX_BARS / y.len();
+    let mut series_ids = HashMap::new();
+    let mut series = Vec::new();
+    let series_of: Vec<_> = cat_of
+        .iter()
+        .enumerate()
+        .map(|(r, cat)| {
+            (*cat)?;
+            let parts: Vec<_> = by.iter().map(|&i| written(&cols[i].cells[r])).collect();
+            let next = series_ids.len();
+            let index = *series_ids.entry(parts).or_insert_with_key(|parts| {
+                let label = parts
+                    .iter()
+                    .map(|p| p.as_deref().unwrap_or(NO_VALUE))
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                if next < series_cap {
+                    let state = (by.len() == 1 && names::is_state(&cols[by[0]].name))
+                        .then(|| label.clone());
+                    series.push(Series { label, state });
+                } else {
+                    left.push(label);
+                }
+                next
+            });
+            (index < series_cap).then_some(index)
+        })
+        .collect();
+    let bars = y.len() * series.len();
+    let cap = match direction {
+        Direction::Horizontal => MAX_ROWS,
+        Direction::Vertical => MAX_COLUMNS / bars,
+    };
+    if !left.is_empty() {
+        warnings.push(format!(
+            "left out {} to draw at most {MAX_BARS} bars per category",
+            left.join(", ")
+        ));
+    }
+    if first_rows.len() > cap {
+        warnings.push(cap_warning(first_rows.len() - cap, dates));
+    }
+    let mut groups: Vec<_> = first_rows
+        .into_iter()
+        .take(cap)
+        .enumerate()
+        .map(|(first, r)| {
+            let position = (numeric(cat.kind) && cat.fits()).then(|| cat.values[r].unwrap());
+            let label = if dates {
+                time_text((position.unwrap() / 1000.0) as i64, calendar)
+            } else {
+                label(&cat.cells[r])
+            };
+            Category {
+                label,
+                position: position.map(|v| if dates { v / 1000.0 } else { v }),
+                first,
+                values: vec![None; bars],
+            }
+        })
+        .collect();
+    for (r, (cat, series)) in cat_of.into_iter().zip(series_of).enumerate() {
+        if let Some(group) = cat.and_then(|i| groups.get_mut(i))
+            && let Some(s) = series
+        {
+            for (m, &i) in y.iter().enumerate() {
+                group.values[s * y.len() + m] = cols[i].values[r];
+            }
+        }
+    }
+    if numeric(cat.kind) && cat.fits() {
+        groups.sort_by(|a, b| a.position.unwrap().total_cmp(&b.position.unwrap()));
+    }
+    let mut columns = picked.report(cols);
+    if !cat.fits() {
+        columns[x].kind = Kind::String;
+        columns[x].caveats = Default::default();
+        columns[x].converted = false;
+        columns[x].given = None;
+    }
+    warnings.extend(report::column_warnings(
+        &table.warnings,
+        zone.as_ref(),
+        &columns,
+    ));
+    let summarized = if repeated {
+        "x and the series tell every row apart"
+    } else {
+        "x tells every row apart"
+    };
+    Ok(Categories {
+        x,
+        y,
+        by,
+        groups,
+        series,
+        zone,
+        dates_only,
+        columns,
+        warnings,
+        summarized,
+    })
+}
+
+fn written_varies(c: &TypedColumn) -> bool {
+    let mut cells = c.cells.iter().map(written);
+    cells
+        .next()
+        .is_some_and(|first| cells.any(|cell| cell != first))
+}
+
+pub(crate) fn cap_warning(count: usize, dates: bool) -> String {
+    let fix = if dates {
+        "filter the table or bin dates by a longer step"
+    } else {
+        "filter the table"
+    };
+    format!("left out {count} categories to fit the chart; {fix}")
+}
+
+fn adds_up(c: &TypedColumn) -> bool {
+    let name = c
+        .named
+        .as_ref()
+        .and_then(|n| n.title.as_deref())
+        .unwrap_or(&c.name);
+    !names::words(name).iter().any(|w| {
+        matches!(
+            w.as_str(),
+            "rate"
+                | "ratio"
+                | "avg"
+                | "average"
+                | "mean"
+                | "median"
+                | "percentile"
+                | "min"
+                | "minimum"
+                | "max"
+                | "maximum"
+                | "percent"
+                | "percentage"
+        ) || w
+            .strip_prefix('p')
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    })
+}
+
+fn bare(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+fn shell_quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
+fn summarize(keys: &[&str], sum: Option<&TypedColumn>) -> String {
+    let literal = |name: &str| serde_json::to_string(name).expect("a string serializes");
+    let nu = |name: &str| {
+        if bare(name) {
+            name.to_owned()
+        } else {
+            literal(name)
+        }
+    };
+    let jq_field = |name: &str| {
+        let field = nu(name);
+        if field == name {
+            format!(".{field}")
+        } else {
+            format!(".[{field}]")
+        }
+    };
+    let mut jq: Vec<_> = keys
+        .iter()
+        .map(|&k| format!("{}: .[0]{}", literal(k), jq_field(k)))
+        .collect();
+    let group = keys
+        .iter()
+        .map(|&k| jq_field(k))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let select = keys.iter().map(|&k| nu(k)).collect::<Vec<_>>().join(" ");
+    let mut note = String::new();
+    let pipeline = match sum {
+        Some(c) => {
+            let y = &c.name;
+            if c.cells
+                .iter()
+                .filter_map(Value::as_str)
+                .any(|s| s.parse::<f64>().is_err())
+            {
+                note = format!(
+                    "\n  First convert {y}'s text values to numbers in a common unit, and replace missing words with null."
+                );
+            }
+            jq.push(format!(
+                "{}: (map({} | select(. != null) | tonumber) | add)",
+                literal(y),
+                jq_field(y)
+            ));
+            format!(
+                "group-by {select} --to-table | update items {{ get {}? | compact | if ($in | is-empty) {{ null }} else {{ math sum }} }} | rename {select} {}",
+                nu(y),
+                nu(y)
+            )
+        }
+        None => {
+            let count = ["count", "rows", "row_count"]
+                .into_iter()
+                .find(|k| !keys.contains(k))
+                .unwrap();
+            jq.push(format!("{count}: length"));
+            let rename = if count == "count" {
+                String::new()
+            } else {
+                format!(" | rename value {count}")
+            };
+            format!("select {select} | uniq --count{rename} | flatten")
+        }
+    };
+    let jq = shell_quote(&format!("group_by({group}) | map({{{}}})", jq.join(", ")));
+    format!("  {pipeline}\n  jq {jq}{note}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::plan::types::type_table;
+    use crate::{input, plan::Options};
+
+    fn read(data: &str, chart: Direction) -> TypedTable {
+        type_table(
+            input::read(data.as_bytes()).unwrap(),
+            chart.chart(),
+            &Options::default(),
+        )
+        .unwrap()
+    }
+
+    fn bars(data: &str, x: Option<&str>, y: &[&str], by: &[&str]) -> Result<Categories, Error> {
+        let direction = Direction::Horizontal;
+        let table = read(data, direction);
+        let names = |fields: &[&str]| fields.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        plan(direction, &table, x, &names(y), &names(by))
+    }
+
+    #[test]
+    fn summarized_pipelines_keep_input_order_and_state_series() {
+        let p = bars(
+            "pipeline,status,runs,ignored_id\nz,200,11,1\nz,error,5,1\na,500,3,1",
+            None,
+            &[],
+            &[],
+        )
+        .unwrap();
+        assert_eq!((p.x, p.y, p.by), (0, vec![2], vec![1]));
+        assert_eq!(
+            p.groups
+                .iter()
+                .map(|g| g.label.as_str())
+                .collect::<Vec<_>>(),
+            ["z", "a"]
+        );
+        assert_eq!(p.groups[1].values, [None, None, Some(3.0)]);
+        assert_eq!(p.series[1].state.as_deref(), Some("error"));
+        assert_eq!(p.summarized, "x and the series tell every row apart");
+        assert!(
+            p.columns[1]
+                .picked
+                .as_ref()
+                .unwrap()
+                .contains("share a category")
+        );
+        assert!(p.warnings.is_empty(), "{:?}", p.warnings);
+    }
+
+    #[test]
+    fn binned_days_win_over_text_and_sort_after_the_cap() {
+        let mut data = "pipeline,day,runs\n".to_owned();
+        for day in (1..=28).rev() {
+            data.push_str(&format!(
+                "{},2026-02-{day:02},1\n",
+                if day % 2 == 0 { "test" } else { "build" }
+            ));
+        }
+        let p = bars(&data, None, &[], &[]).unwrap();
+        assert_eq!(p.x, 1);
+        assert!(p.dates_only);
+        assert!(p.zone.is_none());
+        assert_eq!(p.groups.len(), 24);
+        assert_eq!(p.groups[0].label, "2026-02-05");
+        assert_eq!(p.groups[23].first, 0);
+        assert!(p.warnings.join("\n").contains("left out 4 categories"));
+    }
+
+    #[test]
+    fn dates_with_bad_values_warn_when_skipped_or_named() {
+        let data = "day,pipeline,runs\n2026-02-02,a,3\n2026-02-01,b,4\n2026-13-45,c,5";
+        let auto = bars(data, None, &[], &[]).unwrap();
+        assert_eq!(auto.x, 1);
+        assert!(auto.warnings.join("\n").contains("--type day=datetime"));
+        let explicit = bars(data, Some("day"), &[], &[]).unwrap();
+        assert_eq!(explicit.columns[explicit.x].kind, Kind::String);
+        assert_eq!(explicit.groups[0].label, "2026-02-02");
+        assert!(explicit.warnings[0].contains("drawn as text"));
+        assert!(explicit.warnings[0].contains("2026-13-45"));
+        assert!(explicit.warnings[0].contains("--type day=datetime"));
+        let err = bars(&data.replace(",b,", ",a,"), None, &[], &[])
+            .unwrap_err()
+            .to_string();
+        assert!(!err.contains("--by"), "{err}");
+        assert!(err.ends_with("--type day=datetime"), "{err}");
+    }
+
+    #[test]
+    fn only_bad_measures_the_chart_would_take_warn() {
+        let data = "pipeline,runs,retries,run_id\na,3,1,1\nb,4,0,2\nc,about 40,2,bad";
+        let p = bars(data, None, &[], &[]).unwrap();
+        assert_eq!(p.y, [2]);
+        let warning = p.warnings.join("\n");
+        assert!(warning.contains("--type runs=number"), "{warning}");
+        assert!(!warning.contains("run_id"), "{warning}");
+        let err = bars(data, None, &["runs"], &[]).unwrap_err().to_string();
+        assert!(err.contains("about 40"), "{err}");
+    }
+
+    #[test]
+    fn raw_events_fail_even_if_series_could_split_them() {
+        let data = "pipeline,result,started_at,run_id,runs\n\
+                            build,failed,2026-02-01T10:01:01Z,1,1\n\
+                            build,passed,2026-02-01T10:03:02Z,2,1\n\
+                            test,passed,oops,3,1";
+        let err = bars(data, None, &[], &[]).unwrap_err().to_string();
+        for part in [
+            "look like events",
+            "(started_at, run_id)",
+            "select pipeline result | uniq --count | flatten",
+            "group_by(.pipeline, .result)",
+        ] {
+            assert!(err.contains(part), "{err}");
+        }
+        assert!(bars(data, None, &[], &["result"]).is_ok());
+    }
+
+    #[test]
+    fn duplicate_rows_suggest_only_a_series_that_preserves_a_measure() {
+        let data = "region,code,min_took_ms,took_min\na,11,20,2\na,22,20,3\nb,11,10,1";
+        let err = bars(data, None, &[], &[]).unwrap_err().to_string();
+        assert!(err.contains("--by code"), "{err}");
+        assert!(err.contains("add up took_min"), "{err}");
+        assert!(err.contains("map(.took_min | select"), "{err}");
+        let err = bars("region,code\na,11\na,22", Some("region"), &[], &[])
+            .unwrap_err()
+            .to_string();
+        assert!(!err.contains("--by"), "{err}");
+    }
+
+    #[test]
+    fn numbers_with_a_few_words_split_series_as_in_a_line_chart() {
+        let mut data = "day,device_id,readings\n".to_owned();
+        for day in 1..=2 {
+            for device in ["1", "2", "3", "A"] {
+                data.push_str(&format!("2026-02-0{day},{device},{day}\n"));
+            }
+        }
+        for name in ["device_id", "device"] {
+            let p = bars(&data.replace("device_id", name), None, &[], &[]).unwrap();
+            assert_eq!((p.x, p.by.as_slice()), (0, &[1][..]), "{name}");
+            let series: Vec<_> = p.series.iter().map(|s| s.label.as_str()).collect();
+            assert_eq!(series, ["1", "2", "3", "A"], "{name}");
+        }
+        let err = bars(
+            &data.replace(",3,", ",1,").replace("device_id", "device"),
+            None,
+            &[],
+            &[],
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("nothing tells them apart"), "{err}");
+        let mut blanks = "day,device_id,readings\n".to_owned();
+        for (day, device) in [(1, "1"), (1, "2"), (1, ""), (2, "A"), (2, "3"), (2, "")] {
+            blanks.push_str(&format!("2026-02-0{day},{device},1\n"));
+        }
+        let err = bars(&blanks, None, &[], &[]).unwrap_err().to_string();
+        assert!(err.contains("nothing tells them apart"), "{err}");
+    }
+
+    #[test]
+    fn missing_and_literal_none_categories_are_not_the_same() {
+        let p = bars("region,count\n,3\n(none),7\nunknown,12", None, &[], &[]).unwrap();
+        assert_eq!(p.groups[0].label, "(none)");
+        assert_eq!(p.groups[1].label, "(none)");
+        assert_eq!(p.groups[2].label, "unknown");
+        assert_eq!(p.groups[1].values, [Some(7.0)]);
+    }
+
+    #[test]
+    fn requires_a_category_and_measure_and_rejects_nested_flags() {
+        let err = bars("x,y\n1,4\n2,5", None, &[], &[])
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("no category column; use --x"), "{err}");
+        let err = bars("region\na\nb", None, &[], &[])
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("select region | uniq --count | flatten"),
+            "{err}"
+        );
+        let err = bars(r#"[{"nested":[1],"count":3}]"#, Some("nested"), &[], &[])
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("not a category"), "{err}");
+    }
+
+    #[test]
+    fn first_series_and_measures_count_toward_the_column_cap() {
+        let mut data = "day,status,runs,retries\n".to_owned();
+        for day in (1..=12).rev() {
+            for state in 0..6 {
+                data.push_str(&format!("2026-02-{day:02},s{state},3,4\n"));
+            }
+        }
+        let direction = Direction::Vertical;
+        let p = plan(direction, &read(&data, direction), None, &[], &[]).unwrap();
+        assert_eq!(p.series.len(), 5);
+        assert_eq!(p.groups.len(), 10);
+        assert_eq!(p.groups[0].label, "2026-02-03");
+        assert_eq!(p.groups[0].values.len(), 10);
+        assert!(p.warnings[0].starts_with("left out s5"));
+        assert!(p.warnings[1].starts_with("left out 2 categories"));
+    }
+}

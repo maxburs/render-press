@@ -30,6 +30,23 @@ def tests [] {
       let plan = open $DAILY_USERS | render linechart --explain
       assert (($plan | describe) starts-with record)
     }
+    "bar and column charts save the same SVG they draw directly": {||
+      let table = [[pipeline result runs]; [build succeeded 22] [build failed 3] [test succeeded 17]]
+      let dir = mktemp -d
+      let bars = $dir | path join bars.svg
+      let columns = $dir | path join columns.svg
+      $table | render barchart --y-max 30 --out $bars
+      $table | render columnchart --title 'Runs per pipeline' --out $columns
+      let bar_plan = $table | render barchart --y-max 30
+      let column_plan = $table | render columnchart --title 'Runs per pipeline'
+      assert equal $bar_plan.chart barchart
+      assert equal $column_plan.chart columnchart
+      assert equal ($bar_plan | to svg) (open --raw $bars)
+      assert equal ($column_plan | to svg) (open --raw $columns)
+      let picks = $table | render columnchart --explain
+      assert equal [$picks.x $picks.y $picks.by] [pipeline runs result]
+      rm -r $dir
+    }
     "a chart is a value that can be kept": {||
       let chart = open $DAILY_USERS | render linechart --y [active_users]
       assert equal ($chart | get render-press) chart

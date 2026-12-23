@@ -120,7 +120,16 @@ fn transcript_to(args: &[&str], stdin: &[u8], levels: usize) -> String {
 #[test]
 fn help() {
     let mut out = String::new();
-    for command in ["", "linechart", "timeline", "flamechart", "draw", "init"] {
+    for command in [
+        "",
+        "linechart",
+        "timeline",
+        "flamechart",
+        "barchart",
+        "columnchart",
+        "draw",
+        "init",
+    ] {
         for flag in ["--help", "-h"] {
             let args: Vec<&str> = [command, flag]
                 .into_iter()

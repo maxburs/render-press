@@ -1,6 +1,6 @@
 ---
 name: render-press
-description: Plot data as an image with the `render` command, which picks the columns by itself. Use it when the user wants a chart, graph or plot of tabular, metric, log or trace data, such as a trend over time, when something was up or down, CI runs or jobs on a Gantt-like timeline, or where the time went in a pipeline run or trace. It draws line charts, timelines and flame charts from CSV, JSON or JSON Lines. Don't use it for bar, pie, scatter or histogram charts, flame graphs of sampled stacks without timestamps, diagrams such as Mermaid, or chart code in an app.
+description: Plot data as an image with the `render` command, which picks the columns by itself. Use it for trends over time, amounts by category (such as runs by result), spans on a timeline, and where the time went in a run or trace. It draws line, bar, column, timeline and flame charts from CSV, JSON or JSON Lines. Don't use it for pie, scatter or histogram charts, flame graphs of sampled stacks without timestamps, diagrams such as Mermaid, or chart code in an app.
 ---
 
 # Drawing charts with render
@@ -12,6 +12,8 @@ differ by chart, with examples.
 | Chart | Draws | Such as |
 |---|---|---|
 | `render linechart` | Numbers over time, or over any sorted number, with one line per series | Daily users by platform, or latency by service |
+| `render barchart` | Horizontal bars with room for category names | Runs by pipeline and result |
+| `render columnchart` | Vertical bars for dates or short names | Daily run counts by result |
 | `render timeline` | Spans of time in lanes: intervals with an end or a duration, or state changes that each last until the lane's next change. Not point events. | When each device was unavailable, or CI runs by pipeline, colored by result |
 | `render flamechart` | Nested spans with a start and an end or a duration, each on the row below its parent | A pipeline run's stages, jobs and tasks, or a trace's spans |
 
@@ -21,7 +23,14 @@ differ by chart, with examples.
    on stdin, filtered to what the user asked about. A wide table, with a
    column for each series, works as it is; drop columns that aren't series,
    such as a total. Fix only what `render` can't: flatten nested records, and
-   count raw events per hour or day for a line chart. Don't convert units or
+   count raw events per hour or day for a line chart. For bars and columns,
+   count events or sum measures by category and series first. Each combination
+   needs one row; `render` won't summarize it for you. To count runs, use
+   `select pipeline result | uniq --count | flatten` in Nushell, or
+   `jq 'group_by(.pipeline, .result) | map({pipeline: .[0].pipeline, result: .[0].result, count: length})'`.
+   Count by category alone when you don't need a breakdown. For example,
+   count sensor readings by `entity_id` without grouping by each reading's `state`.
+   Don't convert units or
    Unix times: `render` reads them from names such as `took_ms`, `size_mb` and
    `created_at_ms`. For other names, and text like `150ms`, say what the
    columns hold, as in `--type at=unix,ping=duration,took=ms`.
@@ -41,7 +50,7 @@ differ by chart, with examples.
    ```
 
    `--out` also writes `.svg`, or `.md` with a `.png` beside it, for reports.
-3. Check the columns in the summary it prints. In a line chart, make sure `y`
+3. Check the columns in the summary it prints. Make sure `y`
    has no unrelated numbers, such as codes or ports. If a pick is wrong, drop
    or rename columns, or name them with the flags in `render <chart> --help`;
    don't pass flags for the columns it already picks. `--explain`, without
@@ -49,10 +58,11 @@ differ by chart, with examples.
    columns are right, `--title` can say what the chart shows; `--out` then
    prints the title in place of the summary. `--x-title` renames the x axis,
    or leaves its title out with `--x-title ''`, and `--legend none` leaves
-   out the legend. In a line chart, `--y-title` names the y axis, `--y-min`
+   out the legend. For lines, bars and columns, `--y-title` names the value axis, `--y-min`
    and `--y-max` set its range, such as `--y-max 100` for a percentage, and
    `--y-log` draws it on a log scale, for values that span powers of 10, such
-   as latencies. `--x-log` does the same for an x of numbers or durations.
+   as latencies. In a line chart only, `--x-log` does the same for an x of
+   numbers or durations. `--x` always names the categories of bars and columns.
 4. If a warning or an error suggests a fix, such as a `--type`, check it
    against the data and rerun. Then look at the image if you can, give the
    user its path, and pass on the warnings that are left: they say what the
@@ -66,14 +76,15 @@ differ by chart, with examples.
 
 ## Limits
 
-- Only these three charts. For a bar, pie, scatter or histogram chart, use
+- Only these five charts. For a pie, scatter or histogram chart, use
   another tool if you have one, or say that `render` can't draw it.
 - Times can be ISO 8601 text, such as `2026-01-02T10:00:00Z` or `2026-01-02`,
   Nushell datetimes, or Unix times named like `ts_ms`. For Unix times with
   other names, give `--type at=unix` for seconds or `at=unix-ms` for
   milliseconds. For times of day, give `--type at=datetime`, which draws them
   on today's date. A month alone, such as `2026-01`, is read as text, with no
-  warning, so add a day: `2026-01-01`.
+  warning. That's fine as a category in input order; add a day (`2026-01-01`)
+  to use a time axis.
 - Times without an offset are drawn as written, so spans across a daylight
   saving change come out wrong. Keep offsets such as `Z` or `-07:00`: `render`
   draws those in the local time zone, the one `TZ` names or else the system's,
@@ -94,6 +105,11 @@ differ by chart, with examples.
 - It draws at most 10 lines, 24 rows of timeline lanes and 64 rows of flame
   chart, and warns about what it left out. Filter or aggregate to show the
   rest.
+- Bar and column charts draw at most 10 bars per category, counting measures
+  and series. A bar chart keeps at most 24 categories; a column chart draws
+  at most 100 bars total, fewer when they don't fit at two pixels per bar.
+  Both keep the first categories in input order when they run out of room,
+  then sort dates and numbers for display. Stacks aren't supported yet.
 - Charts are still images: no hover, zoom or live updates.
 - If `render` isn't installed, tell the user. It installs with
   `nix profile add github:maxburs/render-press`.

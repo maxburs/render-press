@@ -83,6 +83,27 @@ fn out_png_writes_a_png_and_says_what_it_drew() {
 }
 
 #[test]
+fn draw_reports_width_warnings_only_when_the_saved_chart_is_narrow() {
+    let mut csv = "day,status,count,retries\n".to_owned();
+    for day in 1..=10 {
+        for status in 0..5 {
+            csv.push_str(&format!("2026-02-{day:02},s{status},200000000,300000000\n"));
+        }
+    }
+    let planned = render(&["columnchart", "--plan"], Some(csv.as_bytes()));
+    assert!(planned.status.success(), "{}", text(&planned.stderr));
+    let planned: serde_json::Value = serde_json::from_slice(&planned.stdout).unwrap();
+    let plan = planned["plan"].as_str().unwrap().as_bytes();
+    let narrow = render(&["draw", "--to", "svg", "--width", "240"], Some(plan));
+    assert!(narrow.status.success(), "{}", text(&narrow.stderr));
+    assert!(text(&narrow.stderr).contains("left out"));
+    assert!(text(&narrow.stdout).contains("left out"));
+    let wide = render(&["draw", "--to", "svg", "--width", "800"], Some(plan));
+    assert!(wide.status.success(), "{}", text(&wide.stderr));
+    assert!(wide.stderr.is_empty());
+}
+
+#[test]
 fn out_md_writes_markdown_and_the_png_beside_it() {
     let dir = tempfile::tempdir().unwrap();
     let md = dir.path().join("chart.md");

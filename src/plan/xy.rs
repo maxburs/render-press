@@ -84,6 +84,17 @@ pub(crate) struct Measure {
 }
 
 impl Measure {
+    pub(crate) fn new(column: usize, x: Option<usize>, y: &[usize], cols: &[TypedColumn]) -> Self {
+        let c = &cols[column];
+        Self {
+            column: c.name.clone(),
+            title: without_unit(column, x, y, cols),
+            kind: c.kind,
+            unit: None,
+            named: c.named.as_ref().map(|n| n.unit.name.to_owned()),
+        }
+    }
+
     /// What titles and legends call the measure.
     pub(crate) fn title(&self) -> &str {
         self.title.as_ref().unwrap_or(&self.column)
@@ -399,33 +410,22 @@ impl Rows {
         let mut measures: Vec<Measure> = roles
             .y
             .iter()
-            .map(|&i| Measure {
-                column: cols[i].name.clone(),
-                title: self.without_unit(i),
-                kind: cols[i].kind,
-                unit: None,
-                named: cols[i].named.as_ref().map(|n| n.unit.name.to_owned()),
-            })
+            .map(|&i| Measure::new(i, roles.x, &roles.y, cols))
             .collect();
         axes.check(roles.picked.chart, |kind| {
             measures.iter().any(|m| m.kind == kind)
         })?;
-        let panels = axis_groups(&roles.y, cols, &self.drawn, &mut measures, axes);
+        let panels = axis_groups(&mut measures, axes, |m| {
+            self.drawn
+                .iter()
+                .filter_map(move |&r| cols[roles.y[m]].values[r])
+        });
         Ok((measures, panels))
     }
 
     /// The name of a column without its unit, for a title: see `Measure`.
     fn without_unit(&self, column: usize) -> Option<String> {
-        let cols = &self.table.columns;
-        let title = cols[column].named.as_ref()?.title.as_deref()?;
-        let same = |other: &str| {
-            other == title || Named::of(other).is_some_and(|n| n.title.as_deref() == Some(title))
-        };
-        let drawn = self.roles.x.iter().chain(&self.roles.y);
-        let mut others = drawn.filter(|&&i| i != column);
-        // With no x, the x axis is titled `row`.
-        let taken = self.roles.x.is_none() && title == "row";
-        (!taken && !others.any(|&i| same(&cols[i].name))).then(|| title.to_owned())
+        without_unit(column, self.roles.x, &self.roles.y, &self.table.columns)
     }
 
     /// Whether the times drawn are evenly spaced, and whether that's in
@@ -903,9 +903,7 @@ pub(crate) fn choose(
         let words = pick.matching(&written.that(|c| !c.fits()));
         if let Some(x) = x.filter(|_| !words.is_empty()) {
             let shared = sharing_x(&groups, &cols[x]);
-            let most = shared.iter().map(Vec::len).max().unwrap_or(0);
-            let tells_apart = |&i: &usize| cols[i].distinct <= most && differs(&cols[i], &shared);
-            if let Some(i) = words.into_iter().find(tells_apart) {
+            if let Some(i) = telling_apart(cols, words, &shared) {
                 pick.take(Role::By, i, "tells apart rows that share an x".to_owned());
                 by.push(i);
             }
@@ -961,6 +959,20 @@ fn sharing_x(groups: &[usize], x: &TypedColumn) -> Vec<Vec<usize>> {
     rows.into_values().filter(|rows| rows.len() > 1).collect()
 }
 
+/// The first of `words`, columns of numbers with a few words, that tells
+/// apart the rows in each of `shared`, which would otherwise be drawn at one
+/// x, and has no more different values than the largest of them has rows.
+pub(crate) fn telling_apart(
+    cols: &[TypedColumn],
+    words: Vec<usize>,
+    shared: &[Vec<usize>],
+) -> Option<usize> {
+    let most = shared.iter().map(Vec::len).max().unwrap_or(0);
+    words
+        .into_iter()
+        .find(|&i| cols[i].distinct <= most && differs(&cols[i], shared))
+}
+
 /// Whether a column has a different value in each row of a group, for every
 /// group.
 fn differs(c: &TypedColumn, groups: &[Vec<usize>]) -> bool {
@@ -974,18 +986,13 @@ fn differs(c: &TypedColumn, groups: &[Vec<usize>]) -> bool {
 /// sets each duration's and file size's unit from its axis's range: the
 /// ends given and the values inside them, or, on a log scale, nanoseconds
 /// and bytes.
-fn axis_groups(
-    y: &[usize],
-    cols: &[TypedColumn],
-    drawn: &[usize],
+pub(crate) fn axis_groups<I: Iterator<Item = f64>>(
     measures: &mut [Measure],
     axes: &Axes,
+    values: impl Fn(usize) -> I,
 ) -> Vec<Vec<usize>> {
-    let tops: Vec<f64> = y
-        .iter()
-        .map(|&i| largest(drawn.iter().filter_map(|&r| cols[i].values[r])))
-        .collect();
-    let mut by_top: Vec<usize> = (0..y.len()).collect();
+    let tops: Vec<f64> = (0..measures.len()).map(|m| largest(values(m))).collect();
+    let mut by_top: Vec<usize> = (0..measures.len()).collect();
     by_top.sort_by(|&a, &b| tops[b].total_cmp(&tops[a]));
     let mut groups: Vec<(Kind, f64, Vec<usize>)> = Vec::new();
     for m in by_top {
@@ -1004,10 +1011,7 @@ fn axis_groups(
         .map(|(kind, _, mut members)| {
             let (min, max) = axes.y_range(kind, None);
             let inside = |v: &f64| min.is_none_or(|lo| *v >= lo) && max.is_none_or(|hi| *v <= hi);
-            let values = members
-                .iter()
-                .flat_map(|&m| drawn.iter().filter_map(move |&r| cols[y[m]].values[r]))
-                .filter(inside);
+            let values = members.iter().flat_map(|&m| values(m)).filter(inside);
             let top = largest(values.chain(min).chain(max));
             // A log scale keeps durations and sizes in nanoseconds and
             // bytes, labeling each tick in its own unit.
@@ -1025,6 +1029,21 @@ fn axis_groups(
             members
         })
         .collect()
+}
+
+fn without_unit(
+    column: usize,
+    x: Option<usize>,
+    y: &[usize],
+    cols: &[TypedColumn],
+) -> Option<String> {
+    let title = cols[column].named.as_ref()?.title.as_deref()?;
+    let same = |other: &str| {
+        other == title || Named::of(other).is_some_and(|n| n.title.as_deref() == Some(title))
+    };
+    let mut others = x.iter().chain(y).filter(|&&i| i != column);
+    let taken = x.is_none() && title == "row";
+    (!taken && !others.any(|&i| same(&cols[i].name))).then(|| title.to_owned())
 }
 
 /// Splits a line's points, sorted by x, into runs to join: a line breaks at

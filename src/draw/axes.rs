@@ -453,6 +453,14 @@ pub(crate) fn log_domain(
     }
 }
 
+pub(crate) fn log_units(kind: crate::plan::Kind) -> &'static [Unit] {
+    match kind {
+        crate::plan::Kind::Duration => &Unit::LOG_DURATIONS,
+        crate::plan::Kind::Filesize => &Unit::LOG_FILESIZES,
+        _ => &[],
+    }
+}
+
 /// About `count` ticks on a log axis from `low` to `high`, each with the
 /// step its label needs. They fall on powers of 10 and, when the axis spans
 /// less than 100 times, on 2 and 5 times each too, or on round values as on
