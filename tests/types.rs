@@ -614,6 +614,24 @@ fn clocks_are_left_out_unless_named_like_lengths() {
 }
 
 #[test]
+fn every_column_a_flag_names_is_checked_for_values_that_dont_fit() {
+    let text = "date,time,cpu\n2026-01-01,10:00:00,1\n2026-01-02,10:30:00,error\n\
+                2026-01-03,11:00:00,3\n";
+    for names in [["time", "cpu"], ["cpu", "time"]] {
+        let flags = linechart::Flags {
+            y: names.map(str::to_owned).to_vec(),
+            ..Default::default()
+        };
+        let error = drawn_with(text, flags, Options::default()).unwrap_err();
+        assert!(
+            error.message.starts_with("--y cpu has 1 value"),
+            "{}",
+            error.message
+        );
+    }
+}
+
+#[test]
 fn repeated_intervals_that_separate_shared_times_name_lines() {
     let text = "time,interval,load\n2026-01-01,5s,1\n2026-01-01,1m,2\n\
                 2026-01-02,5s,3\n2026-01-02,1m,4\n";

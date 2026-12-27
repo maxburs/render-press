@@ -223,8 +223,9 @@ impl<'a, R: Role> Picker<'a, R> {
             }
         }
         for (flag, (_, columns, _)) in flags.iter().zip(&pick.given) {
-            let misfit = columns.iter().find(|&&i| !cols[i].fits());
-            if let Some(c) = misfit.map(|&i| &cols[i])
+            let misfit = (columns.iter().map(|&i| &cols[i]))
+                .find(|c| !c.fits() && c.caveats.misfits.is_some());
+            if let Some(c) = misfit
                 && let Some(misfits) = &c.caveats.misfits
                 && !flag.as_written
             {
