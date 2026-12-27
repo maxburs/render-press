@@ -1,0 +1,307 @@
+---
+source: tests/unchanged.rs
+expression: out
+---
+exit: 0
+--- stdout
+{
+  "summary": "x=date, y=fremont_bridge,fremont_bridge_nb,fremont_bridge_sb, 1464 rows",
+  "warnings": ["left out 1431 categories to fit the chart; filter the table or bin dates by a longer step"],
+  "info": [],
+  "plan": {
+    "chart": "columnchart",
+    "direction": "vertical",
+    "rows": 1464,
+    "x": "date",
+    "x_kind": "datetime",
+    "x_state": false,
+    "y": [
+      {
+        "column": "fremont_bridge",
+        "kind": "number",
+        "unit": null
+      },
+      {
+        "column": "fremont_bridge_nb",
+        "kind": "number",
+        "unit": null
+      },
+      {
+        "column": "fremont_bridge_sb",
+        "kind": "number",
+        "unit": null
+      }
+    ],
+    "by": [],
+    "groups": [
+      {
+        "label": "2025-03-01",
+        "position": 1740787200000.0,
+        "first": 0,
+        "values": [13.0,11.0,2.0]
+      },
+      {
+        "label": "2025-03-01 01:00",
+        "position": 1740790800000.0,
+        "first": 1,
+        "values": [13.0,8.0,5.0]
+      },
+      {
+        "label": "2025-03-01 02:00",
+        "position": 1740794400000.0,
+        "first": 2,
+        "values": [2.0,1.0,1.0]
+      },
+      {
+        "label": "2025-03-01 03:00",
+        "position": 1740798000000.0,
+        "first": 3,
+        "values": [0.0,0.0,0.0]
+      },
+      {
+        "label": "2025-03-01 04:00",
+        "position": 1740801600000.0,
+        "first": 4,
+        "values": [6.0,4.0,2.0]
+      },
+      {
+        "label": "2025-03-01 05:00",
+        "position": 1740805200000.0,
+        "first": 5,
+        "values": [8.0,4.0,4.0]
+      },
+      {
+        "label": "2025-03-01 06:00",
+        "position": 1740808800000.0,
+        "first": 6,
+        "values": [14.0,12.0,2.0]
+      },
+      {
+        "label": "2025-03-01 07:00",
+        "position": 1740812400000.0,
+        "first": 7,
+        "values": [25.0,11.0,14.0]
+      },
+      {
+        "label": "2025-03-01 08:00",
+        "position": 1740816000000.0,
+        "first": 8,
+        "values": [76.0,48.0,28.0]
+      },
+      {
+        "label": "2025-03-01 09:00",
+        "position": 1740819600000.0,
+        "first": 9,
+        "values": [103.0,60.0,43.0]
+      },
+      {
+        "label": "2025-03-01 10:00",
+        "position": 1740823200000.0,
+        "first": 10,
+        "values": [182.0,78.0,104.0]
+      },
+      {
+        "label": "2025-03-01 11:00",
+        "position": 1740826800000.0,
+        "first": 11,
+        "values": [166.0,89.0,77.0]
+      },
+      {
+        "label": "2025-03-01 12:00",
+        "position": 1740830400000.0,
+        "first": 12,
+        "values": [211.0,113.0,98.0]
+      },
+      {
+        "label": "2025-03-01 13:00",
+        "position": 1740834000000.0,
+        "first": 13,
+        "values": [261.0,143.0,118.0]
+      },
+      {
+        "label": "2025-03-01 14:00",
+        "position": 1740837600000.0,
+        "first": 14,
+        "values": [255.0,139.0,116.0]
+      },
+      {
+        "label": "2025-03-01 15:00",
+        "position": 1740841200000.0,
+        "first": 15,
+        "values": [257.0,123.0,134.0]
+      },
+      {
+        "label": "2025-03-01 16:00",
+        "position": 1740844800000.0,
+        "first": 16,
+        "values": [254.0,139.0,115.0]
+      },
+      {
+        "label": "2025-03-01 17:00",
+        "position": 1740848400000.0,
+        "first": 17,
+        "values": [140.0,71.0,69.0]
+      },
+      {
+        "label": "2025-03-01 18:00",
+        "position": 1740852000000.0,
+        "first": 18,
+        "values": [83.0,57.0,26.0]
+      },
+      {
+        "label": "2025-03-01 19:00",
+        "position": 1740855600000.0,
+        "first": 19,
+        "values": [102.0,77.0,25.0]
+      },
+      {
+        "label": "2025-03-01 20:00",
+        "position": 1740859200000.0,
+        "first": 20,
+        "values": [27.0,16.0,11.0]
+      },
+      {
+        "label": "2025-03-01 21:00",
+        "position": 1740862800000.0,
+        "first": 21,
+        "values": [50.0,40.0,10.0]
+      },
+      {
+        "label": "2025-03-01 22:00",
+        "position": 1740866400000.0,
+        "first": 22,
+        "values": [51.0,37.0,14.0]
+      },
+      {
+        "label": "2025-03-01 23:00",
+        "position": 1740870000000.0,
+        "first": 23,
+        "values": [16.0,5.0,11.0]
+      },
+      {
+        "label": "2025-03-02",
+        "position": 1740873600000.0,
+        "first": 24,
+        "values": [13.0,7.0,6.0]
+      },
+      {
+        "label": "2025-03-02 01:00",
+        "position": 1740877200000.0,
+        "first": 25,
+        "values": [11.0,10.0,1.0]
+      },
+      {
+        "label": "2025-03-02 02:00",
+        "position": 1740880800000.0,
+        "first": 26,
+        "values": [3.0,1.0,2.0]
+      },
+      {
+        "label": "2025-03-02 03:00",
+        "position": 1740884400000.0,
+        "first": 27,
+        "values": [0.0,0.0,0.0]
+      },
+      {
+        "label": "2025-03-02 04:00",
+        "position": 1740888000000.0,
+        "first": 28,
+        "values": [3.0,3.0,0.0]
+      },
+      {
+        "label": "2025-03-02 05:00",
+        "position": 1740891600000.0,
+        "first": 29,
+        "values": [6.0,3.0,3.0]
+      },
+      {
+        "label": "2025-03-02 06:00",
+        "position": 1740895200000.0,
+        "first": 30,
+        "values": [7.0,3.0,4.0]
+      },
+      {
+        "label": "2025-03-02 07:00",
+        "position": 1740898800000.0,
+        "first": 31,
+        "values": [31.0,14.0,17.0]
+      },
+      {
+        "label": "2025-03-02 08:00",
+        "position": 1740902400000.0,
+        "first": 32,
+        "values": [42.0,24.0,18.0]
+      }
+    ],
+    "series": [
+      {
+        "label": "",
+        "state": null
+      }
+    ],
+    "zone": null,
+    "dates_only": false,
+    "panels": [
+      [0,1,2]
+    ],
+    "axes": {},
+    "options": {},
+    "columns": [
+      {
+        "column": "date",
+        "kind": "datetime",
+        "converted": true,
+        "use": "x",
+        "picked": "a binned datetime"
+      },
+      {
+        "column": "fremont_bridge",
+        "kind": "number",
+        "converted": true,
+        "use": "y",
+        "picked": "a measure"
+      },
+      {
+        "column": "fremont_bridge_nb",
+        "kind": "number",
+        "converted": true,
+        "use": "y",
+        "picked": "a measure"
+      },
+      {
+        "column": "fremont_bridge_sb",
+        "kind": "number",
+        "converted": true,
+        "use": "y",
+        "picked": "a measure"
+      }
+    ],
+    "warnings": ["left out 1431 categories to fit the chart; filter the table or bin dates by a longer step"],
+    "summarized": "x tells every row apart"
+  }
+}
+--- stderr
+=== --explain
+exit: 0
+--- stdout
+{
+  "chart": "columnchart",
+  "x": "date",
+  "x_kind": "datetime",
+  "y": "fremont_bridge, fremont_bridge_nb, fremont_bridge_sb",
+  "by": "",
+  "rows": 1464,
+  "summarized": "x tells every row apart",
+  "categories": ["2025-03-01","2025-03-01 01:00","2025-03-01 02:00","2025-03-01 03:00","2025-03-01 04:00","2025-03-01 05:00","2025-03-01 06:00","2025-03-01 07:00","2025-03-01 08:00","2025-03-01 09:00","2025-03-01 10:00","2025-03-01 11:00","2025-03-01 12:00","2025-03-01 13:00","2025-03-01 14:00","2025-03-01 15:00","2025-03-01 16:00","2025-03-01 17:00","2025-03-01 18:00","2025-03-01 19:00","2025-03-01 20:00","2025-03-01 21:00","2025-03-01 22:00","2025-03-01 23:00","2025-03-02","2025-03-02 01:00","2025-03-02 02:00","2025-03-02 03:00","2025-03-02 04:00","2025-03-02 05:00","2025-03-02 06:00","2025-03-02 07:00","2025-03-02 08:00"],
+  "series": [],
+  "panels": "fremont_bridge, fremont_bridge_nb, fremont_bridge_sb",
+  "units": "",
+  "time_zone": "none, shown as written",
+  "types": "date: datetime, fremont_bridge: number, fremont_bridge_nb: number, fremont_bridge_sb: number",
+  "converted": "date, fremont_bridge, fremont_bridge_nb, fremont_bridge_sb",
+  "picked": "date (a binned datetime), fremont_bridge (a measure), fremont_bridge_nb (a measure), fremont_bridge_sb (a measure)",
+  "ignored": "",
+  "warnings": ["left out 1431 categories to fit the chart; filter the table or bin dates by a longer step"],
+  "info": []
+}
+--- stderr

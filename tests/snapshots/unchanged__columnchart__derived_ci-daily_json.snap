@@ -1,0 +1,254 @@
+---
+source: tests/unchanged.rs
+expression: out
+---
+exit: 0
+--- stdout
+{
+  "summary": "x=day, y=success_rate, by=pipeline, 225 rows",
+  "warnings": ["left out 35 categories to fit the chart; filter the table or bin dates by a longer step"],
+  "info": [],
+  "plan": {
+    "chart": "columnchart",
+    "direction": "vertical",
+    "rows": 225,
+    "x": "day",
+    "x_kind": "datetime",
+    "x_state": false,
+    "y": [
+      {
+        "column": "success_rate",
+        "kind": "number",
+        "unit": null
+      }
+    ],
+    "by": ["pipeline"],
+    "groups": [
+      {
+        "label": "2026-10-02",
+        "position": 1790899200000.0,
+        "first": 0,
+        "values": [100.0,100.0,91.66666666666666,100.0]
+      },
+      {
+        "label": "2026-10-03",
+        "position": 1790985600000.0,
+        "first": 1,
+        "values": [100.0,100.0,100.0,null]
+      },
+      {
+        "label": "2026-10-04",
+        "position": 1791072000000.0,
+        "first": 2,
+        "values": [100.0,null,null,null]
+      },
+      {
+        "label": "2026-10-05",
+        "position": 1791158400000.0,
+        "first": 3,
+        "values": [0.0,100.0,80.0,100.0]
+      },
+      {
+        "label": "2026-10-06",
+        "position": 1791244800000.0,
+        "first": 4,
+        "values": [100.0,93.75,93.75,100.0]
+      },
+      {
+        "label": "2026-10-07",
+        "position": 1791331200000.0,
+        "first": 5,
+        "values": [100.0,100.0,66.66666666666666,100.0]
+      },
+      {
+        "label": "2026-10-08",
+        "position": 1791417600000.0,
+        "first": 6,
+        "values": [100.0,90.9090909090909,90.9090909090909,100.0]
+      },
+      {
+        "label": "2026-10-09",
+        "position": 1791504000000.0,
+        "first": 7,
+        "values": [100.0,100.0,92.85714285714286,100.0]
+      },
+      {
+        "label": "2026-10-10",
+        "position": 1791590400000.0,
+        "first": 8,
+        "values": [100.0,null,null,null]
+      },
+      {
+        "label": "2026-10-11",
+        "position": 1791676800000.0,
+        "first": 9,
+        "values": [100.0,100.0,100.0,100.0]
+      },
+      {
+        "label": "2026-10-12",
+        "position": 1791763200000.0,
+        "first": 10,
+        "values": [100.0,91.66666666666666,83.33333333333334,100.0]
+      },
+      {
+        "label": "2026-10-13",
+        "position": 1791849600000.0,
+        "first": 11,
+        "values": [100.0,100.0,100.0,100.0]
+      },
+      {
+        "label": "2026-10-14",
+        "position": 1791936000000.0,
+        "first": 12,
+        "values": [100.0,91.66666666666666,100.0,100.0]
+      },
+      {
+        "label": "2026-10-15",
+        "position": 1792022400000.0,
+        "first": 13,
+        "values": [100.0,93.33333333333333,100.0,100.0]
+      },
+      {
+        "label": "2026-10-16",
+        "position": 1792108800000.0,
+        "first": 14,
+        "values": [100.0,100.0,100.0,85.71428571428571]
+      },
+      {
+        "label": "2026-10-17",
+        "position": 1792195200000.0,
+        "first": 15,
+        "values": [100.0,100.0,100.0,100.0]
+      },
+      {
+        "label": "2026-10-18",
+        "position": 1792281600000.0,
+        "first": 16,
+        "values": [0.0,null,null,null]
+      },
+      {
+        "label": "2026-10-19",
+        "position": 1792368000000.0,
+        "first": 17,
+        "values": [0.0,100.0,100.0,100.0]
+      },
+      {
+        "label": "2026-10-20",
+        "position": 1792454400000.0,
+        "first": 18,
+        "values": [50.0,100.0,80.0,87.5]
+      },
+      {
+        "label": "2026-10-21",
+        "position": 1792540800000.0,
+        "first": 19,
+        "values": [100.0,100.0,90.0,66.66666666666666]
+      },
+      {
+        "label": "2026-10-22",
+        "position": 1792627200000.0,
+        "first": 20,
+        "values": [50.0,100.0,76.92307692307693,100.0]
+      },
+      {
+        "label": "2026-10-23",
+        "position": 1792713600000.0,
+        "first": 21,
+        "values": [0.0,90.0,80.0,100.0]
+      },
+      {
+        "label": "2026-10-24",
+        "position": 1792800000000.0,
+        "first": 22,
+        "values": [0.0,100.0,100.0,100.0]
+      },
+      {
+        "label": "2026-10-25",
+        "position": 1792886400000.0,
+        "first": 23,
+        "values": [100.0,100.0,100.0,null]
+      },
+      {
+        "label": "2026-10-26",
+        "position": 1792972800000.0,
+        "first": 24,
+        "values": [100.0,100.0,100.0,100.0]
+      }
+    ],
+    "series": [
+      {
+        "label": "nightly",
+        "state": null
+      },
+      {
+        "label": "build",
+        "state": null
+      },
+      {
+        "label": "test",
+        "state": null
+      },
+      {
+        "label": "deploy",
+        "state": null
+      }
+    ],
+    "zone": null,
+    "dates_only": true,
+    "panels": [
+      [0]
+    ],
+    "axes": {},
+    "options": {},
+    "columns": [
+      {
+        "column": "day",
+        "kind": "datetime",
+        "converted": true,
+        "use": "x",
+        "picked": "a binned datetime"
+      },
+      {
+        "column": "pipeline",
+        "kind": "string",
+        "converted": false,
+        "use": "by",
+        "picked": "splits rows that share a category"
+      },
+      {
+        "column": "success_rate",
+        "kind": "number",
+        "converted": false,
+        "use": "y",
+        "picked": "a measure"
+      }
+    ],
+    "warnings": ["left out 35 categories to fit the chart; filter the table or bin dates by a longer step"],
+    "summarized": "x and the series tell every row apart"
+  }
+}
+--- stderr
+=== --explain
+exit: 0
+--- stdout
+{
+  "chart": "columnchart",
+  "x": "day",
+  "x_kind": "datetime",
+  "y": "success_rate",
+  "by": "pipeline",
+  "rows": 225,
+  "summarized": "x and the series tell every row apart",
+  "categories": ["2026-10-02","2026-10-03","2026-10-04","2026-10-05","2026-10-06","2026-10-07","2026-10-08","2026-10-09","2026-10-10","2026-10-11","2026-10-12","2026-10-13","2026-10-14","2026-10-15","2026-10-16","2026-10-17","2026-10-18","2026-10-19","2026-10-20","2026-10-21","2026-10-22","2026-10-23","2026-10-24","2026-10-25","2026-10-26"],
+  "series": ["nightly","build","test","deploy"],
+  "panels": "success_rate",
+  "units": "",
+  "time_zone": "none, shown as written",
+  "types": "day: datetime, pipeline: string, success_rate: number",
+  "converted": "day",
+  "picked": "day (a binned datetime), pipeline (splits rows that share a category), success_rate (a measure)",
+  "ignored": "",
+  "warnings": ["left out 35 categories to fit the chart; filter the table or bin dates by a longer step"],
+  "info": []
+}
+--- stderr

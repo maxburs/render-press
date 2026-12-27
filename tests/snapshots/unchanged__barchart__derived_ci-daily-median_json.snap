@@ -1,0 +1,264 @@
+---
+source: tests/unchanged.rs
+expression: out
+---
+exit: 0
+--- stdout
+{
+  "summary": "x=day, y=success_rate,median_s, by=pipeline, 225 rows",
+  "warnings": ["left out 36 categories to fit the chart; filter the table or bin dates by a longer step"],
+  "info": [],
+  "plan": {
+    "chart": "barchart",
+    "direction": "horizontal",
+    "rows": 225,
+    "x": "day",
+    "x_kind": "datetime",
+    "x_state": false,
+    "y": [
+      {
+        "column": "success_rate",
+        "kind": "number",
+        "unit": null
+      },
+      {
+        "column": "median_s",
+        "title": "median",
+        "kind": "duration",
+        "unit": "min",
+        "named": "s"
+      }
+    ],
+    "by": ["pipeline"],
+    "groups": [
+      {
+        "label": "2026-10-02",
+        "position": 1790899200000.0,
+        "first": 0,
+        "values": [100.0,47.233333333333334,100.0,6.125,91.66666666666666,14.716666666666667,100.0,4.45]
+      },
+      {
+        "label": "2026-10-03",
+        "position": 1790985600000.0,
+        "first": 1,
+        "values": [100.0,40.63333333333333,100.0,6.216666666666667,100.0,15.616666666666667,null,null]
+      },
+      {
+        "label": "2026-10-04",
+        "position": 1791072000000.0,
+        "first": 2,
+        "values": [100.0,45.06666666666667,null,null,null,null,null,null]
+      },
+      {
+        "label": "2026-10-05",
+        "position": 1791158400000.0,
+        "first": 3,
+        "values": [0.0,32.93333333333333,100.0,5.916666666666667,80.0,14.475,100.0,3.3833333333333333]
+      },
+      {
+        "label": "2026-10-06",
+        "position": 1791244800000.0,
+        "first": 4,
+        "values": [100.0,43.13333333333333,93.75,5.9,93.75,13.2,100.0,4.3]
+      },
+      {
+        "label": "2026-10-07",
+        "position": 1791331200000.0,
+        "first": 5,
+        "values": [100.0,50.9,100.0,5.466666666666667,66.66666666666666,13.216666666666667,100.0,3.85]
+      },
+      {
+        "label": "2026-10-08",
+        "position": 1791417600000.0,
+        "first": 6,
+        "values": [100.0,44.766666666666666,90.9090909090909,6.233333333333333,90.9090909090909,13.583333333333334,100.0,3.7583333333333333]
+      },
+      {
+        "label": "2026-10-09",
+        "position": 1791504000000.0,
+        "first": 7,
+        "values": [100.0,39.56666666666667,100.0,6.066666666666666,92.85714285714286,13.941666666666666,100.0,3.75]
+      },
+      {
+        "label": "2026-10-10",
+        "position": 1791590400000.0,
+        "first": 8,
+        "values": [100.0,46.53333333333333,null,null,null,null,null,null]
+      },
+      {
+        "label": "2026-10-11",
+        "position": 1791676800000.0,
+        "first": 9,
+        "values": [100.0,42.43333333333333,100.0,6.5,100.0,11.866666666666667,100.0,4.258333333333334]
+      },
+      {
+        "label": "2026-10-12",
+        "position": 1791763200000.0,
+        "first": 10,
+        "values": [100.0,47.483333333333334,91.66666666666666,6.1,83.33333333333334,13.441666666666666,100.0,3.925]
+      },
+      {
+        "label": "2026-10-13",
+        "position": 1791849600000.0,
+        "first": 11,
+        "values": [100.0,41.333333333333336,100.0,5.9,100.0,13.1,100.0,3.9833333333333334]
+      },
+      {
+        "label": "2026-10-14",
+        "position": 1791936000000.0,
+        "first": 12,
+        "values": [100.0,52.2,91.66666666666666,5.841666666666667,100.0,14.825,100.0,3.966666666666667]
+      },
+      {
+        "label": "2026-10-15",
+        "position": 1792022400000.0,
+        "first": 13,
+        "values": [100.0,45.7,93.33333333333333,5.55,100.0,14.883333333333333,100.0,3.725]
+      },
+      {
+        "label": "2026-10-16",
+        "position": 1792108800000.0,
+        "first": 14,
+        "values": [100.0,51.6,100.0,6.066666666666666,100.0,13.183333333333334,85.71428571428571,4.416666666666667]
+      },
+      {
+        "label": "2026-10-17",
+        "position": 1792195200000.0,
+        "first": 15,
+        "values": [100.0,39.35,100.0,5.483333333333333,100.0,12.966666666666667,100.0,3.941666666666667]
+      },
+      {
+        "label": "2026-10-18",
+        "position": 1792281600000.0,
+        "first": 16,
+        "values": [0.0,28.35,null,null,null,null,null,null]
+      },
+      {
+        "label": "2026-10-19",
+        "position": 1792368000000.0,
+        "first": 17,
+        "values": [0.0,27.833333333333332,100.0,5.716666666666667,100.0,14.15,100.0,4.016666666666667]
+      },
+      {
+        "label": "2026-10-20",
+        "position": 1792454400000.0,
+        "first": 18,
+        "values": [50.0,38.975,100.0,6.0,80.0,13.016666666666667,87.5,4.125]
+      },
+      {
+        "label": "2026-10-21",
+        "position": 1792540800000.0,
+        "first": 19,
+        "values": [100.0,35.28333333333333,100.0,5.975,90.0,13.766666666666667,66.66666666666666,3.4583333333333335]
+      },
+      {
+        "label": "2026-10-22",
+        "position": 1792627200000.0,
+        "first": 20,
+        "values": [50.0,36.6,100.0,5.7,76.92307692307693,14.566666666666666,100.0,3.675]
+      },
+      {
+        "label": "2026-10-23",
+        "position": 1792713600000.0,
+        "first": 21,
+        "values": [0.0,24.416666666666668,90.0,5.85,80.0,11.816666666666666,100.0,3.8]
+      },
+      {
+        "label": "2026-10-24",
+        "position": 1792800000000.0,
+        "first": 22,
+        "values": [0.0,12.733333333333333,100.0,5.525,100.0,16.008333333333333,100.0,4.3]
+      },
+      {
+        "label": "2026-10-25",
+        "position": 1792886400000.0,
+        "first": 23,
+        "values": [100.0,52.11666666666667,100.0,5.9,100.0,15.416666666666666,null,null]
+      }
+    ],
+    "series": [
+      {
+        "label": "nightly",
+        "state": null
+      },
+      {
+        "label": "build",
+        "state": null
+      },
+      {
+        "label": "test",
+        "state": null
+      },
+      {
+        "label": "deploy",
+        "state": null
+      }
+    ],
+    "zone": null,
+    "dates_only": true,
+    "panels": [
+      [1],
+      [0]
+    ],
+    "axes": {},
+    "options": {},
+    "columns": [
+      {
+        "column": "day",
+        "kind": "datetime",
+        "converted": true,
+        "use": "x",
+        "picked": "a binned datetime"
+      },
+      {
+        "column": "pipeline",
+        "kind": "string",
+        "converted": false,
+        "use": "by",
+        "picked": "splits rows that share a category"
+      },
+      {
+        "column": "success_rate",
+        "kind": "number",
+        "converted": false,
+        "use": "y",
+        "picked": "a measure"
+      },
+      {
+        "column": "median_s",
+        "kind": "duration",
+        "converted": false,
+        "given": "s, from its name",
+        "use": "y",
+        "picked": "a measure"
+      }
+    ],
+    "warnings": ["left out 36 categories to fit the chart; filter the table or bin dates by a longer step"],
+    "summarized": "x and the series tell every row apart"
+  }
+}
+--- stderr
+=== --explain
+exit: 0
+--- stdout
+{
+  "chart": "barchart",
+  "x": "day",
+  "x_kind": "datetime",
+  "y": "success_rate, median_s",
+  "by": "pipeline",
+  "rows": 225,
+  "summarized": "x and the series tell every row apart",
+  "categories": ["2026-10-02","2026-10-03","2026-10-04","2026-10-05","2026-10-06","2026-10-07","2026-10-08","2026-10-09","2026-10-10","2026-10-11","2026-10-12","2026-10-13","2026-10-14","2026-10-15","2026-10-16","2026-10-17","2026-10-18","2026-10-19","2026-10-20","2026-10-21","2026-10-22","2026-10-23","2026-10-24","2026-10-25"],
+  "series": ["nightly","build","test","deploy"],
+  "panels": "median_s | success_rate",
+  "units": "median_s: min",
+  "time_zone": "none, shown as written",
+  "types": "day: datetime, pipeline: string, success_rate: number, median_s: duration (s, from its name)",
+  "converted": "day",
+  "picked": "day (a binned datetime), pipeline (splits rows that share a category), success_rate (a measure), median_s (a measure)",
+  "ignored": "",
+  "warnings": ["left out 36 categories to fit the chart; filter the table or bin dates by a longer step"],
+  "info": []
+}
+--- stderr

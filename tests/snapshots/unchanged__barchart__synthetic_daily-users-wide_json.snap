@@ -1,0 +1,265 @@
+---
+source: tests/unchanged.rs
+expression: out
+---
+exit: 0
+--- stdout
+{
+  "summary": "x=date, y=web,mobile,desktop,tablet, 89 rows",
+  "warnings": ["left out 65 categories to fit the chart; filter the table or bin dates by a longer step"],
+  "info": [],
+  "plan": {
+    "chart": "barchart",
+    "direction": "horizontal",
+    "rows": 89,
+    "x": "date",
+    "x_kind": "datetime",
+    "x_state": false,
+    "y": [
+      {
+        "column": "web",
+        "kind": "number",
+        "unit": null
+      },
+      {
+        "column": "mobile",
+        "kind": "number",
+        "unit": null
+      },
+      {
+        "column": "desktop",
+        "kind": "number",
+        "unit": null
+      },
+      {
+        "column": "tablet",
+        "kind": "number",
+        "unit": null
+      }
+    ],
+    "by": [],
+    "groups": [
+      {
+        "label": "2026-09-01",
+        "position": 1788220800000.0,
+        "first": 0,
+        "values": [13604.0,7846.0,5809.0,1167.0]
+      },
+      {
+        "label": "2026-09-02",
+        "position": 1788307200000.0,
+        "first": 1,
+        "values": [13765.0,7641.0,5928.0,1149.0]
+      },
+      {
+        "label": "2026-09-03",
+        "position": 1788393600000.0,
+        "first": 2,
+        "values": [12906.0,8333.0,5946.0,1214.0]
+      },
+      {
+        "label": "2026-09-04",
+        "position": 1788480000000.0,
+        "first": 3,
+        "values": [11845.0,8423.0,5102.0,1285.0]
+      },
+      {
+        "label": "2026-09-05",
+        "position": 1788566400000.0,
+        "first": 4,
+        "values": [9299.0,8895.0,4041.0,1427.0]
+      },
+      {
+        "label": "2026-09-06",
+        "position": 1788652800000.0,
+        "first": 5,
+        "values": [9628.0,8695.0,3814.0,1406.0]
+      },
+      {
+        "label": "2026-09-07",
+        "position": 1788739200000.0,
+        "first": 6,
+        "values": [12657.0,7961.0,5887.0,1131.0]
+      },
+      {
+        "label": "2026-09-08",
+        "position": 1788825600000.0,
+        "first": 7,
+        "values": [13310.0,7954.0,6116.0,1219.0]
+      },
+      {
+        "label": "2026-09-09",
+        "position": 1788912000000.0,
+        "first": 8,
+        "values": [13776.0,8009.0,5831.0,1164.0]
+      },
+      {
+        "label": "2026-09-10",
+        "position": 1788998400000.0,
+        "first": 9,
+        "values": [12881.0,8295.0,5982.0,1158.0]
+      },
+      {
+        "label": "2026-09-11",
+        "position": 1789084800000.0,
+        "first": 10,
+        "values": [11939.0,8526.0,5256.0,1203.0]
+      },
+      {
+        "label": "2026-09-12",
+        "position": 1789171200000.0,
+        "first": 11,
+        "values": [9567.0,9143.0,3946.0,1446.0]
+      },
+      {
+        "label": "2026-09-13",
+        "position": 1789257600000.0,
+        "first": 12,
+        "values": [9766.0,8870.0,4073.0,1384.0]
+      },
+      {
+        "label": "2026-09-14",
+        "position": 1789344000000.0,
+        "first": 13,
+        "values": [12944.0,7790.0,6265.0,1161.0]
+      },
+      {
+        "label": "2026-09-15",
+        "position": 1789430400000.0,
+        "first": 14,
+        "values": [13260.0,8112.0,5874.0,1211.0]
+      },
+      {
+        "label": "2026-09-16",
+        "position": 1789516800000.0,
+        "first": 15,
+        "values": [12481.0,7704.0,5672.0,1205.0]
+      },
+      {
+        "label": "2026-09-17",
+        "position": 1789603200000.0,
+        "first": 16,
+        "values": [12641.0,8482.0,5774.0,1259.0]
+      },
+      {
+        "label": "2026-09-18",
+        "position": 1789689600000.0,
+        "first": 17,
+        "values": [11749.0,8817.0,5252.0,1347.0]
+      },
+      {
+        "label": "2026-09-19",
+        "position": 1789776000000.0,
+        "first": 18,
+        "values": [9708.0,8910.0,4061.0,1546.0]
+      },
+      {
+        "label": "2026-09-20",
+        "position": 1789862400000.0,
+        "first": 19,
+        "values": [9803.0,8779.0,4095.0,1399.0]
+      },
+      {
+        "label": "2026-09-21",
+        "position": 1789948800000.0,
+        "first": 20,
+        "values": [12658.0,8374.0,6225.0,1167.0]
+      },
+      {
+        "label": "2026-09-22",
+        "position": 1790035200000.0,
+        "first": 21,
+        "values": [13324.0,8474.0,6408.0,1111.0]
+      },
+      {
+        "label": "2026-09-23",
+        "position": 1790121600000.0,
+        "first": 22,
+        "values": [13550.0,8229.0,6027.0,1141.0]
+      },
+      {
+        "label": "2026-09-24",
+        "position": 1790208000000.0,
+        "first": 23,
+        "values": [13579.0,8662.0,5777.0,1152.0]
+      }
+    ],
+    "series": [
+      {
+        "label": "",
+        "state": null
+      }
+    ],
+    "zone": null,
+    "dates_only": true,
+    "panels": [
+      [0,1,2,3]
+    ],
+    "axes": {},
+    "options": {},
+    "columns": [
+      {
+        "column": "date",
+        "kind": "datetime",
+        "converted": true,
+        "use": "x",
+        "picked": "a binned datetime"
+      },
+      {
+        "column": "web",
+        "kind": "number",
+        "converted": false,
+        "use": "y",
+        "picked": "a measure"
+      },
+      {
+        "column": "mobile",
+        "kind": "number",
+        "converted": false,
+        "use": "y",
+        "picked": "a measure"
+      },
+      {
+        "column": "desktop",
+        "kind": "number",
+        "converted": false,
+        "use": "y",
+        "picked": "a measure"
+      },
+      {
+        "column": "tablet",
+        "kind": "number",
+        "converted": false,
+        "use": "y",
+        "picked": "a measure"
+      }
+    ],
+    "warnings": ["left out 65 categories to fit the chart; filter the table or bin dates by a longer step"],
+    "summarized": "x tells every row apart"
+  }
+}
+--- stderr
+=== --explain
+exit: 0
+--- stdout
+{
+  "chart": "barchart",
+  "x": "date",
+  "x_kind": "datetime",
+  "y": "web, mobile, desktop, tablet",
+  "by": "",
+  "rows": 89,
+  "summarized": "x tells every row apart",
+  "categories": ["2026-09-01","2026-09-02","2026-09-03","2026-09-04","2026-09-05","2026-09-06","2026-09-07","2026-09-08","2026-09-09","2026-09-10","2026-09-11","2026-09-12","2026-09-13","2026-09-14","2026-09-15","2026-09-16","2026-09-17","2026-09-18","2026-09-19","2026-09-20","2026-09-21","2026-09-22","2026-09-23","2026-09-24"],
+  "series": [],
+  "panels": "web, mobile, desktop, tablet",
+  "units": "",
+  "time_zone": "none, shown as written",
+  "types": "date: datetime, web: number, mobile: number, desktop: number, tablet: number",
+  "converted": "date",
+  "picked": "date (a binned datetime), web (a measure), mobile (a measure), desktop (a measure), tablet (a measure)",
+  "ignored": "",
+  "warnings": ["left out 65 categories to fit the chart; filter the table or bin dates by a longer step"],
+  "info": []
+}
+--- stderr

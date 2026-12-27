@@ -284,8 +284,7 @@ pub(crate) fn plan(
             i != x
                 && !by.contains(&i)
                 && !y_given.contains(&i)
-                && c.fits()
-                && LABELS.contains(&c.kind)
+                && ((c.fits() && LABELS.contains(&c.kind)) || (!c.fits() && names::is_id(&c.name)))
                 && (y.len() > 1 || y[0] != i)
                 && split(&row_groups, c).1 == present
         });
@@ -743,6 +742,7 @@ mod tests {
         }
         let err = bars(&blanks, None, &[], &[]).unwrap_err().to_string();
         assert!(err.contains("nothing tells them apart"), "{err}");
+        assert!(err.contains("try --by device_id"), "{err}");
     }
 
     #[test]

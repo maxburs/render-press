@@ -11,7 +11,13 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 
-const CHARTS: [&str; 3] = ["linechart", "timeline", "flamechart"];
+const CHARTS: [&str; 5] = [
+    "linechart",
+    "timeline",
+    "flamechart",
+    "barchart",
+    "columnchart",
+];
 
 const FIXTURES: [&str; 12] = [
     "derived/ci-daily-median.json",
