@@ -289,13 +289,14 @@ pub(crate) fn pick_times<R: SpanRole>(
         .clone()
         .named(names::is_end, "an end")
         .leaving(R::START, &datetime);
-    // An offset, such as `end_ms`, isn't a length.
+    // An offset, such as `end_ms`, isn't a length, but `time_to_complete` is.
     let duration = Rule::of(&[Kind::Duration], "a duration")
         .that(|c| !c.text_quantity() || !names::is_state(&c.name))
         .that(is_length)
         .unless_named(names::is_id)
-        .unless_named(names::is_start)
-        .unless_named(names::is_end);
+        .that(|c| {
+            names::is_length(&c.name) || !(names::is_start(&c.name) || names::is_end(&c.name))
+        });
     let end = if duration_given {
         None
     } else {

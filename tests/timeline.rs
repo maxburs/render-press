@@ -258,6 +258,12 @@ fn a_duration_named_like_a_start_or_end_isnt_a_length() {
     assert_eq!(plan.summary(), "start=ts_ms, duration=took_ms, 1 row");
     let given = plan_text(offsets, "--duration end_ms").unwrap();
     assert_eq!(given.summary(), "start=ts_ms, duration=end_ms, 1 row");
+    // A name with an end in it can still say a length.
+    let plan = auto("start,time_to_complete\n2026-01-01T10:00:00Z,00:01:10\n");
+    assert_eq!(
+        plan.summary(),
+        "start=start, duration=time_to_complete, 1 row"
+    );
     // They may be Unix times, which the help says how to read.
     let error = plan_text("job,end_ms,start_ms\nx,1767232800000,1767225600000\n", "");
     let message = error.unwrap_err().message;

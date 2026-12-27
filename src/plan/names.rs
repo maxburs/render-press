@@ -25,8 +25,9 @@ pub(crate) fn is_time(name: &str) -> bool {
 }
 
 /// Named like a length of time, so clocks in it are durations rather than
-/// times of day: `took`, `elapsed`, `latency_p99`, `uptime` or
-/// `response_time`, but not `event_time` or `wait_started`.
+/// times of day: `took`, `elapsed`, `latency_p99`, `uptime`,
+/// `response_time` or `time_to_merge`, but not `event_time` or
+/// `wait_started`.
 pub(crate) fn is_length(name: &str) -> bool {
     const LENGTHS: [&str; 22] = [
         "took",
@@ -53,7 +54,7 @@ pub(crate) fn is_length(name: &str) -> bool {
         "ttfb",
     ];
     // What's timed in `<word>_time`: `cpu_time`, but not `start_time`.
-    const TIMED: [&str; 22] = [
+    const TIMED: [&str; 24] = [
         "response",
         "run",
         "cpu",
@@ -76,8 +77,18 @@ pub(crate) fn is_length(name: &str) -> bool {
         "system",
         "total",
         "travel",
+        "lead",
+        "cycle",
     ];
     let words = words(name);
+    // `time_to_complete` is a length, but `start_time_to_merge` isn't.
+    if let Some(i) = words
+        .windows(3)
+        .position(|w| w[0] == "time" && w[1] == "to")
+    {
+        let before = words[..i].join("_");
+        return !is_start(&before) && !is_end(&before);
+    }
     if is_start(name) || is_end(name) {
         return false;
     }
@@ -268,10 +279,23 @@ mod tests {
             "latency_p99",
             "response_time",
             "cpuTime",
+            "lead_time",
+            "cycle_time",
+            "time_to_merge",
+            "timeToFirstByte",
+            "time_to_complete",
         ] {
             assert!(is_length(name), "{name}");
         }
-        let moments = ["time", "event_time", "start", "wait_started", "created_at"];
+        let moments = [
+            "time",
+            "event_time",
+            "start",
+            "wait_started",
+            "created_at",
+            "time_to",
+            "start_time_to_merge",
+        ];
         for name in moments {
             assert!(!is_length(name), "{name}");
         }
