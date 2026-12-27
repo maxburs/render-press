@@ -15,7 +15,8 @@ row, and its name from the other rows' "Waits for".
 |---|---|---|---|
 | **Bar and column charts,** with series side by side ([#10](https://github.com/maxburs/render-press/pull/10)) | Charts | | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 1 of 3 |
 | **Main formats:** text such as `1.5s`, `12 MB`, `45%` and `1,234` ([#11](https://github.com/maxburs/render-press/pull/11)) | Types | | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 3 of 5 |
-| **Words from the glossary:** make `kind`, `series` and `bar` mean one thing each in the help, errors, docs and code | Both | Bar and column charts, main formats | None: see the [glossary](./glossary.md) |
+| **Timelines that drop rows:** when rows would share a lane and a time, use a number column for the lanes if it separates those rows. If any are still dropped, warn with a count and suggest `--by` | Charts | Main formats | None: see the [bug](./bugs.md#can-mislead) |
+| **Words from the glossary:** make `kind`, `series` and `bar` mean one thing each in the help, errors, docs and code, and rename the types `Table` and `TypedTable` to `DataFrame` and `TypedDataFrame` | Both | Bar and column charts, main formats | None: see the [glossary](./glossary.md) |
 | **Times with no date:** make `--type at=datetime` read `10:30` the same way on any day, and handle columns where only some values have a date | Types | Main formats | Changes a rule in [data types](./rfc/2026-12-21-data-types/README.md#saying-what-a-column-holds), so the new rule has to be accepted first. The problem is in [bugs](./bugs.md#can-mislead) |
 | **Stacked bars,** with `--kind` | Charts | Bar and column charts, main formats, words from the glossary | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 2 of 3 |
 | **Offsets and ticks:** starts and ends given as time since the run began, such as `start_ms`, in timelines and flame charts, and ticks below a second | Types | Main formats | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 4 of 5 |
@@ -31,6 +32,9 @@ row, and its name from the other rows' "Waits for".
   format changes type detection and no chart. Percents are the exception:
   they don't add up, so they can't be stacked or make a pie, and main formats
   come before both.
+- **The timeline fix comes right after main formats,** because it's small and
+  the bug hides data without saying so. It waits only because both change the
+  timeline's planning code.
 - **The glossary's words come before stacked bars,** which add `--kind`, so the
   help never uses "kind" for two things.
 - **Stacked bars come before stacked areas,** so `--kind` is added once.

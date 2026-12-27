@@ -12,4 +12,5 @@ keep the list to about ten.
 | **Bar** | Shows a value by its length, in a bar or column chart. A stretch of time in a timeline or flame chart is a **span**. |
 | **Series** | Rows with the same combination of values in the `--by` columns, [as in Kusto](https://learn.microsoft.com/en-us/kusto/query/render-operator). In a timeline, `--by` makes lanes instead. A wide table's value columns are **measures**. |
 | **Kind** | How bars or areas are stacked, as in the planned `--kind`. What a column holds, such as numbers or text, is its **type**. |
+| **Table** | The rows and columns people give `render`, as in Nushell. In code, the type that holds them is `DataFrame`, since `render` may get a `table` chart one day, [as Kusto has](https://learn.microsoft.com/en-us/kusto/query/render-operator). In help and docs, "dataframe" means a Polars one. |
 | **Pick** | Choose which columns a chart uses. Working out a column's type is **detecting** it. Avoid "infer", which could mean either. |

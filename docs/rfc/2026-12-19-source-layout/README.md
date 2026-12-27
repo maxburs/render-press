@@ -220,7 +220,7 @@ dates out of text, as today, so text columns stay text. Types the Nushell
 module declares, such as durations, are used either way.
 
 The table stays our own, columnar as it is today, and keeps the name
-"table". Arrow's `arrow-array` requires chrono, which the
+"table". (The [Outcome](#outcome) changes the name.) Arrow's `arrow-array` requires chrono, which the
 [time zones RFC](../2026-12-18-local-time-zones/README.md) moved off, and
 its type inference wouldn't replace ours: it doesn't know Home Assistant's
 `unavailable` among numbers, durations named like `took_ms`, times without
@@ -368,3 +368,11 @@ worth what it costs to read.
 - **The flame chart's name rules** went into
   `charts/flamechart/plan/columns.rs`, the one file that uses them, with
   their test.
+
+### Changed later
+
+- **The types `Table` and `TypedTable` are to be called `DataFrame` and
+  `TypedDataFrame`,** decided on 2026-12-27. `render` may get a `table` chart
+  one day, as Kusto has, and "table" in the code would then mean two things.
+  "Dataframe" also suggests that it's stored by column. Help, errors and docs
+  still say "table": see the [glossary](../../glossary.md).
