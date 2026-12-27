@@ -62,7 +62,14 @@ pub(crate) struct Categories {
     pub(crate) dates_only: bool,
     pub(crate) columns: Vec<ColumnUse<Role>>,
     pub(crate) warnings: Vec<String>,
+    pub(crate) category_cap: Option<CategoryCap>,
     pub(crate) summarized: &'static str,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct CategoryCap {
+    pub(crate) count: usize,
+    pub(crate) warning_index: usize,
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -398,9 +405,17 @@ pub(crate) fn plan(
             left.join(", ")
         ));
     }
-    if first_rows.len() > cap {
-        warnings.push(cap_warning(first_rows.len() - cap, dates));
-    }
+    let category_cap = if first_rows.len() > cap {
+        let count = first_rows.len() - cap;
+        let warning_index = warnings.len();
+        warnings.push(cap_warning(count, dates));
+        Some(CategoryCap {
+            count,
+            warning_index,
+        })
+    } else {
+        None
+    };
     let mut groups: Vec<_> = first_rows
         .into_iter()
         .take(cap)
@@ -459,6 +474,7 @@ pub(crate) fn plan(
         dates_only,
         columns,
         warnings,
+        category_cap,
         summarized,
     })
 }
@@ -562,7 +578,7 @@ fn summarize(keys: &[&str], sum: Option<&TypedColumn>) -> String {
                 jq_field(y)
             ));
             format!(
-                "group-by {select} --to-table | update items {{ get {}? | compact | into float | if ($in | is-empty) {{ null }} else {{ math sum }} }} | rename {select} {}",
+                "group-by {select} --to-table | update items {{ let values = ($in | get {}? | compact); if ($values | is-empty) {{ null }} else {{ let values = if (($values | first | describe) == 'string') {{ $values | into float }} else {{ $values }}; $values | math sum }} }} | rename {select} {}",
                 nu(y),
                 nu(y)
             )

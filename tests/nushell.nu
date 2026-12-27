@@ -47,18 +47,22 @@ def tests [] {
       assert equal [$picks.x $picks.y $picks.by] [pipeline runs result]
       rm -r $dir
     }
-    "the suggested aggregation sums numeric strings": {||
-      let table = [[region, device_id, runs]; [north, 1, '3'] [north, 2, '4'] [south, 1, '5']]
+    "the suggested aggregation preserves Nushell value types": {||
+      let check = {|table, expected|
       let error = try { $table | render barchart } catch {|e| $e}
       assert ($error.rendered | str contains 'math sum') $error.rendered
       let command = $error.rendered
         | str replace -ra '\s*\n\s*' ' '
-        | parse -r '(?<command>group-by region --to-table .*?rename region runs)'
+        | parse -r '(?<command>group-by city --to-table .*?rename city took)'
         | get 0.command
-      assert ($command | str contains 'into float') $command
       let script = $"'($table | to nuon)' | from nuon | ($command) | to nuon"
       let result = ^$nu.current-exe -n -c $script | from nuon
-      assert equal ($result | get runs) [7.0 5.0]
+      assert equal ($result | get took) $expected
+      }
+      do $check [[city took]; [Oslo 3] [Oslo 4] [Rome 1]] [7 1]
+      do $check [[city took]; [Oslo '3'] [Oslo '4'] [Rome '1']] [7.0 1.0]
+      do $check [[city took]; [Oslo 3sec] [Oslo 4sec] [Rome 1sec]] [7sec 1sec]
+      do $check [[city took]; [Oslo 3kB] [Oslo 4MB] [Rome 1kB]] [(3kB + 4MB) 1kB]
     }
     "a chart is a value that can be kept": {||
       let chart = open $DAILY_USERS | render linechart --y [active_users]
@@ -270,6 +274,13 @@ def tests [] {
       }
       assert (open --raw $out | str contains 'left out 3 spans')
       rm -r $dir
+    }
+    "drawing a saved chart doesn't repeat plan warnings": {||
+      let code = $"use '($REPO)/render/mod.nu' *; let table = [[day temp]; ['2026-03-01' 20] ['2026-03-01' 21] ['2026-13-45' 22] ['2026-03-02' 23]]; let chart = $table | render linechart; $chart | to png | ignore"
+      let result = ^$nu.current-exe -n -c $code | complete
+      assert equal $result.exit_code 0
+      let warnings = $result.stderr | lines | where {|line| $line | str contains 'warning:'}
+      assert equal ($warnings | length) 1 $result.stderr
     }
     "a misspelled column is an error with help": {||
       let error = try { open $DAILY_USERS | render linechart --x datee; null } catch {|e| $e }

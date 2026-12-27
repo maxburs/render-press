@@ -155,7 +155,7 @@ fn log_duration_bar_values_use_the_axis_unit() {
 #[test]
 fn colors_stay_distinct_across_measure_panels() {
     let plan = plan_request(
-        b"service,platform,users,sessions,took_ms\n\
+        b"service,state,users,sessions,took_ms\n\
           edge,ios,100,80,2\n\
           edge,android,90,70,4\n\
           cloud,ios,120,85,3\n\
@@ -201,6 +201,66 @@ fn colors_stay_distinct_across_measure_panels() {
         "the users and duration panels reuse a color"
     );
     assert_picture("colors_across_measure_panels", &plan, &Style::saved());
+}
+
+#[test]
+fn series_colors_and_legend_entries_are_shared_across_measure_panels() {
+    let plan = plan_request(
+        &read("synthetic/daily-users.csv"),
+        &Request::Barchart(barchart::BarFlags {
+            fields: barchart::Flags {
+                y: vec!["active_users".to_owned(), "release".to_owned()],
+                ..Default::default()
+            },
+        }),
+    );
+    let scene = plan.scene(&Style::saved());
+    let legend_color = |name: &str| {
+        let at = scene
+            .shapes
+            .iter()
+            .find_map(|shape| match shape {
+                Shape::Text { text, at, .. } if text == name => Some(*at),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no legend entry for {name}"));
+        scene
+            .shapes
+            .iter()
+            .filter_map(|shape| match shape {
+                Shape::Rect {
+                    from, to, color, ..
+                } if (to.1 - from.1 - 8.0).abs() < 0.01
+                    && ((from.1 + to.1) / 2.0 - at.1).abs() < 0.01
+                    && to.0 <= at.0 =>
+                {
+                    Some((from.0, *color))
+                }
+                _ => None,
+            })
+            .max_by(|(x, _), (other_x, _)| x.total_cmp(other_x))
+            .map(|(_, color)| color)
+            .unwrap_or_else(|| panic!("no swatch for {name}"))
+    };
+    let series = ["desktop", "mobile", "tablet", "web"];
+    let mut colors = Vec::new();
+    for name in series {
+        assert_eq!(
+            scene
+                .shapes
+                .iter()
+                .filter(|shape| matches!(shape, Shape::Text { text, .. } if text == name))
+                .count(),
+            1,
+            "expected one legend entry for {name}"
+        );
+        let color = legend_color(name);
+        assert!(
+            !colors.contains(&color),
+            "series colors should be distinct: {colors:?} and {color:?}"
+        );
+        colors.push(color);
+    }
 }
 
 #[test]
