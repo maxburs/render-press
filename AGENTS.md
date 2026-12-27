@@ -121,6 +121,11 @@ unless the user asks you to.
 - **Have a GPT model review non-trivial changes** to Rust code, the Nushell
   module or an RFC before committing them, using a code-review subagent. Skip
   the review for docs and small fixes.
+- **Don't merge a draft pull request.** Its chat isn't done with it, and GitHub
+  won't stop you pushing it to main. Before you have an agent review yours,
+  make it a draft with `gh pr ready <number> --undo`, and mark it ready with
+  `gh pr ready <number>` once you've dealt with the findings. A review by the
+  user doesn't need this.
 - **Try new features on a real task,** not only on the fixtures. For example,
   have an agent chart real Home Assistant data with the skill, then read its
   session for where the skill or `--help` misled it.
