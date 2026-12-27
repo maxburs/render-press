@@ -104,6 +104,67 @@ fn draw_reports_width_warnings_only_when_the_saved_chart_is_narrow() {
 }
 
 #[test]
+fn category_cap_warnings_add_planner_and_layout_omissions_once() {
+    let mut csv = "group,status,users,sessions\n".to_owned();
+    for group in 0..50 {
+        for state in 0..5 {
+            csv.push_str(&format!(
+                "group-{group},state-{state},100000000,120000000\n"
+            ));
+        }
+    }
+    let planned = render(&["columnchart", "--plan"], Some(csv.as_bytes()));
+    assert!(planned.status.success(), "{}", text(&planned.stderr));
+    let planned: serde_json::Value = serde_json::from_slice(&planned.stdout).unwrap();
+    assert!(
+        planned["warnings"][0]
+            .as_str()
+            .unwrap()
+            .contains("left out 40 categories")
+    );
+    let plan = planned["plan"].as_str().unwrap().as_bytes();
+
+    let narrow = render(&["draw", "--to", "svg", "--width", "240"], Some(plan));
+    assert!(narrow.status.success(), "{}", text(&narrow.stderr));
+    assert_eq!(
+        text(&narrow.stderr)
+            .lines()
+            .filter(|line| line.contains("categories to fit the chart"))
+            .count(),
+        1,
+        "{}",
+        text(&narrow.stderr)
+    );
+    assert!(
+        text(&narrow.stderr).contains("left out 43 categories"),
+        "{}",
+        text(&narrow.stderr)
+    );
+    assert!(text(&narrow.stdout).contains("left out 43 categories"));
+    assert!(!text(&narrow.stdout).contains("left out 40 categories"));
+    assert!(!text(&narrow.stdout).contains("left out 3 categories"));
+
+    let wide = render(&["draw", "--to", "svg", "--width", "800"], Some(plan));
+    assert!(wide.status.success(), "{}", text(&wide.stderr));
+    assert_eq!(
+        text(&wide.stderr)
+            .lines()
+            .filter(|line| line.contains("categories to fit the chart"))
+            .count(),
+        1,
+        "{}",
+        text(&wide.stderr)
+    );
+    assert!(
+        text(&wide.stderr).contains("left out 40 categories"),
+        "{}",
+        text(&wide.stderr)
+    );
+    assert!(!text(&wide.stderr).contains("left out 43 categories"));
+    assert!(text(&wide.stdout).contains("left out 40 categories"));
+}
+
+#[test]
 fn out_md_writes_markdown_and_the_png_beside_it() {
     let dir = tempfile::tempdir().unwrap();
     let md = dir.path().join("chart.md");

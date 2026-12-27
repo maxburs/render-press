@@ -28,6 +28,16 @@ pub(crate) fn time_format(span_ms: f64, dates_only: bool) -> &'static str {
 /// midnight.
 pub(crate) fn time_text(ms: i64, zone: &Zone) -> String {
     let text = zone.label(ms, "%Y-%m-%d %H:%M:%S%.f");
+    time_text_tail(text)
+}
+
+/// An instant in microseconds as a local time in `zone`, for a category.
+pub(crate) fn time_text_microseconds(micros: i64, zone: &Zone) -> String {
+    let text = zone.label_microseconds(micros, "%Y-%m-%d %H:%M:%S%.f");
+    time_text_tail(text)
+}
+
+fn time_text_tail(text: String) -> String {
     let minutes = text.strip_suffix(":00").unwrap_or(&text);
     minutes.strip_suffix(" 00:00").unwrap_or(minutes).to_owned()
 }

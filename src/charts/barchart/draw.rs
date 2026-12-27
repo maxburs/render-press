@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use super::plan::BarPlan;
 use crate::draw::axes::{self, Scale, XAxis};
 use crate::draw::layout::{Area, LABEL_SHARE, Label};
@@ -11,6 +13,8 @@ use crate::kit::scene::{self, Anchor, Canvas, Scene, font};
 use crate::plan::categories::{Category, Direction, cap_warning};
 use crate::plan::spans::meaning_of;
 use crate::plan::times::{grid_step, time_format};
+use crate::plan::types::Kind;
+use crate::plan::units::Unit;
 use crate::plan::xy::Measure;
 use crate::plan::{Meaning, Zone};
 
@@ -37,11 +41,10 @@ pub(super) fn draw(plan: &BarPlan, warnings: &[String], style: &Style) -> (Scene
     let mut notes = Vec::new();
     let top = PAD + title.height + legend.height;
     let plot = match plan.direction {
-        Direction::Horizontal => horizontal(plan, width, top, style.height),
+        Direction::Horizontal => horizontal(plan, width, top, style.height, warnings),
         Direction::Vertical => vertical(plan, width, top, style.height, warnings, &mut notes),
     };
-    let mut all_notes = warnings.to_vec();
-    all_notes.extend(notes.iter().cloned());
+    let all_notes = plan.warnings_for_draw(warnings, &notes);
     let warnings = Warnings::new(&all_notes, width);
     let height = (plot.bottom + warnings.height() + PAD).ceil();
     let result = scene::scene(width as u32, height as u32, |c| {
@@ -105,7 +108,7 @@ impl Key {
                 let color = match (shared(m), meanings[s]) {
                     (true, _) => palette.color(s * plan.y.len() + m),
                     (false, Some(meaning)) => state_colors.color(meaning),
-                    (false, None) if !plan.by.is_empty() => palette.color(s),
+                    (false, None) if !plan.by.is_empty() => palette.color(s * plan.y.len() + m),
                     _ => palette.color(m),
                 };
                 bars.push(color);
@@ -188,6 +191,21 @@ fn with_unit(title: &str, m: &Measure, log: bool) -> String {
     }
 }
 
+fn log_value_label(value: f64, kind: Kind) -> String {
+    let unit = match kind {
+        Kind::Duration => Unit::for_duration(value),
+        Kind::Filesize => Unit::for_filesize(value),
+        _ => unreachable!("only durations and file sizes have units"),
+    };
+    let value = value / unit.size();
+    let step = if value.fract() == 0.0 {
+        1.0
+    } else {
+        value.abs() * 0.001
+    };
+    format!("{}{}", axes::format_number(value, step), unit.name())
+}
+
 fn value_axis(
     plan: &BarPlan,
     members: &[usize],
@@ -244,7 +262,11 @@ fn value_axis(
 
         let pane = range.1 - range.0;
         let gutter = (pane * 0.22).min(60.0);
-        let inset = (pane * 0.1).min(14.0);
+        let zero_inset = ticks
+            .iter()
+            .find_map(|(tick, text)| (*tick == 0.0).then(|| font::width(text, FONT) / 2.0 + 4.0))
+            .unwrap_or(0.0);
+        let inset = (pane * 0.1).min(14.0).max(zero_inset);
         scale.range.0 += if !log && domain.0 < 0.0 {
             gutter
         } else {
@@ -284,12 +306,21 @@ fn value_axis(
     }
 }
 
-fn horizontal(plan: &BarPlan, width: f64, mut top: f64, height: Height) -> Plot {
+fn horizontal(
+    plan: &BarPlan,
+    width: f64,
+    mut top: f64,
+    height: Height,
+    warnings: &[String],
+) -> Plot {
     let cat_title = plan.options.x_title.as_deref().unwrap_or(&plan.x);
     let count = plan.groups.len() as f64;
     let bars = plan.panels.iter().map(|p| p.len()).max().unwrap_or(1) * plan.series.len();
+    let title_height = if cat_title.is_empty() { 0.0 } else { ROW + 2.0 };
+    let warning_height = Warnings::new(&plan.warnings_for_draw(warnings, &[]), width).height();
+    let chrome = top + title_height + TICK + 2.0 * ROW + PAD;
     let natural =
-        (width * 0.4).max((top + 3.0 * ROW + count * 16.0 * bars as f64).min(width * 0.65));
+        (width * 0.4).max((chrome + count * 16.0 * bars as f64 + warning_height).min(width * 0.65));
     let height_wanted = match height {
         Height::Auto => natural,
         Height::Fill(h) => f64::from(h),
@@ -297,7 +328,7 @@ fn horizontal(plan: &BarPlan, width: f64, mut top: f64, height: Height) -> Plot 
     };
     let minimum = (6.0 * bars as f64 + 4.0).max(16.0);
     let maximum = if bars == 1 { 28.0 } else { 16.0 * bars as f64 };
-    let slot_size = ((height_wanted - top - 3.0 * ROW) / count).clamp(minimum, maximum);
+    let slot_size = ((height_wanted - chrome - warning_height) / count).clamp(minimum, maximum);
     let label_room = (width * LABEL_SHARE).floor();
     let label_top = top;
     if !cat_title.is_empty() {
@@ -397,7 +428,7 @@ fn vertical(
     let n = plan.panels.len() as f64;
     let chrome = top + axis_h + n * ROW + (n - 1.0) * PANEL_GAP + PAD;
     let natural = (width * 0.38).max(90.0) * (1.0 + 0.45 * (n - 1.0));
-    let note_h = Warnings::new(warnings, width).height();
+    let note_h = Warnings::new(&plan.warnings_for_draw(warnings, &[]), width).height();
     let h = match height {
         Height::Auto => natural,
         Height::Fill(h) => f64::from(h) - chrome - note_h,
@@ -558,15 +589,30 @@ fn vertical(
             notes.push("category labels do not fit; use render barchart to read them".to_owned());
         } else {
             // These labels have their own slots, so the axis must not thin them.
+            let mut shortened = HashMap::new();
+            let mut ambiguous = false;
             axis.ticks = categories
                 .iter()
                 .enumerate()
                 .map(|(i, (_, c))| {
                     let tick = i as f64 + 0.5;
                     let at = (axis.x.map(tick), axis.bottom + TICK);
-                    (tick, Label::new(&c.label, at, Anchor::Top, FONT, room))
+                    let label = Label::new(&c.label, at, Anchor::Top, FONT, room);
+                    if shortened
+                        .insert(label.text.clone(), c.label.clone())
+                        .is_some_and(|previous| previous != c.label)
+                    {
+                        ambiguous = true;
+                    }
+                    (tick, label)
                 })
                 .collect();
+            if ambiguous {
+                notes.push(
+                    "some category labels repeat after shortening; use render barchart to read them"
+                        .to_owned(),
+                );
+            }
         }
     }
     let slots = categories
@@ -584,7 +630,7 @@ fn vertical(
     // Width determines the extra warnings. Shorten the plots after fitting
     // the x labels so the warnings also fit the requested height.
     let reduce = if !notes.is_empty() && height != Height::Auto {
-        let all: Vec<_> = warnings.iter().chain(notes.iter()).cloned().collect();
+        let all = plan.warnings_for_draw(warnings, notes);
         let warning_h = Warnings::new(&all, width).height();
         let limit = match height {
             Height::Fill(h) | Height::AtMost(h) => f64::from(h),
@@ -795,7 +841,18 @@ impl Plot {
                             } else {
                                 v.abs() * 0.001
                             };
-                            let text = axes::number_labels(&[v], step, 60.0, VALUE_FONT).remove(0);
+                            let text = if panel.scale.log {
+                                match plan.y[m].kind {
+                                    Kind::Duration | Kind::Filesize => {
+                                        log_value_label(v, plan.y[m].kind)
+                                    }
+                                    _ => {
+                                        axes::number_labels(&[v], step, 60.0, VALUE_FONT).remove(0)
+                                    }
+                                }
+                            } else {
+                                axes::number_labels(&[v], step, 60.0, VALUE_FONT).remove(0)
+                            };
                             let text = if text.contains('.') && !text.contains('e') {
                                 text.trim_end_matches('0').trim_end_matches('.')
                             } else {

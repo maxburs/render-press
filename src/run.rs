@@ -62,9 +62,6 @@ fn finish(plan: &Plan, common: &Common) -> Result<(), String> {
             eprintln!("render {}: {info}", plan.chart());
         }
     }
-    for warning in plan.warnings() {
-        eprintln!("render {}: warning: {warning}", plan.chart());
-    }
     match &common.out {
         Some(out) => save(plan, out, common.theme, common.height),
         None => show(plan, common.theme, common.height),
@@ -93,8 +90,8 @@ pub(crate) fn draw(
 }
 
 fn scene(plan: &Plan, style: &Style) -> Scene {
-    let (scene, warnings) = plan.scene_with_warnings(style);
-    for warning in warnings {
+    let (scene, layout_warnings) = plan.scene_with_warnings(style);
+    for warning in plan.warnings_for_draw(&layout_warnings) {
         eprintln!("render {}: warning: {warning}", plan.chart());
     }
     scene
