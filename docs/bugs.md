@@ -15,12 +15,6 @@ These come up in ordinary data. Most important first.
   example, if `device` is a number in a table of `time`, `device` and `state`,
   devices that report at the same time overwrite each other. `--by device`
   gives each its own lane.
-- **A state shorter than a pixel can vanish from a timeline.** Its bar is
-  widened to a pixel, but the next bar starts where the state really ended, and
-  is painted over it. In a timeline of
-  [ha-sensors.json](../tests/fixtures/derived/ha-sensors.json), which covers a
-  week, `sensor.power_1` looks like one long `(none)`, though it reads `0.0`
-  three times, for up to 15 seconds. A brief outage would vanish the same way.
 - **Months, such as `2026-01`, are read as text,** so a line chart of monthly
   totals is drawn by row number, with no warning.
 - **Times with no date are drawn on today's date,** so the same table can give
@@ -68,7 +62,3 @@ These come up in ordinary data. Most important first.
 - A long legend squashes the plot in a narrow chart. With 10 lines named like
   `test · feature/export · succeeded · pull_request`, a chart 420 CSS pixels
   wide has a legend about 160 high and a plot 60 high.
-- White labels on green bars are hard to read in VS Code's dark theme. On its
-  green, `#0dbc79`, white has a contrast of 2.5:1, where WCAG asks for 4.5:1,
-  and dark text would have 6.7:1. `text_on` picks white for any color below a
-  set brightness, instead of comparing the two contrasts.
