@@ -146,6 +146,17 @@ macro_rules! charts {
                     $(Plan::$chart(plan) => <$flags as Chart>::draw_with_warnings(plan, &warnings, style),)*
                 }
             }
+
+            /// Plan warnings combined with those caused by this draw's layout.
+            pub fn warnings_for_draw(&self, layout: &[String]) -> Vec<String> {
+                let plan = self.warnings();
+                match self {
+                    Plan::Barchart(chart) | Plan::Columnchart(chart) => {
+                        chart.warnings_for_draw(&plan, layout)
+                    }
+                    _ => plan.into_iter().chain(layout.iter().cloned()).collect(),
+                }
+            }
         }
 
         /// Plans the chart `request` asks for: checks the table has rows,

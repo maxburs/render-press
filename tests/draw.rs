@@ -137,6 +137,73 @@ fn side_by_side_bars_with_a_negative_value_and_a_gap() {
 }
 
 #[test]
+fn log_duration_bar_values_use_the_axis_unit() {
+    let plan = plan_request(
+        b"stage,took_ms\nbuild,2\ntest,8",
+        &Request::Barchart(barchart::BarFlags {
+            fields: barchart::Flags {
+                y_log: true,
+                ..Default::default()
+            },
+        }),
+    );
+    let svg = plan.svg(&Style::saved());
+    assert!(svg.matches("2ms").count() >= 2, "{svg}");
+    assert_picture("log_duration_value_labels", &plan, &Style::saved());
+}
+
+#[test]
+fn colors_stay_distinct_across_measure_panels() {
+    let plan = plan_request(
+        b"service,platform,users,sessions,took_ms\n\
+          edge,ios,100,80,2\n\
+          edge,android,90,70,4\n\
+          cloud,ios,120,85,3\n\
+          cloud,android,95,75,5",
+        &Request::Barchart(barchart::BarFlags::default()),
+    );
+    let scene = plan.scene(&Style::saved());
+    let legend_color = |name: &str| {
+        let at = scene
+            .shapes
+            .iter()
+            .find_map(|shape| match shape {
+                Shape::Text { text, at, .. } if text == name => Some(*at),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("no legend entry for {name}"));
+        scene
+            .shapes
+            .iter()
+            .filter_map(|shape| match shape {
+                Shape::Rect {
+                    from, to, color, ..
+                } if (to.1 - from.1 - 8.0).abs() < 0.01
+                    && ((from.1 + to.1) / 2.0 - at.1).abs() < 0.01
+                    && to.0 <= at.0 =>
+                {
+                    Some((from.0, *color))
+                }
+                _ => None,
+            })
+            .max_by(|(x, _), (other_x, _)| x.total_cmp(other_x))
+            .map(|(_, color)| color)
+            .unwrap_or_else(|| panic!("no swatch for {name}"))
+    };
+    assert_ne!(
+        legend_color("ios · sessions"),
+        legend_color("android"),
+        "the sessions and duration panels reuse a color"
+    );
+    assert_ne!(
+        legend_color("ios · users"),
+        legend_color("ios"),
+        "the users and duration panels reuse a color"
+    );
+    assert_picture("colors_across_measure_panels", &plan, &Style::saved());
+}
+
+#[test]
 fn columns_leave_a_missing_day_on_the_time_axis() {
     let plan = plan_request(
         b"day,count\n2026-03-01,3\n2026-03-02,4\n2026-03-04,8\n2026-03-05,5",
@@ -174,7 +241,14 @@ fn column_text_labels_fit_one_per_slot_or_are_all_left_out() {
             .count();
         (count, warnings)
     };
-    assert_eq!(shortened_labels(Style::saved().width), (30, vec![]));
+    let (count, warnings) = shortened_labels(Style::saved().width);
+    assert_eq!(count, 30);
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.contains("repeat after shortening") && w.contains("render barchart")),
+        "{warnings:?}"
+    );
     let (count, warnings) = shortened_labels(240);
     assert_eq!(count, 0);
     assert!(
@@ -183,6 +257,32 @@ fn column_text_labels_fit_one_per_slot_or_are_all_left_out() {
             .any(|w| w.contains("category labels do not fit")),
         "{warnings:?}"
     );
+}
+
+#[test]
+fn small_values_keep_zero_on_the_value_axis() {
+    use render_press::kit::scene::{Anchor, Shape};
+
+    let plan = plan_request(
+        b"service,value\na,0.00052\nb,0.00123",
+        &Request::Barchart(barchart::BarFlags::default()),
+    );
+    let scene = plan.scene(&Style::saved());
+    let ticks: Vec<_> = scene
+        .shapes
+        .iter()
+        .filter_map(|shape| match shape {
+            Shape::Text {
+                text,
+                at,
+                anchor: Anchor::Top,
+                ..
+            } if at.0 < scene.width / 2.0 => text.parse::<f64>().ok(),
+            _ => None,
+        })
+        .collect();
+    assert!(ticks.contains(&0.0), "{ticks:?}");
+    assert_picture("small_values_keep_zero_tick", &plan, &Style::saved());
 }
 
 #[test]
@@ -261,6 +361,32 @@ fn narrow_columns_keep_first_categories_and_are_at_least_two_pixels_wide() {
     let (scene, warnings) = plan.scene_with_warnings(&style);
     assert!(warnings[0].contains("left out"), "{warnings:?}");
     assert!(warnings[1].contains("use render barchart"), "{warnings:?}");
+    assert!(
+        plan.warnings()
+            .iter()
+            .any(|w| w.contains("left out 40 categories")),
+        "{:?}",
+        plan.warnings()
+    );
+    let warning_text = |scene: &render_press::kit::scene::Scene| {
+        scene
+            .shapes
+            .iter()
+            .filter_map(|shape| match shape {
+                Shape::Text { text, .. } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let warnings_on_chart = warning_text(&scene);
+    assert_eq!(warnings_on_chart.matches("left out").count(), 1);
+    assert!(
+        warnings_on_chart.contains("left out 43 categories"),
+        "{warnings_on_chart}"
+    );
+    assert!(!warnings_on_chart.contains("left out 40 categories"));
+    assert!(!warnings_on_chart.contains("left out 3 categories"));
     let bars: Vec<_> = scene
         .shapes
         .iter()
@@ -274,8 +400,14 @@ fn narrow_columns_keep_first_categories_and_are_at_least_two_pixels_wide() {
     assert!(bars.len() >= 70 && bars.len() < 100, "{bars:?}");
     assert!(bars.iter().all(|w| *w >= 2.0), "{bars:?}");
     assert_picture("columns_capped_to_fit", &plan, &style);
-    let (_, wide_warnings) = plan.scene_with_warnings(&Style::saved());
+    let (wide, wide_warnings) = plan.scene_with_warnings(&Style::saved());
     assert!(wide_warnings.is_empty(), "{wide_warnings:?}");
+    let wide_warning = warning_text(&wide);
+    assert!(
+        wide_warning.contains("left out 40 categories"),
+        "{wide_warning}"
+    );
+    assert!(!wide_warning.contains("left out 43 categories"));
 }
 
 #[test]
@@ -342,6 +474,56 @@ fn width_is_shared_by_the_panels_and_requested_height_includes_warnings() {
         "{warnings:?}"
     );
     assert_eq!(scene.height, 320.0);
+}
+
+#[test]
+fn horizontal_chart_height_includes_title_and_warnings() {
+    let mut csv = "category,runs\n".to_owned();
+    for i in 0..20 {
+        let runs = if i == 0 { "unavailable" } else { "100000000" };
+        csv.push_str(&format!("service-{i},{runs}\n"));
+    }
+    let plan = plan_request(
+        csv.as_bytes(),
+        &Request::Barchart(barchart::BarFlags::default()),
+    );
+    assert!(!plan.warnings().is_empty());
+    let scene = plan.scene(&Style {
+        height: Height::Fill(480),
+        ..Style::saved()
+    });
+    assert_eq!(scene.height, 480.0);
+}
+
+#[test]
+fn submillisecond_categories_keep_distinct_labels() {
+    let plan = plan_request(
+        b"at,count\n\
+          2026-03-01T00:00:00.000100Z,3\n\
+          2026-03-01T00:00:00.000900Z,5\n\
+          2026-03-01T00:00:00.001700Z,6\n\
+          2026-03-01T00:00:00.002500Z,7",
+        &Request::Columnchart(barchart::ColumnFlags {
+            fields: barchart::Flags {
+                x: Some("at".into()),
+                ..Default::default()
+            },
+        }),
+    );
+    assert_eq!(
+        plan.explain()["categories"],
+        serde_json::json!([
+            "2026-03-01 00:00:00.0001",
+            "2026-03-01 00:00:00.0009",
+            "2026-03-01 00:00:00.0017",
+            "2026-03-01 00:00:00.0025"
+        ])
+    );
+    assert_picture(
+        "submillisecond_categories_keep_distinct_labels",
+        &plan,
+        &Style::saved(),
+    );
 }
 
 /// Checks that each line the plan keeps is drawn: one polyline per segment

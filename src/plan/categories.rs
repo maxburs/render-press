@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::pick::{Flag, LABELS, MEASURES, Picker, Rule};
 use super::report::{self, ColumnUse};
-use super::times::{DAY_MS, grid_step, time_text};
+use super::times::{DAY_MS, grid_step, time_text_microseconds};
 use super::types::{Kind, NO_VALUE, TypedColumn, TypedTable, is_empty, label};
 use super::xy::{Role, telling_apart};
 use super::{Error, Zone, names};
@@ -233,7 +233,12 @@ pub(crate) fn plan(
             }
         }
         let shared: Vec<_> = shared.into_values().filter(|rows| rows.len() > 1).collect();
-        if let Some(i) = telling_apart(cols, pick.matching(&words), &shared) {
+        let words = pick
+            .matching(&words)
+            .into_iter()
+            .filter(|&i| !pick.skipped(i))
+            .collect();
+        if let Some(i) = telling_apart(cols, words, &shared) {
             pick.take(
                 Role::By,
                 i,
@@ -403,7 +408,7 @@ pub(crate) fn plan(
         .map(|(first, r)| {
             let position = (numeric(cat.kind) && cat.fits()).then(|| cat.values[r].unwrap());
             let label = if dates {
-                time_text((position.unwrap() / 1000.0) as i64, calendar)
+                time_text_microseconds(position.unwrap() as i64, calendar)
             } else {
                 label(&cat.cells[r])
             };
@@ -557,7 +562,7 @@ fn summarize(keys: &[&str], sum: Option<&TypedColumn>) -> String {
                 jq_field(y)
             ));
             format!(
-                "group-by {select} --to-table | update items {{ get {}? | compact | if ($in | is-empty) {{ null }} else {{ math sum }} }} | rename {select} {}",
+                "group-by {select} --to-table | update items {{ get {}? | compact | into float | if ($in | is-empty) {{ null }} else {{ math sum }} }} | rename {select} {}",
                 nu(y),
                 nu(y)
             )
@@ -668,6 +673,24 @@ mod tests {
             .to_string();
         assert!(!err.contains("--by"), "{err}");
         assert!(err.ends_with("--type day=datetime"), "{err}");
+    }
+
+    #[test]
+    fn a_bad_binned_date_cannot_become_a_series() {
+        let data = "day,city,temp\n\
+                    2026-01-01,a,10\n\
+                    2026-01-01,b,20\n\
+                    2026-01-02,a,11\n\
+                    2026-01-02,b,21\n\
+                    2026-01-03,a,12\n\
+                    2026-01-03,b,22\n\
+                    2026-13-45,a,13\n\
+                    2026-13-45,b,23";
+        let error = bars(data, None, &[], &[]).unwrap_err().to_string();
+        assert!(error.contains("rows share a city"), "{error}");
+        assert!(error.contains("day was left out"), "{error}");
+        assert!(error.contains("--type day=datetime"), "{error}");
+        assert!(!error.contains("by=day"), "{error}");
     }
 
     #[test]

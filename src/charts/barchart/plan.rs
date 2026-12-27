@@ -129,6 +129,38 @@ impl BarPlan {
         self.x_kind == Kind::Datetime
     }
 
+    pub(crate) fn warnings_for_draw(&self, plan: &[String], layout: &[String]) -> Vec<String> {
+        let plan_cap = plan
+            .iter()
+            .position(|warning| category_cap_count(warning).is_some());
+        let layout_cap = layout
+            .iter()
+            .position(|warning| category_cap_count(warning).is_some());
+        if let (Some(plan_cap), Some(layout_cap)) = (plan_cap, layout_cap) {
+            let count = category_cap_count(&plan[plan_cap]).unwrap()
+                + category_cap_count(&layout[layout_cap]).unwrap();
+            let combined = categories::cap_warning(count, self.dates());
+            let mut warnings = Vec::with_capacity(plan.len() + layout.len() - 1);
+            warnings.extend(plan.iter().enumerate().map(|(i, warning)| {
+                if i == plan_cap {
+                    combined.clone()
+                } else {
+                    warning.clone()
+                }
+            }));
+            warnings.extend(
+                layout
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, _)| *i != layout_cap)
+                    .map(|(_, warning)| warning.clone()),
+            );
+            warnings
+        } else {
+            plan.iter().chain(layout).cloned().collect()
+        }
+    }
+
     fn y_names(&self, sep: &str) -> String {
         self.y
             .iter()
@@ -178,6 +210,15 @@ impl BarPlan {
         }
         notes
     }
+}
+
+fn category_cap_count(warning: &str) -> Option<usize> {
+    warning
+        .strip_prefix("left out ")?
+        .split_once(" categories to fit the chart;")?
+        .0
+        .parse()
+        .ok()
 }
 
 impl Report for BarPlan {

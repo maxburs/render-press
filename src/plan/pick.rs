@@ -338,6 +338,11 @@ impl<'a, R: Role> Picker<'a, R> {
             .collect()
     }
 
+    /// Whether a column's values kept a rule from picking it.
+    pub(crate) fn skipped(&self, column: usize) -> bool {
+        self.skipped[column]
+    }
+
     /// Takes a free column the chart chose, with the reason for
     /// `--explain`.
     pub(crate) fn take(&mut self, role: R, column: usize, why: String) {

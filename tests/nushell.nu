@@ -47,6 +47,19 @@ def tests [] {
       assert equal [$picks.x $picks.y $picks.by] [pipeline runs result]
       rm -r $dir
     }
+    "the suggested aggregation sums numeric strings": {||
+      let table = [[region, device_id, runs]; [north, 1, '3'] [north, 2, '4'] [south, 1, '5']]
+      let error = try { $table | render barchart } catch {|e| $e}
+      assert ($error.rendered | str contains 'math sum') $error.rendered
+      let command = $error.rendered
+        | str replace -ra '\s*\n\s*' ' '
+        | parse -r '(?<command>group-by region --to-table .*?rename region runs)'
+        | get 0.command
+      assert ($command | str contains 'into float') $command
+      let script = $"'($table | to nuon)' | from nuon | ($command) | to nuon"
+      let result = ^$nu.current-exe -n -c $script | from nuon
+      assert equal ($result | get runs) [7.0 5.0]
+    }
     "a chart is a value that can be kept": {||
       let chart = open $DAILY_USERS | render linechart --y [active_users]
       assert equal ($chart | get render-press) chart

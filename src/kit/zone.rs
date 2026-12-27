@@ -181,6 +181,17 @@ impl Zone {
             .unwrap_or_default()
     }
 
+    /// An instant in microseconds as a local time, in a strftime format.
+    pub(crate) fn label_microseconds(&self, micros: i64, format: &str) -> String {
+        let datetime = Timestamp::from_microsecond(micros)
+            .map(|t| self.tz.to_datetime(t))
+            .ok()
+            .or_else(|| self.datetime(micros.div_euclid(1000)));
+        datetime
+            .and_then(|t| jiff::fmt::strtime::format(format, t).ok())
+            .unwrap_or_default()
+    }
+
     /// The zone's abbreviations between two instants in milliseconds, in
     /// order and without repeats: `PST`, or `PDT/PST` from summer into
     /// winter. A zone with none gets its offset, as in `UTC-03`.
