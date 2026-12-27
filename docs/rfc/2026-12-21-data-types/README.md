@@ -1628,19 +1628,42 @@ The body doesn't say these:
 - **A range bound can fall between whole nanoseconds or bytes.** Text cells
   round to the nearest nanosecond or byte. Single-unit bounds aren't rounded:
   `--y-max 0.0015kB` and `--y-max 0.0015K` both set a bound of 1.5 bytes.
+  Nor are bare numbers given a unit by `--type`, which are kept as floats as
+  with a unit from a name: `--type heap_kB=kB` draws `0.0015` as 1.5 bytes.
 - **The size warning doesn't change what `--type number` multiplies.** It
-  still reads `45g` as 45, not 45 billion. If `--type number` can't read every
-  suffix in a column, the warning offers `--type string`
-  to keep the labels instead.
+  still reads `45g` as 45, not 45 billion. If `--type number` would
+  multiply some of a column's suffixes and drop others, or can't read them,
+  as with `1.5k` beside `1.5g`, the warning offers `--type string` to keep
+  the labels instead.
+- **`B` without a space is bytes beside a binary suffix too,** as in
+  `free -h`'s `0B` beside `1.5Gi`, or `512B` beside `1Ki`. This adds `Ki`
+  to `Ei` to the size units that make it bytes.
+- **The fix a warning suggests reads the other values as they were read.**
+  In a column named with a unit, a value with a unit of its own gets that
+  unit's flag, as `--type took_ms=ms` for `1.5s` among bare numbers. Where
+  `--type filesize` would read a value that didn't fit as bytes, as with
+  `1.2B` among `900k` and `1.1M` views, the warning suggests `--type
+  views=number` if that reads every value alike, and no flag otherwise.
+- **Clocks in a column named like a time are left out,** with a warning,
+  rather than drawn as durations, since a `time` of `23:59:50` and
+  `00:00:10` is more likely times of day. Such names are `time`,
+  `timestamp`, `ts`, `datetime` and `at`; `start_time`, `end_time`,
+  `stop_time` and `finish_time`; and names whose last word is `at`, such as
+  `created_at`. The warning says to add the dates, or `--type time=duration`
+  for durations. `render` doesn't put a time with no date on today's date,
+  so that a chart doesn't change with the day it's drawn. Clocks in other
+  columns, such as `response_time`, are still durations.
 - **A lowercase `p` alone isn't petabytes,** unless a flag says so. `render`
   reads `720p` and `1080p` as text, since they're far likelier resolutions,
   which changes the rule above that bare suffixes are read in any case.
   `1.5P` is still 1.5 PB, and `--type size=filesize` and `--y-max 5p` still
   read `p` as petabytes.
-- **Repeated quantities written as text can still split lines.** After text
-  columns have split the lines, a column of durations, sizes or percents
-  read from text, such as `5s` and `1m`, `4G` and `5G`, or `50%` and
-  `99%`, labels lines if it tells apart rows that still share an x. One named
-  like an interval labels lines unless text has already told those rows
-  apart. Either way, the first such column in the table is used. If it's the only measure, it stays a measure. Timeline states and
-  flame-chart paths still use the text as written.
+- **Repeated quantities written as text split lines as text does.** A
+  column of durations, sizes or percents read from text whose values repeat,
+  each in two rows on average, such as `5s` and `1m`, `4G` and `5G`, or
+  `50%` and `99%`, splits the lines after text columns have, while another
+  measure is left. Where rows share an x, it must differ among them, since
+  one that changes only with x is a measure; once a column has split the
+  lines, rows must still share an x. Several can split together, such as a
+  quantile and a window. Timeline states and flame-chart paths still use the
+  text as written.

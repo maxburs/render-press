@@ -32,6 +32,11 @@ These come up in ordinary data. Most important first.
 
 ## Rare or minor
 
+- **File sizes can't be a line chart's x.** In a benchmark table such as
+  `bs,iops`, with block sizes from `4K` to `1M`, `bs` is drawn by row as a
+  second measure, in its own panel, and `--x bs` fails: `--x bs is a filesize
+  column, not a datetime, number, percent or duration`. `--type bs=number`
+  draws `iops` against `bs`.
 - A line chart with series tells measures that share a panel apart by their
   dashes, but has only 4, so a fifth measure looks like the first, and lone
   points, drawn as dots, have no dash at all. `--y-log`, or a `--y-max`, puts
