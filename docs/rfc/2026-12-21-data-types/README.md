@@ -1511,8 +1511,9 @@ so a later pull request will change this:
   race times, so a warning gives the flag for each reading:
   `--type time=duration` or `time=datetime`. If another value settles it, there's
   no such warning: `25:00:00` makes them durations, and `10:30 AM` or `10:30Z`
-  times. In other columns, `10:30:00` is still a duration and `10:30` still
-  text.
+  times. In other columns, `10:30:00` is a duration if the name says a
+  length, such as `took`, and is otherwise left out, with a warning that gives
+  the flag for durations. `10:30` is still text in both.
 - **`--type time=duration` reads `10:30` as minutes and seconds,** so that the
   warning's fix works. Only the flag comes forward from the
   [less common formats](#less-common-formats), not reading `05:23` beside
