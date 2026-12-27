@@ -1664,9 +1664,10 @@ The body doesn't say these:
   `response_time` and `cpu_time` do, and doesn't name a start or an end, as
   `wait_started` does. The warning says to add the dates, or `--type
   time=duration` for durations. `--y time` draws them as durations, and
-  warns that they may be times of day. `render` doesn't read a time with
-  no date as today's date by itself, so that a chart doesn't change with the
-  day it's drawn.
+  warns that they may be times of day. By itself, `render` doesn't put a
+  time with no date on today's date, so that a chart doesn't change with
+  the day it's drawn. `--type time=datetime` still does, until the change
+  to times with no date, decided 2026-12-27, is built.
 - **A lowercase `p` alone isn't petabytes,** unless a flag says so. `render`
   reads `720p` and `1080p` as text, since they're far likelier resolutions,
   which changes the rule above that bare suffixes are read in any case.
