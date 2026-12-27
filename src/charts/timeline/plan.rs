@@ -117,6 +117,12 @@ impl report::Role for Role {
             Role::By | Role::Color | Role::Ignored(_) => LeavesOut::Nothing,
         }
     }
+
+    /// Clocks in a start or end are times of day far more often, and
+    /// --duration can clash with --end.
+    fn as_durations(_: &str) -> Option<String> {
+        None
+    }
 }
 
 impl SpanRole for Role {

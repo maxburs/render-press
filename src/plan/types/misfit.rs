@@ -212,7 +212,12 @@ impl Misfits {
 /// Why a chart left out a column it would have picked, and on a second line
 /// how to draw it: `day was left out: 1 value isn't a datetime, on line 4:
 /// 2026-13-45.` and `To draw the rest: --type day=datetime`.
-pub(crate) fn left_out(column: &str, kind: Kind, caveats: &Caveats) -> Option<String> {
+pub(crate) fn left_out(
+    column: &str,
+    kind: Kind,
+    caveats: &Caveats,
+    as_durations: fn(&str) -> Option<String>,
+) -> Option<String> {
     if caveats.mix {
         let update = nu_update(column, "into string", caveats.sparse, false);
         let flag = spelled(column, "ms");
@@ -222,11 +227,13 @@ pub(crate) fn left_out(column: &str, kind: Kind, caveats: &Caveats) -> Option<St
         ));
     }
     if let Some(clock) = &caveats.time_of_day {
-        let flag = spelled(column, "duration");
-        return Some(format!(
-            "{column} was left out: it has times with no date, as in {clock}.\n\
-             To draw them as times, add their dates; if they're durations, add {flag}"
-        ));
+        let why = format!("{column} was left out: it has times with no date, as in {clock}.");
+        return Some(match as_durations(column) {
+            Some(flag) => format!(
+                "{why}\nTo draw them as times, add their dates; if they're durations, add {flag}"
+            ),
+            None => format!("{why}\nTo draw them as times, add their dates."),
+        });
     }
     let misfits = caveats.misfits.as_ref()?;
     let place = misfits.place();

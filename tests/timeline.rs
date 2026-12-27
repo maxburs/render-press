@@ -252,6 +252,23 @@ fn numbers_named_as_unix_times_are_starts_and_ends() {
 }
 
 #[test]
+fn clocks_with_no_date_say_why_they_arent_a_start_or_end() {
+    let text = "job,start,end\na,10:30:00,10:45:00\nb,10:40:00,11:05:00\n";
+    let help = plan_text(text, "").unwrap_err().help.unwrap();
+    let start = "start was left out: it has times with no date, as in 10:30:00.\n\
+                 To draw them as times, add their dates.";
+    assert!(help.contains(start), "{help}");
+    let end = "end was left out: it has times with no date, as in 10:45:00.\n\
+               To draw them as times, add their dates.";
+    assert!(help.contains(end), "{help}");
+    let error = plan_text(text, "--start start").unwrap_err();
+    assert_eq!(
+        error.message,
+        "--start start has times with no date, as in 10:30:00; add their dates"
+    );
+}
+
+#[test]
 fn a_duration_named_like_a_start_or_end_isnt_a_length() {
     let offsets = "job,ts_ms,start_ms,end_ms,took_ms\nx,1767225600000,0,7200000,3600000\n";
     let plan = auto(offsets);

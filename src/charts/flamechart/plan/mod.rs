@@ -159,6 +159,12 @@ impl crate::plan::report::Role for Role {
             }
         }
     }
+
+    /// Clocks in a start or end are times of day far more often, and
+    /// --duration can clash with --end.
+    fn as_durations(_: &str) -> Option<String> {
+        None
+    }
 }
 
 impl SpanRole for Role {

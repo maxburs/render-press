@@ -215,6 +215,13 @@ impl<'a, R: Role> Picker<'a, R> {
                     } else {
                         message.push_str(&format!("; for Unix times, add {fix}"));
                     }
+                } else if let Some(clock) = &c.caveats.time_of_day
+                    && kinds.contains(&Kind::Datetime)
+                {
+                    message = format!(
+                        "--{} {} has times with no date, as in {clock}; add their dates",
+                        flag.name, c.name
+                    );
                 } else if c.kind == Kind::Number && kinds == [Kind::Duration] {
                     let flag = spelled(&c.name, "ms");
                     message.push_str(&format!("; give its unit, as in {flag}"));
@@ -342,7 +349,7 @@ impl<'a, R: Role> Picker<'a, R> {
         for (i, c) in self.cols.iter().enumerate() {
             if self.skipped[i]
                 && self.free(i)
-                && let Some(why) = left_out(&c.name, c.kind, &c.caveats)
+                && let Some(why) = left_out(&c.name, c.kind, &c.caveats, R::as_durations)
             {
                 help.push('\n');
                 help.push_str(&why);
@@ -385,14 +392,16 @@ impl<'a, R: Role> Picker<'a, R> {
     }
 
     /// Whether a rule would match a column if its values were all one kind:
-    /// most are, or Nushell typed it as a mix of kinds.
+    /// most are, or Nushell typed it as a mix of kinds. Clocks that may be
+    /// times of day would be datetimes with their dates.
     fn would_match(&self, rule: &Rule<R>, column: usize) -> bool {
         const NATIVE: [Kind; 3] = [Kind::Datetime, Kind::Duration, Kind::Filesize];
         let c = &self.cols[column];
+        let clocks = c.caveats.time_of_day.is_some() && rule.kinds.contains(&Kind::Datetime);
         let kind = if c.caveats.mix {
             NATIVE.iter().any(|kind| rule.kinds.contains(kind))
         } else {
-            !c.fits() && rule.kinds.contains(&c.kind)
+            !c.fits() && (rule.kinds.contains(&c.kind) || clocks)
         };
         kind && self.passes(rule, column)
     }

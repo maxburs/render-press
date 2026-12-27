@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use super::Zone;
 use super::times::{local_warning, zone_warning};
-use super::types::{Caveats, Kind, LeavesOut, TypedColumn, left_out};
+use super::types::{Caveats, Kind, LeavesOut, TypedColumn, left_out, spelled};
 
 /// How a chart used a column, from its own list of roles.
 pub(crate) trait Role: Clone + PartialEq {
@@ -19,6 +19,10 @@ pub(crate) trait Role: Clone + PartialEq {
     fn is_time(&self) -> bool;
     /// What's left out for a value that doesn't fit the column's type.
     fn leaves_out(&self) -> LeavesOut;
+    /// The flag that draws a column of clocks as durations, if any.
+    fn as_durations(column: &str) -> Option<String> {
+        Some(spelled(column, "duration"))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -133,7 +137,7 @@ pub(crate) fn column_warnings<R: Role>(
             warnings.extend(missing.map(|m| m.warning(&c.column)));
         }
         if c.skipped {
-            warnings.extend(left_out(&c.column, c.kind, &c.caveats));
+            warnings.extend(left_out(&c.column, c.kind, &c.caveats, R::as_durations));
         }
     }
     warnings
