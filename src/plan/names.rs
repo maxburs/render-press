@@ -24,21 +24,93 @@ pub(crate) fn is_time(name: &str) -> bool {
         .any(|end| lower.ends_with(end))
 }
 
-/// Named like when something happened, so clocks in it may be times of day:
-/// `time`, `timestamp`, `ts`, `at`, `created_at`, `createdAt` or
-/// `start_time`, but not `response_time`, which holds durations.
-pub(crate) fn is_moment(name: &str) -> bool {
-    match words(name).as_slice() {
-        [one] => matches!(
-            one.as_str(),
-            "time" | "timestamp" | "ts" | "datetime" | "at"
-        ),
-        [first, time] if time == "time" => {
-            matches!(first.as_str(), "start" | "end" | "stop" | "finish")
-        }
-        [_, .., at] => at == "at",
-        [] => false,
+/// Named like a length of time, so clocks in it are durations rather than
+/// times of day: `took`, `elapsed`, `latency_p99`, `uptime` or
+/// `response_time`, but not `event_time` or `wait_started`.
+pub(crate) fn is_length(name: &str) -> bool {
+    const LENGTHS: [&str; 22] = [
+        "took",
+        "elapsed",
+        "duration",
+        "durations",
+        "dur",
+        "latency",
+        "lag",
+        "delay",
+        "wait",
+        "waited",
+        "uptime",
+        "runtime",
+        "ttl",
+        "timeout",
+        "interval",
+        "period",
+        "age",
+        "lap",
+        "spent",
+        "length",
+        "rtt",
+        "ttfb",
+    ];
+    // What's timed in `<word>_time`: `cpu_time`, but not `start_time`.
+    const TIMED: [&str; 22] = [
+        "response",
+        "run",
+        "cpu",
+        "wall",
+        "exec",
+        "execution",
+        "build",
+        "load",
+        "query",
+        "process",
+        "processing",
+        "compile",
+        "render",
+        "boot",
+        "idle",
+        "busy",
+        "real",
+        "user",
+        "sys",
+        "system",
+        "total",
+        "travel",
+    ];
+    let words = words(name);
+    if is_start(name) || is_end(name) {
+        return false;
     }
+    words.iter().any(|w| LENGTHS.contains(&w.as_str()))
+        || matches!(words.as_slice(), [.., timed, time]
+            if time == "time" && TIMED.contains(&timed.as_str()))
+}
+
+/// Named like what holds file sizes, so a bare `B` in it is bytes:
+/// `size`, `bytes`, `mem`, `rss` or `disk_used`.
+pub(crate) fn is_size(name: &str) -> bool {
+    has_word(
+        name,
+        &[
+            "size",
+            "sizes",
+            "bytes",
+            "mem",
+            "memory",
+            "ram",
+            "rss",
+            "vsz",
+            "heap",
+            "disk",
+            "storage",
+            "swap",
+            "capacity",
+            "used",
+            "free",
+            "avail",
+            "available",
+        ],
+    )
 }
 
 /// The lowercase words of a name, split at `_`, `-`, `.`, spaces and
@@ -185,6 +257,23 @@ mod tests {
         }
         for name in ["dates", "format", "update"] {
             assert!(!is_time(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn length_names() {
+        for name in [
+            "took",
+            "elapsed_at",
+            "latency_p99",
+            "response_time",
+            "cpuTime",
+        ] {
+            assert!(is_length(name), "{name}");
+        }
+        let moments = ["time", "event_time", "start", "wait_started", "created_at"];
+        for name in moments {
+            assert!(!is_length(name), "{name}");
         }
     }
 }

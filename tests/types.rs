@@ -572,7 +572,7 @@ fn duration_warnings_offer_working_readings() {
 }
 
 #[test]
-fn clocks_in_columns_named_like_a_time_are_left_out() {
+fn clocks_are_left_out_unless_named_like_lengths() {
     let text = "time,cpu\n23:58:00,1\n23:59:00,2\n00:00:00,3\n00:01:00,4\n";
     let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
     assert_eq!(plan.explain()["x"], "row");
@@ -583,13 +583,34 @@ fn clocks_in_columns_named_like_a_time_are_left_out() {
     let plan = drawn(text, "cpu", "time", typed(&[flag.as_str()])).unwrap();
     assert!(plan.warnings().is_empty());
 
+    for text in [
+        "event_time,cpu\n22:00:00,1\n23:00:00,2\n00:00:00,3\n01:00:00,4\n",
+        "event_time,cpu\n00:00:00,1\n00:00:00,2\n",
+    ] {
+        let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+        assert_eq!(plan.explain()["y"], "cpu");
+        let [warning] = plan.warnings().try_into().unwrap();
+        assert!(warning.starts_with("event_time was left out"), "{warning}");
+    }
+
     let text = "date,start_time,cpu\n2026-01-01,10:00:00,1\n2026-01-02,10:30:00,2\n";
     let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
     assert_eq!(plan.explain()["y"], "cpu");
 
-    let text = "date,response_time\n2026-01-01,00:00:01\n2026-01-02,00:00:03\n";
-    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
-    assert_eq!(plan.explain()["y"], "response_time");
+    for (text, y) in [
+        (
+            "date,response_time\n2026-01-01,00:00:01\n2026-01-02,00:00:03\n",
+            "response_time",
+        ),
+        (
+            "date,latency_at,cpu\n2026-01-01,00:01:30,1\n2026-01-02,00:02:00,2\n",
+            "latency_at, cpu",
+        ),
+    ] {
+        let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+        assert_eq!(plan.explain()["y"], y);
+        assert!(plan.warnings().is_empty(), "{text}");
+    }
 }
 
 #[test]
@@ -795,9 +816,49 @@ fn size_misfits_suggest_a_type_only_if_it_reads_them_as_the_rest() {
     let plan = drawn(&text, "x", "value", typed(&[&flag])).unwrap();
     assert_eq!(points(&plan), [(0.0, 1.5e6), (1.0, 2.5e6), (2.0, 1.2e9)]);
 
-    let text = csv(&[json!("1.5GB"), json!("2.5GB"), json!("720p")]);
-    let [warning] = auto(&text).unwrap().warnings().try_into().unwrap();
+    for resolution in ["720p", "720 p"] {
+        let text = csv(&[json!("1.5GB"), json!("2.5GB"), json!(resolution)]);
+        let [warning] = auto(&text).unwrap().warnings().try_into().unwrap();
+        assert!(flags_in(&warning).is_empty(), "{warning}");
+    }
+    // Nor does the unit a name gives.
+    let text = "time,heap_MiB,cpu\n2026-01-01,100,1\n2026-01-02,115,2\n2026-01-03,150,3\n\
+                2026-01-04,1.5GB,4\n2026-01-05,720p,5\n";
+    let [warning] = auto(text).unwrap().warnings().try_into().unwrap();
     assert!(flags_in(&warning).is_empty(), "{warning}");
+
+    // A fraction of a B is billions, which `filesize` would round to bytes.
+    let text = csv(&[json!("900k"), json!("1.1M"), json!("0.4B")]);
+    let [warning] = auto(&text).unwrap().warnings().try_into().unwrap();
+    assert_eq!(flags_in(&warning), ["value=number"]);
+    let text = "time,size,cpu\n2026-01-01,900k,1\n2026-01-02,1.1M,2\n2026-01-03,0.4B,3\n";
+    let [warning] = auto(text).unwrap().warnings().try_into().unwrap();
+    assert_eq!(flags_in(&warning), ["size=number"]);
+    // A whole one may be bytes, as `ls -lh` writes them, or billions.
+    let text = "time,out,cpu\n2026-01-01,8.4K,1\n2026-01-02,569B,2\n2026-01-03,12K,3\n";
+    let second = |plan: &Plan| {
+        let unit = serde_json::to_value(plan).unwrap()["y"][0]["unit"].clone();
+        (points(plan)[1].1, unit)
+    };
+    let [warning] = auto(text).unwrap().warnings().try_into().unwrap();
+    assert_eq!(flags_in(&warning), ["out=filesize", "out=number"]);
+    let plan = drawn(text, "time", "out", typed(&["out=filesize"])).unwrap();
+    assert_eq!(second(&plan), (0.569, json!("kB")));
+    // Bytes, if the name says sizes, with a warning.
+    let text = text.replace("out", "size");
+    let plan = auto(&text).unwrap();
+    assert_eq!(second(&plan), (0.569, json!("kB")));
+    let [warning] = plan.warnings().try_into().unwrap();
+    assert_eq!(flags_in(&warning), ["size=filesize", "size=number"]);
+    // A unit from the name reads it as bytes, and the rest in the unit.
+    let text = "time,out_MiB,cpu\n2026-01-01,100,1\n2026-01-02,569B,2\n2026-01-03,115,3\n";
+    let [warning] = auto(text).unwrap().warnings().try_into().unwrap();
+    assert_eq!(flags_in(&warning), ["out_MiB=MiB"]);
+
+    // `filesize` reads 100Mb as megabytes, as the rest are written.
+    let text = csv(&[json!("100Mb"), json!("1GB"), json!("2GB")]);
+    let [warning] = auto(&text).unwrap().warnings().try_into().unwrap();
+    assert_eq!(flags_in(&warning), ["value=filesize"]);
 }
 
 #[test]

@@ -19,6 +19,7 @@ use serde_json::Value;
 
 use super::{Error, Options, Zone};
 use crate::kit::table::{Column, Places, Table};
+use crate::plan::names::{is_length, is_size};
 use datetime::{datetime_cell, set_datetimes};
 use duration::Duration;
 pub(crate) use duration::parse as duration_text;
@@ -140,8 +141,8 @@ impl TypedColumn {
 
     /// Whether a chart can draw the column without being asked to leave
     /// values out: all of them fit its kind, or `--type` names it. Clocks
-    /// in a column named like a time may be times of day, so they need
-    /// `--type` too.
+    /// that the column's name doesn't say are lengths may be times of day,
+    /// so they need `--type` too.
     pub(crate) fn fits(&self) -> bool {
         self.asked || (self.caveats.misfits.is_none() && self.caveats.time_of_day.is_none())
     }
@@ -406,7 +407,7 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
         }
         None => {
             let sizes = if options.detect_types {
-                Size::column(&cells)
+                Size::column(&cells, is_size(&typed.name))
             } else {
                 Vec::new()
             };
@@ -419,10 +420,15 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
                 Kind::Duration => {
                     let values: Vec<_> = cells.iter().map(Duration::cell).collect();
                     typed.caveats.doubt = Duration::doubt(&values);
-                    if Duration::clocks(&values) && crate::plan::names::is_moment(&typed.name) {
-                        let clock = (cells.iter().zip(&values))
-                            .find(|(_, v)| v.as_ref().is_some_and(|d| d.nanos != 0));
-                        typed.caveats.time_of_day = clock.map(|(c, _)| label(c));
+                    // Clocks are times of day unless the name says they're
+                    // lengths, which have no other likely meaning.
+                    if Duration::clocks(&values) {
+                        if is_length(&typed.name) {
+                            typed.caveats.doubt = None;
+                        } else {
+                            let clock = Duration::first_clock(&values);
+                            typed.caveats.time_of_day = clock.map(|i| label(&cells[i]));
+                        }
                     }
                     typed.values = values
                         .into_iter()
@@ -472,8 +478,9 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
             } else if let Some(unit) = misfit_unit {
                 misfits.set_unit(unit, None);
             }
-            if typed.kind == Kind::Filesize
-                && let Some(instead) = size::instead(&typed.values, &cells)
+            let unit = typed.named.is_some() || misfit_unit.is_some();
+            if (typed.kind == Kind::Filesize || unit)
+                && let Some(instead) = size::instead(&typed.values, &cells, unit)
             {
                 misfits.set_instead(instead);
             }

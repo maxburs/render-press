@@ -50,6 +50,9 @@ pub(crate) enum Instead {
     Type(String),
     /// No type does.
     Nothing,
+    /// `filesize` does if a bare `B` is bytes, and `number` if it's
+    /// billions, as `569B` may be beside `8.4K`.
+    Bytes,
 }
 
 /// What a chart leaves out for a value that doesn't fit, by the column's
@@ -148,6 +151,13 @@ impl Misfits {
     pub(crate) fn fix(&self, column: &str, kind: Kind) -> Option<(String, String)> {
         let name = match &self.instead {
             Some(Instead::Nothing) => return None,
+            Some(Instead::Bytes) => {
+                let (bytes, billions) = (spelled(column, "filesize"), spelled(column, "number"));
+                return Some((
+                    "if B is bytes".to_owned(),
+                    format!("{bytes}; if billions, {billions}"),
+                ));
+            }
             Some(Instead::Type(name)) => name.as_str(),
             None => self.unit.as_deref().unwrap_or(kind.name()),
         };
@@ -214,9 +224,8 @@ pub(crate) fn left_out(column: &str, kind: Kind, caveats: &Caveats) -> Option<St
     if let Some(clock) = &caveats.time_of_day {
         let flag = spelled(column, "duration");
         return Some(format!(
-            "{column} was left out: it's named like a time, but has times with no date, \
-             as in {clock}.\nTo draw them as times, add their dates; if they're durations, \
-             add {flag}"
+            "{column} was left out: it has times with no date, as in {clock}.\n\
+             To draw them as times, add their dates; if they're durations, add {flag}"
         ));
     }
     let misfits = caveats.misfits.as_ref()?;

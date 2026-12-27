@@ -58,6 +58,18 @@ impl Duration {
     pub(super) fn clocks(values: &[Option<Duration>]) -> bool {
         form(values) == Some(Form::Clock)
     }
+
+    /// Where the first clock is, preferring one past midnight, to show as an
+    /// example.
+    pub(super) fn first_clock(values: &[Option<Duration>]) -> Option<usize> {
+        let clock = |past_midnight: bool| {
+            values.iter().position(|v| {
+                v.as_ref()
+                    .is_some_and(|d| d.form == Form::Clock && (d.nanos != 0 || !past_midnight))
+            })
+        };
+        clock(true).or_else(|| clock(false))
+    }
 }
 
 /// The form every value but zero is written in, if they share one.

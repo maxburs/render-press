@@ -39,7 +39,7 @@ pub(crate) struct Doubt {
     /// The type `--type` takes for the unit: `min`.
     unit: String,
     /// The type it takes if they're something else: `number`. None for
-    /// times of day, which no type reads without a date.
+    /// times of day, which need their dates.
     other: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source: Option<String>,

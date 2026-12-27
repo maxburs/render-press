@@ -26,7 +26,10 @@ pub(crate) struct Size {
 }
 
 impl Size {
-    pub(super) fn column(cells: &[Value]) -> Vec<Option<Size>> {
+    /// The sizes in a column's text. A bare `B` is bytes beside units that can
+    /// only be sizes, or in a column `named` like sizes unless one is a
+    /// fraction, which says billions.
+    pub(super) fn column(cells: &[Value], named: bool) -> Vec<Option<Size>> {
         let mut values: Vec<_> = cells
             .iter()
             .map(|cell| cell.as_str().and_then(|s| parse(trimmed(s), false)))
@@ -37,7 +40,9 @@ impl Size {
         let has = |form| values.iter().flatten().any(|v| v.form == form);
         // Units that can only be sizes, such as GB or Mi, say a bare B is
         // bytes, as in `free -h`'s 0B beside 1.5Gi.
-        let explicit = has(Form::Explicit) || has(Form::BinarySuffix);
+        let fraction =
+            (cells.iter().filter_map(Value::as_str)).any(|s| whole_b(trimmed(s)) == Some(false));
+        let explicit = has(Form::Explicit) || has(Form::BinarySuffix) || (named && !fraction);
         let abbreviated = has(Form::DecimalSuffix);
         let zeros = values.iter().zip(cells).all(|(value, cell)| {
             is_gap(cell)
@@ -74,54 +79,94 @@ impl Size {
 
     pub(super) fn doubt(values: &[Option<Size>], cells: &[Value]) -> Option<Doubt> {
         let sizes = || values.iter().flatten();
-        (sizes().any(|v| v.form == Form::DecimalSuffix)
-            && !sizes().any(|v| {
-                matches!(
-                    v.form,
-                    Form::Explicit | Form::BinarySuffix | Form::ByteSuffix
-                )
-            }))
-        .then(|| {
-            let (numbers, _) = read_numbers(cells);
-            let sizes = (cells.iter().zip(&numbers).zip(values)).filter(|(_, v)| v.is_some());
-            let (other, alternate) = if alike(sizes.map(|(read, _)| read)) {
-                ("counts", "number")
-            } else {
-                ("text labels", "string")
-            };
-            Doubt::value(
-                "decimal file sizes",
-                "as in 12.5k",
-                other,
-                "filesize",
-                Some(alternate),
+        let has = |forms: &[Form]| sizes().any(|v| forms.contains(&v.form));
+        let (read_as, source, may_be) = if has(&[Form::Explicit, Form::BinarySuffix]) {
+            return None;
+        } else if has(&[Form::ByteSuffix]) {
+            // Only the column's name made the B bytes.
+            let (_, byte) = (values.iter().zip(cells))
+                .find(|(v, _)| v.as_ref().is_some_and(|v| v.form == Form::ByteSuffix))?;
+            let byte = trimmed(byte.as_str()?);
+            let source = format!("with {byte} as bytes");
+            (
+                "file sizes",
+                source,
+                ("counts, with B as billions", "text labels"),
             )
-        })
+        } else if has(&[Form::DecimalSuffix]) {
+            let source = "as in 12.5k".to_owned();
+            ("decimal file sizes", source, ("counts", "text labels"))
+        } else {
+            return None;
+        };
+        let (numbers, _) = read_numbers(cells);
+        let sizes = (cells.iter().zip(&numbers).zip(values)).filter(|(_, v)| v.is_some());
+        let (other, alternate) = if alike(sizes.map(|(read, _)| read)) {
+            (may_be.0, "number")
+        } else {
+            (may_be.1, "string")
+        };
+        Some(Doubt::value(
+            read_as,
+            &source,
+            other,
+            "filesize",
+            Some(alternate),
+        ))
     }
 }
 
 /// The type that reads a size column's misfits as the rest are read, if
-/// `filesize` doesn't: it reads `1.2B` as bytes and `720p` as petabytes.
-/// `number` does if it reads all the values alike, as it does `1.5M` and
-/// `1.2B`. None if `filesize` reads them as the rest.
-pub(super) fn instead(bytes: &[Option<f64>], cells: &[Value]) -> Option<Instead> {
-    let misfits = || {
-        (cells.iter().zip(bytes))
-            .filter(|(c, b)| b.is_none() && !is_gap(c))
-            .map(|(c, _)| c)
-    };
-    let explicit = |c: &Value| c.as_str().and_then(|s| parse(trimmed(s), true));
-    if !misfits().any(|c| explicit(c).is_some_and(|size| size.bytes != 0)) {
+/// `filesize` doesn't. It reads `720p` as petabytes, which no type draws
+/// beside sizes, and `1.2B` as bytes, though a fraction says billions, which
+/// `number` reads if it reads all the values alike, as it does `1.5M` and
+/// `1.2B`. A whole `569B` may be either. With a `unit` from the name, no
+/// type reads a resolution or a fraction of a B as the rest, and the unit's
+/// reads a whole B as well as any. None if `filesize`, or the unit's type,
+/// reads them as the rest.
+pub(super) fn instead(bytes: &[Option<f64>], cells: &[Value], unit: bool) -> Option<Instead> {
+    let misfits = (cells.iter().zip(bytes))
+        .filter(|(c, b)| b.is_none() && !is_gap(c))
+        .filter_map(|(c, _)| c.as_str().map(trimmed));
+    let (mut resolution, mut whole, mut fraction) = (false, false, false);
+    for text in misfits {
+        resolution |= is_resolution(text);
+        match whole_b(text) {
+            Some(true) => whole = true,
+            Some(false) => fraction = true,
+            None => {}
+        }
+    }
+    if !(resolution || whole || fraction) {
         return None;
     }
     let (numbers, _) = read_numbers(cells);
-    Some(
-        if alike(cells.iter().zip(&numbers).filter(|(c, _)| !is_gap(c))) {
-            Instead::Type("number".to_owned())
-        } else {
-            Instead::Nothing
-        },
-    )
+    let alike = alike(cells.iter().zip(&numbers).filter(|(c, _)| !is_gap(c)));
+    Some(match (resolution, fraction) {
+        (true, _) => Instead::Nothing,
+        (false, true) if alike && !unit => Instead::Type("number".to_owned()),
+        (false, true) => Instead::Nothing,
+        (false, false) if alike && !unit => Instead::Bytes,
+        (false, false) => return None,
+    })
+}
+
+/// Whether text is a resolution such as `720p` or `1080 p`.
+fn is_resolution(text: &str) -> bool {
+    matches!(grouped_decimal_prefix(text), Some((_, unit)) if unit.trim_start() == "p")
+}
+
+/// Whether text such as `569B` or `1.2B` is a whole number of B, if it's a
+/// number other than zero with B after it and no space.
+fn whole_b(text: &str) -> Option<bool> {
+    let Some((number, "B" | "b")) = grouped_decimal_prefix(text) else {
+        return None;
+    };
+    if !number.bytes().any(|b| b.is_ascii_digit() && b != b'0') {
+        return None;
+    }
+    let decimals = number.split_once('.').map_or("", |(_, d)| d);
+    Some(decimals.bytes().all(|b| b == b'0'))
 }
 
 /// Whether `--type number` reads these values alike: it multiplies every
