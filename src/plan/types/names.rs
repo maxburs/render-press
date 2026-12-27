@@ -72,6 +72,8 @@ impl Doubt {
             other,
             source,
         } = self;
+        // A name says what the column is, and values what they are.
+        let subject = if source.is_some() { "they're" } else { "it's" };
         let source = source.as_deref().unwrap_or("from its name");
         let unit = spelled(column, unit);
         let other = match other {
@@ -80,7 +82,7 @@ impl Doubt {
         };
         format!(
             "{column} was read as {read_as}, {source}, but may be {may_be}.\n\
-             If it's {read_as}, add {unit}; {other}."
+             If {subject} {read_as}, add {unit}; {other}."
         )
     }
 }

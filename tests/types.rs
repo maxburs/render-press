@@ -553,6 +553,7 @@ fn duration_warnings_offer_working_readings() {
         let [warning] = warnings.as_slice() else {
             panic!("expected one warning for {sample}");
         };
+        assert!(warning.contains(&format!("as in {sample}")), "{warning}");
         let flags = flags_in(warning);
         let expected = ["duration (from --type)"].into_iter().chain(other);
         assert_eq!(flags.len(), expected.clone().count());
@@ -582,6 +583,16 @@ fn clocks_are_left_out_unless_named_like_lengths() {
     let [flag] = flags_in(&warning).try_into().unwrap();
     let plan = drawn(text, "cpu", "time", typed(&[flag.as_str()])).unwrap();
     assert!(plan.warnings().is_empty());
+    // Drawn as asked, with a doubt that quotes one of the column's clocks.
+    let plan = drawn(text, "cpu", "time", typed(&[])).unwrap();
+    assert_eq!(
+        plan.warnings(),
+        [
+            "time was read as durations, as in 23:58:00, but may be times of day.\n\
+          If they're durations, add --type time=duration; if they're times of day, \
+          add their dates."
+        ]
+    );
 
     for text in [
         "event_time,cpu\n22:00:00,1\n23:00:00,2\n00:00:00,3\n01:00:00,4\n",
@@ -937,6 +948,7 @@ fn size_warnings_offer_working_readings() {
     );
     let mixed = csv(&[json!("12g"), json!("12t")]);
     let plan = drawn(&mixed, "x", "value", typed(&[])).unwrap();
+    assert!(plan.warnings()[0].contains("as in 12g"));
     assert_eq!(
         flags_in(&plan.warnings()[0]),
         ["value=filesize", "value=string"]

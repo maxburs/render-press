@@ -33,24 +33,16 @@ impl Duration {
         })
     }
 
-    pub(super) fn doubt(values: &[Option<Duration>]) -> Option<Doubt> {
-        match form(values)? {
-            Form::Minutes => Some(Doubt::value(
-                "minutes",
-                "as in 5m",
-                "meters, millicores or months",
-                "duration",
-                Some("number"),
-            )),
-            Form::Clock => Some(Doubt::value(
-                "durations",
-                "as in 00:01:30",
-                "times of day",
-                "duration",
-                None,
-            )),
-            _ => None,
-        }
+    pub(super) fn doubt(values: &[Option<Duration>], cells: &[Value]) -> Option<Doubt> {
+        let form = form(values)?;
+        let (read_as, may_be, other) = match form {
+            Form::Minutes => ("minutes", "meters, millicores or months", Some("number")),
+            Form::Clock => ("durations", "times of day", None),
+            _ => return None,
+        };
+        let example = trimmed(cells[first(values, form)?].as_str()?);
+        let source = format!("as in {example}");
+        Some(Doubt::value(read_as, &source, may_be, "duration", other))
     }
 
     /// Whether every value but zero is a clock under 24 hours, as in
@@ -62,14 +54,20 @@ impl Duration {
     /// Where the first clock is, preferring one past midnight, to show as an
     /// example.
     pub(super) fn first_clock(values: &[Option<Duration>]) -> Option<usize> {
-        let clock = |past_midnight: bool| {
-            values.iter().position(|v| {
-                v.as_ref()
-                    .is_some_and(|d| d.form == Form::Clock && (d.nanos != 0 || !past_midnight))
-            })
-        };
-        clock(true).or_else(|| clock(false))
+        first(values, Form::Clock)
     }
+}
+
+/// Where the first value written in `form` is, preferring one that isn't
+/// zero, to show as an example.
+fn first(values: &[Option<Duration>], form: Form) -> Option<usize> {
+    let find = |nonzero: bool| {
+        values.iter().position(|v| {
+            v.as_ref()
+                .is_some_and(|d| d.form == form && (d.nanos != 0 || !nonzero))
+        })
+    };
+    find(true).or_else(|| find(false))
 }
 
 /// The form every value but zero is written in, if they share one.

@@ -419,7 +419,7 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
             match typed.kind {
                 Kind::Duration => {
                     let values: Vec<_> = cells.iter().map(Duration::cell).collect();
-                    typed.caveats.doubt = Duration::doubt(&values);
+                    typed.caveats.doubt = Duration::doubt(&values, &cells);
                     // Clocks are times of day unless the name says they're
                     // lengths, which have no other likely meaning.
                     if Duration::clocks(&values) {

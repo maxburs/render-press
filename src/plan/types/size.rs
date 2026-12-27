@@ -94,7 +94,9 @@ impl Size {
                 ("counts, with B as billions", "text labels"),
             )
         } else if has(&[Form::DecimalSuffix]) {
-            let source = "as in 12.5k".to_owned();
+            let (_, size) = (values.iter().zip(cells))
+                .find(|(v, _)| v.as_ref().is_some_and(|v| v.form == Form::DecimalSuffix))?;
+            let source = format!("as in {}", trimmed(size.as_str()?));
             ("decimal file sizes", source, ("counts", "text labels"))
         } else {
             return None;
