@@ -6,6 +6,7 @@ mod pictures;
 
 use std::fmt::Write as _;
 use std::io::Write as _;
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
@@ -174,6 +175,13 @@ fn drawn() {
         assert_eq!(drawn, planned, "{name}: {stderr}");
         if drawn == 0 {
             pictures::assert_picture(&name, std::fs::read(png).unwrap());
+        } else {
+            let old = Path::new(pictures::FOLDER).join(format!("{name}.snap.png"));
+            assert!(
+                !old.exists(),
+                "{name}: the fixture no longer draws this chart. If that's intended, \
+                 delete its .snap and .snap.png in tests/snapshots/charts/"
+            );
         }
     };
     std::thread::scope(|threads| {
