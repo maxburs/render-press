@@ -1640,30 +1640,59 @@ The body doesn't say these:
   to `Ei` to the size units that make it bytes.
 - **The fix a warning suggests reads the other values as they were read.**
   In a column named with a unit, a value with a unit of its own gets that
-  unit's flag, as `--type took_ms=ms` for `1.5s` among bare numbers. Where
-  `--type filesize` would read a value that didn't fit as bytes, as with
-  `1.2B` among `900k` and `1.1M` views, the warning suggests `--type
-  views=number` if that reads every value alike, and no flag otherwise.
-- **Clocks in a column named like a time are left out,** with a warning,
-  rather than drawn as durations, since a `time` of `23:59:50` and
-  `00:00:10` is more likely times of day. Such names are `time`,
-  `timestamp`, `ts`, `datetime` and `at`; `start_time`, `end_time`,
-  `stop_time` and `finish_time`; and names whose last word is `at`, such as
-  `created_at`. The warning says to add the dates, or `--type time=duration`
-  for durations. `render` doesn't put a time with no date on today's date,
-  so that a chart doesn't change with the day it's drawn. Clocks in other
-  columns, such as `response_time`, are still durations.
+  unit's flag, as `--type took_ms=ms` for `1.5s` among bare numbers. A
+  resolution such as `720p` gets no flag, even in a column whose name gives
+  a unit, such as `heap_MiB`.
+- **A `B` without a space, beside suffixes such as `k` and `M`, is
+  billions if it has a fraction, and bytes if it's whole and the column is
+  named like sizes.** A fraction, as with `1.2B` among `900k` and `1.1M`
+  views, is billions even in a column named like sizes, since `--type
+  filesize` would round it to whole bytes: the warning suggests `--type
+  views=number` if that reads every value alike, and no flag otherwise. A
+  whole one may be either, as `ls -lh` writes `569B` beside `8.4K`. In a
+  column named like sizes, such as `size`, `bytes`, `mem` or
+  `disk_used`, `render` reads it as bytes; other columns are left out.
+  Either way the warning gives both flags, `--type out=filesize` if B is
+  bytes and `--type out=number` if billions, unless the column's name gives
+  a unit, such as `out_MiB`. Then it gives that unit's flag, which reads a
+  whole B as bytes, and no flag for a fraction.
+- **Clocks are left out, with a warning, unless the column is named like a
+  length of time,** since a `time` or `event_time` of `23:59:50` and
+  `00:00:10` is more likely times of day. A name is like a length if it has
+  a word such as `took`, `elapsed`, `duration`, `latency`, `wait`,
+  `uptime` or `ttl`, or ends in `_time` after what's timed, as
+  `response_time` and `cpu_time` do, and doesn't name a start or an end, as
+  `wait_started` does. The warning says to add the dates, or `--type
+  time=duration` for durations. `--y time` draws them as durations, and
+  warns that they may be times of day. `render` doesn't read a time with
+  no date as today's date by itself, so that a chart doesn't change with the
+  day it's drawn.
 - **A lowercase `p` alone isn't petabytes,** unless a flag says so. `render`
   reads `720p` and `1080p` as text, since they're far likelier resolutions,
   which changes the rule above that bare suffixes are read in any case.
   `1.5P` is still 1.5 PB, and `--type size=filesize` and `--y-max 5p` still
   read `p` as petabytes.
 - **Repeated quantities written as text split lines as text does.** A
-  column of durations, sizes or percents read from text whose values repeat,
-  each in two rows on average, such as `5s` and `1m`, `4G` and `5G`, or
-  `50%` and `99%`, splits the lines after text columns have, while another
-  measure is left. Where rows share an x, it must differ among them, since
-  one that changes only with x is a measure; once a column has split the
-  lines, rows must still share an x. Several can split together, such as a
-  quantile and a window. Timeline states and flame-chart paths still use the
-  text as written.
+  column of durations, sizes or percents read from text with two or more
+  values, each in two rows on average, such as `5s` and `1m`, `4G` and
+  `5G`, or `50%` and `99%`, splits the lines after text columns have,
+  while another measure is left for y. Where at least half the rows with an
+  x share it with another row in their line, the column splits the lines
+  only if it varies within more than half of those groups of rows, since
+  one that changes only with x is a measure. Several can split together,
+  such as a quantile and a window. Otherwise, as when each row has its own
+  x, a repeating quantity may as well be a measure, so it splits the lines
+  only if nothing has split them yet, it has at most five values, and no
+  other measure left for y is of its kind, as a second duration would be
+  beside a duration. The chart then warns, giving the `--y` that draws it
+  as a measure. Percents don't split lines there, since a `cpu` and `mem`
+  in percents are likelier measures. Timeline states and flame-chart paths
+  still use the text as written.
+- **A sorted number or duration is x only if it isn't a repeating quantity
+  and it leaves a measure for y.** A repeating duration or size written as
+  text isn't counted as a measure, since it may name the lines, unless
+  it's sorted or `--y` names it; a repeating percent is. So `epoch` is
+  x beside an `accuracy` of `90%`, `90%`, `91%` and `91%`; `step` is x beside
+  a `window` of `5m`, `1h`, `5m` and `1h` only with `--y window`; and beside
+  an `interval` of `5s`, `5s`, `1m` and `1m`, `step` is x, `interval`
+  splits the lines and `load` is y.
