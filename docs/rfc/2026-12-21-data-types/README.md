@@ -518,7 +518,7 @@ render linechart runs.csv --type dist=number --type took=ms
 | `duration` | [Durations](#durations). For bare numbers, give their unit instead |
 | `filesize` | [Sizes](#sizes), with `7B` as 7 bytes and `100Mb` as megabytes, and bare numbers as bytes |
 | A unit, such as `ms`, `min` or `KiB` | Bare numbers in that unit. A value with a unit of its own keeps it |
-| `datetime` | ISO 8601 dates and times, and times of day, such as `10:30:00`, on today's date, as Nushell's `into datetime` reads them |
+| `datetime` | ISO 8601 dates and times, and times of day, such as `10:30:00`, on today's date, as Nushell's `into datetime` reads them. (The [Outcome](#outcome) changes this for times with no date.) |
 | `unix`, `unix-ms`, `unix-us` or `unix-ns` | Bare numbers as [Unix times](#unix-times), in seconds, milliseconds, microseconds or nanoseconds |
 | `bool` | `true` and `false`, `yes` and `no`, `on` and `off`, and `1` and `0` |
 | `string` | Text as written, so that a numeric code, such as an exit status, can name a color or a series |
@@ -555,6 +555,8 @@ the values: `percent` gives numbers, a unit gives durations or sizes, and
   at has times with no date, so they were drawn on today's, 2026-12-22.
   They may pass midnight on line 5, from 23:59:50 to 00:00:10: add dates if so.
   ```
+
+  (The [Outcome](#outcome) keeps only the part about midnight.)
 - **Values that don't fit are gaps.** If the chart draws the column, a
   warning names them and says where the first is, as for
   [malformed data](#malformed-data). So `--type day=datetime` is all it
@@ -1492,6 +1494,33 @@ real tables, or in none.
 | Times of day | Durations, with a warning that gives a Nushell line for datetimes | The warning gives `--type at=datetime`, which draws them on today's date, with a warning that says so |
 | `1,234` beside `1,5` | 1.234, with a warning | The same. The warning gives a Nushell line, and a flag that settles it for any rows is in [ideas.md](../../ideas.md#inputs) |
 | Pull requests | Three | Five, after the [picking RFC's](../2026-12-22-picking-columns/README.md): `--type`; malformed data and names; formats; offsets and ticks; less common formats |
+
+**Times with no date, changed 2026-12-27.** `--type at=datetime` puts `10:30`
+on today's date, as Nushell does. So the same table can give a different chart
+the next day, and where only some values have a date, the others stretch the
+axis to today. A value's meaning should
+[come from the data, not the computer](../../principles.md#take-a-values-meaning-from-the-data-not-the-computer),
+so a later pull request will change this:
+
+- **A column of times with no date gets a clock axis,** which never shows a
+  date, even for a job that starts at 23:50 and takes 20 minutes. The warning
+  about today's date goes. The one about passing midnight stays.
+- **If any value in the column has a date, those without one don't fit,** and
+  are left out with a warning. So `datetime`, like `number`, will depend on
+  the rest of the column.
+- **Times with an offset but no date, such as `10:30Z`, are drawn as written,**
+  and the axis names the offset, as in "(UTC)". Converting them to local time
+  would need a date, because of daylight saving. Those that don't match the
+  first one's offset, or its lack of one, don't fit.
+- **A start and end have to match.** If only one of the two columns has dates,
+  or neither does and their offsets differ, that's an error that says to add
+  dates.
+- **A row from 23:50 to 00:10 is still left out,** as it ends before it starts,
+  but the warning will say to add dates.
+- **In the code, times with no date are still datetimes,** all counted from
+  1970-01-01, in a column marked as having no date. A type of their own, like
+  DuckDB's `TIME`, would have to be handled everywhere datetimes are, which is
+  too much for one flag.
 
 **Settled while building malformed data and names.** These change the body's
 rules:

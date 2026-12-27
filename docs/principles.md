@@ -56,6 +56,29 @@ first, in a tool such as Nushell or jq.
   [a gap with a warning](./rfc/2026-12-22-area-and-scatter-charts/README.md#stacking),
   not a zero, since `render` can't tell what it would have been.
 
+### Take a value's meaning from the data, not the computer
+
+The computer's settings may change how a value is shown, such as in which time
+zone, but not what it means. Today's date should change neither, so the same
+table draws the same chart tomorrow. If the data doesn't say enough, show only
+what it does say.
+
+Make an exception only when a value can't be drawn without something from the
+computer and one reading is clearly the likeliest. Then warn, saying what was
+assumed. Never assume today's date: if a value can't be drawn without a date,
+leave it out.
+
+- `10:30` is a time of day, not 10:30 today, so its axis
+  [shows no date](./rfc/2026-12-21-data-types/README.md#outcome).
+- A job with no end time is drawn open-ended to the end of the data, not to
+  now.
+- `2026-03-02T10:30:00Z` is
+  [shown in the computer's time zone](./rfc/2026-12-18-local-time-zones/README.md#proposal).
+  That changes its label, not when it happened.
+- An exception: if only some of a column's dated times have an offset, the
+  others are read as local time, so that they can share an axis. A warning
+  names the zone.
+
 ## A useful chart from one short command
 
 The user shouldn't have to spell out columns, units or options. Many charts
