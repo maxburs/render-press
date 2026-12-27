@@ -1,0 +1,244 @@
+---
+source: tests/unchanged.rs
+expression: out
+---
+exit: 0
+--- stdout
+{
+  "summary": "x=time, y=requests,elapsed,output,cpu,items, 5 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "linechart",
+    "rows": 5,
+    "rows_without_x": 0,
+    "x": {
+      "kind": "datetime",
+      "column": "time",
+      "zone": {
+        "name": "America/Los_Angeles"
+      },
+      "format": "%H:%M"
+    },
+    "y": [
+      {
+        "column": "requests",
+        "kind": "number",
+        "unit": null
+      },
+      {
+        "column": "elapsed",
+        "kind": "duration",
+        "unit": "s"
+      },
+      {
+        "column": "output",
+        "kind": "filesize",
+        "unit": "MB"
+      },
+      {
+        "column": "cpu",
+        "kind": "number",
+        "unit": "%"
+      },
+      {
+        "column": "items",
+        "kind": "number",
+        "unit": null
+      }
+    ],
+    "by": [],
+    "columns": [
+      {
+        "column": "time",
+        "kind": "datetime",
+        "converted": true,
+        "use": "x",
+        "picked": "a datetime named like a time"
+      },
+      {
+        "column": "requests",
+        "kind": "number",
+        "converted": true,
+        "use": "y",
+        "picked": "a measure"
+      },
+      {
+        "column": "elapsed",
+        "kind": "duration",
+        "converted": true,
+        "use": "y",
+        "picked": "a measure"
+      },
+      {
+        "column": "output",
+        "kind": "filesize",
+        "converted": true,
+        "use": "y",
+        "picked": "a measure"
+      },
+      {
+        "column": "cpu",
+        "kind": "percent",
+        "converted": true,
+        "use": "y",
+        "picked": "a measure"
+      },
+      {
+        "column": "items",
+        "kind": "number",
+        "converted": true,
+        "use": "y",
+        "picked": "a measure"
+      }
+    ],
+    "panels": [
+      [1],
+      [2],
+      [4],
+      [3],
+      [0]
+    ],
+    "lines": [
+      {
+        "series": null,
+        "measure": 0,
+        "segments": [
+          [
+            [1767344400000.0,40.0],
+            [1767345300000.0,48.0],
+            [1767346200000.0,59.0],
+            [1767347100000.0,53.0],
+            [1767348000000.0,50.0]
+          ]
+        ],
+        "dots": []
+      },
+      {
+        "series": null,
+        "measure": 1,
+        "segments": [
+          [
+            [1767344400000.0,0.95],
+            [1767345300000.0,1.5],
+            [1767346200000.0,1.75],
+            [1767347100000.0,2.3],
+            [1767348000000.0,1.2]
+          ]
+        ],
+        "dots": []
+      },
+      {
+        "series": null,
+        "measure": 2,
+        "segments": [
+          [
+            [1767344400000.0,0.85],
+            [1767345300000.0,1.2],
+            [1767346200000.0,1.572864],
+            [1767347100000.0,1.8],
+            [1767348000000.0,1.1]
+          ]
+        ],
+        "dots": []
+      },
+      {
+        "series": null,
+        "measure": 3,
+        "segments": [
+          [
+            [1767344400000.0,24.0],
+            [1767345300000.0,45.0],
+            [1767346200000.0,68.0],
+            [1767347100000.0,72.0],
+            [1767348000000.0,38.0]
+          ]
+        ],
+        "dots": []
+      },
+      {
+        "series": null,
+        "measure": 4,
+        "segments": [
+          [
+            [1767344400000.0,1234.0],
+            [1767345300000.0,1578.0],
+            [1767346200000.0,2041.0],
+            [1767347100000.0,2680.0],
+            [1767348000000.0,1803.0]
+          ]
+        ],
+        "dots": []
+      }
+    ],
+    "left_out": [],
+    "y_left_out": [],
+    "spacing": {
+      "spacing": "regular",
+      "step": 900000.0,
+      "gaps": 0
+    },
+    "steps": false
+  }
+}
+--- stderr
+=== --explain
+exit: 0
+--- stdout
+{
+  "chart": "linechart",
+  "rows": 5,
+  "x": "time",
+  "y": "requests, elapsed, output, cpu, items",
+  "by": "",
+  "x_kind": "datetime",
+  "time_zone": "America/Los_Angeles",
+  "time_labels": "%H:%M",
+  "units": "elapsed: s, output: MB, cpu: %",
+  "types": "time: datetime, requests: number, elapsed: duration, output: filesize, cpu: number (%), items: number",
+  "converted": "time, requests, elapsed, output, cpu, items",
+  "picked": "time (a datetime named like a time), requests (a measure), elapsed (a measure), output (a measure), cpu (a measure), items (a measure)",
+  "ignored": "",
+  "panels": "elapsed | output | items | cpu | requests",
+  "spacing": "every 15 min",
+  "gaps": 0,
+  "drawn_as": "lines",
+  "rows_without_x": 0,
+  "lines": [
+    {
+      "y": "requests",
+      "points": 5,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "elapsed",
+      "points": 5,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "output",
+      "points": 5,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "cpu",
+      "points": 5,
+      "segments": 1,
+      "dots": 0
+    },
+    {
+      "y": "items",
+      "points": 5,
+      "segments": 1,
+      "dots": 0
+    }
+  ],
+  "left_out": "",
+  "y_left_out": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr

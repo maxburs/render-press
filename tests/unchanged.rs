@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 const CHARTS: [&str; 3] = ["linechart", "timeline", "flamechart"];
 
-const FIXTURES: [&str; 11] = [
+const FIXTURES: [&str; 12] = [
     "derived/ci-daily-median.json",
     "derived/ci-daily.json",
     "derived/ha-sensors.json",
@@ -21,6 +21,7 @@ const FIXTURES: [&str; 11] = [
     "home-assistant/history.json",
     "seattle/drawbridges.csv",
     "seattle/fremont-bridge.csv",
+    "synthetic/build-telemetry.csv",
     "synthetic/ci-runs.json",
     "synthetic/daily-users-wide.json",
     "synthetic/daily-users.csv",

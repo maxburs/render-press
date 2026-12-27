@@ -229,16 +229,6 @@ fn durations_and_file_sizes_in_stacked_panels() {
 }
 
 #[test]
-fn formatted_telemetry_draws_in_separate_panels() {
-    let plan = fixture("synthetic/build-telemetry.csv");
-    let svg = plan.svg(&Style::saved());
-    insta::assert_snapshot!(svg);
-    let saved = serde_json::to_value(&plan).unwrap();
-    let restored: Plan = serde_json::from_value(saved).unwrap();
-    assert_eq!(restored.svg(&Style::saved()), svg);
-}
-
-#[test]
 fn png_is_twice_the_size() {
     let png =
         fixture("synthetic/daily-users-wide.json").png(&Style::saved(), Compression::Balanced);
@@ -249,10 +239,16 @@ fn png_is_twice_the_size() {
 
 #[test]
 fn plans_draw_the_same_after_a_round_trip() {
-    let plan = fixture("derived/ha-sensors.json");
-    let json: Value = serde_json::to_value(&plan).unwrap();
-    let back: Plan = serde_json::from_value(json).unwrap();
-    assert_eq!(plan.svg(&Style::saved()), back.svg(&Style::saved()));
+    for path in ["derived/ha-sensors.json", "synthetic/build-telemetry.csv"] {
+        let plan = fixture(path);
+        let json: Value = serde_json::to_value(&plan).unwrap();
+        let back: Plan = serde_json::from_value(json).unwrap();
+        assert_eq!(
+            plan.svg(&Style::saved()),
+            back.svg(&Style::saved()),
+            "{path}"
+        );
+    }
 }
 
 #[test]
