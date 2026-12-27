@@ -17,6 +17,12 @@ These come up in ordinary data. Most important first.
   gives each its own lane.
 - **Months, such as `2026-01`, are read as text,** so a line chart of monthly
   totals is drawn by row number, with no warning.
+- **Times with no date are drawn on today's date,** so the same table can give
+  a different chart on another day. It only happens with `--type at=datetime`,
+  and there's a warning. If some values do have a date, such as
+  `2026-03-02T10:30:00` above `10:45` and `11:00`, the axis runs from March to
+  today, with the same warning. Where clocks change, `10:30Z`, a UTC time, also
+  moves by an hour between winter and summer.
 
 ## Rare or minor
 
