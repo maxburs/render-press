@@ -13,6 +13,7 @@ pub mod timeline;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use std::ops::{Deref, DerefMut};
 
 use crate::draw::Style;
 use crate::kit::scene::{Compression, Scene};
@@ -20,6 +21,27 @@ use crate::kit::table::Table;
 use crate::plan::types::{self, TypedTable};
 use crate::plan::{Error, Options};
 pub use common::{ChartOptions, Common, LegendPlace};
+
+/// Warnings that depend on drawing a plan at a particular size.
+#[derive(Debug, Default)]
+pub struct DrawWarnings {
+    pub(crate) messages: Vec<String>,
+    pub(crate) categories_left_out: usize,
+}
+
+impl Deref for DrawWarnings {
+    type Target = Vec<String>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.messages
+    }
+}
+
+impl DerefMut for DrawWarnings {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.messages
+    }
+}
 
 /// A chart, implemented by its flags.
 pub(crate) trait Chart: clap::Args + Default {
@@ -34,8 +56,8 @@ pub(crate) trait Chart: clap::Args + Default {
         plan: &Self::Plan,
         warnings: &[String],
         style: &Style,
-    ) -> (Scene, Vec<String>) {
-        (Self::draw(plan, warnings, style), Vec::new())
+    ) -> (Scene, DrawWarnings) {
+        (Self::draw(plan, warnings, style), DrawWarnings::default())
     }
 }
 
@@ -140,7 +162,7 @@ macro_rules! charts {
             }
 
             /// The scene and warnings that depend on the layout, not the table.
-            pub fn scene_with_warnings(&self, style: &Style) -> (Scene, Vec<String>) {
+            pub fn scene_with_warnings(&self, style: &Style) -> (Scene, DrawWarnings) {
                 let warnings = self.warnings();
                 match self {
                     $(Plan::$chart(plan) => <$flags as Chart>::draw_with_warnings(plan, &warnings, style),)*
@@ -148,14 +170,26 @@ macro_rules! charts {
             }
 
             /// Plan warnings combined with those caused by this draw's layout.
-            pub fn warnings_for_draw(&self, layout: &[String]) -> Vec<String> {
+            pub fn warnings_for_draw(&self, layout: &DrawWarnings) -> Vec<String> {
                 let plan = self.warnings();
                 match self {
                     Plan::Barchart(chart) | Plan::Columnchart(chart) => {
                         chart.warnings_for_draw(&plan, layout)
                     }
-                    _ => plan.into_iter().chain(layout.iter().cloned()).collect(),
+                    _ => plan
+                        .into_iter()
+                        .chain(layout.messages.iter().cloned())
+                        .collect(),
                 }
+            }
+
+            /// Warnings a saved plan has not already reported.
+            pub fn warnings_for_redraw(&self, layout: &DrawWarnings) -> Vec<String> {
+                let plan = self.warnings();
+                self.warnings_for_draw(layout)
+                    .into_iter()
+                    .filter(|warning| !plan.contains(warning))
+                    .collect()
             }
         }
 

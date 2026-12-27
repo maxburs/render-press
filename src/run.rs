@@ -19,6 +19,12 @@ pub(crate) enum DrawTo {
     Svg,
 }
 
+#[derive(Clone, Copy)]
+enum WarningMode {
+    All,
+    New,
+}
+
 pub(crate) fn chart(command: charts::Command) -> Result<(), String> {
     let (request, common) = command.split();
     let bytes = match &common.file {
@@ -64,7 +70,7 @@ fn finish(plan: &Plan, common: &Common) -> Result<(), String> {
     }
     match &common.out {
         Some(out) => save(plan, out, common.theme, common.height),
-        None => show(plan, common.theme, common.height),
+        None => show(plan, common.theme, common.height, WarningMode::All),
     }
 }
 
@@ -83,15 +89,21 @@ pub(crate) fn draw(
         height: fill(height).unwrap_or(Height::Auto),
     };
     match to {
-        DrawTo::Terminal => show(&plan, theme, height),
-        DrawTo::Png => write_stdout(&scene(&plan, &saved).png(Compression::Balanced)),
-        DrawTo::Svg => write_stdout(scene(&plan, &saved).svg().as_bytes()),
+        DrawTo::Terminal => show(&plan, theme, height, WarningMode::New),
+        DrawTo::Png => {
+            write_stdout(&scene(&plan, &saved, WarningMode::New).png(Compression::Balanced))
+        }
+        DrawTo::Svg => write_stdout(scene(&plan, &saved, WarningMode::New).svg().as_bytes()),
     }
 }
 
-fn scene(plan: &Plan, style: &Style) -> Scene {
+fn scene(plan: &Plan, style: &Style, mode: WarningMode) -> Scene {
     let (scene, layout_warnings) = plan.scene_with_warnings(style);
-    for warning in plan.warnings_for_draw(&layout_warnings) {
+    let warnings = match mode {
+        WarningMode::All => plan.warnings_for_draw(&layout_warnings),
+        WarningMode::New => plan.warnings_for_redraw(&layout_warnings),
+    };
+    for warning in warnings {
         eprintln!("render {}: warning: {warning}", plan.chart());
     }
     scene
@@ -102,9 +114,19 @@ fn fill(rows: Option<u16>) -> Option<Height> {
     rows.map(|rows| Height::Fill(u32::from(rows) * terminal::PIXELS_PER_ROW))
 }
 
-fn show(plan: &Plan, theme: Option<Theme>, rows: Option<u16>) -> Result<(), String> {
+fn show(
+    plan: &Plan,
+    theme: Option<Theme>,
+    rows: Option<u16>,
+    mode: WarningMode,
+) -> Result<(), String> {
     let env = terminal::Env::current();
     let didnt_draw = |why: terminal::Unsupported| {
+        if matches!(mode, WarningMode::All) {
+            for warning in plan.warnings() {
+                eprintln!("render {}: warning: {warning}", plan.chart());
+            }
+        }
         format!(
             "render: didn't draw a {} ({}): {why}. Use --out chart.png or --out chart.md to write a file, or --explain.",
             plan.chart(),
@@ -136,7 +158,7 @@ fn show(plan: &Plan, theme: Option<Theme>, rows: Option<u16>) -> Result<(), Stri
         width: fit.width,
         height: fill(rows).unwrap_or(fit.max_height.map_or(Height::Auto, Height::AtMost)),
     };
-    let png = scene(plan, &style).png(Compression::Fast);
+    let png = scene(plan, &style, mode).png(Compression::Fast);
     terminal::show(&png, &fit, &mut io::stdout().lock()).map_err(|e| format!("render: {e}"))
 }
 
@@ -162,16 +184,22 @@ fn save(plan: &Plan, out: &Path, theme: Option<Theme>, rows: Option<u16>) -> Res
     );
     match out.extension().and_then(|e| e.to_str()) {
         Some("png") => {
-            write(out, &scene(plan, &style).png(Compression::Balanced))?;
+            write(
+                out,
+                &scene(plan, &style, WarningMode::All).png(Compression::Balanced),
+            )?;
             println!("wrote {} ({what})", out.display());
         }
         Some("svg") => {
-            write(out, scene(plan, &style).svg().as_bytes())?;
+            write(out, scene(plan, &style, WarningMode::All).svg().as_bytes())?;
             println!("wrote {} ({what})", out.display());
         }
         Some("md") => {
             let png = out.with_extension("png");
-            write(&png, &scene(plan, &style).png(Compression::Balanced))?;
+            write(
+                &png,
+                &scene(plan, &style, WarningMode::All).png(Compression::Balanced),
+            )?;
             let name = png.file_name().expect("has a file name").to_string_lossy();
             let alt = markdown_text(&what);
             write(out, format!("![{alt}]({name})\n").as_bytes())?;

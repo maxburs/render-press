@@ -277,6 +277,10 @@ exit: 0
       }
     ],
     "warnings": ["left out 1431 categories to fit the chart; filter the table or bin dates by a longer step"],
+    "category_cap": {
+      "count": 1431,
+      "warning_index": 0
+    },
     "summarized": "x tells every row apart"
   }
 }

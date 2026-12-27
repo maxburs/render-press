@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use super::plan::BarPlan;
+use crate::charts::DrawWarnings;
 use crate::draw::axes::{self, Scale, XAxis};
 use crate::draw::layout::{Area, LABEL_SHARE, Label};
 use crate::draw::legend::Legend;
@@ -26,7 +27,7 @@ const ROW: f64 = 20.0;
 const SWATCH: f64 = 10.0;
 const PANEL_GAP: f64 = 12.0;
 
-pub(super) fn draw(plan: &BarPlan, warnings: &[String], style: &Style) -> (Scene, Vec<String>) {
+pub(super) fn draw(plan: &BarPlan, warnings: &[String], style: &Style) -> (Scene, DrawWarnings) {
     let colors = theme::colors(style.theme);
     let key = Key::new(plan, style);
     let width = f64::from(style.width.max(240));
@@ -38,7 +39,7 @@ pub(super) fn draw(plan: &BarPlan, warnings: &[String], style: &Style) -> (Scene
         SWATCH,
         width,
     );
-    let mut notes = Vec::new();
+    let mut notes = DrawWarnings::default();
     let top = PAD + title.height + legend.height;
     let plot = match plan.direction {
         Direction::Horizontal => horizontal(plan, width, top, style.height, warnings),
@@ -75,7 +76,6 @@ struct Key {
 impl Key {
     fn new(plan: &BarPlan, style: &Style) -> Self {
         let count = plan.y.len() * plan.series.len();
-        let palette = theme::lines(style.theme, count);
         let mut next = 0;
         let mut meaning = |s: &str| {
             meaning_of(s).unwrap_or_else(|| {
@@ -95,28 +95,52 @@ impl Key {
             .map(|s| s.state.as_deref().map(&mut meaning))
             .collect();
         let state_colors = theme::states(style.theme, meanings.iter().copied().flatten());
-        let shared = |m| {
-            plan.panels
-                .iter()
-                .any(|panel| panel.len() > 1 && panel.contains(&m))
+        let shared_measures: Vec<_> = (0..plan.y.len())
+            .filter(|&m| {
+                plan.panels
+                    .iter()
+                    .any(|panel| panel.len() > 1 && panel.contains(&m))
+            })
+            .collect();
+        let mut shared_slot = vec![None; plan.y.len()];
+        for (slot, &measure) in shared_measures.iter().enumerate() {
+            shared_slot[measure] = Some(slot);
+        }
+        let shared_color_count = shared_measures.len() * plan.series.len();
+        let standalone_count = if shared_measures.len() < plan.y.len() {
+            plan.series.len()
+        } else {
+            0
         };
+        let palette_count = if plan.by.is_empty() {
+            count
+        } else {
+            shared_color_count + standalone_count
+        };
+        let palette = theme::lines(style.theme, palette_count);
         let mut bars = Vec::new();
         let mut entries = Vec::new();
         let visible = plan.options.legend() && (plan.series.len() > 1 || plan.y.len() > 1);
         for (s, series) in plan.series.iter().enumerate() {
             for (m, measure) in plan.y.iter().enumerate() {
-                let color = match (shared(m), meanings[s]) {
-                    (true, _) => palette.color(s * plan.y.len() + m),
-                    (false, Some(meaning)) => state_colors.color(meaning),
-                    (false, None) if !plan.by.is_empty() => palette.color(s * plan.y.len() + m),
+                let color = match (shared_slot[m], meanings[s]) {
+                    (Some(slot), _) => palette.color(s * shared_measures.len() + slot),
+                    (None, Some(meaning)) => {
+                        let color = state_colors.color(meaning);
+                        if (0..shared_color_count).any(|i| palette.color(i) == color) {
+                            palette.color(shared_color_count + s)
+                        } else {
+                            color
+                        }
+                    }
+                    (None, None) if !plan.by.is_empty() => palette.color(shared_color_count + s),
                     _ => palette.color(m),
                 };
                 bars.push(color);
                 if visible {
-                    let name = match (plan.by.is_empty(), shared(m), plan.series.len()) {
-                        (true, _, _) => measure.title().to_owned(),
-                        (_, true, _) => format!("{} · {}", series.label, measure.title()),
-                        (_, _, 1) => measure.title().to_owned(),
+                    let name = match (plan.by.is_empty(), shared_slot[m]) {
+                        (true, _) => measure.title().to_owned(),
+                        (_, Some(_)) => format!("{} · {}", series.label, measure.title()),
                         _ => series.label.clone(),
                     };
                     if !entries.contains(&(name.clone(), color)) {
@@ -204,6 +228,22 @@ fn log_value_label(value: f64, kind: Kind) -> String {
         value.abs() * 0.001
     };
     format!("{}{}", axes::format_number(value, step), unit.name())
+}
+
+fn trim_value_label(text: &str) -> String {
+    let number_end = text
+        .find(|c: char| !matches!(c, '0'..='9' | '.' | ',' | '−' | '-'))
+        .unwrap_or(text.len());
+    let (number, suffix) = text.split_at(number_end);
+    if number.contains('.') {
+        format!(
+            "{}{}",
+            number.trim_end_matches('0').trim_end_matches('.'),
+            suffix
+        )
+    } else {
+        text.to_owned()
+    }
 }
 
 fn value_axis(
@@ -317,7 +357,11 @@ fn horizontal(
     let count = plan.groups.len() as f64;
     let bars = plan.panels.iter().map(|p| p.len()).max().unwrap_or(1) * plan.series.len();
     let title_height = if cat_title.is_empty() { 0.0 } else { ROW + 2.0 };
-    let warning_height = Warnings::new(&plan.warnings_for_draw(warnings, &[]), width).height();
+    let warning_height = Warnings::new(
+        &plan.warnings_for_draw(warnings, &DrawWarnings::default()),
+        width,
+    )
+    .height();
     let chrome = top + title_height + TICK + 2.0 * ROW + PAD;
     let natural =
         (width * 0.4).max((chrome + count * 16.0 * bars as f64 + warning_height).min(width * 0.65));
@@ -420,7 +464,7 @@ fn vertical(
     mut top: f64,
     height: Height,
     warnings: &[String],
-    notes: &mut Vec<String>,
+    notes: &mut DrawWarnings,
 ) -> Plot {
     let cat_title = plan.options.x_title.as_deref().unwrap_or(&plan.x);
     let axis_h = XAxis::height(cat_title);
@@ -428,7 +472,11 @@ fn vertical(
     let n = plan.panels.len() as f64;
     let chrome = top + axis_h + n * ROW + (n - 1.0) * PANEL_GAP + PAD;
     let natural = (width * 0.38).max(90.0) * (1.0 + 0.45 * (n - 1.0));
-    let note_h = Warnings::new(&plan.warnings_for_draw(warnings, &[]), width).height();
+    let note_h = Warnings::new(
+        &plan.warnings_for_draw(warnings, &DrawWarnings::default()),
+        width,
+    )
+    .height();
     let h = match height {
         Height::Auto => natural,
         Height::Fill(h) => f64::from(h) - chrome - note_h,
@@ -491,10 +539,9 @@ fn vertical(
         .filter(|(_, c)| c.first < capacity)
         .collect();
     if categories.len() < plan.groups.len() {
-        notes.push(cap_warning(
-            plan.groups.len() - categories.len(),
-            plan.dates(),
-        ));
+        let count = plan.groups.len() - categories.len();
+        notes.categories_left_out = count;
+        notes.push(cap_warning(count, plan.dates()));
         for panel in &mut panels {
             (panel.scale, panel.ticks) = value_axis(
                 plan,
@@ -853,11 +900,7 @@ impl Plot {
                             } else {
                                 axes::number_labels(&[v], step, 60.0, VALUE_FONT).remove(0)
                             };
-                            let text = if text.contains('.') && !text.contains('e') {
-                                text.trim_end_matches('0').trim_end_matches('.')
-                            } else {
-                                &text
-                            };
+                            let text = trim_value_label(&text);
                             let right = end >= baseline;
                             let at = if right { end + 4.0 } else { end - 4.0 };
                             let room = if right {
@@ -865,9 +908,9 @@ impl Plot {
                             } else {
                                 at - area.left
                             };
-                            if font::width(text, VALUE_FONT) <= room {
+                            if font::width(&text, VALUE_FONT) <= room {
                                 Label::new(
-                                    text,
+                                    &text,
                                     (at, center),
                                     if right { Anchor::Left } else { Anchor::Right },
                                     VALUE_FONT,

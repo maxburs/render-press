@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::Flags;
-use crate::charts::{ChartOptions, Report};
+use crate::charts::{ChartOptions, DrawWarnings, Report};
 use crate::plan::axes::{Axes, ends_in_own_units, ends_in_unit};
 use crate::plan::categories::{self, Category, Direction, Series};
 use crate::plan::names;
@@ -30,6 +30,8 @@ pub struct BarPlan {
     pub(crate) options: ChartOptions,
     columns: Vec<ColumnUse<Role>>,
     warnings: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    category_cap: Option<categories::CategoryCap>,
     summarized: String,
 }
 
@@ -47,6 +49,7 @@ pub(super) fn plan(
         false,
     )?;
     let p = categories::plan(direction, &table, flags.x.as_deref(), &flags.y, &flags.by)?;
+    let category_cap = p.category_cap;
     let cols = &table.columns;
     let mut groups = p.groups;
     let mut warnings = p.warnings;
@@ -120,6 +123,7 @@ pub(super) fn plan(
         options: flags.options.planned(),
         columns: p.columns,
         warnings,
+        category_cap,
         summarized: p.summarized.to_owned(),
     })
 }
@@ -129,36 +133,29 @@ impl BarPlan {
         self.x_kind == Kind::Datetime
     }
 
-    pub(crate) fn warnings_for_draw(&self, plan: &[String], layout: &[String]) -> Vec<String> {
-        let plan_cap = plan
-            .iter()
-            .position(|warning| category_cap_count(warning).is_some());
-        let layout_cap = layout
-            .iter()
-            .position(|warning| category_cap_count(warning).is_some());
-        if let (Some(plan_cap), Some(layout_cap)) = (plan_cap, layout_cap) {
-            let count = category_cap_count(&plan[plan_cap]).unwrap()
-                + category_cap_count(&layout[layout_cap]).unwrap();
-            let combined = categories::cap_warning(count, self.dates());
-            let mut warnings = Vec::with_capacity(plan.len() + layout.len() - 1);
-            warnings.extend(plan.iter().enumerate().map(|(i, warning)| {
-                if i == plan_cap {
-                    combined.clone()
-                } else {
-                    warning.clone()
-                }
-            }));
-            warnings.extend(
-                layout
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, _)| *i != layout_cap)
-                    .map(|(_, warning)| warning.clone()),
-            );
-            warnings
-        } else {
-            plan.iter().chain(layout).cloned().collect()
+    pub(crate) fn warnings_for_draw(&self, plan: &[String], layout: &DrawWarnings) -> Vec<String> {
+        let mut warnings = plan.to_vec();
+        let planned = self.category_cap.map_or(0, |cap| cap.count);
+        let total = planned + layout.categories_left_out;
+        let layout_cap_warning = (layout.categories_left_out > 0)
+            .then(|| categories::cap_warning(layout.categories_left_out, self.dates()));
+        if let Some(cap) = self.category_cap {
+            if let Some(warning) = warnings.get_mut(cap.warning_index) {
+                *warning = categories::cap_warning(total, self.dates());
+            } else {
+                warnings.push(categories::cap_warning(total, self.dates()));
+            }
+        } else if layout.categories_left_out > 0 {
+            warnings.push(categories::cap_warning(total, self.dates()));
         }
+        warnings.extend(
+            layout
+                .messages
+                .iter()
+                .filter(|warning| Some(*warning) != layout_cap_warning.as_ref())
+                .cloned(),
+        );
+        warnings
     }
 
     fn y_names(&self, sep: &str) -> String {
@@ -210,15 +207,6 @@ impl BarPlan {
         }
         notes
     }
-}
-
-fn category_cap_count(warning: &str) -> Option<usize> {
-    warning
-        .strip_prefix("left out ")?
-        .split_once(" categories to fit the chart;")?
-        .0
-        .parse()
-        .ok()
 }
 
 impl Report for BarPlan {

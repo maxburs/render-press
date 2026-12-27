@@ -59,6 +59,21 @@ fn without_a_terminal_it_says_how_to_get_a_chart() {
 }
 
 #[test]
+fn warnings_are_printed_when_inline_drawing_is_unavailable() {
+    let out = render(&["linechart", &fixture("synthetic/ci-runs.json")], None);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    let stderr = text(&out.stderr);
+    let warning = stderr
+        .find("render linechart: warning: left out 23 lines:")
+        .expect("the plan warning is printed");
+    let couldnt_draw = stderr
+        .find("render: didn't draw a linechart")
+        .expect("the drawing failure is printed");
+    assert!(warning < couldnt_draw, "{stderr}");
+}
+
+#[test]
 fn out_png_writes_a_png_and_says_what_it_drew() {
     let dir = tempfile::tempdir().unwrap();
     let png = dir.path().join("chart.png");
@@ -116,6 +131,9 @@ fn category_cap_warnings_add_planner_and_layout_omissions_once() {
     let planned = render(&["columnchart", "--plan"], Some(csv.as_bytes()));
     assert!(planned.status.success(), "{}", text(&planned.stderr));
     let planned: serde_json::Value = serde_json::from_slice(&planned.stdout).unwrap();
+    let serialized: serde_json::Value =
+        serde_json::from_str(planned["plan"].as_str().unwrap()).unwrap();
+    assert_eq!(serialized["category_cap"]["count"], 40);
     assert!(
         planned["warnings"][0]
             .as_str()
@@ -146,22 +164,32 @@ fn category_cap_warnings_add_planner_and_layout_omissions_once() {
 
     let wide = render(&["draw", "--to", "svg", "--width", "800"], Some(plan));
     assert!(wide.status.success(), "{}", text(&wide.stderr));
-    assert_eq!(
-        text(&wide.stderr)
-            .lines()
-            .filter(|line| line.contains("categories to fit the chart"))
-            .count(),
-        1,
-        "{}",
-        text(&wide.stderr)
-    );
-    assert!(
-        text(&wide.stderr).contains("left out 40 categories"),
-        "{}",
-        text(&wide.stderr)
-    );
+    assert!(wide.stderr.is_empty(), "{}", text(&wide.stderr));
     assert!(!text(&wide.stderr).contains("left out 43 categories"));
     assert!(text(&wide.stdout).contains("left out 40 categories"));
+}
+
+#[test]
+fn log_filesize_value_labels_trim_trailing_zeroes() {
+    let dir = tempfile::tempdir().unwrap();
+    let svg = dir.path().join("chart.svg");
+    let out = render(
+        &[
+            "barchart",
+            "--type",
+            "size=filesize",
+            "--y-log",
+            "--out",
+            svg.to_str().unwrap(),
+        ],
+        Some(b"job,size\na,1500\nb,2500000\n"),
+    );
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let svg = std::fs::read_to_string(svg).unwrap();
+    assert!(svg.contains("1.5kB"), "{svg}");
+    assert!(svg.contains("2.5MB"), "{svg}");
+    assert!(!svg.contains("1.500kB"), "{svg}");
+    assert!(!svg.contains("2.500MB"), "{svg}");
 }
 
 #[test]

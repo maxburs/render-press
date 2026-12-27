@@ -3,7 +3,7 @@ mod plan;
 
 pub use plan::BarPlan;
 
-use super::{Chart, ChartOptions};
+use super::{Chart, ChartOptions, DrawWarnings};
 use crate::draw::Style;
 use crate::kit::scene::Scene;
 use crate::plan::Error;
@@ -99,7 +99,7 @@ macro_rules! chart {
                 plan: &BarPlan,
                 warnings: &[String],
                 style: &Style,
-            ) -> (Scene, Vec<String>) {
+            ) -> (Scene, DrawWarnings) {
                 draw::draw(plan, warnings, style)
             }
         }
