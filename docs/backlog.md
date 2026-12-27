@@ -15,7 +15,7 @@ row, and its name from the other rows' "Waits for".
 |---|---|---|---|
 | **Bar and column charts,** with series side by side ([#10](https://github.com/maxburs/render-press/pull/10)) | Charts | | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 1 of 3 |
 | **Main formats:** text such as `1.5s`, `12 MB`, `45%` and `1,234` ([#11](https://github.com/maxburs/render-press/pull/11)) | Types | | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 3 of 5 |
-| **Timelines that drop rows:** when rows would share a lane and a time, use a number column for the lanes if it separates those rows. If any are still dropped, warn with a count and suggest `--by` | Charts | Main formats | None: see the [bug](./bugs.md#can-mislead) |
+| **Timelines that hide data:** when rows would share a lane and a time, use a number column for the lanes if it separates those rows. If any are still dropped, warn with a count and suggest `--by`. Also keep a state shorter than a pixel from being painted over | Charts | Main formats | None: see the two [bugs](./bugs.md#can-mislead) |
 | **Words from the glossary:** make `kind`, `series` and `bar` mean one thing each in the help, errors, docs and code, and rename the types `Table` and `TypedTable` to `DataFrame` and `TypedDataFrame` | Both | Bar and column charts, main formats | None: see the [glossary](./glossary.md) |
 | **Times with no date:** draw `10:30` on an axis with no date, with `--type at=datetime` or in a column named like a time, and handle columns where only some values have a date | Types | Main formats | [Data types](./rfc/2026-12-21-data-types/README.md#outcome), as changed on 2026-12-27. Fixes a [bug](./bugs.md#can-mislead) |
 | **Stacked bars,** with `--kind` | Charts | Bar and column charts, main formats, words from the glossary | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 2 of 3 |
@@ -32,9 +32,9 @@ row, and its name from the other rows' "Waits for".
   format changes type detection and no chart. Percents are the exception:
   they don't add up, so they can't be stacked or make a pie, and main formats
   come before both.
-- **The timeline fix comes right after main formats,** because it's small and
-  the bug hides data without saying so. It waits only because both change the
-  timeline's planning code.
+- **The timeline fixes come right after main formats,** because they're small
+  and the bugs hide data without saying so. They wait only because main formats
+  changes the timeline's planning code too.
 - **The glossary's words come before stacked bars,** which add `--kind`, so the
   help never uses "kind" for two things.
 - **Stacked bars come before stacked areas,** so `--kind` is added once.
