@@ -36,6 +36,20 @@ pub(crate) struct Misfits {
     /// range in the unit the column's name gave: `milliseconds`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     likelier: Option<String>,
+    /// The type to suggest in place of the unit's or kind's, which would
+    /// read the values otherwise than the rest, as `filesize` reads `720p`
+    /// as petabytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    instead: Option<Instead>,
+}
+
+/// What `--type` takes to draw a column's misfits as the rest are read.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) enum Instead {
+    /// Another type: `number`.
+    Type(String),
+    /// No type does.
+    Nothing,
 }
 
 /// What a chart leaves out for a value that doesn't fit, by the column's
@@ -104,6 +118,7 @@ impl Misfits {
             more: common.more,
             unit: None,
             likelier: None,
+            instead: None,
         })
     }
 
@@ -124,15 +139,23 @@ impl Misfits {
         }
     }
 
+    pub(super) fn set_instead(&mut self, instead: Instead) {
+        self.instead = Some(instead);
+    }
+
     /// What a flag to add does, and the flag: `to draw the rest` and `--type
-    /// day=datetime`.
-    pub(crate) fn fix(&self, column: &str, kind: Kind) -> (String, String) {
-        let name = self.unit.as_deref().unwrap_or(kind.name());
+    /// day=datetime`. None if no type draws them as the rest are read.
+    pub(crate) fn fix(&self, column: &str, kind: Kind) -> Option<(String, String)> {
+        let name = match &self.instead {
+            Some(Instead::Nothing) => return None,
+            Some(Instead::Type(name)) => name.as_str(),
+            None => self.unit.as_deref().unwrap_or(kind.name()),
+        };
         let what = match &self.likelier {
             Some(unit) => format!("is the unit right? For {unit}"),
             None => "to draw the rest".to_owned(),
         };
-        (what, spelled(column, name))
+        Some((what, spelled(column, name)))
     }
 
     /// `left out 1 row where day isn't a datetime, on line 4: 2026-13-45`,
@@ -188,15 +211,23 @@ pub(crate) fn left_out(column: &str, kind: Kind, caveats: &Caveats) -> Option<St
              To draw it: `{update}`, and give its type, as in {flag}"
         ));
     }
+    if let Some(clock) = &caveats.time_of_day {
+        let flag = spelled(column, "duration");
+        return Some(format!(
+            "{column} was left out: it's named like a time, but has times with no date, \
+             as in {clock}.\nTo draw them as times, add their dates; if they're durations, \
+             add {flag}"
+        ));
+    }
     let misfits = caveats.misfits.as_ref()?;
     let place = misfits.place();
     let end = if place.ends_with('…') { "" } else { "." };
-    let (what, flag) = misfits.fix(column, kind);
+    let left_out = format!("{column} was left out: {}, {place}{end}", misfits.why(kind));
+    let Some((what, flag)) = misfits.fix(column, kind) else {
+        return Some(left_out);
+    };
     let what = what[..1].to_uppercase() + &what[1..];
-    Some(format!(
-        "{column} was left out: {}, {place}{end}\n{what}: {flag}",
-        misfits.why(kind)
-    ))
+    Some(format!("{left_out}\n{what}: {flag}"))
 }
 
 /// The values in some rows of a column: how many there are, and the most

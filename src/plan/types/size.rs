@@ -2,8 +2,11 @@
 
 use serde_json::Value;
 
+use super::misfit::Instead;
 use super::names::Doubt;
-use super::number::{WholeUnits, grouped_decimal_prefix, number_cell};
+use super::number::{
+    WholeUnits, grouped_decimal_prefix, has_text_after, number_cell, read_numbers,
+};
 use super::{is_gap, trimmed};
 use crate::plan::units::Scale;
 
@@ -77,12 +80,9 @@ impl Size {
                 )
             }))
         .then(|| {
-            let (numbers, _) = super::number::read_numbers(cells);
-            let counts_fit = values
-                .iter()
-                .zip(numbers)
-                .all(|(size, number)| size.is_none() || number.is_some());
-            let (other, alternate) = if counts_fit {
+            let (numbers, _) = read_numbers(cells);
+            let sizes = (cells.iter().zip(&numbers).zip(values)).filter(|(_, v)| v.is_some());
+            let (other, alternate) = if alike(sizes.map(|(read, _)| read)) {
                 ("counts", "number")
             } else {
                 ("text labels", "string")
@@ -92,10 +92,52 @@ impl Size {
                 "as in 12.5k",
                 other,
                 "filesize",
-                alternate,
+                Some(alternate),
             )
         })
     }
+}
+
+/// The type that reads a size column's misfits as the rest are read, if
+/// `filesize` doesn't: it reads `1.2B` as bytes and `720p` as petabytes.
+/// `number` does if it reads all the values alike, as it does `1.5M` and
+/// `1.2B`. None if `filesize` reads them as the rest.
+pub(super) fn instead(bytes: &[Option<f64>], cells: &[Value]) -> Option<Instead> {
+    let misfits = || {
+        (cells.iter().zip(bytes))
+            .filter(|(c, b)| b.is_none() && !is_gap(c))
+            .map(|(c, _)| c)
+    };
+    let explicit = |c: &Value| c.as_str().and_then(|s| parse(trimmed(s), true));
+    if !misfits().any(|c| explicit(c).is_some_and(|size| size.bytes != 0)) {
+        return None;
+    }
+    let (numbers, _) = read_numbers(cells);
+    Some(
+        if alike(cells.iter().zip(&numbers).filter(|(c, _)| !is_gap(c))) {
+            Instead::Type("number".to_owned())
+        } else {
+            Instead::Nothing
+        },
+    )
+}
+
+/// Whether `--type number` reads these values alike: it multiplies every
+/// suffix, as in `12.5k` and `2G`, or drops every one, as in `45g` and
+/// `50g`, but not some of each, as in `1.5k` and `1.5g`.
+fn alike<'a>(read: impl Iterator<Item = (&'a Value, &'a Option<f64>)>) -> bool {
+    let (mut multiplied, mut dropped) = (false, false);
+    for (cell, number) in read {
+        if number.is_none() {
+            return false;
+        }
+        if has_text_after(cell) {
+            dropped = true;
+        } else if number_cell(cell).is_none() {
+            multiplied = true;
+        }
+    }
+    !(multiplied && dropped)
 }
 
 /// A size with a unit. Explicit sizes take spellings that would be ambiguous

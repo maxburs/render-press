@@ -890,7 +890,7 @@ pub(crate) fn choose(
             )
             .unless_named(names::is_id)
             .that(TypedColumn::is_sorted)
-            .leaving(Role::Y, &measure),
+            .leaving(Role::Y, &measure.clone().that(|c| !c.label_like())),
         ],
     );
     let y_given = pick.given(Role::Y).to_vec();
@@ -922,34 +922,33 @@ pub(crate) fn choose(
             if let Some(i) = telling_apart(cols, &sharing_x(&groups, &cols[x]), words) {
                 pick.take(Role::By, i, "tells apart rows that share an x".to_owned());
                 by.push(i);
-                groups = split_groups(&groups, &cols[i].cells).0;
+                (groups, count) = split_groups(&groups, &cols[i].cells);
             }
-            // Then durations, sizes or percents read from text, such as 1m
-            // and 5m or 50% and 99%, if rows still share an x and a measure
-            // is left. A column named like an interval needn't tell them all
-            // apart, unless text has already split the lines.
-            let shared = sharing_x(&groups, &cols[x]);
-            let rule = Rule::of(
-                &[Kind::Duration, Kind::Filesize, Kind::Percent],
-                "quantities that split the lines",
-            )
-            .that(|c| c.text_quantity() && !c.unique() && c.distinct > 1);
-            let measures = pick.matching(&measure);
-            let interval = |i: usize| {
-                (!shared.is_empty() || by.is_empty())
-                    && names::has_word(&cols[i].name, &["interval"])
+        }
+        // Then durations, sizes or percents read from text whose values
+        // repeat, such as 1m and 5m or 50% and 99%, as text is, while a
+        // measure is left. Where rows share an x, one must differ among them,
+        // since one that changes only with x is a measure; and once a column
+        // has split the lines, rows must still share an x.
+        let labels = Rule::of(
+            &[Kind::Duration, Kind::Filesize, Kind::Percent],
+            "quantities that split the lines",
+        )
+        .that(TypedColumn::label_like);
+        for i in pick.matching(&labels) {
+            let shared = x.map_or_else(Vec::new, |x| sharing_x(&groups, &cols[x]));
+            let fits = if shared.is_empty() {
+                by.is_empty()
+            } else {
+                varies(&cols[i], &shared)
             };
-            let quantity = (pick.matching(&rule).into_iter()).find(|&i| {
-                (!y_given.is_empty() || measures.iter().any(|&j| j != i))
-                    && (interval(i) || telling_apart(cols, &shared, [i]).is_some())
-            });
-            if let Some(i) = quantity {
-                pick.take(
-                    Role::By,
-                    i,
-                    "quantities that tell apart rows that share an x".to_owned(),
-                );
+            let measure_left =
+                !y_given.is_empty() || pick.matching(&measure).iter().any(|&j| j != i);
+            let (split, n) = split_groups(&groups, &cols[i].cells);
+            if fits && measure_left && n > count {
+                pick.take(Role::By, i, "quantities that split the lines".to_owned());
                 by.push(i);
+                (groups, count) = (split, n);
             }
         }
     }
@@ -1025,6 +1024,14 @@ fn differs(c: &TypedColumn, groups: &[Vec<usize>]) -> bool {
     groups.iter().all(|rows| {
         let mut seen = HashSet::new();
         rows.iter().all(|&r| seen.insert(label(&c.cells[r])))
+    })
+}
+
+/// Whether a column has more than one value in a group.
+fn varies(c: &TypedColumn, groups: &[Vec<usize>]) -> bool {
+    groups.iter().any(|rows| {
+        let first = label(&c.cells[rows[0]]);
+        rows.iter().any(|&r| label(&c.cells[r]) != first)
     })
 }
 

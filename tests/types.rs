@@ -541,9 +541,9 @@ fn flags_in(message: &str) -> Vec<String> {
 #[test]
 fn duration_warnings_offer_working_readings() {
     for (sample, clear, other) in [
-        ("5m", "45s", "number (from --type)"),
-        ("10:30:00", "25:00:00", "datetime (from --type)"),
-        ("000:30:00", "25:00:00", "datetime (from --type)"),
+        ("5m", "45s", Some("number (from --type)")),
+        ("10:30:00", "25:00:00", None),
+        ("000:30:00", "25:00:00", None),
     ] {
         let text = csv(&[json!(sample)]);
         let plan = drawn(&text, "x", "value", typed(&[])).unwrap();
@@ -552,16 +552,12 @@ fn duration_warnings_offer_working_readings() {
             panic!("expected one warning for {sample}");
         };
         let flags = flags_in(warning);
-        assert_eq!(flags.len(), 2);
-        for (flag, expected) in flags.iter().zip(["duration (from --type)", other]) {
+        let expected = ["duration (from --type)"].into_iter().chain(other);
+        assert_eq!(flags.len(), expected.clone().count());
+        for (flag, expected) in flags.iter().zip(expected) {
             assert_eq!(kind(&text, typed(&[flag])), expected);
-            let (x, y) = if expected.starts_with("datetime") {
-                ("value", "y")
-            } else {
-                ("x", "value")
-            };
-            let plan = drawn(&text, x, y, typed(&[flag])).unwrap();
-            assert_eq!(plan.warnings().len(), usize::from(x == "value"));
+            let plan = drawn(&text, "x", "value", typed(&[flag])).unwrap();
+            assert!(plan.warnings().is_empty());
         }
         let text = csv(&[json!(sample), json!(clear)]);
         assert!(
@@ -571,6 +567,27 @@ fn duration_warnings_offer_working_readings() {
                 .is_empty()
         );
     }
+}
+
+#[test]
+fn clocks_in_columns_named_like_a_time_are_left_out() {
+    let text = "time,cpu\n23:58:00,1\n23:59:00,2\n00:00:00,3\n00:01:00,4\n";
+    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["x"], "row");
+    assert_eq!(plan.explain()["y"], "cpu");
+    let [warning] = plan.warnings().try_into().unwrap();
+    assert!(warning.starts_with("time was left out"), "{warning}");
+    let [flag] = flags_in(&warning).try_into().unwrap();
+    let plan = drawn(text, "cpu", "time", typed(&[flag.as_str()])).unwrap();
+    assert!(plan.warnings().is_empty());
+
+    let text = "date,start_time,cpu\n2026-01-01,10:00:00,1\n2026-01-02,10:30:00,2\n";
+    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["y"], "cpu");
+
+    let text = "date,response_time\n2026-01-01,00:00:01\n2026-01-02,00:00:03\n";
+    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+    assert_eq!(plan.explain()["y"], "response_time");
 }
 
 #[test]
@@ -618,6 +635,43 @@ fn the_first_quantity_that_splits_the_lines_names_them() {
                 2026-01-02,10ms,1m,3\n2026-01-02,20ms,1m,4\n";
     let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
     assert_eq!(plan.explain()["by"], "took");
+}
+
+#[test]
+fn repeating_quantities_split_lines_as_text_does() {
+    for (text, x, by) in [
+        (
+            "time,network,latency\n2026-01-01,4G,50\n2026-01-02,5G,20\n\
+             2026-01-03,4G,55\n2026-01-04,5G,22\n",
+            "time",
+            "network",
+        ),
+        (
+            "time,window,cpu\n2026-01-01,5m,1\n2026-01-02,1h,2\n2026-01-03,1d,3\n\
+             2026-01-04,5m,1\n2026-01-05,1h,2\n2026-01-06,1d,3\n",
+            "time",
+            "window",
+        ),
+        (
+            "time,quantile,latency\n2026-01-01,50%,1\n2026-01-01,90%,2\n\
+             2026-01-02,50%,1\n2026-01-02,99%,3\n2026-01-03,90%,2\n2026-01-03,99%,3\n",
+            "time",
+            "quantile",
+        ),
+        (
+            "time,quantile,window,latency\n2026-01-01,50%,5m,1\n2026-01-01,99%,5m,2\n\
+             2026-01-01,50%,1h,3\n2026-01-01,99%,1h,4\n2026-01-02,50%,5m,1\n\
+             2026-01-02,99%,5m,2\n2026-01-02,50%,1h,3\n2026-01-02,99%,1h,4\n",
+            "time",
+            "quantile, window",
+        ),
+        ("interval,load\n5s,1\n1m,2\n5s,3\n1m,4\n", "row", "interval"),
+    ] {
+        let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+        assert_eq!(plan.explain()["x"], x, "{text}");
+        assert_eq!(plan.explain()["by"], by, "{text}");
+        assert!(plan.warnings().is_empty(), "{text}");
+    }
 }
 
 #[test]
@@ -701,6 +755,27 @@ fn size_warnings_offer_working_readings() {
         kind(&mixed, typed(&["value=string"])),
         "string (from --type)"
     );
+    let multiplied_or_not = csv(&[json!("1.5k"), json!("2.5k"), json!("1.5g")]);
+    let plan = drawn(&multiplied_or_not, "x", "value", typed(&[])).unwrap();
+    assert_eq!(
+        flags_in(&plan.warnings()[0]),
+        ["value=filesize", "value=string"]
+    );
+}
+
+#[test]
+fn size_misfits_suggest_a_type_only_if_it_reads_them_as_the_rest() {
+    let auto = |text: &str| drawn_with(text, linechart::Flags::default(), Options::default());
+    let text = csv(&[json!("1.5M"), json!("2.5M"), json!("1.2B")]);
+    let [warning] = auto(&text).unwrap().warnings().try_into().unwrap();
+    let [flag] = flags_in(&warning).try_into().unwrap();
+    assert_eq!(flag, "value=number");
+    let plan = drawn(&text, "x", "value", typed(&[&flag])).unwrap();
+    assert_eq!(points(&plan), [(0.0, 1.5e6), (1.0, 2.5e6), (2.0, 1.2e9)]);
+
+    let text = csv(&[json!("1.5GB"), json!("2.5GB"), json!("720p")]);
+    let [warning] = auto(&text).unwrap().warnings().try_into().unwrap();
+    assert!(flags_in(&warning).is_empty(), "{warning}");
 }
 
 #[test]
@@ -897,9 +972,15 @@ fn malformed_values_in_a_column_named_with_a_unit_suggest_its_unit() {
         ),
         (
             "heap_MiB",
-            r#"["1", "2", "error"]"#,
-            "1 value isn't a number, on line 4: error",
+            r#"["1", "2", "3GB"]"#,
+            "1 value isn't a number, on line 4: 3GB",
             "To draw the rest: --type heap_MiB=MiB",
+        ),
+        (
+            "took_ms",
+            r#"["1", "2", "1.5s"]"#,
+            "1 value isn't a number, on line 4: 1.5s",
+            "To draw the rest: --type took_ms=ms",
         ),
         (
             "seen_unix",

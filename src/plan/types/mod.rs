@@ -139,9 +139,11 @@ impl TypedColumn {
     }
 
     /// Whether a chart can draw the column without being asked to leave
-    /// values out: all of them fit its kind, or `--type` names it.
+    /// values out: all of them fit its kind, or `--type` names it. Clocks
+    /// in a column named like a time may be times of day, so they need
+    /// `--type` too.
     pub(crate) fn fits(&self) -> bool {
-        self.asked || self.caveats.misfits.is_none()
+        self.asked || (self.caveats.misfits.is_none() && self.caveats.time_of_day.is_none())
     }
 
     /// Leaves out the values of the rows given, keeping `integers` true to
@@ -170,6 +172,13 @@ impl TypedColumn {
             && matches!(self.kind, Kind::Duration | Kind::Filesize | Kind::Percent)
     }
 
+    /// Durations, sizes or percents read from text whose values repeat, as
+    /// labels such as 1m and 5m or 50% and 99% do: each value is in two rows
+    /// on average.
+    pub(crate) fn label_like(&self) -> bool {
+        self.text_quantity() && self.distinct > 1 && self.distinct * 2 <= self.present
+    }
+
     /// No value is below the one before it, passing over empty cells.
     pub(crate) fn is_sorted(&self) -> bool {
         self.values.iter().flatten().is_sorted()
@@ -193,6 +202,10 @@ pub(crate) struct Caveats {
     /// The values or name could mean something other than their inferred kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) doubt: Option<Doubt>,
+    /// A clock such as `10:30:00`, from a column named like a time, whose
+    /// clocks may be times of day with no date, so charts leave it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) time_of_day: Option<String>,
     /// Nushell typed the column as durations, sizes or datetimes beside
     /// other values, which look like plain numbers or text in JSON.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -406,6 +419,11 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
                 Kind::Duration => {
                     let values: Vec<_> = cells.iter().map(Duration::cell).collect();
                     typed.caveats.doubt = Duration::doubt(&values);
+                    if Duration::clocks(&values) && crate::plan::names::is_moment(&typed.name) {
+                        let clock = (cells.iter().zip(&values))
+                            .find(|(_, v)| v.as_ref().is_some_and(|d| d.nanos != 0));
+                        typed.caveats.time_of_day = clock.map(|(c, _)| label(c));
+                    }
                     typed.values = values
                         .into_iter()
                         .map(|v| v.map(|d| d.nanos as f64))
@@ -424,25 +442,41 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
             typed.converted = cells.iter().zip(&typed.values).any(text);
         }
     }
-    if typed.kind == Kind::Number
-        && options.detect_types
-        && !has_size_text
-        && !cells.iter().any(|c| {
+    let unit_text = has_size_text
+        || cells.iter().any(|c| {
             c.as_str().is_some_and(|s| {
                 let text = trimmed(s);
                 duration_text(text).is_some() || percent_text(text).is_some()
             })
-        })
+        });
+    // A name's unit reads plain numbers, unless some are written with a
+    // unit, which `--type` with the name's unit then reads as written.
+    let mut misfit_unit = None;
+    if typed.kind == Kind::Number
+        && options.detect_types
         && let Some(named) = unit
     {
-        named.read(&mut typed, &cells, &options.zone);
-        typed.named = Some(named);
+        if unit_text {
+            misfit_unit = Some(named.type_name());
+        } else {
+            named.read(&mut typed, &cells, &options.zone);
+            typed.named = Some(named);
+        }
     }
     if !typed.values.is_empty() {
         typed.caveats.misfits = Misfits::of(&typed.values, &cells, places);
-        if let (Some(misfits), Some(named)) = (&mut typed.caveats.misfits, &typed.named) {
-            let likelier = named.likelier(&cells, &typed.values);
-            misfits.set_unit(named.type_name(), likelier);
+        if let Some(misfits) = &mut typed.caveats.misfits {
+            if let Some(named) = &typed.named {
+                let likelier = named.likelier(&cells, &typed.values);
+                misfits.set_unit(named.type_name(), likelier);
+            } else if let Some(unit) = misfit_unit {
+                misfits.set_unit(unit, None);
+            }
+            if typed.kind == Kind::Filesize
+                && let Some(instead) = size::instead(&typed.values, &cells)
+            {
+                misfits.set_instead(instead);
+            }
         }
         typed.caveats.missing = Missing::of(&cells);
     }

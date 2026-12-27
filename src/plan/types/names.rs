@@ -38,8 +38,9 @@ pub(crate) struct Doubt {
     may_be: String,
     /// The type `--type` takes for the unit: `min`.
     unit: String,
-    /// The type it takes if they're something else: `number`.
-    other: String,
+    /// The type it takes if they're something else: `number`. None for
+    /// times of day, which no type reads without a date.
+    other: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source: Option<String>,
 }
@@ -50,13 +51,13 @@ impl Doubt {
         source: &str,
         may_be: &str,
         unit: &str,
-        other: &str,
+        other: Option<&str>,
     ) -> Doubt {
         Doubt {
             read_as: read_as.to_owned(),
             may_be: may_be.to_owned(),
             unit: unit.to_owned(),
-            other: other.to_owned(),
+            other: other.map(str::to_owned),
             source: Some(source.to_owned()),
         }
     }
@@ -72,10 +73,14 @@ impl Doubt {
             source,
         } = self;
         let source = source.as_deref().unwrap_or("from its name");
-        let (unit, other) = (spelled(column, unit), spelled(column, other));
+        let unit = spelled(column, unit);
+        let other = match other {
+            Some(other) => format!("if not, {}", spelled(column, other)),
+            None => format!("if they're {may_be}, add their dates"),
+        };
         format!(
             "{column} was read as {read_as}, {source}, but may be {may_be}.\n\
-             If it's {read_as}, add {unit}; if not, {other}."
+             If it's {read_as}, add {unit}; {other}."
         )
     }
 }
@@ -203,7 +208,7 @@ impl Named {
             read_as: unit.words().to_owned(),
             may_be: may_be.to_owned(),
             unit: self.type_name().to_owned(),
-            other: other.to_owned(),
+            other: Some(other.to_owned()),
             source: None,
         });
     }

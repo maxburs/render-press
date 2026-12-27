@@ -229,11 +229,11 @@ impl<'a, R: Role> Picker<'a, R> {
                 && !flag.as_written
             {
                 let (name, that) = (flag.name, misfits.that(c.kind));
-                let (what, fix) = misfits.fix(&c.name, c.kind);
+                let fix = misfits.fix(&c.name, c.kind);
                 return Err(Error {
                     chart,
                     message: format!("--{name} {} has {that}, {}", c.name, misfits.place()),
-                    help: Some(format!("{what}, add {fix}")),
+                    help: fix.map(|(what, fix)| format!("{what}, add {fix}")),
                 });
             }
         }
@@ -475,6 +475,9 @@ fn why_ignored(c: &TypedColumn) -> String {
         && !c.fits()
     {
         return misfits.why(c.kind);
+    }
+    if !c.fits() {
+        return "may be times of day".to_owned();
     }
     let why = match c.kind {
         Kind::String if c.unique() => "unique labels",

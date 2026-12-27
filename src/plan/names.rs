@@ -24,6 +24,23 @@ pub(crate) fn is_time(name: &str) -> bool {
         .any(|end| lower.ends_with(end))
 }
 
+/// Named like when something happened, so clocks in it may be times of day:
+/// `time`, `timestamp`, `ts`, `at`, `created_at`, `createdAt` or
+/// `start_time`, but not `response_time`, which holds durations.
+pub(crate) fn is_moment(name: &str) -> bool {
+    match words(name).as_slice() {
+        [one] => matches!(
+            one.as_str(),
+            "time" | "timestamp" | "ts" | "datetime" | "at"
+        ),
+        [first, time] if time == "time" => {
+            matches!(first.as_str(), "start" | "end" | "stop" | "finish")
+        }
+        [_, .., at] => at == "at",
+        [] => false,
+    }
+}
+
 /// The lowercase words of a name, split at `_`, `-`, `.`, spaces and
 /// camelCase humps: `finishedAt` and `finished_at` are both `finished`, `at`.
 pub(crate) fn words(name: &str) -> Vec<String> {

@@ -34,33 +34,41 @@ impl Duration {
     }
 
     pub(super) fn doubt(values: &[Option<Duration>]) -> Option<Doubt> {
-        let mut forms = values
-            .iter()
-            .flatten()
-            .map(|d| d.form)
-            .filter(|f| *f != Form::Zero);
-        let first = forms.next()?;
-        if !forms.all(|f| f == first) {
-            return None;
-        }
-        match first {
+        match form(values)? {
             Form::Minutes => Some(Doubt::value(
                 "minutes",
                 "as in 5m",
                 "meters, millicores or months",
                 "duration",
-                "number",
+                Some("number"),
             )),
             Form::Clock => Some(Doubt::value(
                 "durations",
                 "as in 00:01:30",
                 "times of day",
                 "duration",
-                "datetime",
+                None,
             )),
             _ => None,
         }
     }
+
+    /// Whether every value but zero is a clock under 24 hours, as in
+    /// 10:30:00, which may be a time of day.
+    pub(super) fn clocks(values: &[Option<Duration>]) -> bool {
+        form(values) == Some(Form::Clock)
+    }
+}
+
+/// The form every value but zero is written in, if they share one.
+fn form(values: &[Option<Duration>]) -> Option<Form> {
+    let mut forms = values
+        .iter()
+        .flatten()
+        .map(|d| d.form)
+        .filter(|f| *f != Form::Zero);
+    let first = forms.next()?;
+    forms.all(|f| f == first).then_some(first)
 }
 
 pub(crate) fn parse(text: &str) -> Option<Duration> {
