@@ -328,12 +328,13 @@ pub(crate) fn state<R>() -> Rule<R> {
             Kind::Number,
             Kind::Bool,
             Kind::Duration,
+            Kind::Filesize,
             Kind::Percent,
         ],
         "a column",
     )
     .named(names::is_state, "a state")
-    .that(|c| c.kind != Kind::Duration || c.text_quantity())
+    .that(|c| !matches!(c.kind, Kind::Duration | Kind::Filesize) || c.text_quantity())
     .unless_named(names::is_id)
     .as_written()
 }

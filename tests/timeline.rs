@@ -675,4 +675,10 @@ fn states_are_drawn_as_written() {
     assert_eq!(plan.explain()["color"], "reading");
     let said = plan.explain().to_string();
     assert!(said.contains(r#""45%""#) && said.contains(r#""50%""#));
+
+    let csv = "time,device,status\n2026-01-01T00:00,phone,4G\n2026-01-01T00:00,tablet,5G\n\
+               2026-01-01T01:00,phone,5G\n2026-01-01T01:00,tablet,4G\n";
+    let plan = plan_text(csv, "").unwrap();
+    assert_eq!(plan.explain()["color"], "status");
+    assert_eq!(plan.explain()["lanes"].as_array().unwrap().len(), 2);
 }
