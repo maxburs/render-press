@@ -1505,6 +1505,18 @@ so a later pull request will change this:
 - **A column of times with no date gets a clock axis,** which never shows a
   date, even for a job that starts at 23:50 and takes 20 minutes. The warning
   about today's date goes. The one about passing midnight stays.
+- **Clock times in a column named like a time get that axis without
+  `--type`,** such as `10:30` or `10:30:00` in `time`, `start_time` or
+  `createdAt`, but not in `response_time`. They could be durations, such as
+  race times, so a warning gives the flag for each reading:
+  `--type time=duration` or `time=datetime`. If another value settles it, there's
+  no such warning: `25:00:00` makes them durations, and `10:30 AM` or `10:30Z`
+  times. In other columns, `10:30:00` is still a duration and `10:30` still
+  text.
+- **`--type time=duration` reads `10:30` as minutes and seconds,** so that the
+  warning's fix works. Only the flag comes forward from the
+  [less common formats](#less-common-formats), not reading `05:23` beside
+  `01:02:03` without it.
 - **If any value in the column has a date, those without one don't fit,** and
   are left out with a warning. So `datetime`, like `number`, will depend on
   the rest of the column.
@@ -1519,8 +1531,8 @@ so a later pull request will change this:
   but the warning will say to add dates.
 - **In the code, times with no date are still datetimes,** all counted from
   1970-01-01, in a column marked as having no date. A type of their own, like
-  DuckDB's `TIME`, would have to be handled everywhere datetimes are, which is
-  too much for one flag.
+  DuckDB's `TIME`, would have to be handled everywhere datetimes are, though
+  only the axis and the checks above treat these times differently.
 
 **Settled while building malformed data and names.** These change the body's
 rules:
