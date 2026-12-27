@@ -501,12 +501,12 @@ fn x_and_y_must_be_plottable() {
     let x = plan_csv(csv, linechart(Some("host"), &[], &[])).unwrap_err();
     assert_eq!(
         x.message,
-        "--x host is a string column, not a datetime, number or duration"
+        "--x host is a string column, not a datetime, number, percent or duration"
     );
     let y = plan_csv(csv, linechart(None, &["host"], &[])).unwrap_err();
     assert_eq!(
         y.message,
-        "--y host is a string column, not a number, duration, file size or bool"
+        "--y host is a string column, not a number, percent, duration, file size or bool"
     );
     let twice = plan_csv(csv, linechart(None, &["v"], &["v"])).unwrap_err();
     assert_eq!(twice.message, "'v' is given twice");
@@ -756,6 +756,12 @@ fn a_number_range_with_no_numbers_suggests_the_unit_it_may_be_in() {
     assert_eq!(
         warnings,
         ["--y-max 2000 matches no panel: the chart has no numbers"]
+    );
+    // A percent read from text has no unit in its name, but takes one.
+    let (warnings, _) = max("run,usage\n1,45%\n2,50%\n", &[Quantity::Number(100.0)]);
+    assert_eq!(
+        warnings,
+        ["--y-max 100 matches no panel; usage is in percent, so try --y-max 100%"]
     );
 }
 

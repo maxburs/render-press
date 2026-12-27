@@ -370,30 +370,25 @@ impl Quantity {
     }
 
     /// A cell as a duration or a file size, whichever `kind` is. Bare
-    /// numbers are in `unit`; without one, only 0 fits, as it's the same in
-    /// any.
+    /// numbers are in `unit`, and kept as floats, as with a unit from a
+    /// name; without one, only 0 fits, as it's the same in any.
     pub(crate) fn in_cell(cell: &Value, kind: Kind, unit: Option<Scale>) -> Option<f64> {
         let text = match cell {
             Value::String(s) => Cow::Borrowed(s.trim()),
             Value::Number(n) => Cow::Owned(n.to_string()),
             _ => return None,
         };
-        if kind == Kind::Duration {
-            if let Some(duration) = crate::plan::types::duration_text(&text) {
-                return Some(duration.nanos as f64);
-            }
-            let v = parse_number(&text)?;
-            return match unit {
-                Some(unit) => unit.of(&text),
-                None => (v == 0.0).then_some(0.0),
-            };
-        }
-        if let Some(size) = crate::plan::types::size_text(&text, true) {
-            return Some(size.bytes as f64);
+        let written = if kind == Kind::Duration {
+            crate::plan::types::duration_text(&text).map(|d| d.nanos as f64)
+        } else {
+            crate::plan::types::size_text(&text, true).map(|s| s.bytes as f64)
+        };
+        if written.is_some() {
+            return written;
         }
         let v = parse_number(&text)?;
         match unit {
-            Some(unit) => crate::plan::types::whole_size(&text, unit).map(|size| size as f64),
+            Some(unit) => unit.of(&text),
             None => (v == 0.0).then_some(0.0),
         }
     }

@@ -210,10 +210,12 @@ fn written(s: &str) -> Option<Written<'_>> {
     if after.starts_with(',')
         || matches!(after.as_bytes(), [b'e' | b'E', b'+' | b'-' | b',', ..])
         || (matches!(number.trim_start_matches(['+', '-']), "0")
-            && matches!(
-                after.as_bytes(),
-                [b'x' | b'X' | b'o' | b'O' | b'b' | b'B', _, ..]
-            ))
+            && match after.as_bytes() {
+                [b'x' | b'X', d, ..] => d.is_ascii_hexdigit(),
+                [b'o' | b'O', d, ..] => matches!(d, b'0'..=b'7'),
+                [b'b' | b'B', d, ..] => matches!(d, b'0' | b'1'),
+                _ => false,
+            })
     {
         return None;
     }

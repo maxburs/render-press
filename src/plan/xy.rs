@@ -861,7 +861,7 @@ pub(crate) fn choose(
     let flags = [
         Flag::new(Role::X, "x", x).takes(
             &[Kind::Datetime, Kind::Number, Kind::Duration, Kind::Percent],
-            "a datetime, number or duration",
+            "a datetime, number, percent or duration",
         ),
         Flag::new(Role::Y, "y", y).takes(
             &[
@@ -871,7 +871,7 @@ pub(crate) fn choose(
                 Kind::Bool,
                 Kind::Percent,
             ],
-            "a number, duration, file size or bool",
+            "a number, percent, duration, file size or bool",
         ),
         Flag::new(Role::By, "by", by).as_written(),
     ];
@@ -954,8 +954,9 @@ pub(crate) fn choose(
     }
     let y = pick.all(Role::Y, &[measure, bools.clone()]);
     if y.is_empty() {
-        return Err(pick
-            .fail("nothing to plot: no number, duration or file-size column; use --y".to_owned()));
+        return Err(pick.fail(
+            "nothing to plot: no number, percent, duration or file-size column; use --y".to_owned(),
+        ));
     }
 
     let mut left = Vec::new();

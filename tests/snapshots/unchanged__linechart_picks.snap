@@ -1455,14 +1455,14 @@ step
 exit: 1
 --- stdout
 --- stderr
-render linechart: nothing to plot: no number, duration or file-size column; use --y
+render linechart: nothing to plot: no number, percent, duration or file-size column; use --y
 help: columns: step (number)
 
 --- render linechart --explain --x step
 exit: 1
 --- stdout
 --- stderr
-render linechart: nothing to plot: no number, duration or file-size column; use --y
+render linechart: nothing to plot: no number, percent, duration or file-size column; use --y
 help: columns: step (number)
 
 === --x: an ID, not sorted
@@ -3810,14 +3810,14 @@ exit: 0
 exit: 1
 --- stdout
 --- stderr
-render linechart: --x note is an empty column, not a datetime, number or duration
+render linechart: --x note is an empty column, not a datetime, number, percent or duration
 help: columns: date (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), v (number)
 
 --- render linechart --explain --x note
 exit: 1
 --- stdout
 --- stderr
-render linechart: --x note is an empty column, not a datetime, number or duration
+render linechart: --x note is an empty column, not a datetime, number, percent or duration
 help: columns: date (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), v (number)
 
 === --x: a file size
@@ -3827,14 +3827,14 @@ date,t:duration,n:filesize,b
 exit: 1
 --- stdout
 --- stderr
-render linechart: --x n is a filesize column, not a datetime, number or duration
+render linechart: --x n is a filesize column, not a datetime, number, percent or duration
 help: columns: date (datetime), t (duration), n (filesize), b (bool)
 
 --- render linechart --explain --x n
 exit: 1
 --- stdout
 --- stderr
-render linechart: --x n is a filesize column, not a datetime, number or duration
+render linechart: --x n is a filesize column, not a datetime, number, percent or duration
 help: columns: date (datetime), t (duration), n (filesize), b (bool)
 
 === --y: a mix of kinds
@@ -3844,14 +3844,14 @@ help: columns: date (datetime), t (duration), n (filesize), b (bool)
 exit: 1
 --- stdout
 --- stderr
-render linechart: --y code is a mixed column, not a number, duration, file size or bool
+render linechart: --y code is a mixed column, not a number, percent, duration, file size or bool
 help: columns: date (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), v (number)
 
 --- render linechart --explain --y code
 exit: 1
 --- stdout
 --- stderr
-render linechart: --y code is a mixed column, not a number, duration, file size or bool
+render linechart: --y code is a mixed column, not a number, percent, duration, file size or bool
 help: columns: date (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), v (number)
 
 === --y: a file size and a datetime
@@ -3861,14 +3861,14 @@ date,t:duration,n:filesize,b
 exit: 1
 --- stdout
 --- stderr
-render linechart: --y date is a datetime column, not a number, duration, file size or bool
+render linechart: --y date is a datetime column, not a number, percent, duration, file size or bool
 help: columns: date (datetime), t (duration), n (filesize), b (bool)
 
 --- render linechart --explain --y n,date
 exit: 1
 --- stdout
 --- stderr
-render linechart: --y date is a datetime column, not a number, duration, file size or bool
+render linechart: --y date is a datetime column, not a number, percent, duration, file size or bool
 help: columns: date (datetime), t (duration), n (filesize), b (bool)
 
 === the first of two columns given twice

@@ -52,6 +52,8 @@ const TEXT: &[(&[&str], &str)] = &[
     (&["1,234 MB", "2,345kB"], "filesize"),
     (&["512", "1.5M"], "filesize"),
     (&["128Mi", "1Gi"], "filesize"),
+    (&["0B", "128Mi", "1.5Gi"], "filesize"),
+    (&["512B", "1Ki"], "filesize"),
     (&["12K", "2K"], "filesize"),
     (&["0B", "0B"], "filesize"),
     (&["1.2kB", "648B", "208b"], "filesize"),
@@ -690,10 +692,30 @@ fn text_that_separates_shared_times_comes_before_quantities() {
 
 #[test]
 fn malformed_number_notation_is_not_a_unit_to_drop() {
-    for cell in ["0xFF", "1e+", "1,234e,5"] {
+    for cell in ["0xFF", "0b101", "0o17", "1e+", "1,234e,5"] {
         let text = csv(&[json!(cell)]);
         assert!(drawn(&text, "x", "value", typed(&["value=number"])).is_err());
     }
+    // A unit after a 0 isn't a radix.
+    for unit in ["B/s", "bps", "bytes"] {
+        let text = csv(&[json!(format!("0{unit}")), json!(format!("5{unit}"))]);
+        let plan = drawn(&text, "x", "value", typed(&["value=number"])).unwrap();
+        assert_eq!(points(&plan), [(0.0, 0.0), (1.0, 5.0)], "{unit}");
+    }
+}
+
+#[test]
+fn a_unit_given_to_bare_numbers_keeps_them_as_its_name_does() {
+    let input = |values: &[Value]| serde_json::to_string(&records(values)).unwrap();
+    let bare = [json!(0.0015), json!("0.0015")];
+    let named = input(&bare).replace("value", "value_kB");
+    let named = drawn(&named, "x", "value_kB", Options::default()).unwrap();
+    let given = input(&[bare[0].clone(), bare[1].clone(), json!("1.5 B")]);
+    let given = drawn(&given, "x", "value", typed(&["value=kB"])).unwrap();
+    // In bytes. A size written with its unit is still a whole number of them.
+    let expected = [(0.0, 1.5), (1.0, 1.5), (2.0, 2.0)];
+    assert_eq!(points(&given), expected);
+    assert_eq!(points(&named), expected[..2]);
 }
 
 #[test]
@@ -1359,7 +1381,7 @@ fn a_malformed_column_isnt_picked_as_another_kind() {
     let error = auto("at,load\n2026-01-01,3\n2026-01-02,2\n2026-01-03,off\n").unwrap_err();
     assert_eq!(
         error.to_string(),
-        "render linechart: nothing to plot: no number, duration or file-size column; use --y\n\
+        "render linechart: nothing to plot: no number, percent, duration or file-size column; use --y\n\
          help: columns: at (datetime), load (number)\n\
          load was left out: 1 value isn't a number, on line 4: off.\n\
          To draw the rest: --type load=number"

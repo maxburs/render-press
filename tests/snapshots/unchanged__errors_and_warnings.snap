@@ -27,14 +27,14 @@ help: columns: date (datetime), platform (string), release (number), active_user
 exit: 1
 --- stdout
 --- stderr
-render linechart: --x platform is a string column, not a datetime, number or duration
+render linechart: --x platform is a string column, not a datetime, number, percent or duration
 help: columns: date (datetime), platform (string), release (number), active_users (number)
 
 === render linechart --y platform synthetic/daily-users.csv
 exit: 1
 --- stdout
 --- stderr
-render linechart: --y platform is a string column, not a number, duration, file size or bool
+render linechart: --y platform is a string column, not a number, percent, duration, file size or bool
 help: columns: date (datetime), platform (string), release (number), active_users (number)
 
 === render linechart --y active_users,active_users synthetic/daily-users.csv
@@ -222,7 +222,7 @@ render linechart: warning: left out 1 point of v at or below 0, which a log scal
 exit: 1
 --- stdout
 --- stderr
-render linechart: nothing to plot: no number, duration or file-size column; use --y
+render linechart: nothing to plot: no number, percent, duration or file-size column; use --y
 help: columns: date (string), platform (string), release (string), active_users (string)
 
 === render linechart --explain < "date,v\n2026-01-01,1,extra\n2026-01-02,2\n2026-01-03,3,4,5\n"
@@ -340,7 +340,7 @@ render linechart: the typed table is malformed
 exit: 1
 --- stdout
 --- stderr
-render linechart: nothing to plot: no number, duration or file-size column; use --y
+render linechart: nothing to plot: no number, percent, duration or file-size column; use --y
 help: columns: name (string)
 
 === render linechart --explain < "date,users\n"

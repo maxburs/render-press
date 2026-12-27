@@ -225,11 +225,9 @@ impl Axes {
                     let v = text(kind, v);
                     let meant = (kind == Kind::Number).then(|| self.meant(ends, y));
                     notes.push(match meant.flatten() {
-                        Some((column, unit)) => format!(
-                            "{flag} {v} matches no panel; {column} is in {}, so try \
-                             {flag} {v}{}",
-                            unit.words(),
-                            unit.name
+                        Some((column, words, unit)) => format!(
+                            "{flag} {v} matches no panel; {column} is in {words}, so try \
+                             {flag} {v}{unit}"
                         ),
                         None => format!("{flag} {v} matches no panel: the chart has no {name}"),
                     });
@@ -247,16 +245,27 @@ impl Axes {
         notes
     }
 
-    /// The measure a bare number was likely meant for, and in what unit, in
-    /// a chart where it sets no duration's or file size's range: one named
-    /// with its unit, else one drawn in the panel's.
-    fn meant<'a>(&self, ends: &Ends, y: &'a [Measure]) -> Option<(&'a str, Scale)> {
+    /// The measure a bare number was likely meant for, and its unit in words
+    /// and as written after a number, in a chart where it sets no
+    /// duration's, file size's or percent's range: one named with its unit,
+    /// else one drawn in the panel's, else a percent.
+    fn meant<'a>(
+        &self,
+        ends: &Ends,
+        y: &'a [Measure],
+    ) -> Option<(&'a str, &'static str, &'static str)> {
         let mut open = y.iter().filter(|m| ends.own(m.kind()).is_none());
         let named = open.clone().find_map(named_unit);
-        named.or_else(|| {
+        let scaled = named.or_else(|| {
             // A log scale's labels are each in their own unit.
             let unit = |m: &Measure| m.unit.filter(|_| !self.y_log);
-            open.find_map(|m| Some((m.column.as_str(), Scale::named(unit(m)?.name())?)))
+            open.clone()
+                .find_map(|m| Some((m.column.as_str(), Scale::named(unit(m)?.name())?)))
+        });
+        let scaled = scaled.map(|(column, unit)| (column, unit.words(), unit.name));
+        scaled.or_else(|| {
+            let percent = open.find(|m| m.kind() == Kind::Percent)?;
+            Some((percent.column.as_str(), "percent", "%"))
         })
     }
 

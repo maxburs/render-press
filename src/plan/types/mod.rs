@@ -31,7 +31,7 @@ pub(crate) use number::{Decimal, parse_number};
 use number::{is_integer, number_cell};
 pub(crate) use percent::parse as percent_text;
 use size::Size;
-pub(crate) use size::{parse as size_text, rounded as whole_size};
+pub(crate) use size::parse as size_text;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

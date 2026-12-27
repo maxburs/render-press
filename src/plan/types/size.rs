@@ -35,7 +35,9 @@ impl Size {
             return values;
         }
         let has = |form| values.iter().flatten().any(|v| v.form == form);
-        let explicit = has(Form::Explicit);
+        // Units that can only be sizes, such as GB or Mi, say a bare B is
+        // bytes, as in `free -h`'s 0B beside 1.5Gi.
+        let explicit = has(Form::Explicit) || has(Form::BinarySuffix);
         let abbreviated = has(Form::DecimalSuffix);
         let zeros = values.iter().zip(cells).all(|(value, cell)| {
             is_gap(cell)
@@ -189,7 +191,7 @@ pub(crate) fn parse(text: &str, explicit: bool) -> Option<Size> {
     })
 }
 
-pub(crate) fn rounded(number: &str, scale: Scale) -> Option<i64> {
+fn rounded(number: &str, scale: Scale) -> Option<i64> {
     let decimal = scale.decimal(number)?;
     if i64::from(decimal.exponent) + i64::try_from(decimal.digits.len()).ok()? < 0 {
         return Some(0);
