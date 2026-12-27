@@ -662,24 +662,29 @@ fn the_first_quantity_that_splits_the_lines_names_them() {
 
 #[test]
 fn repeating_quantities_split_lines_as_text_does() {
-    for (text, x, by) in [
+    // Where few rows share an x, the quantity may be a measure, so the chart
+    // says how to draw it.
+    for (text, x, by, warned) in [
         (
             "time,network,latency\n2026-01-01,4G,50\n2026-01-02,5G,20\n\
              2026-01-03,4G,55\n2026-01-04,5G,22\n",
             "time",
             "network",
+            true,
         ),
         (
             "time,window,cpu\n2026-01-01,5m,1\n2026-01-02,1h,2\n2026-01-03,1d,3\n\
              2026-01-04,5m,1\n2026-01-05,1h,2\n2026-01-06,1d,3\n",
             "time",
             "window",
+            true,
         ),
         (
             "time,quantile,latency\n2026-01-01,50%,1\n2026-01-01,90%,2\n\
              2026-01-02,50%,1\n2026-01-02,99%,3\n2026-01-03,90%,2\n2026-01-03,99%,3\n",
             "time",
             "quantile",
+            false,
         ),
         (
             "time,quantile,window,latency\n2026-01-01,50%,5m,1\n2026-01-01,99%,5m,2\n\
@@ -687,13 +692,137 @@ fn repeating_quantities_split_lines_as_text_does() {
              2026-01-02,99%,5m,2\n2026-01-02,50%,1h,3\n2026-01-02,99%,1h,4\n",
             "time",
             "quantile, window",
+            false,
         ),
-        ("interval,load\n5s,1\n1m,2\n5s,3\n1m,4\n", "row", "interval"),
+        (
+            "interval,load\n5s,1\n1m,2\n5s,3\n1m,4\n",
+            "row",
+            "interval",
+            true,
+        ),
     ] {
         let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
         assert_eq!(plan.explain()["x"], x, "{text}");
         assert_eq!(plan.explain()["by"], by, "{text}");
-        assert!(plan.warnings().is_empty(), "{text}");
+        let warnings = plan.warnings();
+        if warned {
+            let [warning] = warnings.try_into().unwrap();
+            assert!(
+                warning.starts_with(&format!("{by} names the lines")),
+                "{warning}"
+            );
+        } else {
+            assert!(warnings.is_empty(), "{text}");
+        }
+    }
+
+    let text = "time,mobile network,latency\n2026-01-01,4G,50\n2026-01-02,5G,20\n\
+                2026-01-03,4G,55\n2026-01-04,5G,22\n";
+    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+    let [warning] = plan.warnings().try_into().unwrap();
+    assert!(
+        warning.ends_with("pass --y 'mobile network,latency'"),
+        "{warning}"
+    );
+    let flags = linechart::Flags {
+        y: vec!["mobile network".to_owned(), "latency".to_owned()],
+        ..Default::default()
+    };
+    let plan = drawn_with(text, flags, Options::default()).unwrap();
+    assert_eq!(plan.explain()["y"], "mobile network, latency");
+    assert_eq!(plan.explain()["by"], "");
+}
+
+#[test]
+fn quantities_likely_to_be_measures_dont_split_rows_with_their_own_x() {
+    for (text, y, by) in [
+        // Percents.
+        (
+            "time,cpu,mem\n2026-01-01,45%,60%\n2026-01-02,50%,62%\n\
+             2026-01-03,45%,60%\n2026-01-04,55%,61%\n",
+            "cpu, mem",
+            "",
+        ),
+        (
+            "time,cpu,load\n2026-01-01,45%,1.2\n2026-01-02,50%,1.4\n\
+             2026-01-03,45%,1.1\n2026-01-04,50%,1.5\n",
+            "cpu, load",
+            "",
+        ),
+        // Quantities beside a measure of their kind.
+        (
+            "time,p50,p99\n2026-01-01,10ms,50ms\n2026-01-02,12ms,50ms\n\
+             2026-01-03,10ms,55ms\n2026-01-04,12ms,55ms\n",
+            "p50, p99",
+            "",
+        ),
+        // Quantities with more values than a chart has lines to tell apart.
+        (
+            "time,wait,load\n2026-01-01,1m,1\n2026-01-02,2m,2\n2026-01-03,3m,3\n\
+             2026-01-04,4m,4\n2026-01-05,5m,5\n2026-01-06,6m,6\n2026-01-07,1m,7\n\
+             2026-01-08,2m,8\n2026-01-09,3m,9\n2026-01-10,4m,1\n2026-01-11,5m,2\n\
+             2026-01-12,6m,3\n",
+            "wait, load",
+            "",
+        ),
+        // Rows that text has split, where only a stray row shares an x.
+        (
+            "time,pod,cpu,mem\n2026-01-01T00:00Z,api,250m,128Mi\n\
+             2026-01-01T00:00Z,web,100m,64Mi\n2026-01-01T01:00Z,api,260m,129Mi\n\
+             2026-01-01T01:00Z,web,110m,65Mi\n2026-01-01T02:00Z,api,250m,130Mi\n\
+             2026-01-01T02:00Z,web,100m,66Mi\n2026-01-01T03:00Z,api,260m,131Mi\n\
+             2026-01-01T03:00Z,web,110m,67Mi\n2026-01-01T03:00Z,web,100m,70Mi\n",
+            "cpu, mem",
+            "pod",
+        ),
+    ] {
+        let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+        assert_eq!(plan.explain()["y"], y, "{text}");
+        assert_eq!(plan.explain()["by"], by, "{text}");
+    }
+}
+
+#[test]
+fn a_sorted_number_is_x_beside_repeating_quantities() {
+    let y = |names: &[&str]| linechart::Flags {
+        y: names.iter().map(|&n| n.to_owned()).collect(),
+        ..Default::default()
+    };
+    for (text, flags, x, by) in [
+        (
+            "epoch,accuracy\n1,90%\n2,90%\n3,91%\n4,91%\n",
+            y(&[]),
+            "epoch",
+            "",
+        ),
+        (
+            "users,latency\n1,10ms\n2,10ms\n3,12ms\n4,12ms\n",
+            y(&[]),
+            "users",
+            "",
+        ),
+        (
+            "interval,step,load\n5s,1,40\n5s,2,35\n1m,3,60\n1m,4,55\n",
+            y(&[]),
+            "step",
+            "interval",
+        ),
+        (
+            "step,cpu\n1,20%\n2,30%\n4,20%\n8,30%\n",
+            y(&["cpu"]),
+            "step",
+            "",
+        ),
+        (
+            "step,window\n1,5m\n2,1h\n3,5m\n4,1h\n",
+            y(&["window"]),
+            "step",
+            "",
+        ),
+    ] {
+        let plan = drawn_with(text, flags, Options::default()).unwrap();
+        assert_eq!(plan.explain()["x"], x, "{text}");
+        assert_eq!(plan.explain()["by"], by, "{text}");
     }
 }
 

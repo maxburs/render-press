@@ -10,7 +10,7 @@ use crate::plan::axes::{Axes, ends_in_own_units, ends_in_unit};
 use crate::plan::pick::NOT_NEEDED;
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::times::{DAY_MS, zone_name};
-use crate::plan::types::{Kind, TypedTable};
+use crate::plan::types::{Kind, TypedTable, spelled_flag};
 use crate::plan::xy::{Line, Measure, OVER_LIMIT, RepeatedX, Role, Rows, Spacing, X, choose};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -55,6 +55,10 @@ pub struct LinePlan {
     /// Rows drawn as dots because they share an x in one line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) repeated_x: Option<RepeatedX>,
+    /// A column of quantities that names the lines, though few rows share an
+    /// x, so it may be a measure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) quantity_by: Option<String>,
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -85,6 +89,7 @@ pub(crate) fn plan(
         ..
     } = rows;
     let cols = &table.columns;
+    let quantity_by = roles.quantity_by.map(|i| cols[i].name.clone());
     Ok(LinePlan {
         rows: table.rows,
         rows_without_x: without_x,
@@ -104,6 +109,7 @@ pub(crate) fn plan(
         x_log_left_out,
         y_log_left_out,
         repeated_x,
+        quantity_by,
     })
 }
 
@@ -317,6 +323,13 @@ impl Report for LinePlan {
         }
         if let Some(repeated) = &self.repeated_x {
             notes.push(repeated.warning(self.x_name()));
+        }
+        if let Some(column) = &self.quantity_by {
+            let flag = spelled_flag("--y", &format!("{column},{}", self.y_names(",")));
+            notes.push(format!(
+                "{column} names the lines, as its values repeat; \
+                 to draw it as a measure, pass {flag}"
+            ));
         }
         const LOG: &str = "at or below 0, which a log scale can't show";
         if self.x_log_left_out > 0 {

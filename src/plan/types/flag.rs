@@ -79,15 +79,21 @@ pub(super) type Mistake = (String, Option<String>);
 /// The flag that gives `column` the type `name`, spelled for both bash and
 /// Nushell: `--type took=ms`, or `--type 'Duration (ms)=ms'`.
 pub(crate) fn spelled(column: &str, name: &str) -> String {
-    let plain = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | '/');
-    let quote = if column.chars().all(plain) {
+    spelled_flag("--type", &format!("{column}={name}"))
+}
+
+/// A flag and its value, quoted if the value needs it in bash or Nushell:
+/// `--y cpu,mem`, or `--y 'window size,mem'`.
+pub(crate) fn spelled_flag(flag: &str, value: &str) -> String {
+    let plain = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | '/' | '=' | ',');
+    let quote = if value.chars().all(plain) {
         ""
-    } else if column.contains('\'') {
+    } else if value.contains('\'') {
         "\""
     } else {
         "'"
     };
-    format!("--type {quote}{column}={name}{quote}")
+    format!("{flag} {quote}{value}{quote}")
 }
 
 /// Each column's type from the flags given, in the table's order.

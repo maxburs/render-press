@@ -808,6 +808,9 @@ pub(crate) struct Roles {
     /// The measures `--y` named.
     y_given: Vec<usize>,
     pub(crate) by: Vec<usize>,
+    /// A column of quantities that names the lines, though few rows share an
+    /// x, so it may be a measure.
+    pub(crate) quantity_by: Option<usize>,
     pub(crate) picked: Picked<Role>,
 }
 
@@ -879,6 +882,17 @@ pub(crate) fn choose(
     let datetime = Rule::of(&[Kind::Datetime], "a datetime");
     let measure = Rule::of(MEASURES, "a measure").unless_named(names::is_id);
     let bools = Rule::of(&[Kind::Bool], "a bool");
+    // A measure left for y, unless it may name the lines and --y doesn't
+    // name it.
+    let named = pick
+        .given(Role::Y)
+        .iter()
+        .any(|&i| may_name_lines(&cols[i]));
+    let left = if named {
+        measure.clone()
+    } else {
+        measure.clone().that(|c| !may_name_lines(c))
+    };
     let x = pick.first(
         Role::X,
         &[
@@ -890,7 +904,8 @@ pub(crate) fn choose(
             )
             .unless_named(names::is_id)
             .that(TypedColumn::is_sorted)
-            .leaving(Role::Y, &measure.clone().that(|c| !c.label_like())),
+            .that(|c| !c.label_like())
+            .leaving(Role::Y, &left),
         ],
     );
     let y_given = pick.given(Role::Y).to_vec();
@@ -903,6 +918,7 @@ pub(crate) fn choose(
         .that(|c| c.distinct > 1 && !c.unique());
     let repeats = (written.clone()).that(|c| c.fits() || names::is_id(&c.name));
     let mut by = pick.given(Role::By).to_vec();
+    let mut quantity_by = None;
     if !by_given {
         let mut groups = vec![0; rows];
         let mut count = 1;
@@ -927,27 +943,43 @@ pub(crate) fn choose(
         }
         // Then durations, sizes or percents read from text whose values
         // repeat, such as 1m and 5m or 50% and 99%, as text is, while a
-        // measure is left. Where rows share an x, one must differ among them,
-        // since one that changes only with x is a measure; and once a column
-        // has split the lines, rows must still share an x.
+        // measure is left. Where most rows share an x with another in their
+        // line, one must differ among most of those rows, since one that
+        // changes only with x is a measure. Where few do, one may split rows
+        // not yet split, with a warning, if it has few values and no measure
+        // left is of its kind; a percent there is a measure.
         let labels = Rule::of(
             &[Kind::Duration, Kind::Filesize, Kind::Percent],
             "quantities that split the lines",
         )
         .that(TypedColumn::label_like);
         for i in pick.matching(&labels) {
+            let c = &cols[i];
             let shared = x.map_or_else(Vec::new, |x| sharing_x(&groups, &cols[x]));
-            let fits = if shared.is_empty() {
-                by.is_empty()
+            let sharing: usize = shared.iter().map(Vec::len).sum();
+            let placed = x.map_or(0, |x| cols[x].values.iter().flatten().count());
+            let long = !shared.is_empty() && sharing * 2 >= placed;
+            let mut left = if y_given.is_empty() {
+                pick.matching(&measure)
             } else {
-                varies(&cols[i], &shared)
+                y_given.clone()
             };
-            let measure_left =
-                !y_given.is_empty() || pick.matching(&measure).iter().any(|&j| j != i);
-            let (split, n) = split_groups(&groups, &cols[i].cells);
-            if fits && measure_left && n > count {
+            left.retain(|&j| j != i);
+            let fits = if long {
+                shared.iter().filter(|rows| varies(c, rows)).count() * 2 > shared.len()
+            } else {
+                by.is_empty()
+                    && c.kind != Kind::Percent
+                    && c.distinct <= 5
+                    && !left.iter().any(|&j| cols[j].kind == c.kind)
+            };
+            let (split, n) = split_groups(&groups, &c.cells);
+            if fits && !left.is_empty() && n > count {
                 pick.take(Role::By, i, "quantities that split the lines".to_owned());
                 by.push(i);
+                if !long {
+                    quantity_by = Some(i);
+                }
                 (groups, count) = (split, n);
             }
         }
@@ -978,6 +1010,7 @@ pub(crate) fn choose(
         y,
         y_given,
         by,
+        quantity_by,
         picked,
     })
 }
@@ -1028,12 +1061,17 @@ fn differs(c: &TypedColumn, groups: &[Vec<usize>]) -> bool {
     })
 }
 
-/// Whether a column has more than one value in a group.
-fn varies(c: &TypedColumn, groups: &[Vec<usize>]) -> bool {
-    groups.iter().any(|rows| {
-        let first = label(&c.cells[rows[0]]);
-        rows.iter().any(|&r| label(&c.cells[r]) != first)
-    })
+/// Whether a column has more than one value among some rows.
+fn varies(c: &TypedColumn, rows: &[usize]) -> bool {
+    let first = label(&c.cells[rows[0]]);
+    rows.iter().any(|&r| label(&c.cells[r]) != first)
+}
+
+/// Whether a column may name the lines rather than be drawn: repeating
+/// quantities, unless sorted, as a measure that grows with x is, or
+/// percents, which split lines only where rows share an x.
+fn may_name_lines(c: &TypedColumn) -> bool {
+    c.label_like() && !c.is_sorted() && c.kind != Kind::Percent
 }
 
 /// Groups measures that can share an axis, greedily from the largest, and

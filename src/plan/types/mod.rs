@@ -23,7 +23,7 @@ use crate::plan::names::{is_length, is_size};
 use datetime::{datetime_cell, set_datetimes};
 use duration::Duration;
 pub(crate) use duration::parse as duration_text;
-pub(crate) use flag::spelled;
+pub(crate) use flag::{spelled, spelled_flag};
 pub(crate) use misfit::{LeavesOut, left_out};
 use misfit::{Misfits, Missing};
 use names::Doubt;
