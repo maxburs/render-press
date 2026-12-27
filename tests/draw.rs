@@ -124,7 +124,16 @@ fn side_by_side_bars_with_a_negative_value_and_a_gap() {
         b"pipeline,result,runs\nbuild,succeeded,24\nbuild,failed,3\ntest,succeeded,18\ntest,failed,-2\npublish,succeeded,9",
         &Request::Barchart(barchart::BarFlags::default()),
     );
-    insta::assert_snapshot!(plan.svg(&Style::saved()));
+    assert_picture(
+        "side_by_side_bars_with_a_negative_value_and_a_gap",
+        &plan,
+        &Style::saved(),
+    );
+    assert_picture(
+        "side_by_side_bars_in_a_dark_terminal",
+        &plan,
+        &terminal("1e1e1e", "d4d4d4", DARK_MODERN),
+    );
 }
 
 #[test]
@@ -133,7 +142,11 @@ fn columns_leave_a_missing_day_on_the_time_axis() {
         b"day,count\n2026-03-01,3\n2026-03-02,4\n2026-03-04,8\n2026-03-05,5",
         &Request::Columnchart(barchart::ColumnFlags::default()),
     );
-    insta::assert_snapshot!(plan.svg(&Style::saved()));
+    assert_picture(
+        "columns_leave_a_missing_day_on_the_time_axis",
+        &plan,
+        &Style::saved(),
+    );
 }
 
 #[test]
@@ -148,6 +161,7 @@ fn column_text_labels_fit_one_per_slot_or_are_all_left_out() {
         csv.as_bytes(),
         &Request::Columnchart(barchart::ColumnFlags::default()),
     );
+    assert_picture("text_labels_shortened_to_fit", &plan, &Style::saved());
     let shortened_labels = |width| {
         let (scene, warnings) = plan.scene_with_warnings(&Style {
             width,
@@ -259,6 +273,7 @@ fn narrow_columns_keep_first_categories_and_are_at_least_two_pixels_wide() {
         .collect();
     assert!(bars.len() >= 70 && bars.len() < 100, "{bars:?}");
     assert!(bars.iter().all(|w| *w >= 2.0), "{bars:?}");
+    assert_picture("columns_capped_to_fit", &plan, &style);
     let (_, wide_warnings) = plan.scene_with_warnings(&Style::saved());
     assert!(wide_warnings.is_empty(), "{wide_warnings:?}");
 }

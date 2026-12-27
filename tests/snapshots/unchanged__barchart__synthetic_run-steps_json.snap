@@ -1,0 +1,19 @@
+---
+source: tests/unchanged.rs
+expression: out
+---
+exit: 1
+--- stdout
+--- stderr
+render barchart: the 36 rows look like events: type repeats, and the table has unbinned times or unique IDs (id, started_at, finished_at). Count them first:
+  select type result | uniq --count | flatten
+  jq 'group_by(.type, .result) | map({"type": .[0].type, "result": .[0].result, count: length})'
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
+=== --explain
+exit: 1
+--- stdout
+--- stderr
+render barchart: the 36 rows look like events: type repeats, and the table has unbinned times or unique IDs (id, started_at, finished_at). Count them first:
+  select type result | uniq --count | flatten
+  jq 'group_by(.type, .result) | map({"type": .[0].type, "result": .[0].result, count: length})'
+help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
