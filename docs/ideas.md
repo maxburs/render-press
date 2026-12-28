@@ -38,6 +38,14 @@ them once they move to the backlog, are built or are no longer wanted.
     `na_values` say. A sensor's `unavailable` is a gap with a warning, but
     only on the days it drops out, and a word `render` doesn't know, such as
     `offline`, keeps its column from being picked.
+- More quantities, after the temperatures in the
+  [quantities RFC](rfc/2026-12-28-quantities/README.md), each with a real
+  example: power and energy, such as Home Assistant's W and kWh; mass;
+  speed; pressure; length; rates, such as bytes a second; and money, with
+  each currency on an axis of its own, as Grafana draws them.
+- Ratios from 0 to 1 as percents: `--type x=ratio`, and names that end in
+  `_ratio`, as Prometheus writes them, or `_pct`, whose values may run from
+  0 to 1 or from 0 to 100.
 
 ## Outputs
 
