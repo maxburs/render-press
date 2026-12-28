@@ -65,12 +65,14 @@ differ by chart, with examples.
    `--y-log` draws it on a log scale, for values that span powers of 10, such
    as latencies. In a line chart only, `--x-log` does the same for an x of
    numbers or durations. `--x` always names the categories of bars and columns.
-   If the chart doesn't select a binned date, text or bool category, bars and
-   columns may use a duration, size, percent or number with grouping commas
-   (such as `1,234`) parsed from text as a category, keeping the labels as
-   written. Repeated durations, sizes and percents parsed from text can split
-   rows that share a category when they distinguish those rows and another
-   measure remains.
+   If the chart doesn't select a binned date, text or bool category, or a text
+   ID, bars and columns may read a column with values that don't fit their
+   inferred type, or durations, sizes, percents and comma-grouped numbers
+   (such as `1,234`) parsed from text, as a category, keeping the labels as
+   written. Bad values come with a warning and a `--x` plus `--type` fix;
+   plain numbers still need `--x`. Repeated durations, sizes and percents
+   parsed from text can split rows that share a category when they distinguish
+   those rows and another measure remains.
 4. If a warning or an error suggests a fix, such as a `--type`, check it
    against the data and rerun. Then look at the image if you can, give the
    user its path, and pass on the warnings that are left: they say what the

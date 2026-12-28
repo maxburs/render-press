@@ -110,9 +110,11 @@ In a bar or column chart, `--x` always names the categories, even when
 they run down the left. Summarize raw events first: use one row per category,
 or per category and series when you have series. If the table isn't
 summarized, the error shows how to fix it in Nushell or jq.
-If the chart doesn't select a binned date, text or bool category, a duration,
-size, percent or number with grouping commas (such as `1,234`) parsed from
-text can serve as the category. Category labels stay as written. Repeated
+If the chart doesn't select a binned date, text or bool category, or a text ID,
+a column with values that don't fit their inferred type, or durations, sizes,
+percents or comma-grouped numbers parsed from text, can be read as a category
+when a measure remains. Labels stay as written; bad values come with a
+warning and a `--x` plus `--type` fix. Plain numbers still need `--x`. Repeated
 durations, sizes and percents parsed from text can split rows that share a
 category when they distinguish those rows and another measure remains.
 

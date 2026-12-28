@@ -13,7 +13,7 @@ use crate::kit::color::Rgb;
 use crate::kit::scene::{self, Anchor, Canvas, Scene, font};
 use crate::plan::categories::{Category, Direction, cap_warning};
 use crate::plan::spans::meaning_of;
-use crate::plan::times::{grid_step, time_format};
+use crate::plan::times::{DAY_MS, grid_step, time_format};
 use crate::plan::types::Kind;
 use crate::plan::units::Unit;
 use crate::plan::xy::Measure;
@@ -614,6 +614,7 @@ fn vertical(
         .dates()
         .then(|| grid(&categories, &zone, capacity))
         .flatten();
+    let grid_origin = time_grid.and_then(|(lo, _, step, _)| (step < DAY_MS).then_some(lo));
     let (domain, grid_step, local) = match time_grid {
         Some((lo, hi, step, local)) => ((lo - step / 2.0, hi + step / 2.0), step, local),
         None => ((0.0, categories.len() as f64), 1.0, false),
@@ -667,6 +668,12 @@ fn vertical(
                     .into_iter()
                     .filter_map(|(t, label)| {
                         let t = position(t);
+                        if let Some(origin) = grid_origin {
+                            let intervals = (t - origin) / grid_step;
+                            if (intervals - intervals.round()).abs() > 1e-8 {
+                                return None;
+                            }
+                        }
                         let at = scale.map(t);
                         (at >= left && at <= right).then(|| {
                             let label = if at + font::width(&label, FONT) / 2.0 > width - PAD {

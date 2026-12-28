@@ -441,25 +441,27 @@ The area chart RFC will use the same flag and values, with `default` and
   missing value, can't be placed on an axis, so they're left out, with a
   warning that counts them, as a line chart leaves out rows without an x.
 - **A column that only its bad values keep from being picked is left
-  out,** with a warning that names a bad value and the `--type` that keeps
-  the column, as the
+  out of its ordinary typed role,** with a warning that names a bad value
+  and the `--type` that keeps the column, as the
   [data types RFC](../2026-12-21-data-types/README.md#outcome) decides and
   the [picking RFC](../2026-12-22-picking-columns/README.md#values-that-dont-fit)
   builds, following the [principles](../../principles.md#surface-anything-odd).
   That's a column where more than half the values read as one kind, such
   as `2026-13-45` among dates, or `about 40` among counts. It isn't picked
-  as text instead. So a bad date sends x on to the next column it would
-  pick, and a bad count leaves that measure out. If that leaves no x or no
-  measure, the chart fails as it would without one, followed by the
-  warning. A measure that `--y` names fails instead, naming the bad value,
-  as `--y runs` does with `about 40`. The rules for series, and the columns
+  by the ordinary typed rule: a bad date sends x on to the next ordinary
+  category it would pick, and a bad count leaves that measure out. If no
+  ordinary category is found, the last x rule may read a column with bad
+  values as text, in input order, if a measure remains; its warning gives
+  the bad value and a working `--x` plus `--type` fix. This applies across
+  types, including malformed dates and sizes with a word such as `M`. A
+  measure that `--y` names fails instead, naming the bad value, as `--y runs`
+  does with `about 40`. The rules for series, and the columns
   that `--x` and `--by` name, read cells as written, so they take a column
-  with bad values, `--x` with a warning; see
-  [Picking columns](#picking-columns). The rules for x don't, so x picked
-  by itself skips the column, as above. Bad values in a column the chart
-  wouldn't pick anyway are ignored. Missing values aren't bad values: a
-  row with no x is left out, as above, and a measure with no value draws
-  no bar.
+  with bad values. An explicitly named `--x` draws a bad-value column as text
+  and warns with its `--type` fix; see [Picking columns](#picking-columns).
+  Bad values in a column the chart wouldn't pick anyway are ignored. Missing
+  values aren't bad values: a row with no x is left out, as above, and a
+  measure with no value draws no bar.
 - **The test for events reads a column with bad values as the kind most
   of its values are.** A time column with a bad value is still a time
   column, and its other times say whether it's binned, so Home Assistant's
@@ -852,15 +854,30 @@ bad values stay out, and the error's `--by` suggestion still skips them.
 **Implementation:** In shared series-measure panels, bars avoid colors used
 by state-named series in standalone panels. Repeated unrecognized state
 values get distinct colors, up to the 10-bar category cap.
-Bar and column charts can use durations, sizes, percents and numbers with
-grouping commas (such as `1,234`) parsed from text as categories when no
-binned-date, text or bool category is selected and a measure remains.
-Category labels stay as written; only alternate-meaning caveats are omitted.
+Bar and column charts can use a column with values that don't fit their
+inferred type, or durations, sizes, percents and numbers with grouping commas
+(such as `1,234`) parsed from text, as a text category when no ordinary
+category (binned date, text/bool or a text ID) is selected and a measure
+remains. This is the last x rule, across types; labels stay as written, bad
+values get a warning with a working `--x` and `--type` fix, and
+alternate-meaning caveats are omitted. Plain numbers still need `--x`.
 Repeated durations, sizes and percents parsed from text can split rows that
 share a category when they distinguish those rows and another measure
 remains, using the line chart's shared `telling_apart` check. Percent
 measures use `%` units and percent ranges, and aren't included in suggested
 sums.
+
+**Decided on 2026-12-28, while building:** Column-chart time-axis labels are
+thinned to fit and, on sub-day grids, appear only at positions aligned to the
+columns' time grid. A missing grid position may still have a label. Daily,
+weekly and monthly column labels, and line-chart labels, are unchanged.
+
+**Decided on 2026-12-28, while building:** If no ordinary category is
+selected, the last x rule may read a column with values that don't fit their
+inferred type, or quantities and grouped numbers parsed from text, as text
+when a measure remains. It applies across types, including malformed dates
+and sizes with words; plain numbers still need `--x`. Labels stay as written,
+and a bad value's warning gives a working `--x` plus `--type` fix.
 
 Decided on 2026-12-28: states that mean the same, such as `skipped` and
 `cancelled`, will get different shades of their color, in a pull request

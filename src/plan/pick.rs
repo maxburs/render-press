@@ -200,7 +200,7 @@ impl<'a, R: Role> Picker<'a, R> {
             };
             let takes = |c: &TypedColumn| {
                 reads(kinds, flag.as_written, c)
-                    || (flag.as_written && kinds.contains(&Kind::String) && c.text_quantity())
+                    || (flag.as_written && kinds.contains(&Kind::String) && c.can_be_read_as_text())
             };
             if let Some(c) = columns.iter().map(|&i| &cols[i]).find(|c| !takes(c)) {
                 let mut message =
