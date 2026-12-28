@@ -852,3 +852,7 @@ bad values stay out, and the error's `--by` suggestion still skips them.
 **Implementation:** In shared series-measure panels, bars avoid colors used
 by state-named series in standalone panels. Repeated unrecognized state
 values get distinct colors, up to the 10-bar category cap.
+
+Decided on 2026-12-28: states that mean the same, such as `skipped` and
+`cancelled`, will get different shades of their color, in a pull request
+before stacked bars. Until then they share one.

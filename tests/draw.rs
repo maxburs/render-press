@@ -311,24 +311,20 @@ cloud,failed,9,8,44";
 }
 
 #[test]
-fn shared_status_measure_colors_stay_distinct_on_gray_terminals() {
+fn off_state_colors_stay_shared_and_out_of_measure_series() {
     let plan = plan_request(
-        b"service,status,users,sessions\n\
-edge,failed,12,9\n\
-edge,passed,95,72\n\
-edge,skipped,2,3\n\
-edge,cancelled,3,2\n\
-cloud,failed,9,8\n\
-cloud,passed,97,60\n\
-cloud,skipped,1,2\n\
-cloud,cancelled,2,1",
+        b"service,status,users,sessions,took_ms\n\
+edge,failed,12,9,40\n\
+edge,skipped,2,3,20\n\
+edge,cancelled,3,2,18\n\
+cloud,failed,9,8,44\n\
+cloud,skipped,1,2,17\n\
+cloud,cancelled,2,1,16",
         &Request::Barchart(barchart::BarFlags::default()),
     );
     let names = [
         "failed · users",
         "failed · sessions",
-        "passed · users",
-        "passed · sessions",
         "skipped · users",
         "skipped · sessions",
         "cancelled · users",
@@ -336,8 +332,15 @@ cloud,cancelled,2,1",
     ];
     for style in [Style::saved(), terminal("767676", "cccccc", DARK_MODERN)] {
         assert_unique_legend_colors(&plan, &style, &names);
+        let off = legend_color(&plan, &style, "skipped");
+        assert_eq!(legend_color(&plan, &style, "cancelled"), off);
+        assert_eq!(off[0], off[1]);
+        assert_eq!(off[1], off[2]);
+        assert_color_drawn_in_bars(&plan, &style, off);
         for name in names {
-            assert_color_drawn_in_bars(&plan, &style, legend_color(&plan, &style, name));
+            let color = legend_color(&plan, &style, name);
+            assert_ne!(color, off, "{name} reuses the Off-state color");
+            assert_color_drawn_in_bars(&plan, &style, color);
         }
     }
 }
