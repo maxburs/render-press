@@ -264,7 +264,9 @@ fn title(plan: &BarPlan, members: &[usize]) -> String {
 
 fn with_unit(title: &str, m: &Measure, log: bool) -> String {
     match m.unit {
-        Some(unit) if !log && !title.is_empty() => format!("{title} ({})", unit.name()),
+        Some(unit) if (!log || unit == Unit::Percent) && !title.is_empty() => {
+            format!("{title} ({})", unit.name())
+        }
         _ => title.to_owned(),
     }
 }
@@ -309,7 +311,7 @@ fn value_axis(
     category_limit: usize,
 ) -> (Scale, Vec<(f64, String)>) {
     let m = &plan.y[members[0]];
-    let (min, max) = plan.axes.y_range(m.kind, m.unit);
+    let (min, max) = plan.axes.y_range(m.kind(), m.unit);
     let log = plan.axes.y_log;
     let values = || {
         plan.groups
@@ -339,7 +341,7 @@ fn value_axis(
                 low
             };
             let ticks = axes::log_ticks(low, high, count);
-            let labels = axes::log_labels(&ticks, axes::log_units(m.kind), room, FONT);
+            let labels = axes::log_labels(&ticks, axes::log_units(m.kind()), room, FONT);
             (
                 (low, high),
                 ticks.into_iter().map(|t| t.0).zip(labels).collect(),

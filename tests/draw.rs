@@ -202,6 +202,82 @@ fn log_duration_bar_values_use_the_axis_unit() {
 }
 
 #[test]
+fn percentages_use_a_percent_axis_and_range() {
+    let data = b"service,load\napi,45%\ndatabase,70%";
+    let bar = plan_request(
+        data,
+        &Request::Barchart(barchart::BarFlags {
+            fields: barchart::Flags {
+                y_max: vec![Quantity::parse("100%").unwrap()],
+                ..Default::default()
+            },
+        }),
+    );
+    let plan = plan_request(
+        data,
+        &Request::Columnchart(barchart::ColumnFlags {
+            fields: barchart::Flags {
+                y_max: vec![Quantity::parse("100%").unwrap()],
+                ..Default::default()
+            },
+        }),
+    );
+    for chart in [&bar, &plan] {
+        assert_eq!(chart.explain()["units"], "load: %");
+        let scene = chart.scene(&Style::saved());
+        assert!(
+            scene
+                .shapes
+                .iter()
+                .any(|shape| matches!(shape, Shape::Text { text, .. } if text == "100")),
+            "the percent axis does not reach 100"
+        );
+    }
+    let log = plan_request(
+        data,
+        &Request::Barchart(barchart::BarFlags {
+            fields: barchart::Flags {
+                y_log: true,
+                ..Default::default()
+            },
+        }),
+    );
+    assert!(
+        log.scene(&Style::saved())
+            .shapes
+            .iter()
+            .any(|shape| matches!(shape, Shape::Text { text, .. } if text == "load (%)"))
+    );
+    assert_picture("percent_column_values", &plan, &Style::saved());
+}
+
+#[test]
+fn text_quantities_can_be_categories_as_written() {
+    let plan = plan_request(
+        b"plan,users\n4G,12\n5G,15\n6G,18",
+        &Request::Columnchart(barchart::ColumnFlags::default()),
+    );
+    assert_eq!(
+        plan.explain()["categories"],
+        serde_json::json!(["4G", "5G", "6G"])
+    );
+    let (_, warnings) = plan.scene_with_warnings(&Style::saved());
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_picture("text_quantities_as_categories", &plan, &Style::saved());
+}
+
+#[test]
+fn repeated_text_quantities_split_categories_into_series() {
+    let plan = plan_request(
+        b"region,plan,users\neast,4G,12\neast,5G,15\nwest,4G,18\nwest,5G,21",
+        &Request::Barchart(barchart::BarFlags::default()),
+    );
+    assert_eq!(plan.explain()["by"], "plan");
+    assert_eq!(plan.explain()["series"], serde_json::json!(["4G", "5G"]));
+    assert_picture("text_quantities_as_series", &plan, &Style::saved());
+}
+
+#[test]
 fn colors_stay_distinct_across_measure_panels() {
     let plan = plan_request(
         b"service,platform,users,sessions,took_ms\n\

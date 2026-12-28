@@ -15,6 +15,7 @@ use crate::kit::scene::font;
 use crate::plan::Kind;
 use crate::plan::axes::Axes;
 use crate::plan::times::DAY_MS;
+use crate::plan::units::Unit;
 use crate::plan::xy::{Line, Measure, X};
 
 /// Text size in CSS pixels.

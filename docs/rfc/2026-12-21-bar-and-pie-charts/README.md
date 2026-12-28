@@ -852,6 +852,15 @@ bad values stay out, and the error's `--by` suggestion still skips them.
 **Implementation:** In shared series-measure panels, bars avoid colors used
 by state-named series in standalone panels. Repeated unrecognized state
 values get distinct colors, up to the 10-bar category cap.
+Bar and column charts can use durations, sizes, percents and numbers with
+grouping commas (such as `1,234`) parsed from text as categories when no
+binned-date, text or bool category is selected and a measure remains.
+Category labels stay as written; only alternate-meaning caveats are omitted.
+Repeated durations, sizes and percents parsed from text can split rows that
+share a category when they distinguish those rows and another measure
+remains, using the line chart's shared `telling_apart` check. Percent
+measures use `%` units and percent ranges, and aren't included in suggested
+sums.
 
 Decided on 2026-12-28: states that mean the same, such as `skipped` and
 `cancelled`, will get different shades of their color, in a pull request

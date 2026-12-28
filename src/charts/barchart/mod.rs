@@ -16,11 +16,15 @@ How it picks columns, unless flags name them:
   --x   the first datetime binned by day or on a regular grid of whole
         minutes; else the first text or bool with more than one value,
         preferring it to an ID (id, *_id) unique to each row
+        If there is none, a duration, file size, percent or comma-grouped
+        number read from text can be a category, drawn as written
   --by  repeated text or bool values, and columns named like a state
         (such as status), each kept if it splits rows with the same x. A
         column of numbers with a few words is used if it's named like an
-        ID, or tells apart rows that share an x
-  --y   every number, duration and file size left, except IDs and states
+        ID, or tells apart rows that share an x. Repeated durations, sizes
+        or percents read from text can also split rows that share an x
+  --y   every number, percent, duration and file size left, except IDs and
+        states
 
 These charts draw summarized tables: x and the series must tell every row
 apart. When x repeats, unbinned times or unique IDs suggest these are events.
@@ -30,7 +34,8 @@ together. A bar chart keeps at most 24 categories; a column chart keeps
 at most 100 columns and fewer if they don't fit at 2 pixels each.
 
 Measures of different kinds or very different sizes get separate panels.
---y-min and --y-max take one value per kind (for example 100, 2sec or 10MB).
+--y-min and --y-max take one value per kind (for example 100, 50%, 2sec or
+10MB).
 --y-log draws from the bottom of the value axis and leaves out values at
 or below 0. --x-title always names the categories, even on a bar chart.
 
