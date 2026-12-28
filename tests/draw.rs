@@ -528,6 +528,62 @@ fn columns_leave_a_missing_day_on_the_time_axis() {
 }
 
 #[test]
+fn column_time_labels_align_to_the_grid_and_keep_missing_places() {
+    let mut csv = String::from("time,count\n");
+    for hour in 8..=16 {
+        if hour != 10 {
+            csv.push_str(&format!("2026-01-02T{hour:02}:00:00Z,{}\n", hour - 7));
+        }
+    }
+    let plan = plan_request(
+        csv.as_bytes(),
+        &Request::Columnchart(barchart::ColumnFlags::default()),
+    );
+    let style = Style {
+        width: 1200,
+        ..Style::saved()
+    };
+    let scene = plan.scene(&style);
+    let times: Vec<_> = scene
+        .shapes
+        .iter()
+        .filter_map(|shape| match shape {
+            Shape::Text { text, .. } if text.len() == 5 && text.as_bytes()[2] == b':' => {
+                Some(text.as_str())
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(times.iter().all(|time| time.ends_with(":00")), "{times:?}");
+    assert!(times.contains(&"10:00"), "{times:?}");
+    assert_picture("hourly_columns_grid_ticks", &plan, &style);
+
+    let telemetry = plan_request(
+        &read("synthetic/build-telemetry.csv"),
+        &Request::Columnchart(barchart::ColumnFlags::default()),
+    );
+    let times: Vec<_> = telemetry
+        .scene(&Style::saved())
+        .shapes
+        .iter()
+        .filter_map(|shape| match shape {
+            Shape::Text { text, .. } if text.len() == 5 && text.as_bytes()[2] == b':' => {
+                Some(text.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(
+        times.iter().all(|time| {
+            time[3..5]
+                .parse::<u32>()
+                .is_ok_and(|minute| minute % 15 == 0)
+        }),
+        "{times:?}"
+    );
+}
+
+#[test]
 fn column_text_labels_fit_one_per_slot_or_are_all_left_out() {
     use render_press::kit::scene::Shape;
 

@@ -8,7 +8,7 @@ use serde_json::Value;
 use super::pick::{Flag, LABELS, MEASURES, Picker, Rule};
 use super::report::{self, ColumnUse};
 use super::times::{DAY_MS, grid_step, time_text_microseconds};
-use super::types::{Kind, NO_VALUE, TypedColumn, TypedTable, is_empty, label};
+use super::types::{Kind, NO_VALUE, TypedColumn, TypedTable, is_empty, label, spelled_flag};
 use super::xy::{Role, telling_apart};
 use super::{Error, Zone, names};
 
@@ -94,22 +94,6 @@ fn key(x: &TypedColumn, row: usize, as_written: bool) -> Option<Key> {
     }
 }
 
-fn written_quantity(c: &TypedColumn) -> bool {
-    c.text_quantity()
-        || (c.kind == Kind::Number
-            && c.converted
-            && c.named.is_none()
-            && c.given.is_none()
-            && c.cells
-                .iter()
-                .filter(|cell| !is_empty(cell))
-                .all(Value::is_string)
-            && c.cells
-                .iter()
-                .filter_map(Value::as_str)
-                .any(|value| value.contains(',')))
-}
-
 fn binned(c: &TypedColumn, zone: &Zone) -> bool {
     if c.kind != Kind::Datetime {
         return false;
@@ -154,6 +138,16 @@ fn split(groups: &[Option<usize>], col: &TypedColumn) -> (Vec<Option<usize>>, us
     (rows, ids.len())
 }
 
+fn sharing(groups: &[Option<usize>]) -> Vec<Vec<usize>> {
+    let mut shared: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (row, group) in groups.iter().enumerate() {
+        if let Some(group) = group {
+            shared.entry(*group).or_default().push(row);
+        }
+    }
+    shared.into_values().filter(|rows| rows.len() > 1).collect()
+}
+
 pub(crate) fn plan(
     direction: Direction,
     table: &TypedTable,
@@ -179,36 +173,29 @@ pub(crate) fn plan(
     let measure = Rule::of(MEASURES, "a measure")
         .unless_named(names::is_id)
         .unless_named(names::is_state);
+    let text_category = Rule::of(LABELS, "a category read as text")
+        .as_written()
+        .that(TypedColumn::can_be_read_as_text)
+        .leaving(Role::Y, &measure);
     let is_binned: Vec<_> = cols.iter().map(|c| binned(c, &table.zone)).collect();
     let datetime = |i: usize| varied(&cols[i]) && is_binned[i];
     let category = |i: usize| varied(&cols[i]) && !is_row_id(&cols[i], rows);
     let identifier = |i: usize| varied(&cols[i]);
+    let written_category = |i: usize| rows == 1 || written_varies(&cols[i]);
     let x_given = x.is_some();
-    let x = pick.first_where(
-        Role::X,
-        [
-            (&bins, &datetime as &dyn Fn(usize) -> bool),
-            (&text, &category),
-            (&ids, &identifier),
-        ],
-    );
-    let x = x
-        .or_else(|| {
-            let quantity = Rule::of(MEASURES, "a quantity written as text")
-                .as_written()
-                .that(|c| c.caveats.misfits.is_none() && written_quantity(c) && different(c));
-            let measures = pick.matching(&measure);
-            let y_given = pick.given(Role::Y).to_vec();
-            let i = pick
-                .matching(&quantity)
-                .into_iter()
-                .find(|&i| y_given.iter().any(|&y| y != i) || measures.iter().any(|&y| y != i))?;
-            pick.take(Role::X, i, "quantity written as text".to_owned());
-            Some(i)
-        })
+    let x = pick
+        .first_where(
+            Role::X,
+            [
+                (&bins, &datetime as &dyn Fn(usize) -> bool),
+                (&text, &category),
+                (&ids, &identifier),
+                (&text_category, &written_category),
+            ],
+        )
         .ok_or_else(|| pick.fail("nothing to draw: no category column; use --x".into()))?;
     let cat = &cols[x];
-    let category_as_written = cat.caveats.misfits.is_none() && written_quantity(cat);
+    let category_as_written = cat.can_be_read_as_text();
     let mut lookup = HashMap::new();
     let mut first_rows = Vec::new();
     let cat_of: Vec<_> = (0..rows)
@@ -266,13 +253,7 @@ pub(crate) fn plan(
         let words = Rule::of(&[Kind::String], "a repeated category")
             .as_written()
             .that(|c| !c.fits() && c.distinct > 1 && !c.unique());
-        let mut shared: HashMap<usize, Vec<usize>> = HashMap::new();
-        for (r, group) in row_groups.iter().enumerate() {
-            if let Some(g) = group {
-                shared.entry(*g).or_default().push(r);
-            }
-        }
-        let shared: Vec<_> = shared.into_values().filter(|rows| rows.len() > 1).collect();
+        let shared = sharing(&row_groups);
         let words = pick
             .matching(&words)
             .into_iter()
@@ -299,13 +280,7 @@ pub(crate) fn plan(
             .into_iter()
             .filter(|&i| y_given.iter().any(|&y| y != i) || measures.iter().any(|&y| y != i))
             .collect();
-        let mut shared: HashMap<usize, Vec<usize>> = HashMap::new();
-        for (r, group) in row_groups.iter().enumerate() {
-            if let Some(g) = group {
-                shared.entry(*g).or_default().push(r);
-            }
-        }
-        let shared: Vec<_> = shared.into_values().filter(|rows| rows.len() > 1).collect();
+        let shared = sharing(&row_groups);
         if let Some(i) = telling_apart(cols, candidates, &shared) {
             pick.take(
                 Role::By,
@@ -406,7 +381,14 @@ pub(crate) fn plan(
             m.place()
         );
         warnings.push(match m.fix(&cat.name, cat.kind) {
-            Some((_, fix)) => format!("{warning}. To draw the rest in order: {fix}"),
+            Some((_, fix)) => {
+                let fix = if x_given {
+                    fix
+                } else {
+                    format!("{} {fix}", spelled_flag("--x", &cat.name))
+                };
+                format!("{warning}. To draw the rest in order: {fix}")
+            }
             None => warning,
         });
     }
@@ -512,11 +494,6 @@ pub(crate) fn plan(
     }
     let mut columns = picked.report(cols);
     if category_as_written {
-        columns[x].kind = Kind::String;
-        columns[x].caveats.doubt = None;
-        columns[x].caveats.time_of_day = None;
-        columns[x].converted = false;
-    } else if !cat.fits() {
         columns[x].kind = Kind::String;
         columns[x].caveats = Default::default();
         columns[x].converted = false;
@@ -891,6 +868,84 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(error.contains("no category column; use --x"), "{error}");
+    }
+
+    #[test]
+    fn columns_with_bad_values_can_be_fallback_categories_read_as_text() {
+        for (data, category, labels, fix) in [
+            (
+                "bucket,count\n10ms,1\n100ms,2\n+Inf,3",
+                "bucket",
+                ["10ms", "100ms", "+Inf"],
+                "--type bucket=duration",
+            ),
+            (
+                "tier,users\n4G,1\n5G,2\nlegacy,3",
+                "tier",
+                ["4G", "5G", "legacy"],
+                "--type tier=filesize",
+            ),
+            (
+                "day,users\n2026-01-02,1\n2026-01-01,2\n2026-13-45,3",
+                "day",
+                ["2026-01-02", "2026-01-01", "2026-13-45"],
+                "--type day=datetime",
+            ),
+            (
+                "size,users\n38,1\n40,2\nM,3",
+                "size",
+                ["38", "40", "M"],
+                "--type size=number",
+            ),
+        ] {
+            let plan = bars(data, None, &[], &[]).unwrap();
+            assert_eq!(plan.columns[plan.x].column, category);
+            assert_eq!(plan.columns[plan.x].kind, Kind::String);
+            assert_eq!(
+                plan.groups
+                    .iter()
+                    .map(|group| group.label.as_str())
+                    .collect::<Vec<_>>(),
+                labels
+            );
+            let warning = plan.warnings.join("\n");
+            assert!(warning.contains("is drawn as text"), "{warning}");
+            assert!(warning.contains(labels[2]), "{warning}");
+            assert!(
+                warning.contains(&format!("--x {category} {fix}")),
+                "{warning}"
+            );
+        }
+        let error = bars("bucket\n10ms\n100ms\n+Inf", None, &[], &[])
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("no category column; use --x"), "{error}");
+    }
+
+    #[test]
+    fn bad_datetime_categories_can_vary_only_as_written() {
+        let data = "day,users\n\
+                    2026-01-01T00:00:00Z,1\n\
+                    2025-12-31T19:00:00-05:00,2\n\
+                    2026-01-01T00:00:00+00:00,3\n\
+                    2026-13-45,4\n\
+                    2026-02-31,5";
+        let plan = bars(data, None, &[], &[]).unwrap();
+        assert_eq!(plan.columns[plan.x].kind, Kind::String);
+        assert_eq!(
+            plan.groups
+                .iter()
+                .map(|group| group.label.as_str())
+                .collect::<Vec<_>>(),
+            [
+                "2026-01-01T00:00:00Z",
+                "2025-12-31T19:00:00-05:00",
+                "2026-01-01T00:00:00+00:00",
+                "2026-13-45",
+                "2026-02-31",
+            ]
+        );
+        assert!(plan.warnings.join("\n").contains("2026-13-45"));
     }
 
     #[test]

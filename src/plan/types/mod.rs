@@ -173,6 +173,28 @@ impl TypedColumn {
             && matches!(self.kind, Kind::Duration | Kind::Filesize | Kind::Percent)
     }
 
+    /// Whether its cells can be used as text instead of the kind inferred
+    /// from them: values that don't fit, or quantities and grouped numbers
+    /// that were parsed from text.
+    pub(crate) fn can_be_read_as_text(&self) -> bool {
+        !self.fits()
+            || self.text_quantity()
+            || (self.kind == Kind::Number
+                && self.converted
+                && self.named.is_none()
+                && self.given.is_none()
+                && self
+                    .cells
+                    .iter()
+                    .filter(|cell| !is_empty(cell))
+                    .all(Value::is_string)
+                && self
+                    .cells
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .any(|value| value.contains(',')))
+    }
+
     /// Durations, sizes or percents read from text whose values repeat, as
     /// labels such as 1m and 5m or 50% and 99% do: each value is in two rows
     /// on average.

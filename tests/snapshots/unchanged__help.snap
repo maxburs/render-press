@@ -573,8 +573,9 @@ How it picks columns, unless flags name them:
   --x   the first datetime binned by day or on a regular grid of whole
         minutes; else the first text or bool with more than one value,
         preferring it to an ID (id, *_id) unique to each row
-        If there is none, a duration, file size, percent or comma-grouped
-        number read from text can be a category, drawn as written
+        If no binned date, text/bool or text ID is selected, a column with bad
+        values or quantities and grouped numbers read from text can be a
+        category, drawn as written, if a measure remains. Plain numbers need --x
   --by  repeated text or bool values, and columns named like a state
         (such as status), each kept if it splits rows with the same x. A
         column of numbers with a few words is used if it's named like an
@@ -703,8 +704,9 @@ How it picks columns, unless flags name them:
   --x   the first datetime binned by day or on a regular grid of whole
         minutes; else the first text or bool with more than one value,
         preferring it to an ID (id, *_id) unique to each row
-        If there is none, a duration, file size, percent or comma-grouped
-        number read from text can be a category, drawn as written
+        If no binned date, text/bool or text ID is selected, a column with bad
+        values or quantities and grouped numbers read from text can be a
+        category, drawn as written, if a measure remains. Plain numbers need --x
   --by  repeated text or bool values, and columns named like a state
         (such as status), each kept if it splits rows with the same x. A
         column of numbers with a few words is used if it's named like an

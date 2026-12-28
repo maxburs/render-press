@@ -98,6 +98,26 @@ fn out_png_writes_a_png_and_says_what_it_drew() {
 }
 
 #[test]
+fn misfit_category_warning_suggests_a_working_type_override() {
+    let dir = tempfile::tempdir().unwrap();
+    let png = dir.path().join("chart.png");
+    let out = render(
+        &[
+            "barchart",
+            "--x",
+            "bucket",
+            "--type",
+            "bucket=duration",
+            "--out",
+            png.to_str().unwrap(),
+        ],
+        Some(b"bucket,count\n10ms,1\n100ms,2\n+Inf,3\n"),
+    );
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert!(is_png(&png));
+}
+
+#[test]
 fn draw_reports_width_warnings_only_when_the_saved_chart_is_narrow() {
     let mut csv = "day,status,count,retries\n".to_owned();
     for day in 1..=10 {
