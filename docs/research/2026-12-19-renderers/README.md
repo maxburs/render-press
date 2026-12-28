@@ -22,6 +22,9 @@ The evidence:
 - **[reports/panel.md](./reports/panel.md):** Claude, GPT and Gemini
   reviewed the evidence separately, before this recommendation was written.
 
+Newer: [Drawing PNGs without SVG](../2026-12-27-png-without-svg/README.md)
+measures painting the scene with tiny-skia directly.
+
 Timings in this README were taken one at a time on an Apple silicon Mac,
 with release builds. Sizes are of stripped programs.
 

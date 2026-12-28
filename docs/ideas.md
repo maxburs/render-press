@@ -87,6 +87,14 @@ them once they move to the backlog, are built or are no longer wanted.
 - Choose the renderer with a flag, to compare libraries or use the best one
   for a chart type.
 - A renderer kept running between charts, for speed and live updates.
+- Draw rectangles without smoothing their edges, which already sit on whole
+  pixels. `shape-rendering="crispEdges"` on each `<rect>` took a timeline
+  from 20.6 to 18.0 ms with
+  [the same pixels](./research/2026-12-27-png-without-svg/README.md#faster-svg).
+- Fade rectangles with `fill-opacity` instead of `opacity`, which took a flame
+  chart from 23.9 to 20.9 ms. It
+  [changes colors slightly](./research/2026-12-27-png-without-svg/README.md#faster-svg),
+  by at most 2 in 255, so seven PNG snapshots need accepting again.
 
 ## Distribution
 
@@ -101,6 +109,8 @@ them once they move to the backlog, are built or are no longer wanted.
   Aborting on panic would save at most the 0.4 MB of unwinding tables, but can
   cut the backtrace short, and skips the cleanup that takes the terminal out
   of raw mode.
+  [Painting without resvg](./research/2026-12-27-png-without-svg/README.md)
+  would save 1.0 MB, but was turned down.
 
 ## Development aids
 

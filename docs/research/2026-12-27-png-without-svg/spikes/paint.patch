@@ -1,0 +1,615 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 7ba1827..6004d4e 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -641,6 +641,7 @@ dependencies = [
+  "serde_json",
+  "tempfile",
+  "terminal_size",
++ "tiny-skia",
+  "unicode-bidi",
+ ]
+ 
+diff --git a/Cargo.toml b/Cargo.toml
+index 8ef9a69..bf79e01 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -21,24 +21,25 @@ anyhow = "1.0.105"
+ base64 = "0.23.1"
+ clap = { version = "4.6.10", features = ["derive"] }
+ csv = "1.4.0"
+-# harfrust and unicode-bidi, below, measure text as resvg's usvg shapes it to
+-# draw it, so keep them at usvg's versions: they're before 1.0 and usvg pins
+-# them, so other versions would build second copies that might shape it
+-# differently.
++# harfrust and unicode-bidi, below, shape text, and harfrust reads its letters'
++# outlines. tiny-skia fills them. Tests compare the pixels with resvg's, so
++# keep all three at the versions resvg uses: with others, a test that fails
++# may only mean that resvg is older.
+ harfrust = "0.16.2"
+ jiff = "1.1.1"
+ png = "0.18.1"
+-resvg = { version = "0.51.0", default-features = false, features = ["text"] }
+ serde = { version = "1.0.230", features = ["derive"] }
+ # float_roundtrip reads back the floats a saved plan wrote exactly, so
+ # `render draw` draws the same chart.
+ serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip"] }
+ terminal_size = "0.4.4"
++tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
+ unicode-bidi = "0.3.18"
+ 
+ [dev-dependencies]
+ insta = { version = "1.49.0", features = ["json"] }
+ jiff = { version = "1.1.1", features = ["tzdb-bundle-always"] }
++resvg = { version = "0.51.0", default-features = false, features = ["text"] }
+ tempfile = "3.27.0"
+ 
+ [target."cfg(unix)".dependencies]
+diff --git a/src/kit/scene/font.rs b/src/kit/scene/font.rs
+index ae592e6..2d4e9cd 100644
+--- a/src/kit/scene/font.rs
++++ b/src/kit/scene/font.rs
+@@ -1,32 +1,67 @@
+ //! The embedded font: Inter, under the SIL Open Font License (see
+-//! assets/fonts/Inter-LICENSE.txt). Text is measured with it, and resvg draws
+-//! text with it, never scanning the system's fonts. The SVG names only the
+-//! family.
++//! assets/fonts/Inter-LICENSE.txt). Text is measured with it, and PNGs draw
++//! text's outlines from it, never scanning the system's fonts. The SVG names
++//! only the family.
+ 
+ use std::borrow::Cow;
+ use std::cell::RefCell;
++use std::collections::HashMap;
+ use std::sync::OnceLock;
+ 
+-use harfrust::{Buffer, Direction, ShapeOptions, ShapePlan, ShapePlanKey, ShaperFont};
+-use resvg::usvg::{Font, FontData, FontKey, FontResolver};
++use harfrust::font::glyph::outline::{DrawMemory, DrawOptions, PathSink};
++use harfrust::{Buffer, Direction, GlyphId, ShapeOptions, ShapePlan, ShapePlanKey, ShaperFont};
++use tiny_skia::{Path, PathBuilder, Transform};
+ use unicode_bidi::{BidiInfo, Level};
+ 
+ static INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
+ 
+-/// The family name the SVG gives text; resvg draws it in Inter.
++/// The family name the SVG gives text.
+ pub(super) const FAMILY: &str = "sans-serif";
+ 
+-/// The width of `text` at a font size of `size`, as resvg draws it once
+-/// it's written as SVG.
++thread_local! {
++    static SHAPER: RefCell<Shaper> = RefCell::new(Shaper::new());
++}
++
++/// The width of `text` at a font size of `size`, as it's drawn.
+ pub(crate) fn width(text: &str, size: f64) -> f64 {
+-    thread_local! {
+-        static SHAPER: RefCell<Shaper> = RefCell::new(Shaper::new());
+-    }
+     let text = super::svg::written(text);
+-    let advance = SHAPER.with_borrow_mut(|shaper| shaper.advance(&text));
++    let mut advance = 0.0;
++    SHAPER.with_borrow_mut(|shaper| {
++        shaper.shape(&text, |glyph| advance += f64::from(glyph.advance));
++    });
+     advance * size / f64::from(inter().units_per_em())
+ }
+ 
++/// The outlines of `text` at a font size of `size`, with its baseline at
++/// `y` and `align` of its width left of `x`: 0 starts it there and 1 ends it.
++/// `None` if there's nothing to draw, as for a space.
++pub(super) fn outlines(text: &str, size: f32, (x, y): (f32, f32), align: f32) -> Option<Path> {
++    let text = super::svg::written(text);
++    let scale = size / inter().units_per_em() as f32;
++    SHAPER.with_borrow_mut(|shaper| {
++        let mut glyphs: Vec<Glyph> = Vec::new();
++        shaper.shape(collapse_whitespace(&text).trim_matches(' '), |glyph| {
++            glyphs.push(glyph);
++        });
++        let width: f32 = glyphs.iter().map(|g| g.advance as f32 * scale).sum();
++        let mut pen = -(width * align);
++        let mut path = PathBuilder::new();
++        for glyph in glyphs {
++            let at = Transform::from_translate(x + pen, y)
++                .pre_scale(scale, scale)
++                .pre_translate(glyph.dx as f32, -glyph.dy as f32)
++                .pre_scale(1.0, -1.0);
++            if let Some(outline) = shaper.outline(glyph.id)
++                && let Some(outline) = outline.clone().transform(at)
++            {
++                path.push_path(&outline);
++            }
++            pen += glyph.advance as f32 * scale;
++        }
++        path.finish()
++    })
++}
++
+ fn inter() -> &'static harfrust::Font {
+     static FONT: OnceLock<harfrust::Font> = OnceLock::new();
+     FONT.get_or_init(|| harfrust::Font::new(INTER, 0).expect("the embedded font is valid"))
+@@ -54,12 +89,23 @@ fn collapse_whitespace(text: &str) -> Cow<'_, str> {
+     Cow::Owned(out)
+ }
+ 
+-/// Shapes text with harfrust as usvg does to draw it, kerning from the
+-/// font's GPOS table and all, keeping what can be reused between texts.
++/// A letter, or part of one, of a shaped text, in font units: how far to
++/// draw it from the pen, and how far to then move the pen.
++#[derive(Clone, Copy)]
++struct Glyph {
++    id: GlyphId,
++    dx: i32,
++    dy: i32,
++    advance: i32,
++}
++
++/// Shapes text with harfrust, kerning from the font's GPOS table and all,
++/// keeping what can be reused between texts.
+ struct Shaper {
+     font: ShaperFont<'static, 'static>,
+     plans: Vec<ShapePlan>,
+     buffer: Buffer,
++    outlines: HashMap<GlyphId, Option<Path>>,
+ }
+ 
+ impl Shaper {
+@@ -68,33 +114,32 @@ impl Shaper {
+             font: ShaperFont::new(inter()),
+             plans: Vec::new(),
+             buffer: Buffer::new(),
++            outlines: HashMap::new(),
+         }
+     }
+ 
+-    /// The advance of `text`, in font units. Like usvg, this collapses
+-    /// whitespace, then shapes each run of one direction in the first
+-    /// paragraph on its own, with the font's default features, kerning among
+-    /// them, the script guessed from the run and no language.
+-    fn advance(&mut self, text: &str) -> f64 {
++    /// Calls `each` with the glyphs of `text` from left to right. Like usvg,
++    /// this collapses whitespace, then shapes each run of one direction in
++    /// the first paragraph on its own, with the font's default features,
++    /// kerning among them, the script guessed from the run and no language.
++    fn shape(&mut self, text: &str, mut each: impl FnMut(Glyph)) {
+         let text = collapse_whitespace(text);
+         let bidi = BidiInfo::new(&text, Some(Level::ltr()));
+         let Some(paragraph) = bidi.paragraphs.first() else {
+-            return 0.0;
++            return;
+         };
+         let (levels, runs) = bidi.visual_runs(paragraph, paragraph.range.clone());
+-        let mut total = 0.0;
+         for run in runs.into_iter().filter(|run| !run.is_empty()) {
+             let direction = if levels[run.start].is_ltr() {
+                 Direction::LeftToRight
+             } else {
+                 Direction::RightToLeft
+             };
+-            total += self.run_advance(&text[run], direction);
++            self.shape_run(&text[run], direction, &mut each);
+         }
+-        total
+     }
+ 
+-    fn run_advance(&mut self, run: &str, direction: Direction) -> f64 {
++    fn shape_run(&mut self, run: &str, direction: Direction, each: &mut impl FnMut(Glyph)) {
+         let buffer = &mut self.buffer;
+         buffer.clear();
+         buffer.push_str(run);
+@@ -117,35 +162,89 @@ impl Shaper {
+         };
+         harfrust::shape(&self.font, buffer, ShapeOptions::new().plan(Some(plan)))
+             .expect("a plan made for the buffer shapes it");
+-        buffer
+-            .glyph_positions()
+-            .iter()
+-            .map(|p| f64::from(p.x_advance))
+-            .sum()
++        for (info, position) in buffer.glyph_infos().iter().zip(buffer.glyph_positions()) {
++            each(Glyph {
++                id: GlyphId::new(info.glyph_id),
++                dx: position.x_offset,
++                dy: position.y_offset,
++                advance: position.x_advance,
++            });
++        }
++    }
++
++    /// A glyph's outline, in font units with y up; `None` for a space.
++    fn outline(&mut self, id: GlyphId) -> Option<&Path> {
++        self.outlines
++            .entry(id)
++            .or_insert_with(|| {
++                let mut pen = Pen(PathBuilder::new());
++                let outline = inter().outline_glyphs().get(id)?;
++                outline
++                    .draw(&DrawOptions::default(), DrawMemory::Scratch, &mut pen)
++                    .ok()?;
++                pen.0.finish()
++            })
++            .as_ref()
+     }
+ }
+ 
+-/// Gives resvg Inter for every text element.
+-pub(super) struct Embedded;
++struct Pen(PathBuilder);
+ 
+-impl FontResolver for Embedded {
+-    fn select_font(&self, _: &Font) -> Option<FontKey> {
+-        Some(FontKey(0))
++impl PathSink for Pen {
++    fn move_to(&mut self, x: f32, y: f32) {
++        self.0.move_to(x, y);
+     }
+ 
+-    fn select_fallback(&self, _: char, _: &Font, _: &[FontKey]) -> Option<FontKey> {
+-        None
++    fn line_to(&mut self, x: f32, y: f32) {
++        self.0.line_to(x, y);
+     }
+ 
+-    fn load(&self, _: FontKey) -> Option<FontData> {
+-        Some(FontData::new(INTER, 0))
++    fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
++        self.0.quad_to(x1, y1, x, y);
+     }
++
++    fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
++        self.0.cubic_to(x1, y1, x2, y2, x, y);
++    }
++
++    fn close(&mut self) {
++        self.0.close();
++    }
++}
++
++/// `svg` as resvg reads it, with Inter for every text element, to test that
++/// the PNG looks as the SVG does.
++#[cfg(test)]
++pub(super) fn parsed(svg: &str) -> resvg::usvg::Tree {
++    use resvg::usvg::{Font, FontData, FontKey, FontResolver, Options, Resolvers, Tree};
++
++    struct Embedded;
++
++    impl FontResolver for Embedded {
++        fn select_font(&self, _: &Font) -> Option<FontKey> {
++            Some(FontKey(0))
++        }
++
++        fn select_fallback(&self, _: char, _: &Font, _: &[FontKey]) -> Option<FontKey> {
++            None
++        }
++
++        fn load(&self, _: FontKey) -> Option<FontData> {
++            Some(FontData::new(INTER, 0))
++        }
++    }
++
++    let resolvers = Resolvers {
++        font: &Embedded,
++        ..Default::default()
++    };
++    Tree::from_str(svg, &Options::default(), &resolvers).expect("the scene writes valid SVG")
+ }
+ 
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+-    use resvg::usvg::{Node, Options, Resolvers, Tree};
++    use resvg::usvg::Node;
+ 
+     /// Where usvg puts the first glyph of `text`, written as the SVG writer
+     /// writes it, when it's anchored at its `anchor` on x = 0.
+@@ -155,11 +254,7 @@ mod tests {
+         let svg = format!(
+             r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><text x="0" y="50" font-family="{FAMILY}" font-size="{size}" text-anchor="{anchor}">{escaped}</text></svg>"#
+         );
+-        let resolvers = Resolvers {
+-            font: &Embedded,
+-            ..Default::default()
+-        };
+-        let tree = Tree::from_str(&svg, &Options::default(), &resolvers).unwrap();
++        let tree = parsed(&svg);
+         let Some(Node::Text(text)) = tree.root().children().first() else {
+             panic!("no text in {svg}");
+         };
+diff --git a/src/kit/scene/png.rs b/src/kit/scene/png.rs
+index 30db0ce..82ba508 100644
+--- a/src/kit/scene/png.rs
++++ b/src/kit/scene/png.rs
+@@ -1,10 +1,12 @@
+-//! Draws a scene as PNG: resvg draws its SVG at twice its size, in the
+-//! embedded font, and the png crate encodes the pixels.
++//! Draws a scene as PNG: tiny-skia fills its shapes, and its letters'
++//! outlines, at twice its size, and the png crate encodes the pixels.
+ 
+-use resvg::tiny_skia::{Pixmap, Transform};
+-use resvg::usvg::{Options, Resolvers, Tree};
++use tiny_skia::{
++    Color, FillRule, LineJoin, Paint, PathBuilder, Pixmap, Rect, Size, Stroke, Transform,
++};
+ 
+-use super::{SCALE, Scene, font};
++use super::{Anchor, SCALE, Scene, Shape, font};
++use crate::kit::color::Rgb;
+ 
+ /// How hard to compress a PNG.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+@@ -38,27 +40,131 @@ impl Scene {
+     }
+ 
+     fn pixels(&self) -> Pixmap {
+-        let resolvers = Resolvers {
+-            font: &font::Embedded,
+-            ..Default::default()
+-        };
+-        let tree = Tree::from_str(&self.svg(), &Options::default(), &resolvers)
+-            .expect("the scene writes valid SVG");
+-        let size = tree
+-            .size()
+-            .scale_by(SCALE as f32)
++        let size = Size::from_wh(px(self.width), px(self.height))
++            .and_then(|size| size.scale_by(SCALE as f32))
+             .expect("the scene has a size")
+             .to_int_size();
+         let mut pixmap = Pixmap::new(size.width(), size.height()).expect("the scene has a size");
+-        resvg::render(
+-            &tree,
+-            Transform::from_scale(SCALE as f32, SCALE as f32),
+-            &mut pixmap.as_mut(),
+-        );
++        for shape in &self.shapes {
++            // A shape too small or too far away to draw is left out.
++            let _ = paint(shape, &mut pixmap);
++        }
+         pixmap
+     }
+ }
+ 
++fn paint(shape: &Shape, pixmap: &mut Pixmap) -> Option<()> {
++    let scale = Transform::from_scale(SCALE as f32, SCALE as f32);
++    match shape {
++        Shape::Rect {
++            from,
++            to,
++            color,
++            opacity,
++        } => {
++            let rect = Rect::from_xywh(
++                px(from.0.min(to.0)),
++                px(from.1.min(to.1)),
++                px((to.0 - from.0).abs()),
++                px((to.1 - from.1).abs()),
++            )?;
++            let mut paint = solid(*color);
++            if *opacity < 1.0 {
++                paint.shader = tiny_skia::Shader::SolidColor(faded(*color, px(*opacity))?);
++                paint.force_hq_pipeline = true;
++            }
++            let path = PathBuilder::from_rect(rect);
++            pixmap.fill_path(&path, &paint, FillRule::Winding, scale, None);
++        }
++        Shape::Line {
++            from,
++            to,
++            color,
++            width,
++        } => {
++            stroke(&[*from, *to], *color, *width, pixmap)?;
++        }
++        Shape::Path {
++            points,
++            color,
++            width,
++        } => {
++            stroke(points, *color, *width, pixmap)?;
++        }
++        Shape::Dot { at, radius, color } => {
++            let path = circle((px(at.0), px(at.1)), px(*radius))?;
++            pixmap.fill_path(&path, &solid(*color), FillRule::Winding, scale, None);
++        }
++        Shape::Text {
++            text,
++            at,
++            anchor,
++            size,
++            color,
++        } => {
++            let size = px(*size);
++            let (align, below) = match anchor {
++                Anchor::Left => (0.0, 0.25 * size),
++                Anchor::Right => (1.0, 0.25 * size),
++                Anchor::Top => (0.5, 0.76 * size),
++            };
++            let path = font::outlines(text, size, (px(at.0), px(at.1) + below), align)?;
++            pixmap.fill_path(&path, &solid(*color), FillRule::Winding, scale, None);
++        }
++    }
++    Some(())
++}
++
++/// `v` as the SVG holds it, with two decimals.
++fn px(v: f64) -> f32 {
++    ((v * 100.0).round() / 100.0) as f32
++}
++
++fn solid([r, g, b]: Rgb) -> Paint<'static> {
++    let mut paint = Paint::default();
++    paint.set_color_rgba8(r, g, b, 255);
++    paint
++}
++
++fn faded([r, g, b]: Rgb, opacity: f32) -> Option<Color> {
++    let part = |c: u8| f32::from(c) / 255.0;
++    Color::from_rgba(part(r), part(g), part(b), opacity)
++}
++
++fn stroke(points: &[(f64, f64)], color: Rgb, width: f64, pixmap: &mut Pixmap) -> Option<()> {
++    let mut path = PathBuilder::new();
++    for (i, &(x, y)) in points.iter().enumerate() {
++        if i == 0 {
++            path.move_to(px(x), px(y));
++        } else {
++            path.line_to(px(x), px(y));
++        }
++    }
++    let stroke = Stroke {
++        width: px(width),
++        line_join: LineJoin::Round,
++        ..Stroke::default()
++    };
++    let scale = Transform::from_scale(SCALE as f32, SCALE as f32);
++    pixmap.stroke_path(&path.finish()?, &solid(color), &stroke, scale, None);
++    Some(())
++}
++
++/// A circle, as four curves.
++fn circle((x, y): (f32, f32), radius: f32) -> Option<tiny_skia::Path> {
++    // How far a curve's control points are from its ends, for a quarter turn.
++    let arm = radius * 4.0 / 3.0 * (std::f32::consts::PI / 8.0).tan();
++    let (left, right, top, bottom) = (x - radius, x + radius, y - radius, y + radius);
++    let mut path = PathBuilder::new();
++    path.move_to(right, y);
++    path.cubic_to(right, y + arm, x + arm, bottom, x, bottom);
++    path.cubic_to(x - arm, bottom, left, y + arm, left, y);
++    path.cubic_to(left, y - arm, x - arm, top, x, top);
++    path.cubic_to(x + arm, top, right, y - arm, right, y);
++    path.close();
++    path.finish()
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+@@ -73,4 +179,128 @@ mod tests {
+         let pixmap = scene.pixels();
+         assert_eq!((pixmap.width(), pixmap.height()), (21, 6));
+     }
++
++    /// The most any channel of any pixel differs between the scene as drawn
++    /// here and its SVG as resvg draws it, and how many pixels differ.
++    fn difference(shapes: Vec<Shape>) -> (u8, usize) {
++        let scene = Scene {
++            width: 300.0,
++            height: 60.0,
++            shapes,
++        };
++        let ours = scene.pixels();
++        let mut theirs = Pixmap::new(ours.width(), ours.height()).unwrap();
++        resvg::render(
++            &font::parsed(&scene.svg()),
++            Transform::from_scale(SCALE as f32, SCALE as f32),
++            &mut theirs.as_mut(),
++        );
++        assert!(theirs.data().iter().any(|&byte| byte != 0), "drew nothing");
++        let pairs = ours.data().chunks(4).zip(theirs.data().chunks(4));
++        pairs.fold((0, 0), |(most, count), (a, b)| {
++            let apart = a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
++            (most.max(apart), count + usize::from(apart > 0))
++        })
++    }
++
++    #[test]
++    fn draws_the_same_pixels_as_resvg_draws_the_svg() {
++        const INK: Rgb = [31, 119, 180];
++        let mut failed = Vec::new();
++        let mut check = |name: String, shapes: Vec<Shape>| {
++            // resvg rounds faded colors and the curves of a circle a little
++            // differently: 16 is one step of anti-aliasing.
++            let allowed = match shapes.last() {
++                Some(Shape::Dot { .. }) => 16,
++                Some(Shape::Rect { .. }) => 1,
++                _ => 0,
++            };
++            let (most, count) = difference(shapes);
++            if most > allowed {
++                failed.push(format!("{name}: {count} pixels, by up to {most}"));
++            }
++        };
++        for text in [
++            "AVATAR Ty To",
++            "left out 23 lines: build · feature/search",
++            "Привет, мир",
++            "abc שלום def",
++            "אב AVATAR!",
++            "l\u{308}ABC e\u{301}\u{323}x",
++            "  Build\n \tfailed ",
++            "Build\u{2029}stop",
++            "⚠ 日本 🎉",
++            "A\u{1e}WW\u{1}W",
++            "ﬁ -> <b>&amp;</b>",
++        ] {
++            for anchor in [Anchor::Left, Anchor::Right, Anchor::Top] {
++                for size in [9.0, 12.0, 13.337] {
++                    let text = Shape::Text {
++                        text: text.to_owned(),
++                        at: (150.123, 30.456),
++                        anchor,
++                        size,
++                        color: INK,
++                    };
++                    check(format!("{text:?}"), vec![text]);
++                }
++            }
++        }
++        for radius in [0.5, 2.0, 3.25, 7.777, 25.0] {
++            for at in [(20.0, 30.0), (33.333, 30.505)] {
++                let dot = Shape::Dot {
++                    at,
++                    radius,
++                    color: INK,
++                };
++                check(format!("{dot:?}"), vec![dot]);
++            }
++        }
++        for opacity in [0.0, 0.123, 0.25, 0.35, 0.5, 0.777, 1.0] {
++            for color in [INK, [255, 255, 255], [3, 200, 77]] {
++                let rect = |from, to, color, opacity| Shape::Rect {
++                    from,
++                    to,
++                    color,
++                    opacity,
++                };
++                let background = rect((0.0, 0.0), (300.0, 60.0), [41, 44, 52], 1.0);
++                let front = rect((10.25, 40.6), (200.013, 5.5), color, opacity);
++                check(
++                    format!("{front:?}"),
++                    vec![
++                        background,
++                        front,
++                        rect((50.0, 9.0), (90.5, 50.0), INK, opacity),
++                    ],
++                );
++            }
++        }
++        for width in [0.3, 1.0, 1.5, 6.0] {
++            let points = vec![
++                (5.0, 5.0),
++                (40.123, 50.0),
++                (41.0, 7.7),
++                (41.0, 7.7),
++                (250.0, 9.1),
++            ];
++            check(
++                format!("path {width}"),
++                vec![
++                    Shape::Path {
++                        points,
++                        color: INK,
++                        width,
++                    },
++                    Shape::Line {
++                        from: (3.0, 55.5),
++                        to: (280.0, 55.5),
++                        color: INK,
++                        width,
++                    },
++                ],
++            );
++        }
++        assert!(failed.is_empty(), "{}", failed.join("\n"));
++    }
+ }
