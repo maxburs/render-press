@@ -848,3 +848,7 @@ no more different values than the busiest category has rows. Without it, a
 table with one row per day and device failed as if it weren't summarized.
 The bar and line charts share this rule's code. Other columns left out for
 bad values stay out, and the error's `--by` suggestion still skips them.
+
+**Implementation:** In shared series-measure panels, bars avoid colors used
+by state-named series in standalone panels. Repeated unrecognized state
+values get distinct colors, up to the 10-bar category cap.
