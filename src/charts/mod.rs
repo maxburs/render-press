@@ -135,7 +135,6 @@ macro_rules! charts {
         /// A chart's plan: every choice that depends on the data.
         #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
         #[serde(tag = "chart")]
-        #[expect(clippy::large_enum_variant, reason = "render holds one chart plan, not a collection of plans")]
         pub enum Plan {
             $(
                 #[serde(rename = $name)]

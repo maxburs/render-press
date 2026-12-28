@@ -103,12 +103,18 @@ Every chart takes `--title`, `--x-title` to rename the x axis, and
 `--legend none` to leave the legend out. Line, bar and column charts take `--y-title`, and
 `--y-min` and `--y-max` for the y axis's range. These take one value each, not
 a list, and are repeated for each kind of measure, such as
-`--y-max 100 --y-max 2sec`; in Nushell, they take a list. `--y-log` and
-`--x-log` draw an axis on a log scale; only line charts take `--x-log`.
+`--y-max 100 --y-max 50% --y-max 2sec`; in Nushell, they take a list.
+`--y-log` and `--x-log` draw an axis on a log scale; only line charts take
+`--x-log`.
 In a bar or column chart, `--x` always names the categories, even when
 they run down the left. Summarize raw events first: use one row per category,
 or per category and series when you have series. If the table isn't
 summarized, the error shows how to fix it in Nushell or jq.
+If the chart doesn't select a binned date, text or bool category, a duration,
+size, percent or number with grouping commas (such as `1,234`) parsed from
+text can serve as the category. Category labels stay as written. Repeated
+durations, sizes and percents parsed from text can split rows that share a
+category when they distinguish those rows and another measure remains.
 
 Numbers in columns named like `took_ms` or `size_mb` are durations or file
 sizes, and those named like `ts_ms` are Unix times. `--type` says what a column

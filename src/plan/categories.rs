@@ -86,12 +86,28 @@ fn numeric(kind: Kind) -> bool {
     kind == Kind::Datetime || MEASURES.contains(&kind)
 }
 
-fn key(x: &TypedColumn, row: usize) -> Option<Key> {
-    if numeric(x.kind) && x.fits() {
+fn key(x: &TypedColumn, row: usize, as_written: bool) -> Option<Key> {
+    if !as_written && numeric(x.kind) && x.fits() {
         x.values[row].map(|v| Key::Number(if v == 0.0 { 0 } else { v.to_bits() }))
     } else {
         Some(Key::Text(written(&x.cells[row])))
     }
+}
+
+fn written_quantity(c: &TypedColumn) -> bool {
+    c.text_quantity()
+        || (c.kind == Kind::Number
+            && c.converted
+            && c.named.is_none()
+            && c.given.is_none()
+            && c.cells
+                .iter()
+                .filter(|cell| !is_empty(cell))
+                .all(Value::is_string)
+            && c.cells
+                .iter()
+                .filter_map(Value::as_str)
+                .any(|value| value.contains(',')))
 }
 
 fn binned(c: &TypedColumn, zone: &Zone) -> bool {
@@ -150,7 +166,7 @@ pub(crate) fn plan(
         Flag::new(Role::X, "x", x)
             .takes(LABELS, "a category")
             .as_written(),
-        Flag::new(Role::Y, "y", y).takes(MEASURES, "a number, duration or file size"),
+        Flag::new(Role::Y, "y", y).takes(MEASURES, "a number, percent, duration or file size"),
         Flag::new(Role::By, "by", by)
             .takes(LABELS, "a category")
             .as_written(),
@@ -160,27 +176,44 @@ pub(crate) fn plan(
     let bins = Rule::of(&[Kind::Datetime], "a binned datetime");
     let text = Rule::of(TEXT, "a category");
     let ids = Rule::of(TEXT, "an identifier used as a category");
+    let measure = Rule::of(MEASURES, "a measure")
+        .unless_named(names::is_id)
+        .unless_named(names::is_state);
     let is_binned: Vec<_> = cols.iter().map(|c| binned(c, &table.zone)).collect();
     let datetime = |i: usize| varied(&cols[i]) && is_binned[i];
     let category = |i: usize| varied(&cols[i]) && !is_row_id(&cols[i], rows);
     let identifier = |i: usize| varied(&cols[i]);
     let x_given = x.is_some();
-    let x = pick
-        .first_where(
-            Role::X,
-            [
-                (&bins, &datetime as &dyn Fn(usize) -> bool),
-                (&text, &category),
-                (&ids, &identifier),
-            ],
-        )
+    let x = pick.first_where(
+        Role::X,
+        [
+            (&bins, &datetime as &dyn Fn(usize) -> bool),
+            (&text, &category),
+            (&ids, &identifier),
+        ],
+    );
+    let x = x
+        .or_else(|| {
+            let quantity = Rule::of(MEASURES, "a quantity written as text")
+                .as_written()
+                .that(|c| c.caveats.misfits.is_none() && written_quantity(c) && different(c));
+            let measures = pick.matching(&measure);
+            let y_given = pick.given(Role::Y).to_vec();
+            let i = pick
+                .matching(&quantity)
+                .into_iter()
+                .find(|&i| y_given.iter().any(|&y| y != i) || measures.iter().any(|&y| y != i))?;
+            pick.take(Role::X, i, "quantity written as text".to_owned());
+            Some(i)
+        })
         .ok_or_else(|| pick.fail("nothing to draw: no category column; use --x".into()))?;
     let cat = &cols[x];
+    let category_as_written = cat.caveats.misfits.is_none() && written_quantity(cat);
     let mut lookup = HashMap::new();
     let mut first_rows = Vec::new();
     let cat_of: Vec<_> = (0..rows)
         .map(|r| {
-            let key = key(cat, r)?;
+            let key = key(cat, r, category_as_written)?;
             Some(*lookup.entry(key).or_insert_with(|| {
                 first_rows.push(r);
                 first_rows.len() - 1
@@ -254,14 +287,39 @@ pub(crate) fn plan(
             (row_groups, distinct) = split(&row_groups, &cols[i]);
             by.push(i);
         }
+        let quantities = Rule::of(
+            &[Kind::Duration, Kind::Filesize, Kind::Percent],
+            "a repeated quantity",
+        )
+        .that(TypedColumn::label_like);
+        let y_given = pick.given(Role::Y).to_vec();
+        let measures = pick.matching(&measure);
+        let candidates = pick
+            .matching(&quantities)
+            .into_iter()
+            .filter(|&i| y_given.iter().any(|&y| y != i) || measures.iter().any(|&y| y != i))
+            .collect();
+        let mut shared: HashMap<usize, Vec<usize>> = HashMap::new();
+        for (r, group) in row_groups.iter().enumerate() {
+            if let Some(g) = group {
+                shared.entry(*g).or_default().push(r);
+            }
+        }
+        let shared: Vec<_> = shared.into_values().filter(|rows| rows.len() > 1).collect();
+        if let Some(i) = telling_apart(cols, candidates, &shared) {
+            pick.take(
+                Role::By,
+                i,
+                "quantity that tells apart rows sharing a category".to_owned(),
+            );
+            (row_groups, distinct) = split(&row_groups, &cols[i]);
+            by.push(i);
+        }
     } else {
         for &i in &by {
             (row_groups, distinct) = split(&row_groups, &cols[i]);
         }
     }
-    let measure = Rule::of(MEASURES, "a measure")
-        .unless_named(names::is_id)
-        .unless_named(names::is_state);
     let y_given = pick.given(Role::Y).to_vec();
     let mut y = pick.all(Role::Y, &[measure]);
     y.sort_unstable();
@@ -287,7 +345,8 @@ pub(crate) fn plan(
     }
     if y.is_empty() {
         return Err(picked.fail(format!(
-            "nothing to plot: no number, duration or file-size measure. Count the rows first:\n{}",
+            "nothing to plot: no number, percent, duration or file-size measure. \
+             Count the rows first:\n{}",
             summarize(&[&cat.name], None)
         )));
     }
@@ -340,13 +399,16 @@ pub(crate) fn plan(
     if !cat.fits()
         && let Some(m) = &cat.caveats.misfits
     {
-        let (_, fix) = m.fix(&cat.name, cat.kind);
-        warnings.push(format!(
-            "{} is drawn as text, in the table's order: {}, {}. To draw the rest in order: {fix}",
+        let warning = format!(
+            "{} is drawn as text, in the table's order: {}, {}",
             cat.name,
             m.why(cat.kind),
             m.place()
-        ));
+        );
+        warnings.push(match m.fix(&cat.name, cat.kind) {
+            Some((_, fix)) => format!("{warning}. To draw the rest in order: {fix}"),
+            None => warning,
+        });
     }
     let missing = (0..rows)
         .filter(|&r| cat_of[r].is_none() && !cat.misfit(r))
@@ -421,7 +483,8 @@ pub(crate) fn plan(
         .take(cap)
         .enumerate()
         .map(|(first, r)| {
-            let position = (numeric(cat.kind) && cat.fits()).then(|| cat.values[r].unwrap());
+            let position = (!category_as_written && numeric(cat.kind) && cat.fits())
+                .then(|| cat.values[r].unwrap());
             let label = if dates {
                 time_text_microseconds(position.unwrap() as i64, calendar)
             } else {
@@ -444,11 +507,16 @@ pub(crate) fn plan(
             }
         }
     }
-    if numeric(cat.kind) && cat.fits() {
+    if !category_as_written && numeric(cat.kind) && cat.fits() {
         groups.sort_by(|a, b| a.position.unwrap().total_cmp(&b.position.unwrap()));
     }
     let mut columns = picked.report(cols);
-    if !cat.fits() {
+    if category_as_written {
+        columns[x].kind = Kind::String;
+        columns[x].caveats.doubt = None;
+        columns[x].caveats.time_of_day = None;
+        columns[x].converted = false;
+    } else if !cat.fits() {
         columns[x].kind = Kind::String;
         columns[x].caveats = Default::default();
         columns[x].converted = false;
@@ -496,6 +564,9 @@ pub(crate) fn cap_warning(count: usize, dates: bool) -> String {
 }
 
 fn adds_up(c: &TypedColumn) -> bool {
+    if c.kind == Kind::Percent {
+        return false;
+    }
     let name = c
         .named
         .as_ref()
@@ -782,6 +853,92 @@ mod tests {
         let err = bars(&blanks, None, &[], &[]).unwrap_err().to_string();
         assert!(err.contains("nothing tells them apart"), "{err}");
         assert!(err.contains("try --by device_id"), "{err}");
+    }
+
+    #[test]
+    fn written_quantities_can_be_categories_without_changing_their_labels() {
+        for (values, text) in [
+            (
+                ["6G", "4G", "4GB"],
+                "file sizes, including equivalent spellings",
+            ),
+            (["1m", "5m", "10m"], "durations"),
+            (["45%", "75%", "100%"], "percents"),
+            (["1,234", "2,345", "3,456"], "grouped numbers"),
+            (["10:30:00", "11:30:00", "12:30:00"], "clock-like durations"),
+        ] {
+            let data = format!(
+                "plan,users\n\"{}\",3\n\"{}\",4\n\"{}\",5",
+                values[0], values[1], values[2]
+            );
+            let p = bars(&data, None, &[], &[]).unwrap();
+            assert_eq!((p.x, p.y.as_slice()), (0, &[1][..]), "{text}");
+            assert_eq!(
+                p.groups
+                    .iter()
+                    .map(|group| group.label.as_str())
+                    .collect::<Vec<_>>(),
+                values,
+                "{text}"
+            );
+            assert_eq!(p.columns[p.x].kind, Kind::String, "{text}");
+            assert!(p.warnings.is_empty(), "{text}: {:?}", p.warnings);
+        }
+        let explicit = bars("plan,users\n4G,3\n5G,4\n6G,5", Some("plan"), &[], &[]).unwrap();
+        assert_eq!(explicit.groups[0].label, "4G");
+        assert!(explicit.warnings.is_empty(), "{:?}", explicit.warnings);
+        let error = bars("plan\n4G\n5G", None, &[], &[])
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("no category column; use --x"), "{error}");
+    }
+
+    #[test]
+    fn written_quantities_split_rows_that_share_a_category() {
+        for (values, text) in [
+            (["4G", "5G"], "file sizes"),
+            (["1m", "5m"], "durations"),
+            (["45%", "75%"], "percents"),
+        ] {
+            let data = format!(
+                "region,plan,users\neast,{},3\neast,{},4\nwest,{},5\nwest,{},6",
+                values[0], values[1], values[0], values[1]
+            );
+            let p = bars(&data, None, &[], &[]).unwrap();
+            assert_eq!(
+                (p.x, p.by.as_slice(), p.y.as_slice()),
+                (0, &[1][..], &[2][..]),
+                "{text}"
+            );
+            assert_eq!(
+                p.series
+                    .iter()
+                    .map(|series| series.label.as_str())
+                    .collect::<Vec<_>>(),
+                values,
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_quantity_that_does_not_tell_categories_apart_is_not_a_series() {
+        let data = "region,plan,users\neast,4G,3\neast,4G,4\nwest,5G,5\nwest,4G,6";
+        let error = bars(data, None, &[], &[]).unwrap_err().to_string();
+        assert!(error.contains("nothing tells them apart"), "{error}");
+        assert!(!error.contains("try --by plan"), "{error}");
+    }
+
+    #[test]
+    fn percents_are_not_suggested_for_aggregation() {
+        let data = "region,load,requests\neast,45%,3\neast,45%,3\nwest,75%,4\nwest,75%,4";
+        let error = bars(data, None, &[], &[]).unwrap_err().to_string();
+        assert!(error.contains("add up requests"), "{error}");
+        assert!(!error.contains("add up load"), "{error}");
+        let data = "region,load\neast,45%\neast,45%\nwest,75%\nwest,75%";
+        let error = bars(data, None, &[], &[]).unwrap_err().to_string();
+        assert!(error.contains("count the rows"), "{error}");
+        assert!(!error.contains("add up load"), "{error}");
     }
 
     #[test]

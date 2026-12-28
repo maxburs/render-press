@@ -1,0 +1,169 @@
+---
+source: tests/unchanged.rs
+expression: out
+---
+exit: 0
+--- stdout
+{
+  "summary": "x=time, y=requests,elapsed,output,cpu,items, 5 rows",
+  "warnings": [],
+  "info": [],
+  "plan": {
+    "chart": "barchart",
+    "direction": "horizontal",
+    "rows": 5,
+    "x": "time",
+    "x_kind": "datetime",
+    "x_state": false,
+    "y": [
+      {
+        "column": "requests",
+        "kind": "number",
+        "unit": null
+      },
+      {
+        "column": "elapsed",
+        "kind": "duration",
+        "unit": "s"
+      },
+      {
+        "column": "output",
+        "kind": "filesize",
+        "unit": "MB"
+      },
+      {
+        "column": "cpu",
+        "kind": "number",
+        "unit": "%"
+      },
+      {
+        "column": "items",
+        "kind": "number",
+        "unit": null
+      }
+    ],
+    "by": [],
+    "groups": [
+      {
+        "label": "2026-01-02 01:00",
+        "position": 1767344400000.0,
+        "first": 0,
+        "values": [40.0,0.95,0.85,24.0,1234.0]
+      },
+      {
+        "label": "2026-01-02 01:15",
+        "position": 1767345300000.0,
+        "first": 1,
+        "values": [48.0,1.5,1.2,45.0,1578.0]
+      },
+      {
+        "label": "2026-01-02 01:30",
+        "position": 1767346200000.0,
+        "first": 2,
+        "values": [59.0,1.75,1.572864,68.0,2041.0]
+      },
+      {
+        "label": "2026-01-02 01:45",
+        "position": 1767347100000.0,
+        "first": 3,
+        "values": [53.0,2.3,1.8,72.0,2680.0]
+      },
+      {
+        "label": "2026-01-02 02:00",
+        "position": 1767348000000.0,
+        "first": 4,
+        "values": [50.0,1.2,1.1,38.0,1803.0]
+      }
+    ],
+    "series": [
+      {
+        "label": "",
+        "state": null
+      }
+    ],
+    "zone": {
+      "name": "America/Los_Angeles"
+    },
+    "dates_only": false,
+    "panels": [
+      [1],
+      [2],
+      [4],
+      [3],
+      [0]
+    ],
+    "axes": {},
+    "options": {},
+    "columns": [
+      {
+        "column": "time",
+        "kind": "datetime",
+        "converted": true,
+        "use": "x",
+        "picked": "a binned datetime"
+      },
+      {
+        "column": "requests",
+        "kind": "number",
+        "converted": true,
+        "use": "y",
+        "picked": "a measure"
+      },
+      {
+        "column": "elapsed",
+        "kind": "duration",
+        "converted": true,
+        "use": "y",
+        "picked": "a measure"
+      },
+      {
+        "column": "output",
+        "kind": "filesize",
+        "converted": true,
+        "use": "y",
+        "picked": "a measure"
+      },
+      {
+        "column": "cpu",
+        "kind": "percent",
+        "converted": true,
+        "use": "y",
+        "picked": "a measure"
+      },
+      {
+        "column": "items",
+        "kind": "number",
+        "converted": true,
+        "use": "y",
+        "picked": "a measure"
+      }
+    ],
+    "warnings": [],
+    "summarized": "x tells every row apart"
+  }
+}
+--- stderr
+=== --explain
+exit: 0
+--- stdout
+{
+  "chart": "barchart",
+  "x": "time",
+  "x_kind": "datetime",
+  "y": "requests, elapsed, output, cpu, items",
+  "by": "",
+  "rows": 5,
+  "summarized": "x tells every row apart",
+  "categories": ["2026-01-02 01:00","2026-01-02 01:15","2026-01-02 01:30","2026-01-02 01:45","2026-01-02 02:00"],
+  "series": [],
+  "panels": "elapsed | output | items | cpu | requests",
+  "units": "elapsed: s, output: MB, cpu: %",
+  "time_zone": "America/Los_Angeles",
+  "types": "time: datetime, requests: number, elapsed: duration, output: filesize, cpu: number (%), items: number",
+  "converted": "time, requests, elapsed, output, cpu, items",
+  "picked": "time (a binned datetime), requests (a measure), elapsed (a measure), output (a measure), cpu (a measure), items (a measure)",
+  "ignored": "",
+  "warnings": [],
+  "info": []
+}
+--- stderr

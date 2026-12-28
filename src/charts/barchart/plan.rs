@@ -60,7 +60,7 @@ pub(super) fn plan(
         p.y.iter()
             .map(|&i| Measure::new(i, Some(p.x), &p.y, cols))
             .collect();
-    axes.check(chart, |kind| y.iter().any(|m| m.kind == kind))?;
+    axes.check(chart, |kind| y.iter().any(|m| m.kind() == kind))?;
     if axes.y_log {
         let mut removed = vec![0; y_count];
         for g in &mut groups {
@@ -180,7 +180,7 @@ impl BarPlan {
         let mut notes = Vec::new();
         for panel in &self.panels {
             let first = &self.y[panel[0]];
-            let (min, max) = self.axes.y_range(first.kind, first.unit);
+            let (min, max) = self.axes.y_range(first.kind(), first.unit);
             let vs: Vec<_> = panel.iter().flat_map(|&m| values(m)).collect();
             let ends = if self.axes.y_log {
                 ends_in_own_units([min, max], &vs, first.unit)
