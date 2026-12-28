@@ -47,3 +47,9 @@ rustix = { version = "1.1.6", features = ["termios", "process"] }
 
 [target."cfg(unix)".dev-dependencies]
 rustix = { version = "1.1.6", features = ["pty", "termios"] }
+
+# Optimizing the program as one piece makes it about a quarter smaller, for
+# release builds that take about twice as long.
+[profile.release]
+lto = "fat"
+codegen-units = 1
