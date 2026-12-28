@@ -66,6 +66,15 @@ pub(super) fn draw(plan: &BarPlan, warnings: &[String], style: &Style) -> (Scene
     (result, notes)
 }
 
+fn next_unused_color(used: &mut Vec<Rgb>, colors: impl IntoIterator<Item = Rgb>) -> Rgb {
+    let color = colors
+        .into_iter()
+        .find(|color| !used.contains(color))
+        .expect("the bar cap leaves a distinct color for each series");
+    used.push(color);
+    color
+}
+
 struct Key {
     title: Option<String>,
     entries: Vec<(String, Rgb)>,
@@ -95,6 +104,29 @@ impl Key {
             .map(|s| s.state.as_deref().map(&mut meaning))
             .collect();
         let state_colors = theme::states(style.theme, meanings.iter().copied().flatten());
+        let state_palette = theme::lines(style.theme, count);
+        let mut state_series_colors: Vec<_> = meanings
+            .iter()
+            .map(|meaning| meaning.map(|meaning| state_colors.color(meaning)))
+            .collect();
+        let mut used_state_colors: Vec<_> = meanings
+            .iter()
+            .filter_map(|meaning| match meaning {
+                Some(Meaning::Palette(_)) | None => None,
+                Some(meaning) => Some(state_colors.color(*meaning)),
+            })
+            .collect();
+        for (s, meaning) in meanings.iter().enumerate() {
+            if matches!(meaning, Some(Meaning::Palette(_))) {
+                let meaning = (*meaning).expect("palette series has a state meaning");
+                state_series_colors[s] = Some(next_unused_color(
+                    &mut used_state_colors,
+                    std::iter::once(state_colors.color(meaning))
+                        .chain((0..count).map(|i| state_palette.color(i)))
+                        .chain((0..count).map(|i| theme::neutral_series(style.theme, i))),
+                ));
+            }
+        }
         let shared_measures: Vec<_> = (0..plan.y.len())
             .filter(|&m| {
                 plan.panels
@@ -107,33 +139,55 @@ impl Key {
             shared_slot[measure] = Some(slot);
         }
         let shared_color_count = shared_measures.len() * plan.series.len();
-        let standalone_count = if shared_measures.len() < plan.y.len() {
-            plan.series.len()
+        let has_standalone = !plan.by.is_empty() && shared_measures.len() < plan.y.len();
+        let state_colors_used: Vec<_> = if has_standalone {
+            state_series_colors.iter().flatten().copied().collect()
         } else {
-            0
+            Vec::new()
         };
-        let palette_count = if plan.by.is_empty() {
+        let standalone_palette_series: Vec<_> = if has_standalone {
+            meanings
+                .iter()
+                .enumerate()
+                .filter_map(|(s, meaning)| meaning.is_none().then_some(s))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let palette_slots = if plan.by.is_empty() {
             count
         } else {
-            shared_color_count + standalone_count
+            shared_color_count + standalone_palette_series.len()
         };
+        let palette_count = palette_slots + state_colors_used.len();
         let palette = theme::lines(style.theme, palette_count);
+        let mut palette_colors = Vec::with_capacity(palette_slots);
+        let mut used_palette_colors = state_colors_used;
+        for _ in 0..palette_slots {
+            palette_colors.push(next_unused_color(
+                &mut used_palette_colors,
+                (0..palette_count)
+                    .map(|i| palette.color(i))
+                    .chain((0..palette_count).map(|i| theme::neutral_series(style.theme, i))),
+            ));
+        }
+        let mut standalone_palette_slots = vec![None; plan.series.len()];
+        for (slot, &series) in standalone_palette_series.iter().enumerate() {
+            standalone_palette_slots[series] = Some(shared_color_count + slot);
+        }
         let mut bars = Vec::new();
         let mut entries = Vec::new();
         let visible = plan.options.legend() && (plan.series.len() > 1 || plan.y.len() > 1);
         for (s, series) in plan.series.iter().enumerate() {
             for (m, measure) in plan.y.iter().enumerate() {
                 let color = match (shared_slot[m], meanings[s]) {
-                    (Some(slot), _) => palette.color(s * shared_measures.len() + slot),
-                    (None, Some(meaning)) => {
-                        let color = state_colors.color(meaning);
-                        if (0..shared_color_count).any(|i| palette.color(i) == color) {
-                            palette.color(shared_color_count + s)
-                        } else {
-                            color
-                        }
+                    (Some(slot), _) => palette_colors[s * shared_measures.len() + slot],
+                    (None, Some(_)) => state_series_colors[s]
+                        .expect("series with a state meaning has a state color"),
+                    (None, None) if !plan.by.is_empty() => {
+                        palette_colors[standalone_palette_slots[s]
+                            .expect("standalone series has a palette color")]
                     }
-                    (None, None) if !plan.by.is_empty() => palette.color(shared_color_count + s),
                     _ => palette.color(m),
                 };
                 bars.push(color);

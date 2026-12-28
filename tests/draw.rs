@@ -118,6 +118,55 @@ fn svg_height(svg: &str) -> u32 {
     rest.split_once('"').unwrap().0.parse().unwrap()
 }
 
+fn legend_color(plan: &Plan, style: &Style, name: &str) -> [u8; 3] {
+    let scene = plan.scene(style);
+    let at = scene
+        .shapes
+        .iter()
+        .find_map(|shape| match shape {
+            Shape::Text { text, at, .. } if text == name => Some(*at),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("no legend entry for {name}"));
+    scene
+        .shapes
+        .iter()
+        .filter_map(|shape| match shape {
+            Shape::Rect {
+                from, to, color, ..
+            } if (to.1 - from.1 - 8.0).abs() < 0.01
+                && ((from.1 + to.1) / 2.0 - at.1).abs() < 0.01
+                && to.0 <= at.0 =>
+            {
+                Some((from.0, *color))
+            }
+            _ => None,
+        })
+        .max_by(|(x, _), (other_x, _)| x.total_cmp(other_x))
+        .map(|(_, color)| color)
+        .unwrap_or_else(|| panic!("no swatch for {name}"))
+}
+
+fn assert_unique_legend_colors(plan: &Plan, style: &Style, names: &[&str]) {
+    let colors: Vec<_> = names
+        .iter()
+        .map(|name| legend_color(plan, style, name))
+        .collect();
+    for (i, color) in colors.iter().enumerate() {
+        assert!(
+            !colors[..i].contains(color),
+            "duplicate color for legend entry {}: {color:?}",
+            names[i]
+        );
+    }
+}
+
+fn assert_color_drawn_in_bars(plan: &Plan, style: &Style, color: [u8; 3]) {
+    let fill = format!("fill=\"#{:02X}{:02X}{:02X}\"", color[0], color[1], color[2]);
+    let count = plan.svg(style).matches(&fill).count();
+    assert!(count > 1, "color {color:?} appears only in the legend");
+}
+
 #[test]
 fn side_by_side_bars_with_a_negative_value_and_a_gap() {
     let plan = plan_request(
@@ -155,7 +204,7 @@ fn log_duration_bar_values_use_the_axis_unit() {
 #[test]
 fn colors_stay_distinct_across_measure_panels() {
     let plan = plan_request(
-        b"service,state,users,sessions,took_ms\n\
+        b"service,platform,users,sessions,took_ms\n\
           edge,ios,100,80,2\n\
           edge,android,90,70,4\n\
           cloud,ios,120,85,3\n\
@@ -201,6 +250,129 @@ fn colors_stay_distinct_across_measure_panels() {
         "the users and duration panels reuse a color"
     );
     assert_picture("colors_across_measure_panels", &plan, &Style::saved());
+}
+
+#[test]
+fn state_series_keep_their_colors_and_have_unique_legends() {
+    let failed_first = b"service,status,users,sessions,took_ms\n\
+edge,failed,12,9,40\n\
+edge,passed,95,72,31\n\
+cloud,failed,9,8,44\n\
+cloud,passed,97,60,30";
+    let passed_first = b"service,status,users,sessions,took_ms\n\
+edge,passed,95,72,31\n\
+edge,failed,12,9,40\n\
+cloud,passed,97,60,30\n\
+cloud,failed,9,8,44";
+    let names = [
+        "failed · users",
+        "failed · sessions",
+        "failed",
+        "passed · users",
+        "passed · sessions",
+        "passed",
+    ];
+    let styles = [
+        (Style::saved(), Some((rgb("E15759"), rgb("59A14F")))),
+        (
+            terminal("181818", "cccccc", DARK_MODERN),
+            Some((rgb("CD3131"), rgb("0DBC79"))),
+        ),
+        (terminal("767676", "cccccc", DARK_MODERN), None),
+    ];
+    let mut pictured = None;
+    for csv in [failed_first, passed_first] {
+        let plan = plan_request(csv, &Request::Barchart(barchart::BarFlags::default()));
+        for (style, expected) in &styles {
+            assert_unique_legend_colors(&plan, style, &names);
+            let red = legend_color(&plan, style, "failed");
+            let green = legend_color(&plan, style, "passed");
+            if let Some((expected_red, expected_green)) = expected {
+                assert_eq!(red, *expected_red);
+                assert_eq!(green, *expected_green);
+            }
+            assert!(red[0] > red[1] && red[0] > red[2], "failed isn't red");
+            assert!(
+                green[1] > green[0] && green[1] > green[2],
+                "passed isn't green"
+            );
+            assert_color_drawn_in_bars(&plan, style, red);
+            assert_color_drawn_in_bars(&plan, style, green);
+        }
+        if pictured.is_none() {
+            pictured = Some(plan);
+        }
+    }
+    assert_picture(
+        "state_series_colors_across_measure_panels",
+        pictured.as_ref().unwrap(),
+        &Style::saved(),
+    );
+}
+
+#[test]
+fn shared_status_measure_colors_stay_distinct_on_gray_terminals() {
+    let plan = plan_request(
+        b"service,status,users,sessions\n\
+edge,failed,12,9\n\
+edge,passed,95,72\n\
+edge,skipped,2,3\n\
+edge,cancelled,3,2\n\
+cloud,failed,9,8\n\
+cloud,passed,97,60\n\
+cloud,skipped,1,2\n\
+cloud,cancelled,2,1",
+        &Request::Barchart(barchart::BarFlags::default()),
+    );
+    let names = [
+        "failed · users",
+        "failed · sessions",
+        "passed · users",
+        "passed · sessions",
+        "skipped · users",
+        "skipped · sessions",
+        "cancelled · users",
+        "cancelled · sessions",
+    ];
+    for style in [Style::saved(), terminal("767676", "cccccc", DARK_MODERN)] {
+        assert_unique_legend_colors(&plan, &style, &names);
+        for name in names {
+            assert_color_drawn_in_bars(&plan, &style, legend_color(&plan, &style, name));
+        }
+    }
+}
+
+#[test]
+fn unrecognized_status_series_get_distinct_colors() {
+    let plan = plan_request(
+        b"service,status,runs\n\
+edge,alpha,1\n\
+edge,bravo,2\n\
+edge,charlie,3\n\
+edge,delta,4\n\
+edge,echo,5\n\
+edge,foxtrot,6\n\
+edge,golf,7\n\
+edge,hotel,8\n\
+cloud,alpha,2\n\
+cloud,bravo,3\n\
+cloud,charlie,4\n\
+cloud,delta,5\n\
+cloud,echo,6\n\
+cloud,foxtrot,7\n\
+cloud,golf,8\n\
+cloud,hotel,9",
+        &Request::Barchart(barchart::BarFlags::default()),
+    );
+    let names = [
+        "alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel",
+    ];
+    for style in [Style::saved(), terminal("767676", "cccccc", DARK_MODERN)] {
+        assert_unique_legend_colors(&plan, &style, &names);
+        for name in names {
+            assert_color_drawn_in_bars(&plan, &style, legend_color(&plan, &style, name));
+        }
+    }
 }
 
 #[test]
