@@ -50,8 +50,6 @@ them once they move to the backlog, are built or are no longer wanted.
 ## Outputs
 
 - Sixel, for Windows Terminal and other terminals without kitty's protocol.
-- More line colors derived from the terminal's palette, instead of falling
-  back to Tableau 10 when a chart needs more than six.
 - VS Code only: open the chart in an editor tab, where it's sharp, until
   xterm.js draws inline images at the screen's resolution instead of scaling
   them up on Retina screens.
