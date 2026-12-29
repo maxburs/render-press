@@ -463,14 +463,44 @@ cloud,2,3,4,5,6,7,8,9,10,11",
         &Request::Barchart(barchart::BarFlags::default()),
     );
     let style = terminal("7370a4", "ffffff", DARK_MODERN);
-    let mut counts = std::collections::HashMap::new();
-    for name in ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"] {
-        *counts.entry(legend_color(&plan, &style, name)).or_insert(0) += 1;
-    }
-    assert!(
-        counts.len() > 5 && counts.values().all(|&n| n <= 2),
-        "{counts:?}"
+    let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
+    let colors = names.map(|name| legend_color(&plan, &style, name));
+    // The background leaves nine of the ten colors apart, so only one repeats.
+    let distinct = std::collections::HashSet::from(colors);
+    assert_eq!(distinct.len(), 9, "{colors:?}");
+    assert_eq!(colors[9], colors[0], "{colors:?}");
+}
+
+#[test]
+fn bars_use_the_whole_palette_before_a_color_repeats() {
+    let plan = plan_request(
+        b"service,status,users,sessions,took_ms\n\
+edge,alpha,12,9,40\nedge,failed,95,72,31\nedge,passed,9,8,44\n\
+cloud,alpha,97,60,30\ncloud,failed,12,9,40\ncloud,passed,95,72,31",
+        &Request::Barchart(barchart::BarFlags::default()),
     );
+    let style = Style {
+        theme: Theme::Terminal(TerminalColors {
+            foreground: rgb("ffffff"),
+            background: rgb("7370a4"),
+            ansi: [None; 16],
+        }),
+        ..Style::saved()
+    };
+    let names = [
+        "alpha",
+        "failed",
+        "passed",
+        "alpha · users",
+        "alpha · sessions",
+        "failed · users",
+        "failed · sessions",
+        "passed · users",
+        "passed · sessions",
+    ];
+    let colors = names.map(|name| legend_color(&plan, &style, name));
+    let distinct = std::collections::HashSet::from(colors);
+    assert_eq!(distinct.len(), names.len(), "{colors:?}");
 }
 
 #[test]

@@ -86,6 +86,10 @@ impl Lines {
     pub(crate) fn color(&self, index: usize) -> Rgb {
         self.0[index % self.0.len()]
     }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = Rgb> {
+        self.0.iter().copied()
+    }
 }
 
 /// Colors for `count` lines: one for each series, or each measure if there
