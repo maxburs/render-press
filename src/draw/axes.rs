@@ -254,7 +254,7 @@ pub(crate) fn fit_times(x: &Scale, format: &str, zone: &Zone) -> Vec<(f64, Strin
 
 /// Whether labels `a` and `b` pixels wide, centered `room` apart, leave
 /// space between them.
-fn apart(room: f64, a: f64, b: f64) -> bool {
+pub(crate) fn apart(room: f64, a: f64, b: f64) -> bool {
     room >= (a + b) / 2.0 + 12.0
 }
 

@@ -651,46 +651,42 @@ fn column_time_labels_name_the_columns_times_in_the_charts_zone() {
 }
 
 #[test]
-fn column_text_labels_fit_one_per_slot_or_are_all_left_out() {
-    use render_press::kit::scene::Shape;
-
-    let mut csv = "name,runs\n".to_owned();
-    for i in 0..30 {
-        csv.push_str(&format!("integration-tests-shard-{i},{i}\n"));
+fn column_names_slant_to_fit_and_a_sequence_leaves_some_out() {
+    let services = [
+        "alpha-service",
+        "billing-api",
+        "checkout-web",
+        "device-registry",
+        "email-sender",
+        "feature-flags",
+        "gateway",
+        "history-store",
+        "identity-provider",
+        "job-scheduler",
+        "kafka-bridge",
+        "ledger-writer",
+        "metrics-collector",
+        "notification-hub",
+    ];
+    let shards: Vec<_> = (0..30)
+        .map(|i| format!("integration-tests-shard-{i}"))
+        .collect();
+    for (picture, names) in [
+        ("names_slanted_to_fit", services.map(str::to_owned).to_vec()),
+        ("sequence_names_left_out", shards),
+    ] {
+        let rows = names.iter().enumerate();
+        let rows: String = rows
+            .map(|(i, name)| format!("{name},{}\n", 40 + i * 37 % 60))
+            .collect();
+        let plan = plan_request(
+            format!("name,runs\n{rows}").as_bytes(),
+            &Request::Columnchart(barchart::ColumnFlags::default()),
+        );
+        let (_, warnings) = plan.scene_with_warnings(&Style::saved());
+        assert!(warnings.is_empty(), "{warnings:?}");
+        assert_picture(picture, &plan, &Style::saved());
     }
-    let plan = plan_request(
-        csv.as_bytes(),
-        &Request::Columnchart(barchart::ColumnFlags::default()),
-    );
-    assert_picture("text_labels_shortened_to_fit", &plan, &Style::saved());
-    let shortened_labels = |width| {
-        let (scene, warnings) = plan.scene_with_warnings(&Style {
-            width,
-            ..Style::saved()
-        });
-        let count = scene
-            .shapes
-            .iter()
-            .filter(|s| matches!(s, Shape::Text { text, .. } if text.contains('…')))
-            .count();
-        (count, warnings)
-    };
-    let (count, warnings) = shortened_labels(Style::saved().width);
-    assert_eq!(count, 30);
-    assert!(
-        warnings
-            .iter()
-            .any(|w| w.contains("repeat after shortening") && w.contains("render barchart")),
-        "{warnings:?}"
-    );
-    let (count, warnings) = shortened_labels(240);
-    assert_eq!(count, 0);
-    assert!(
-        warnings
-            .iter()
-            .any(|w| w.contains("category labels do not fit")),
-        "{warnings:?}"
-    );
 }
 
 #[test]
@@ -794,7 +790,6 @@ fn narrow_columns_keep_first_categories_and_are_at_least_two_pixels_wide() {
     };
     let (scene, warnings) = plan.scene_with_warnings(&style);
     assert!(warnings[0].contains("left out"), "{warnings:?}");
-    assert!(warnings[1].contains("use render barchart"), "{warnings:?}");
     assert!(
         plan.warnings()
             .iter()

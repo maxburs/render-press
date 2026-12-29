@@ -98,7 +98,7 @@ fn write_shape(shape: &Shape, out: &mut String) {
             // centered on it, and most of the font size for text hung from it.
             let (align, dy) = match anchor {
                 Anchor::Left => ("start", "0.5ex"),
-                Anchor::Right => ("end", "0.5ex"),
+                Anchor::Right | Anchor::Slanted => ("end", "0.5ex"),
                 Anchor::Top => ("middle", "0.76em"),
             };
             out.push_str("<text");
@@ -111,6 +111,13 @@ fn write_shape(shape: &Shape, out: &mut String) {
             out.push('"');
             attr(out, "font-size", *size);
             color_attr(out, "fill", *color);
+            if *anchor == Anchor::Slanted {
+                out.push_str(r#" transform="rotate(-45 "#);
+                num(out, at.0);
+                out.push(' ');
+                num(out, at.1);
+                out.push_str(")\"");
+            }
             out.push_str(">\n");
             escape(text, out);
             out.push_str("\n</text>\n");
