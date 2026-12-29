@@ -16,14 +16,16 @@ row, and its name from the other rows' "Waits for".
 |---|---|---|---|
 | **Timelines that hide data:** when rows would share a lane and a time, use a number column for the lanes if it separates those rows. If any are still dropped, warn with a count and suggest `--by`. Also keep a state shorter than a pixel from being painted over | Charts | | None: see the two [bugs](./bugs.md#can-mislead) |
 | **Words from the glossary:** make `kind`, `series` and `bar` mean one thing each in the help, errors, docs and code, and rename the types `Table` and `TypedTable` to `DataFrame` and `TypedDataFrame` | Both | | None: see the [glossary](./glossary.md) |
-| **Times with no date:** draw `10:30` on an axis with no date, with `--type at=datetime` or in a column named like a time, and handle columns where only some values have a date | Types | | [Data types](./rfc/2026-12-21-data-types/README.md#outcome), as changed on 2026-12-27. Fixes a [bug](./bugs.md#can-mislead) |
+| **Times with no date:** draw `10:30` on an axis with no date, with `--type at=datetime` or in a column named like a time, and handle columns where only some values have a date ([#15](https://github.com/maxburs/render-press/pull/15)) | Types | | [Data types](./rfc/2026-12-21-data-types/README.md#outcome), as changed on 2026-12-27. Fixes a [bug](./bugs.md#can-mislead) |
 | **More colors from the terminal's palette:** a chart that needs more than six keeps the theme's own colors and adds new ones that suit them, instead of switching entirely to Tableau 10. If two of the theme's are too alike, a new color replaces the second. A color with too little contrast keeps its hue, so green no longer turns gray on some themes. The few themes that can't supply enough colors still use Tableau | Charts | | None: decided in the [research](./research/2026-12-27-more-colors-from-the-palette/README.md#summary). Fixes a [bug](./bugs.md#rare-or-minor) |
 | **Shades for states that mean the same:** in bar and column charts, give states such as `skipped` and `cancelled`, or `failed` and `timeout`, different shades of their color, so their bars can be told apart | Charts | | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#outcome), as changed on 2026-12-28, and the [research on shades](./research/2026-12-27-more-colors-from-the-palette/README.md#shades-of-one-states-color) |
 | **Stacked bars,** with `--kind` | Charts | Words from the glossary, shades for states | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 2 of 3 |
-| **Offsets and ticks:** starts and ends given as time since the run began, such as `start_ms`, in timelines and flame charts, and ticks below a second | Types | Starts and ends in traces, under [research to run](#research-to-run) | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 4 of 5 |
+| **Offsets and ticks:** starts and ends given as time since the run began, such as `start_ms`, in timelines and flame charts, and ticks below a second | Types | | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 4 of 5 |
 | **Quantities and units:** describe each quantity, such as durations or file sizes, and its units in one place, so that adding one, such as temperature, doesn't mean editing 13 files. Changes nothing users see | Both | Times with no date, words from the glossary, offsets and ticks | [Quantities and units](./rfc/2026-12-28-quantities/README.md#pull-request-1-the-refactor), 1 of 3 |
 | **Temperatures,** from names such as `temp_c` and `tempF`, or with `--type`, with °C and °F on one axis. Also read a `(%)` at the end of a name as a percent | Types | Quantities and units | [Quantities and units](./rfc/2026-12-28-quantities/README.md#pull-request-2-temperatures), 2 of 3 |
 | **Units from a unit column,** such as Home Assistant's `unit_of_measurement`, so that a humidity in % and a power in W get separate panels. Also read units `render` can't convert, such as `hPa`, in brackets at the end of a name | Types | Temperatures | [Quantities and units](./rfc/2026-12-28-quantities/README.md#pull-request-3-units-from-a-unit-column), 3 of 3 |
+| **Charts as web pages:** `--out chart.html` writes a page where pointing at a point or bar shows its row of the table, and `--tooltip` picks the columns. `| save chart.html` does the same in Nushell. Adds esbuild to the build | Charts | | [Charts as web pages](./rfc/2026-12-28-html-charts/README.md#delivery), 1 of 2 |
+| **`--open`:** open a chart's page in the browser | Charts | Charts as web pages | [Charts as web pages](./rfc/2026-12-28-html-charts/README.md#delivery), 2 of 2 |
 | **Area charts,** unstacked | Charts | | [Areas and scatters](./rfc/2026-12-22-area-and-scatter-charts/README.md#delivery), 2 of 4 |
 | **Stacked areas** | Charts | Stacked bars, area charts | [Areas and scatters](./rfc/2026-12-22-area-and-scatter-charts/README.md#delivery), 3 of 4 |
 | **Scatter charts** | Charts | | [Areas and scatters](./rfc/2026-12-22-area-and-scatter-charts/README.md#delivery), 4 of 4 |
@@ -41,6 +43,8 @@ row, and its name from the other rows' "Waits for".
 - **Shades for states come before stacked bars,** where two bars of the same
   color would touch and look like one.
 - **Stacked bars come before stacked areas,** so `--kind` is added once.
+- **Web pages come before area, scatter and pie charts,** so that each new chart
+  records what its page needs from the start.
 - **Offsets, quantities and less common formats come late,** because no new
   chart needs them.
 - **Quantities and units come after the rows that change the same code,** such
@@ -58,7 +62,6 @@ requests' "Waits for".
 
 | Research | Informs |
 |---|---|
-| **Starts and ends in traces:** how traces, CI logs and profilers say when a step started and ended, such as an offset like `start_ms`, Chrome's `ts` in microseconds, a Unix epoch, or a start with a duration or with an end, and what those columns are called | Offsets and ticks, which waits for it |
 | **Numbers that mean missing:** which numbers stand for a missing value, such as `-999`, `9999` and `1e30`, and in which fields, as well as the words the [data types RFC](./rfc/2026-12-21-data-types/README.md) already reads as missing values | A new RFC, if several areas use them |
 | **How picking holds up:** run `render` on real tables from many areas, and note where it picks a different x, measure, lines or categories than a person would | The [picking columns RFC](./rfc/2026-12-22-picking-columns/README.md) and the charts' rules, through [bugs](./bugs.md) and [ideas](./ideas.md) |
 | **How reading types holds up:** run `render` on real tables from many areas, and note which columns it reads as the wrong type, or leaves as text when they're durations, sizes, percents or times | The [data types RFC](./rfc/2026-12-21-data-types/README.md), through [bugs](./bugs.md) and [ideas](./ideas.md) |
