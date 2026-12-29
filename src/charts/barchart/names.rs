@@ -110,20 +110,21 @@ pub(super) fn place(
             long * cos + sin * FONT / 2.0
         };
         let reach: Vec<_> = (0..count).map(reach).collect();
-        // Where the plots start, to make room on their left for these names.
+        // Where the plots start, to make room on their left for these names. If
+        // that's too far in, a steeper angle may fit them, and at the steepest
+        // the ones on the left are shortened.
         let start = |shown: &[usize]| {
             let needed = shown.iter().map(|&i| {
                 let along = (i as f64 + 0.5) / count as f64;
                 (EDGE + reach[i] - along * right) / (1.0 - along)
             });
             let needed = needed.fold(left, f64::max).ceil();
-            needed.min(furthest).max(left)
+            (needed <= furthest || degrees == STEEPEST).then(|| needed.min(furthest).max(left))
         };
         let shown = choose(count, thinned, |shown| {
-            let left = start(shown);
-            shown.is_sorted_by(|a, b| clear(b - a, left))
+            start(shown).is_some_and(|left| shown.is_sorted_by(|a, b| clear(b - a, left)))
         })?;
-        let left = start(&shown);
+        let left = start(&shown)?;
         let labels = shown.into_iter().map(|i| {
             let x = center(i, left);
             let at = (x, bottom + TICK + cos * FONT / 2.0);
@@ -167,8 +168,8 @@ fn repeats(labels: &[(usize, Label)]) -> Option<&'static str> {
 }
 
 /// Which of `count` columns to name: all of them if their names are `clear`
-/// of each other, or else, as the rest can be worked out, every nth of a
-/// `sequence`, and its first and last where they're clear of those.
+/// of each other, or else, as the rest can be worked out, the first and last
+/// of a `sequence`, and every nth between them that's clear of those.
 fn choose(
     count: usize,
     sequence: Option<(i128, i128)>,
@@ -183,20 +184,16 @@ fn choose(
         let is_round = |i: &usize| (number + *i as i128 * step) % (n as i128 * step) == 0;
         Some(((0..n).find(is_round)?, n))
     });
-    let with_ends = |(first, n): (usize, usize)| {
-        let shown: Vec<_> = (first..count).step_by(n).collect();
-        [0, count - 1].into_iter().fold(shown, |shown, end| {
-            let mut more = shown.clone();
-            more.push(end);
-            more.sort_unstable();
-            more.dedup();
-            if clear(&more) { more } else { shown }
-        })
+    let last = count - 1;
+    let every = |(first, n): (usize, usize)| -> Vec<usize> {
+        let between = (first..last).step_by(n);
+        let between = between.filter(|&i| i > 0 && clear(&[0, i, last]));
+        [0].into_iter().chain(between).chain([last]).collect()
     };
     round
         .chain((1..count).map(|n| (0, n)))
-        .map(with_ends)
-        .find(|shown| shown.len() >= 2 && clear(shown))
+        .map(every)
+        .find(|shown| clear(shown))
 }
 
 /// The first number, and the step to the next, of names that differ only by
@@ -262,19 +259,20 @@ mod tests {
             assert_eq!(labels.is_empty(), left_out, "{warnings:?}");
             labels.into_iter().map(|l| l.text).collect::<Vec<_>>()
         };
-        for (name, first) in [
+        for (name, round) in [
             (
                 &(|i| format!("shard-{i}")) as &dyn Fn(usize) -> String,
-                "shard-0",
+                "shard-10",
             ),
-            (&|i| format!("shard-{:03}", i + 95), "shard-100"),
-            (&|i| format!("1.{}.0", i + 7), "1.10.0"),
-            (&|i| format!("part {} of 60", i + 1), "part 1 of 60"),
-            (&|i| format!("v{}", 90 - i), "v90"),
-            (&|i| format!("bucket {}", i * 25), "bucket 0"),
+            (&|i| format!("shard-{:03}", i + 95), "shard-110"),
+            (&|i| format!("1.{}.0", i + 7), "1.20.0"),
+            (&|i| format!("part {} of 60", i + 1), "part 10 of 60"),
+            (&|i| format!("v{}", 90 - i), "v80"),
+            (&|i| format!("bucket {}", i * 25), "bucket 250"),
         ] {
             let shown = shown(name);
-            assert_eq!(shown[0], first, "{shown:?}");
+            assert!(shown.contains(&round.to_string()), "{shown:?}");
+            assert_eq!([&shown[0], &shown[shown.len() - 1]], [&name(0), &name(59)]);
             assert!(shown.len() >= 5 && shown.len() < 60, "{shown:?}");
         }
         for name in [
@@ -289,17 +287,18 @@ mod tests {
         }
     }
 
-    /// The first and last names show too, moved in from the image's sides if
-    /// need be, unless they'd touch a round one.
+    /// Its first and last names are moved in from the image's sides if need
+    /// be, and a round one that would touch them is left out.
     #[test]
-    fn a_sequence_names_its_ends_where_they_are_clear() {
-        for (numbers, shown) in [
-            (0..30, vec![0, 10, 20, 29]),
-            (1..31, vec![1, 10, 20, 30]),
-            (1..17, vec![1, 5, 10, 15]),
-            (7..25, vec![10, 15, 20]),
+    fn a_sequence_always_names_its_first_and_last() {
+        let long = "integration-tests-shard";
+        for (name, numbers, shown) in [
+            (long, 0..30, vec![0, 10, 20, 29]),
+            (long, 1..31, vec![1, 10, 20, 30]),
+            (long, 1..17, vec![1, 5, 10, 16]),
+            ("shard", 1..25, vec![1, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24]),
         ] {
-            let name = |i| format!("integration-tests-shard-{i}");
+            let name = |i| format!("{name}-{i}");
             let names: Vec<_> = numbers.map(name).collect();
             let labels = named(&columns(&names).scene(&Style::saved()));
             let labels: Vec<_> = labels.into_iter().map(|l| l.text).collect();
@@ -329,6 +328,20 @@ mod tests {
         // Where some of a sequence are left out, the rest have the room.
         let long = |i| format!("integration-test-deployment-environment-shard-{i}");
         assert_eq!(angle(60, &long), 20);
+    }
+
+    /// The first name has the least room, as it reaches past its column's
+    /// left.
+    #[test]
+    fn a_steeper_angle_is_better_than_a_shortened_first_name() {
+        let names: Vec<_> = (0..90).map(|i| format!("service-{i}")).collect();
+        let style = Style {
+            width: 240,
+            ..Style::saved()
+        };
+        let labels = named(&columns(&names).scene(&style));
+        assert_eq!(labels[0].text, "service-0");
+        assert_ne!(labels[0].anchor, Anchor::Slanted(super::SHALLOWEST));
     }
 
     #[test]
