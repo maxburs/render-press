@@ -1,0 +1,1192 @@
+diff --git a/page-checks/check.mjs b/page-checks/check.mjs
+new file mode 100644
+index 0000000..8a8639d
+--- /dev/null
++++ b/page-checks/check.mjs
+@@ -0,0 +1,93 @@
++import { chromium, firefox, webkit } from 'playwright-core';
++const engines = { chrome: [chromium, { channel: 'chrome' }], firefox: [firefox, {}], webkit: [webkit, {}] };
++const tipText = (page) => page.locator('#tip').evaluate((t) => (t.hidden ? null : t.innerText.replaceAll('\n', ' | ').slice(0, 170)));
++for (const [name, [engine, options]] of Object.entries(engines)) {
++  const browser = await engine.launch({ headless: true, ...options });
++  const errors = [];
++  const open = async (file, w = 1000, h = 700) => {
++    const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 2 });
++    page.on('pageerror', (e) => errors.push(e.message));
++    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
++    const start = performance.now();
++    await page.goto(`file:///tmp/pages/${file}`);
++    return [page, Math.round(performance.now() - start)];
++  };
++  console.log(`== ${name} ${browser.version()}`);
++  {
++    const [page] = await open('timeline.html');
++    const box = await page.locator('#chart').boundingBox();
++    const target = await page.evaluate(() => {
++      // The middle of the bar with the most columns' worth of room.
++      const s = chart.getBoundingClientRect().width / width;
++      let hidden = -1;
++      for (let i = 0; i < data.left.length && hidden < 0; i++) {
++        let seen = false;
++        for (let x = data.left[i]; x <= data.right[i] && !seen; x += 0.25) seen = find(x, (data.top[i] + data.bottom[i]) / 2) === i;
++        if (!seen) hidden = i;
++      }
++      const i = find(data.left[hidden], (data.top[hidden] + data.bottom[hidden]) / 2);
++      return { hidden, x: data.left[hidden] * s, y: (data.top[hidden] + data.bottom[hidden]) / 2 * s, over: i };
++    });
++    await page.mouse.move(box.x + target.x, box.y + target.y);
++    console.log('over a hidden bar', target, await tipText(page));
++    await page.mouse.click(box.x + target.x, box.y + target.y);
++    await page.mouse.move(box.x + 5, box.y + 5);
++    console.log('pinned, pointer away:', (await tipText(page))?.slice(0, 60));
++    const reached = await page.evaluate((hidden) => {
++      const press = (key) => dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }));
++      for (const key of ['ArrowLeft', 'ArrowRight']) for (let n = 1; n < 12; n++) { press(key); if (shown === hidden) return key + ' ' + n; }
++      return null;
++    }, target.hidden);
++    const walk = await page.evaluate(() => {
++      const press = (key) => dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }));
++      const row = top_ => data.top.filter((t) => t === top_).length;
++      let last = -2;
++      while (last !== shown) { last = shown; press('ArrowLeft'); }
++      const seen = new Set();
++      last = -2;
++      while (last !== shown) { last = shown; seen.add(shown); press('ArrowRight'); }
++      return { visited: seen.size, inRow: row(data.top[shown]) };
++    });
++    console.log('hidden bar reached after', reached, 'presses of ←; whole row:', walk);
++    await page.keyboard.press('Escape');
++    console.log('after Escape:', await tipText(page));
++    await page.mouse.move(box.x + target.x, box.y + target.y);
++    await page.screenshot({ path: `/tmp/shots/timeline-${name}.png` });
++    await page.close();
++  }
++  {
++    const [page] = await open('picked.html');
++    const at = await page.evaluate(() => { const s = chart.getBoundingClientRect(); const k = s.width / width; return [s.left + data.left[200] * k + 0.5, s.top + (data.top[200] + data.bottom[200]) / 2 * k]; });
++    await page.mouse.move(...at);
++    console.log('--tooltip branch,result:', await tipText(page));
++    await page.close();
++  }
++  {
++    const [page] = await open('flame.html');
++    const at = await page.evaluate(() => { const s = chart.getBoundingClientRect(); const k = s.width / width; return [s.left + (data.left[5] + data.right[5]) / 2 * k, s.top + (data.top[5] + data.bottom[5]) / 2 * k]; });
++    await page.mouse.click(...at);
++    const dd = await page.locator('#tip dd').first().boundingBox();
++    await page.mouse.dblclick(dd.x + 8, dd.y + dd.height / 2);
++    console.log('flame, pinned; selected text:', await page.evaluate(() => getSelection().toString()), '|', await tipText(page));
++    await page.screenshot({ path: `/tmp/shots/flame-${name}.png` });
++    await page.close();
++  }
++  for (const file of ['runs-10000.html', 'runs-100000.html', 'requests-100000.html']) {
++    const [page, ms] = await open(file);
++    const hover = await page.evaluate(async () => {
++      const box = chart.getBoundingClientRect(); const took = []; const frames = [];
++      let last = await new Promise(requestAnimationFrame);
++      for (let n = 0; n < 120; n++) {
++        const e = new PointerEvent('pointermove', { clientX: box.left + box.width * ((n * 37 % 100) / 100), clientY: box.top + box.height * ((n * 53 % 90) / 100), bubbles: true });
++        const t = performance.now(); chart.dispatchEvent(e); took.push(performance.now() - t);
++        const now = await new Promise(requestAnimationFrame); frames.push(now - last); last = now;
++      }
++      const mid = (a, q) => +a.sort((x, y) => x - y)[Math.floor(a.length * q)].toFixed(1);
++      return { median: mid(took, 0.5), p95: mid(took, 0.95), frame50: mid(frames, 0.5), frame95: mid(frames, 0.95) };
++    });
++    console.log(file, 'load ms', ms, hover);
++    await page.close();
++  }
++  console.log('errors', errors);
++  await browser.close();
++}
+diff --git a/page-checks/evil.mjs b/page-checks/evil.mjs
+new file mode 100644
+index 0000000..53e77f4
+--- /dev/null
++++ b/page-checks/evil.mjs
+@@ -0,0 +1,9 @@
++import { chromium } from 'playwright-core';
++const b = await chromium.launch({ channel: 'chrome' });
++const page = await b.newPage(); const errors = [];
++page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => errors.push(m.text())); page.on('request', (r) => { if (!r.url().startsWith('data:')) console.log('request', r.url().slice(0, 60)); });
++await page.goto('file:///tmp/pages/evil.html');
++await page.keyboard.press('ArrowRight');
++console.log(await page.title(), '|', await page.locator('#tip').innerText());
++console.log('scripts', await page.locator('script').count(), 'imgs', await page.locator('img').count(), errors);
++await b.close();
+diff --git a/page-checks/perf.mjs b/page-checks/perf.mjs
+new file mode 100644
+index 0000000..69eda8b
+--- /dev/null
++++ b/page-checks/perf.mjs
+@@ -0,0 +1,31 @@
++// Load and hover times of the pages, in three browsers, three runs each.
++import { chromium, firefox, webkit } from 'playwright-core';
++const engines = { chrome: [chromium, { channel: 'chrome' }], firefox: [firefox, {}], webkit: [webkit, {}] };
++const at = (a, q) => [...a].sort((x, y) => x - y)[Math.floor(a.length * q)];
++for (const [name, [engine, options]] of Object.entries(engines)) {
++  const browser = await engine.launch({ headless: true, ...options });
++  for (const file of process.argv.slice(2)) {
++    const loads = []; const medians = []; const p95s = [];
++    for (let run = 0; run < 3; run++) {
++      const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
++      const start = performance.now();
++      await page.goto(`file:///tmp/pages/${file}.html`);
++      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
++      loads.push(performance.now() - start);
++      await page.waitForTimeout(300);
++      const frames = await page.evaluate(async () => {
++        const box = chart.getBoundingClientRect(); const frames = [];
++        let last = await new Promise(requestAnimationFrame);
++        for (let n = 0; n < 200; n++) {
++          chart.dispatchEvent(new PointerEvent('pointermove', { clientX: box.left + box.width * ((n * 37 % 100) / 100), clientY: box.top + Math.min(box.height, 700) * ((n * 53 % 90) / 100), bubbles: true }));
++          const now = await new Promise(requestAnimationFrame); frames.push(now - last); last = now;
++        }
++        return frames;
++      });
++      medians.push(at(frames, 0.5)); p95s.push(at(frames, 0.95));
++      await page.close();
++    }
++    console.log(name, file, 'load', Math.round(at(loads, 0.5)), 'ms; frame median', at(medians, 0.5).toFixed(0), 'p95', at(p95s, 0.5).toFixed(0));
++  }
++  await browser.close();
++}
+diff --git a/page-checks/reach.mjs b/page-checks/reach.mjs
+new file mode 100644
+index 0000000..00581d4
+--- /dev/null
++++ b/page-checks/reach.mjs
+@@ -0,0 +1,16 @@
++import { chromium } from 'playwright-core';
++const browser = await chromium.launch({ channel: 'chrome' });
++for (const name of process.argv.slice(2)) {
++  const page = await browser.newPage({ viewport: { width: 1000, height: 600 } });
++  await page.goto(`file:///tmp/pages/${name}.html`);
++  console.log(name, await page.evaluate(() => {
++    const hit = new Set();
++    const n = data.left.length;
++    const step = data.points ? 1 : 0.5;
++    const ys = data.points ? Array.from({ length: Math.ceil(height) }, (_, i) => i) : [...new Set(data.top.map((t, i) => (t + data.bottom[i]) / 2))];
++    if (n * (width / step) * ys.length > 4e10) return { marks: n, skipped: true };
++    for (const y of ys) for (let x = 0; x < width; x += step) { const i = find(x, y); if (i >= 0) hit.add(i); }
++    return { marks: n, reachable: hit.size, rowsReached: new Set([...hit].map((i) => data.row[i])).size, rows: data.rows.length };
++  }));
++}
++await browser.close();
+diff --git a/src/charts/common.rs b/src/charts/common.rs
+index f207348..48e0f24 100644
+--- a/src/charts/common.rs
++++ b/src/charts/common.rs
+@@ -90,6 +90,9 @@ pub struct Common {
+     /// Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
+     #[arg(long)]
+     pub out: Option<PathBuf>,
++    /// With --out chart.html: the columns shown for what's under the pointer, separated by commas [default: all]
++    #[arg(long, value_delimiter = ',', value_name = "COLUMNS")]
++    pub tooltip: Vec<String>,
+     /// dark or light [default: the terminal's colors inline, light for --out]
+     #[arg(long)]
+     pub theme: Option<Theme>,
+diff --git a/src/charts/flamechart/draw.rs b/src/charts/flamechart/draw.rs
+index 0982684..24ef1b3 100644
+--- a/src/charts/flamechart/draw.rs
++++ b/src/charts/flamechart/draw.rs
+@@ -39,6 +39,7 @@ pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Scen
+             color: states.color(meaning(span.key)),
+             label: Some(span.name.as_str()),
+             open: span.open,
++            from_rows: span.from_row.as_slice(),
+         })
+         .collect();
+     let shades = plan
+diff --git a/src/charts/flamechart/plan/mod.rs b/src/charts/flamechart/plan/mod.rs
+index 34a53c2..9c65288 100644
+--- a/src/charts/flamechart/plan/mod.rs
++++ b/src/charts/flamechart/plan/mod.rs
+@@ -108,6 +108,9 @@ pub(crate) struct Span {
+     /// Added for a path with no row of its own, covering what's under it.
+     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+     pub(crate) added: bool,
++    /// The table's row it's from, unless it was added.
++    #[serde(skip)]
++    pub(crate) from_row: Option<u32>,
+ }
+ 
+ /// Rows under a span, or at the top, holding children that don't overlap
+@@ -469,6 +472,8 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
+             key: keys_of.1[v],
+             open: open[v],
+             added: nodes[v].added,
++            // Added nodes come after the table's.
++            from_row: (v < table.rows).then_some(v as u32),
+         })
+         .collect();
+     let chart_rows = spans.iter().map(|s| s.row + 1).max().unwrap_or(0);
+diff --git a/src/charts/linechart/draw.rs b/src/charts/linechart/draw.rs
+index 735e504..ae5fdca 100644
+--- a/src/charts/linechart/draw.rs
++++ b/src/charts/linechart/draw.rs
+@@ -7,7 +7,7 @@ use crate::draw::layout::Area;
+ use crate::draw::theme::{self, Colors};
+ use crate::draw::xy::{Key, Layout, Looks, Xy, layout};
+ use crate::kit::color::Rgb;
+-use crate::kit::scene::{self as canvas, Canvas, Scene};
++use crate::kit::scene::{self as canvas, Canvas, Mark, Scene};
+ use crate::plan::xy::Line;
+ 
+ const LINE_WIDTH: f64 = 1.5;
+@@ -128,6 +128,23 @@ fn paint(plan: &LinePlan, looks: &Looks, layout: &Layout, colors: &Colors) -> Sc
+             for dot in line.dots.iter().filter(inside).map(at) {
+                 c.dot(dot, 2.0, color);
+             }
++            let measure = &plan.y[line.measure];
++            for (p, &row) in line.points().zip(&line.from_rows).filter(|(p, _)| inside(p)) {
++                let value = p[1] * measure.unit.map_or(1.0, |u| u.size());
++                let value = crate::plan::axes::text(measure.kind(), value);
++                let title = match &line.series {
++                    Some(series) => format!("{series} · {value}"),
++                    None => format!("{} · {value}", measure.column),
++                };
++                let at = at(p);
++                c.mark(Mark {
++                    from: at,
++                    to: at,
++                    color,
++                    title,
++                    rows: vec![row],
++                });
++            }
+         }
+         layout.axis.paint(c, colors);
+         layout.warnings.paint(c, colors);
+diff --git a/src/charts/mod.rs b/src/charts/mod.rs
+index e022f16..629045f 100644
+--- a/src/charts/mod.rs
++++ b/src/charts/mod.rs
+@@ -18,6 +18,7 @@ use std::ops::{Deref, DerefMut};
+ use crate::draw::Style;
+ use crate::kit::scene::{Compression, Scene};
+ use crate::kit::table::Table;
++use crate::page::Details;
+ use crate::plan::types::{self, TypedTable};
+ use crate::plan::{Error, Options};
+ pub use common::{ChartOptions, Common, LegendPlace};
+@@ -195,6 +196,17 @@ macro_rules! charts {
+         /// Plans the chart `request` asks for: checks the table has rows,
+         /// finds its columns' types, then picks the chart's columns.
+         pub fn plan(table: Table, request: &Request, options: Options) -> Result<Plan, Error> {
++            plan_with_details(table, request, options, None).map(|(plan, _)| plan)
++        }
++
++        /// Also returns the table's columns for a page to show: the ones
++        /// named, or all of them if none are.
++        pub fn plan_with_details(
++            table: Table,
++            request: &Request,
++            options: Options,
++            details: Option<&[String]>,
++        ) -> Result<(Plan, Option<Details>), Error> {
+             if table.rows == 0 {
+                 return Err(Error {
+                     chart: request.chart(),
+@@ -203,9 +215,13 @@ macro_rules! charts {
+                 });
+             }
+             let table = types::type_table(table, request.chart(), &options)?;
+-            match request {
++            let details = details
++                .map(|only| Details::of(&table, only, request.chart()))
++                .transpose()?;
++            let plan = match request {
+                 $(Request::$chart(flags) => Chart::plan(flags, table).map(Plan::$chart),)*
+-            }
++            }?;
++            Ok((plan, details))
+         }
+     };
+ }
+diff --git a/src/charts/timeline/draw.rs b/src/charts/timeline/draw.rs
+index 959b9ff..2fe9764 100644
+--- a/src/charts/timeline/draw.rs
++++ b/src/charts/timeline/draw.rs
+@@ -28,6 +28,7 @@ pub(crate) fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> S
+                 color: states.color(meaning(span.key)),
+                 label: span.key.map(|k| plan.keys[k].value.as_str()),
+                 open: span.open,
++                from_rows: &span.from_rows,
+             }));
+             row += 1;
+         }
+diff --git a/src/charts/timeline/plan.rs b/src/charts/timeline/plan.rs
+index 147407a..9420d25 100644
+--- a/src/charts/timeline/plan.rs
++++ b/src/charts/timeline/plan.rs
+@@ -82,6 +82,10 @@ pub(crate) struct Span {
+     /// state, or an interval with no end.
+     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+     pub(crate) open: bool,
++    /// The table's rows it stands for: more than one for a state that
++    /// several rows in a row have.
++    #[serde(skip)]
++    pub(crate) from_rows: Vec<u32>,
+ }
+ 
+ #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+@@ -137,6 +141,7 @@ struct Raw {
+     start: f64,
+     end: Option<f64>,
+     value: Option<usize>,
++    row: u32,
+ }
+ 
+ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Error> {
+@@ -188,7 +193,12 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
+             raws.push(Vec::new());
+             next
+         });
+-        raws[lane].push(Raw { start, end, value });
++        raws[lane].push(Raw {
++            start,
++            end,
++            value,
++            row: r as u32,
++        });
+     }
+     let times = || {
+         raws.iter()
+@@ -227,6 +237,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
+                         end: raw.end.unwrap_or(last),
+                         key: raw.value,
+                         open: raw.end.is_none(),
++                        from_rows: vec![raw.row],
+                     })
+                     .collect(),
+             };
+@@ -290,8 +301,14 @@ fn changes(mut raws: Vec<Raw>, last: f64) -> Vec<Span> {
+     let mut spans: Vec<Span> = Vec::new();
+     for raw in raws {
+         match spans.last_mut() {
+-            Some(span) if span.start == raw.start => span.key = raw.value,
+-            Some(span) if span.key == raw.value => continue,
++            Some(span) if span.start == raw.start => {
++                span.key = raw.value;
++                span.from_rows.push(raw.row);
++            }
++            Some(span) if span.key == raw.value => {
++                span.from_rows.push(raw.row);
++                continue;
++            }
+             Some(span) => {
+                 span.end = raw.start;
+                 span.open = false;
+@@ -300,6 +317,7 @@ fn changes(mut raws: Vec<Raw>, last: f64) -> Vec<Span> {
+                     end: last,
+                     key: raw.value,
+                     open: true,
++                    from_rows: vec![raw.row],
+                 });
+             }
+             None => spans.push(Span {
+@@ -307,6 +325,7 @@ fn changes(mut raws: Vec<Raw>, last: f64) -> Vec<Span> {
+                 end: last,
+                 key: raw.value,
+                 open: true,
++                from_rows: vec![raw.row],
+             }),
+         }
+         // A state replaced at the same time may now continue the one before.
+@@ -317,6 +336,7 @@ fn changes(mut raws: Vec<Raw>, last: f64) -> Vec<Span> {
+             let before = spans.last_mut().unwrap();
+             before.end = span.end;
+             before.open = span.open;
++            before.from_rows.extend(span.from_rows);
+         }
+     }
+     spans
+diff --git a/src/draw/bars.rs b/src/draw/bars.rs
+index 5cd6790..5d16661 100644
+--- a/src/draw/bars.rs
++++ b/src/draw/bars.rs
+@@ -12,7 +12,7 @@ use super::warnings::{Placed, Warnings};
+ use super::{Height, Style};
+ use crate::kit::color::Rgb;
+ use crate::kit::scene::font;
+-use crate::kit::scene::{self as canvas, Anchor, Canvas, Scene};
++use crate::kit::scene::{self as canvas, Anchor, Canvas, Mark, Scene};
+ use crate::plan::Zone;
+ 
+ /// Text size in CSS pixels.
+@@ -85,6 +85,32 @@ pub(crate) struct Bar<'a> {
+     pub(crate) label: Option<&'a str>,
+     /// Still going at the end of the data: it fades out past it.
+     pub(crate) open: bool,
++    /// The table's rows it stands for.
++    pub(crate) from_rows: &'a [u32],
++}
++
++/// How long a span lasted, in its two largest units: `7 h 5 min`.
++fn lasted(ms: f64) -> String {
++    let (day, hour, minute, second) = (86_400_000.0, 3_600_000.0, 60_000.0, 1000.0);
++    let two = |large: f64, name: &str, small: f64, small_name: &str| {
++        let count = (ms / small).round();
++        let per = large / small;
++        match (count / per).floor() {
++            whole if count % per == 0.0 => format!("{whole} {name}"),
++            whole => format!("{whole} {name} {} {small_name}", count % per),
++        }
++    };
++    if ms < second {
++        format!("{} ms", (ms * 1000.0).round() / 1000.0)
++    } else if ms < minute {
++        format!("{} s", (ms / 100.0).round() / 10.0)
++    } else if ms < hour {
++        two(minute, "min", second, "s")
++    } else if ms < day {
++        two(hour, "h", minute, "min")
++    } else {
++        two(day, "d", hour, "h")
++    }
+ }
+ 
+ pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
+@@ -314,6 +340,18 @@ impl Layout {
+             for bar in &chart.bars {
+                 let (from, to) = self.place(chart, bar);
+                 c.rect(from, to, bar.color);
++                let lasted = lasted(bar.end - bar.start);
++                let still = if bar.open { ", still going" } else { "" };
++                c.mark(Mark {
++                    from,
++                    to,
++                    color: bar.color,
++                    title: match bar.label {
++                        Some(label) => format!("{label} · {lasted}{still}"),
++                        None => format!("{lasted}{still}"),
++                    },
++                    rows: bar.from_rows.to_vec(),
++                });
+                 if bar.open {
+                     fade_out(c, (to.0, from.1), (right, to.1), bar.color);
+                 }
+diff --git a/src/draw/theme.rs b/src/draw/theme.rs
+index e511ffe..a0d4a07 100644
+--- a/src/draw/theme.rs
++++ b/src/draw/theme.rs
+@@ -23,6 +23,14 @@ const AMBER: Rgb = [0xd4, 0xa9, 0x1b];
+ /// States past those with colors of their own.
+ const OTHER: Rgb = [0x8b, 0x9b, 0xb0];
+ 
++impl Theme {
++    /// The background and text colors of a page around a chart.
++    pub fn page(self) -> (Rgb, Rgb) {
++        let colors = colors(self);
++        (colors.background.unwrap_or([0x1e, 0x1e, 0x1e]), colors.text)
++    }
++}
++
+ pub(crate) fn colors(theme: Theme) -> Colors {
+     match theme {
+         Theme::Dark => Colors {
+diff --git a/src/kit/scene/mod.rs b/src/kit/scene/mod.rs
+index 5c6cc78..0778312 100644
+--- a/src/kit/scene/mod.rs
++++ b/src/kit/scene/mod.rs
+@@ -68,33 +68,57 @@ pub enum Shape {
+     },
+ }
+ 
+-/// A drawing: its size in CSS pixels, and its shapes, in the order drawn.
++/// Something on the drawing that stands for rows of the table, for pages to
++/// show details of. A mark with `from` and `to` the same is a point.
++#[derive(Debug, Clone, PartialEq)]
++pub struct Mark {
++    pub from: (f64, f64),
++    pub to: (f64, f64),
++    pub color: Rgb,
++    /// What it is, such as `build · 40 s`.
++    pub title: String,
++    /// The table's rows it stands for, counted from 0.
++    pub rows: Vec<u32>,
++}
++
++/// A drawing: its size in CSS pixels, its shapes, in the order drawn, and
++/// the marks on it.
+ #[derive(Debug, Clone, PartialEq)]
+ pub struct Scene {
+     pub width: f64,
+     pub height: f64,
+     pub shapes: Vec<Shape>,
++    pub marks: Vec<Mark>,
+ }
+ 
+ /// Records what's drawn on it as shapes. It leaves out points that aren't
+ /// finite, which a scale over numbers too far apart can give, as SVG has no
+ /// way to write them.
++#[derive(Default)]
+ pub(crate) struct Canvas {
+     shapes: Vec<Shape>,
++    marks: Vec<Mark>,
+ }
+ 
+ /// A scene `width` by `height` CSS pixels, painted by `paint`.
+ pub(crate) fn scene(width: u32, height: u32, paint: impl FnOnce(&mut Canvas)) -> Scene {
+-    let mut canvas = Canvas { shapes: Vec::new() };
++    let mut canvas = Canvas::default();
+     paint(&mut canvas);
+     Scene {
+         width: f64::from(width),
+         height: f64::from(height),
+         shapes: canvas.shapes,
++        marks: canvas.marks,
+     }
+ }
+ 
+ impl Canvas {
++    pub(crate) fn mark(&mut self, mark: Mark) {
++        if finite(mark.from) && finite(mark.to) {
++            self.marks.push(mark);
++        }
++    }
++
+     pub(crate) fn rect(&mut self, from: (f64, f64), to: (f64, f64), color: Rgb) {
+         self.faded_rect(from, to, color, 1.0);
+     }
+@@ -286,7 +310,7 @@ mod tests {
+ 
+     #[test]
+     fn points_that_arent_finite_are_left_out() {
+-        let mut c = Canvas { shapes: Vec::new() };
++        let mut c = Canvas::default();
+         c.path(&[(0.0, 1.0), (f64::NAN, 2.0), (3.0, 4.0)], [0, 0, 0], 1.5);
+         c.line((0.0, 0.0), (f64::INFINITY, 0.0), [0, 0, 0], 1.0);
+         c.text("x", (f64::NAN, 0.0), Anchor::Left, 12.0, [0, 0, 0]);
+@@ -299,7 +323,7 @@ mod tests {
+ 
+     #[test]
+     fn rectangles_and_lines_snap_to_device_pixels_but_paths_dont() {
+-        let mut c = Canvas { shapes: Vec::new() };
++        let mut c = Canvas::default();
+         c.rect((0.3, 0.7), (10.2, 4.9), [0, 0, 0]);
+         c.path(&[(0.3, 0.7), (10.2, 4.9)], [0, 0, 0], 1.5);
+         assert_eq!(
+diff --git a/src/lib.rs b/src/lib.rs
+index 3d57b74..2670a0a 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -23,4 +23,5 @@ pub mod charts;
+ pub mod draw;
+ pub mod input;
+ pub mod kit;
++pub mod page;
+ pub mod plan;
+diff --git a/src/page/mod.rs b/src/page/mod.rs
+new file mode 100644
+index 0000000..c181d08
+--- /dev/null
++++ b/src/page/mod.rs
+@@ -0,0 +1,176 @@
++//! Writes a chart as an HTML page: the scene as SVG, and a script that shows
++//! the table's row for the mark under the pointer. The page loads nothing,
++//! so it works as a file, offline and when sent to someone.
++
++use std::collections::HashMap;
++use std::fmt::Write as _;
++
++use base64::Engine as _;
++use serde_json::{Value, json};
++
++use crate::kit::color::Rgb;
++use crate::kit::scene::Scene;
++use crate::plan::times::time_text_microseconds;
++use crate::plan::types::{Kind, TypedTable};
++use crate::plan::{Error, Zone};
++
++const STYLE: &str = include_str!("page.css");
++const SCRIPT: &str = include_str!("page.js");
++
++/// The table's columns, as the page shows them.
++#[derive(Debug, Clone)]
++pub struct Details {
++    columns: Vec<String>,
++    /// Column by column.
++    cells: Vec<Vec<Value>>,
++}
++
++impl Details {
++    /// The columns named, or else all of them. Times are in the zone the
++    /// axis shows them in.
++    pub(crate) fn of(
++        table: &TypedTable,
++        only: &[String],
++        chart: &'static str,
++    ) -> Result<Details, Error> {
++        let mut columns: Vec<_> = table.columns.iter().collect();
++        if !only.is_empty() {
++            columns = only
++                .iter()
++                .map(|name| {
++                    let found = table.columns.iter().find(|c| c.name == *name);
++                    found.ok_or_else(|| Error {
++                        chart,
++                        message: format!("there's no {name} column for --tooltip"),
++                        help: None,
++                    })
++                })
++                .collect::<Result<_, _>>()?;
++        }
++        let shown = Zone::default();
++        let cells = columns
++            .iter()
++            .map(|c| {
++                let zone = if c.naive { &shown } else { &table.zone };
++                let cell = |(r, cell): (usize, &Value)| match c.values.get(r) {
++                    Some(Some(v)) if c.kind == Kind::Datetime => {
++                        time_text_microseconds(*v as i64, zone).into()
++                    }
++                    _ => cell.clone(),
++                };
++                c.cells.iter().enumerate().map(cell).collect()
++            })
++            .collect();
++        Ok(Details {
++            columns: columns.iter().map(|c| c.name.clone()).collect(),
++            cells,
++        })
++    }
++}
++
++/// How the page looks around the chart.
++pub struct Look<'a> {
++    pub title: &'a str,
++    pub background: Rgb,
++    pub text: Rgb,
++}
++
++pub fn write(scene: &Scene, details: &Details, look: &Look) -> String {
++    let mut out = String::new();
++    let _ = write!(
++        out,
++        "<!doctype html>\n<html lang=\"en\">\n<meta charset=\"utf-8\">\n\
++         <meta name=\"viewport\" content=\"width=device-width\">\n\
++         <meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; \
++         style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:\">\n\
++         <title>{}</title>\n<style>\n{}:root {{ --background: {}; --text: {}; --width: {}px; --font: chart; }}\n{STYLE}</style>\n",
++        escape(look.title),
++        font_face(),
++        hex(look.background),
++        hex(look.text),
++        scene.width * max_scale(),
++    );
++    let _ = write!(
++        out,
++        "<figure id=\"chart\">\n{}<div id=\"spot\" hidden></div>\n</figure>\n\
++         <div id=\"tip\" role=\"status\" hidden></div>\n\
++         <script type=\"application/json\" id=\"data\">{}</script>\n<script>\n{SCRIPT}</script>\n",
++        scene.svg(),
++        // So that no text in the table can end the script element.
++        data(scene, details).to_string().replace('<', "\\u003c"),
++    );
++    out
++}
++
++/// The marks, and the rows they show.
++fn data(scene: &Scene, details: &Details) -> Value {
++    let mut rows: Vec<Vec<&Value>> = Vec::new();
++    let mut row_index: HashMap<u32, usize> = HashMap::new();
++    let mut colors: Vec<String> = Vec::new();
++    let mut color_index: HashMap<Rgb, usize> = HashMap::new();
++    let mut row = Vec::new();
++    let mut color = Vec::new();
++    for mark in &scene.marks {
++        row.push(mark.rows.first().map_or(-1, |&r| {
++            *row_index.entry(r).or_insert_with(|| {
++                rows.push(details.cells.iter().map(|c| &c[r as usize]).collect());
++                rows.len() - 1
++            }) as i64
++        }));
++        color.push(*color_index.entry(mark.color).or_insert_with(|| {
++            colors.push(hex(mark.color));
++            colors.len() - 1
++        }));
++    }
++    let marks = || scene.marks.iter();
++    json!({
++        "columns": details.columns,
++        "rows": rows,
++        "colors": colors,
++        "points": marks().all(|m| m.from == m.to),
++        "left": marks().map(|m| tenths(m.from.0)).collect::<Vec<_>>(),
++        "top": marks().map(|m| tenths(m.from.1)).collect::<Vec<_>>(),
++        "right": marks().map(|m| tenths(m.to.0)).collect::<Vec<_>>(),
++        "bottom": marks().map(|m| tenths(m.to.1)).collect::<Vec<_>>(),
++        "color": color,
++        "title": marks().map(|m| &m.title).collect::<Vec<_>>(),
++        "row": row,
++        "count": marks().map(|m| m.rows.len()).collect::<Vec<_>>(),
++    })
++}
++
++/// To a tenth of a CSS pixel, and a whole number if it is one.
++fn tenths(v: f64) -> Value {
++    let v = (v * 10.0).round() / 10.0;
++    if v.fract() == 0.0 {
++        json!(v as i64)
++    } else {
++        json!(v)
++    }
++}
++
++fn hex([r, g, b]: Rgb) -> String {
++    format!("#{r:02x}{g:02x}{b:02x}")
++}
++
++fn escape(text: &str) -> String {
++    text.replace('&', "&amp;").replace('<', "&lt;")
++}
++
++// For trying things out.
++fn font_face() -> String {
++    let Some(path) = std::env::var_os("RP_FONT") else {
++        return String::new();
++    };
++    let bytes = std::fs::read(&path).unwrap();
++    let kind = std::path::Path::new(&path).extension().unwrap().to_str().unwrap();
++    let kind = if kind == "ttf" { "truetype" } else { kind };
++    format!(
++        "@font-face {{ font-family: chart; src: url(data:font/{kind};base64,{}) format(\"{kind}\"); }}\n",
++        base64::engine::general_purpose::STANDARD.encode(bytes)
++    )
++}
++
++fn max_scale() -> f64 {
++    std::env::var("RP_SCALE").map_or(1.0, |v| v.parse().unwrap())
++}
+diff --git a/src/page/page.css b/src/page/page.css
+new file mode 100644
+index 0000000..0011a1d
+--- /dev/null
++++ b/src/page/page.css
+@@ -0,0 +1,23 @@
++body { margin: 0; background: var(--background); color: var(--text); }
++#chart { position: relative; margin: 16px auto; min-width: min(800px, var(--width)); max-width: var(--width); cursor: default; }
++#chart svg { will-change: transform; display: block; width: 100%; height: auto; font-family: var(--font), sans-serif; }
++#spot {
++  position: absolute; top: 0; left: 0; box-sizing: border-box; pointer-events: none;
++  border: 1.5px solid var(--text); border-radius: 2px;
++}
++#spot.point { border-radius: 50%; }
++#tip {
++  position: fixed; top: 0; left: 0; box-sizing: border-box; max-width: min(480px, 100vw - 8px);
++  max-height: calc(100vh - 8px); overflow: hidden; padding: 8px 10px; pointer-events: none;
++  font: 12px/1.4 var(--font), sans-serif; color: var(--text); background: var(--background);
++  border: 1px solid color-mix(in srgb, var(--text) 25%, transparent); border-radius: 6px;
++  box-shadow: 0 2px 10px rgb(0 0 0 / 20%);
++}
++#tip.pinned { pointer-events: auto; overflow: auto; border-color: var(--text); }
++#tip b { display: block; padding-left: 6px; border-left: 4px solid; font-weight: normal; font-size: 13px; }
++#tip p { margin: 4px 0 0; opacity: 0.7; }
++#tip dl { display: grid; grid-template-columns: auto 1fr; gap: 1px 12px; margin: 6px 0 0; }
++#tip dt { opacity: 0.7; }
++#tip dd { margin: 0; overflow-wrap: anywhere; }
++#tip dd.empty { opacity: 0.5; }
++[hidden] { display: none !important; }
+diff --git a/src/page/page.js b/src/page/page.js
+new file mode 100644
+index 0000000..0eaab00
+--- /dev/null
++++ b/src/page/page.js
+@@ -0,0 +1,228 @@
++// @ts-check
++// Shows the table's row for whatever is under the pointer. A click keeps the
++// details open, to select text in them; Escape or another click closes them.
++
++/**
++ * What `render` writes into the page. Marks are in the order drawn, column
++ * by column.
++ * @typedef {object} Data
++ * @property {string[]} columns
++ * @property {unknown[][]} rows
++ * @property {string[]} colors
++ * @property {boolean} points whether the marks are points, not bars
++ * @property {number[]} left
++ * @property {number[]} top
++ * @property {number[]} right
++ * @property {number[]} bottom
++ * @property {number[]} color index into `colors`
++ * @property {string[]} title
++ * @property {number[]} row index into `rows`, or -1
++ * @property {number[]} count how many of the table's rows the mark stands for
++ */
++
++/** How far from a bar the pointer can be, in CSS pixels, to hit thin ones. */
++const REACH = 4;
++/** How far from a point, so an empty part of the chart shows nothing. */
++const POINT_REACH = 60;
++
++/** @param {string} id */
++function element(id) {
++  const found = document.getElementById(id);
++  if (found === null) throw new Error(`no #${id}`);
++  return found;
++}
++
++/** @type {Data} */
++const data = JSON.parse(element('data').textContent ?? '');
++const chart = element('chart');
++const spot = element('spot');
++const tip = element('tip');
++const svg = chart.querySelector('svg');
++if (svg === null) throw new Error('no chart');
++const { width, height } = svg.viewBox.baseVal;
++let shown = -1;
++let pinned = false;
++
++/**
++ * The mark at a position in the chart, or -1. Of marks as near as each
++ * other, it's the last drawn, which is on top.
++ * @param {number} x
++ * @param {number} y
++ */
++function find(x, y) {
++  const { left, top, right, bottom } = data;
++  let best = -1;
++  let nearest = data.points ? POINT_REACH ** 2 : REACH ** 2;
++  for (let i = 0; i < left.length; i++) {
++    const x0 = left[i] ?? 0;
++    const y0 = top[i] ?? 0;
++    const dx = Math.max(x0 - x, 0, x - (right[i] ?? x0));
++    const dy = Math.max(y0 - y, 0, y - (bottom[i] ?? y0));
++    if (dy > 0 && !data.points) continue;
++    const distance = dx * dx + dy * dy;
++    if (distance <= nearest) {
++      nearest = distance;
++      best = i;
++    }
++  }
++  return best;
++}
++
++/**
++ * How many bars of a row share the pixel a bar starts in.
++ * @param {number} i
++ */
++function crowd(i) {
++  if (data.points) return 1;
++  const { left, top, right } = data;
++  const from = left[i] ?? 0;
++  let here = 0;
++  for (let j = 0; j < left.length; j++) {
++    const start = left[j] ?? 0;
++    if (top[j] === top[i] && start < from + 1 && (right[j] ?? start) > from) here++;
++  }
++  return here;
++}
++
++/**
++ * The next mark after `i` in its row or line, or the one before it.
++ * @param {number} i
++ * @param {number} step 1 or -1
++ */
++function next(i, step) {
++  if (data.points) return data.color[i + step] === data.color[i] ? i + step : i;
++  const { left, top } = data;
++  // How far mark `j` is past `i`. Marks that start together go in the order drawn.
++  /** @param {number} j */
++  const past = (j) => ((left[j] ?? 0) - (left[i] ?? 0)) * step || ((j - i) * step) / left.length / 100;
++  let best = i;
++  for (let j = 0; j < left.length; j++) {
++    if (top[j] === top[i] && past(j) > 0 && (best === i || past(j) < past(best))) best = j;
++  }
++  return best;
++}
++
++/** @param {unknown} value */
++function text(value) {
++  if (value === null || value === '') return '–';
++  return typeof value === 'string' ? value : JSON.stringify(value);
++}
++
++/**
++ * @param {string} tag
++ * @param {string} content
++ * @param {string} [className]
++ */
++function make(tag, content, className = '') {
++  const made = document.createElement(tag);
++  made.textContent = content;
++  made.className = className;
++  return made;
++}
++
++/** @param {number} i */
++function fill(i) {
++  const color = data.colors[data.color[i] ?? 0] ?? '';
++  const heading = make('b', data.title[i] ?? '');
++  heading.style.borderColor = color;
++  const parts = [heading];
++  const here = crowd(i);
++  if (here > 1) parts.push(make('p', `${here} bars here; ← and → show the others`));
++  const count = data.count[i] ?? 0;
++  if (count > 1) parts.push(make('p', `${count} rows; this is the first`));
++  const row = data.rows[data.row[i] ?? -1];
++  if (row !== undefined) {
++    const list = document.createElement('dl');
++    for (const [c, name] of data.columns.entries()) {
++      const value = row[c] ?? null;
++      list.append(make('dt', name), make('dd', text(value), value === null ? 'empty' : ''));
++    }
++    parts.push(list);
++  }
++  tip.replaceChildren(...parts);
++}
++
++/** @param {number} i */
++function highlight(i) {
++  const box = chart.getBoundingClientRect();
++  const scale = box.width / width;
++  const grow = data.points ? 5 : 1.5;
++  const left = (data.left[i] ?? 0) * scale - grow;
++  const top = (data.top[i] ?? 0) * scale - grow;
++  spot.style.transform = `translate(${left}px, ${top}px)`;
++  spot.style.width = `${(data.right[i] ?? 0) * scale + grow - left}px`;
++  spot.style.height = `${(data.bottom[i] ?? 0) * scale + grow - top}px`;
++  spot.className = data.points ? 'point' : '';
++}
++
++/**
++ * Puts the details beside the pointer, on the side with room.
++ * @param {number} x
++ * @param {number} y
++ */
++function place(x, y) {
++  const gap = 14;
++  const { offsetWidth: w, offsetHeight: h } = tip;
++  const left = x + gap + w <= innerWidth ? x + gap : Math.max(4, x - gap - w);
++  const top = Math.max(4, Math.min(y + gap, innerHeight - h - 4));
++  tip.style.transform = `translate(${left}px, ${top}px)`;
++}
++
++/** @param {MouseEvent} event */
++function show(event) {
++  const box = chart.getBoundingClientRect();
++  const scale = box.width / width;
++  const i = find((event.clientX - box.left) / scale, (event.clientY - box.top) / scale);
++  if (i !== shown) {
++    shown = i;
++    tip.hidden = i < 0;
++    spot.hidden = i < 0;
++    if (i >= 0) {
++      fill(i);
++      highlight(i);
++    }
++  }
++  if (i >= 0) place(event.clientX, event.clientY);
++}
++
++/** @param {boolean} on */
++function pin(on) {
++  pinned = on;
++  tip.classList.toggle('pinned', on);
++}
++
++function hide() {
++  pin(false);
++  shown = -1;
++  tip.hidden = true;
++  spot.hidden = true;
++}
++
++chart.addEventListener('pointermove', (event) => {
++  if (!pinned) show(event);
++});
++chart.addEventListener('pointerleave', () => {
++  if (!pinned) hide();
++});
++chart.addEventListener('click', (event) => {
++  const open = pinned;
++  pin(false);
++  show(event);
++  pin(!open && shown >= 0);
++});
++addEventListener('keydown', (event) => {
++  if (event.key === 'Escape') hide();
++  const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
++  if (step === 0 || data.left.length === 0) return;
++  event.preventDefault();
++  shown = shown < 0 ? 0 : next(shown, step);
++  pin(true);
++  tip.hidden = false;
++  spot.hidden = false;
++  fill(shown);
++  highlight(shown);
++  const box = spot.getBoundingClientRect();
++  place(box.right, box.bottom);
++});
++addEventListener('resize', hide);
++addEventListener('scroll', hide, { passive: true });
+diff --git a/src/plan/xy.rs b/src/plan/xy.rs
+index 6af2c3b..4cb4fb8 100644
+--- a/src/plan/xy.rs
++++ b/src/plan/xy.rs
+@@ -172,6 +172,9 @@ pub(crate) struct Line {
+     /// Points that share their x with another point of the line, drawn as
+     /// dots rather than joined.
+     pub(crate) dots: Vec<[f64; 2]>,
++    /// The table's row each point is from, in the order of [`Line::points`].
++    #[serde(skip)]
++    pub(crate) from_rows: Vec<u32>,
+ }
+ 
+ impl Line {
+@@ -534,16 +537,17 @@ impl Rows {
+             rows.sort_by(|&a, &b| xs[a].unwrap().total_cmp(&xs[b].unwrap()));
+             for (m, &i) in roles.y.iter().enumerate() {
+                 let size = measures[m].unit.map_or(1.0, Unit::size);
+-                let points: Vec<(f64, Option<f64>)> = rows
++                let points: Vec<(f64, Option<f64>, usize)> = rows
+                     .iter()
+-                    .map(|&r| (xs[r].unwrap(), cols[i].values[r].map(|v| v / size)))
++                    .map(|&r| (xs[r].unwrap(), cols[i].values[r].map(|v| v / size), r))
+                     .collect();
+-                let (segments, dots) = split_line(&points, break_after, grid_x);
++                let (segments, dots, from_rows) = split_line(&points, break_after, grid_x);
+                 lines.push(Line {
+                     series: (!roles.by.is_empty()).then(|| series_names[s].clone()),
+                     measure: m,
+                     segments,
+                     dots,
++                    from_rows,
+                 });
+             }
+         }
+@@ -1143,12 +1147,14 @@ fn without_unit(
+ /// Splits a line's points, sorted by x, into runs to join: a line breaks at
+ /// an empty y, at a gap wider than `break_after` between x values mapped by
+ /// `grid_x`, and around points that share an x, which become dots. An empty y
+-/// beside one value at the same x isn't a break.
++/// beside one value at the same x isn't a break. Also returns the row each
++/// point is from: the runs' points, then the dots.
+ fn split_line(
+-    points: &[(f64, Option<f64>)],
++    points: &[(f64, Option<f64>, usize)],
+     break_after: Option<f64>,
+     grid_x: impl Fn(f64) -> f64,
+-) -> (Vec<Vec<[f64; 2]>>, Vec<[f64; 2]>) {
++) -> (Vec<Vec<[f64; 2]>>, Vec<[f64; 2]>, Vec<u32>) {
++    let (mut run_rows, mut dot_rows) = (Vec::new(), Vec::new());
+     let mut segments = Vec::new();
+     let mut dots = Vec::new();
+     let mut run: Vec<[f64; 2]> = Vec::new();
+@@ -1160,17 +1166,23 @@ fn split_line(
+             .last()
+             .zip(break_after)
+             .is_some_and(|(last, limit)| grid_x(x) - grid_x(last[0]) > limit);
+-        let ys = points[i..i + same].iter().filter_map(|p| p.1);
++        let ys = points[i..i + same].iter().filter_map(|p| Some((p.1?, p.2)));
+         let values = ys.clone().count();
+         if values != 1 || gap {
+             segments.extend((!run.is_empty()).then(|| std::mem::take(&mut run)));
+         }
+-        let into = if values > 1 { &mut dots } else { &mut run };
+-        into.extend(ys.map(|y| [x, y]));
++        let (into, rows) = if values > 1 {
++            (&mut dots, &mut dot_rows)
++        } else {
++            (&mut run, &mut run_rows)
++        };
++        into.extend(ys.clone().map(|(y, _)| [x, y]));
++        rows.extend(ys.map(|(_, r)| r as u32));
+         i += same;
+     }
+     segments.extend((!run.is_empty()).then_some(run));
+-    (segments, dots)
++    run_rows.append(&mut dot_rows);
++    (segments, dots, run_rows)
+ }
+ 
+ /// The largest absolute value, or 0.
+diff --git a/src/run.rs b/src/run.rs
+index 0a782d6..34310dc 100644
+--- a/src/run.rs
++++ b/src/run.rs
+@@ -10,6 +10,7 @@ use render_press::draw::{Height, Style, TerminalColors, Theme};
+ use render_press::input;
+ use render_press::kit::scene::{Compression, Scene};
+ use render_press::kit::terminal;
++use render_press::page::{self, Details, Look};
+ use render_press::plan::{Options, Zone};
+ 
+ #[derive(Clone, Copy, clap::ValueEnum)]
+@@ -45,11 +46,14 @@ pub(crate) fn chart(command: charts::Command) -> Result<(), String> {
+         today: zone.today(),
+         zone,
+     };
+-    let plan = charts::plan(table, &request, options).map_err(|e| e.to_string())?;
+-    finish(&plan, &common)
++    let page = (common.out.as_ref()).is_some_and(|out| out.extension().is_some_and(|e| e == "html"));
++    let wanted = page.then_some(common.tooltip.as_slice());
++    let (plan, details) = charts::plan_with_details(table, &request, options, wanted)
++        .map_err(|e| e.to_string())?;
++    finish(&plan, &common, details.as_ref())
+ }
+ 
+-fn finish(plan: &Plan, common: &Common) -> Result<(), String> {
++fn finish(plan: &Plan, common: &Common, details: Option<&Details>) -> Result<(), String> {
+     if common.plan {
+         // The plan is a string, so Nushell passes it to `render draw` as it is
+         let made = serde_json::json!({
+@@ -69,7 +73,7 @@ fn finish(plan: &Plan, common: &Common) -> Result<(), String> {
+         }
+     }
+     match &common.out {
+-        Some(out) => save(plan, out, common.theme, common.height),
++        Some(out) => save(plan, out, common.theme, common.height, details),
+         None => show(plan, common.theme, common.height, WarningMode::All),
+     }
+ }
+@@ -167,11 +171,17 @@ fn queries_off() -> bool {
+     std::env::var_os("RENDER_NO_QUERIES").is_some_and(|v| !v.is_empty() && v != "0")
+ }
+ 
+-fn save(plan: &Plan, out: &Path, theme: Option<Theme>, rows: Option<u16>) -> Result<(), String> {
++fn save(
++    plan: &Plan,
++    out: &Path,
++    theme: Option<Theme>,
++    rows: Option<u16>,
++    details: Option<&Details>,
++) -> Result<(), String> {
+     let style = Style {
+         theme: theme.unwrap_or(Theme::Light),
+         height: fill(rows).unwrap_or(Height::Auto),
+-        ..Style::saved()
++        width: std::env::var("RP_WIDTH").map_or(800, |w| w.parse().unwrap()),
+     };
+     let write = |path: &Path, bytes: &[u8]| {
+         std::fs::write(path, bytes)
+@@ -194,6 +204,18 @@ fn save(plan: &Plan, out: &Path, theme: Option<Theme>, rows: Option<u16>) -> Res
+             write(out, scene(plan, &style, WarningMode::All).svg().as_bytes())?;
+             println!("wrote {} ({what})", out.display());
+         }
++        Some("html") => {
++            let scene = scene(plan, &style, WarningMode::All);
++            let (background, text) = style.theme.page();
++            let look = Look {
++                title: plan.title().unwrap_or(&what),
++                background,
++                text,
++            };
++            let details = details.expect("asked for with the plan");
++            write(out, page::write(&scene, details, &look).as_bytes())?;
++            println!("wrote {} ({what})", out.display());
++        }
+         Some("md") => {
+             let png = out.with_extension("png");
+             write(
+@@ -207,7 +229,7 @@ fn save(plan: &Plan, out: &Path, theme: Option<Theme>, rows: Option<u16>) -> Res
+         }
+         _ => {
+             return Err(format!(
+-                "render {}: --out must end in .png, .svg or .md",
++                "render {}: --out must end in .png, .svg, .html or .md",
+                 plan.chart()
+             ));
+         }
