@@ -1,7 +1,8 @@
 # Backlog
 
-What we've decided to build, roughly in the order we plan to merge it. Each
-row is one pull request. Its RFC says what's in it; this page says when it
+What we've decided to build, roughly in the order we plan to merge it, and
+the [research we've decided to run](#research-to-run). Each row of the first
+table is one pull request. Its RFC says what's in it; this page says when it
 comes.
 
 There are two tracks, types and charts, with at most one pull request open in
@@ -20,7 +21,7 @@ row, and its name from the other rows' "Waits for".
 | **More colors from the terminal's palette:** a chart that needs more than six keeps the theme's own colors and adds new ones that suit them, instead of switching entirely to Tableau 10. If two of the theme's are too alike, a new color replaces the second. A color with too little contrast keeps its hue, so green no longer turns gray on some themes. The few themes that can't supply enough colors still use Tableau | Charts | Bar and column charts | None: decided in the [research](./research/2026-12-27-more-colors-from-the-palette/README.md#summary). Fixes a [bug](./bugs.md#rare-or-minor) |
 | **Shades for states that mean the same:** in bar and column charts, give states such as `skipped` and `cancelled`, or `failed` and `timeout`, different shades of their color, so their bars can be told apart | Charts | Bar and column charts | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#outcome), as changed on 2026-12-28, and the [research on shades](./research/2026-12-27-more-colors-from-the-palette/README.md#shades-of-one-states-color) |
 | **Stacked bars,** with `--kind` | Charts | Bar and column charts, words from the glossary, shades for states | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 2 of 3 |
-| **Offsets and ticks:** starts and ends given as time since the run began, such as `start_ms`, in timelines and flame charts, and ticks below a second | Types | | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 4 of 5 |
+| **Offsets and ticks:** starts and ends given as time since the run began, such as `start_ms`, in timelines and flame charts, and ticks below a second | Types | Starts and ends in traces, under [research to run](#research-to-run) | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 4 of 5 |
 | **Area charts,** unstacked | Charts | | [Areas and scatters](./rfc/2026-12-22-area-and-scatter-charts/README.md#delivery), 2 of 4 |
 | **Stacked areas** | Charts | Stacked bars, area charts | [Areas and scatters](./rfc/2026-12-22-area-and-scatter-charts/README.md#delivery), 3 of 4 |
 | **Scatter charts** | Charts | | [Areas and scatters](./rfc/2026-12-22-area-and-scatter-charts/README.md#delivery), 4 of 4 |
@@ -42,3 +43,19 @@ row, and its name from the other rows' "Waits for".
 - **Offsets and less common formats come late,** because no new chart needs
   them.
 - **Scatter charts could move up.** They need nothing from bars or areas.
+
+## Research to run
+
+Research we've decided to run. As in the
+[research on units in data](./research/2026-12-28-units-in-data/README.md),
+many agents can each take one area of real data, and one more agent brings
+their findings together. Write each up in a new folder in
+[research](./research/), then delete its row, and its name from the pull
+requests' "Waits for".
+
+| Research | Informs |
+|---|---|
+| **Starts and ends in traces:** how traces, CI logs and profilers say when a step started and ended, such as an offset like `start_ms`, Chrome's `ts` in microseconds, a Unix epoch, or a start with a duration or with an end, and what those columns are called | Offsets and ticks, which waits for it |
+| **Numbers that mean missing:** which numbers stand for a missing value, such as `-999`, `9999` and `1e30`, and in which fields, as well as the words the [data types RFC](./rfc/2026-12-21-data-types/README.md) already reads as missing values | A new RFC, if several areas use them |
+| **How picking holds up:** run `render` on real tables from many areas, and note where it picks a different x, measure, lines or categories than a person would | The [picking columns RFC](./rfc/2026-12-22-picking-columns/README.md) and the charts' rules, through [bugs](./bugs.md) and [ideas](./ideas.md) |
+| **How reading types holds up:** run `render` on real tables from many areas, and note which columns it reads as the wrong type, or leaves as text when they're durations, sizes, percents or times | The [data types RFC](./rfc/2026-12-21-data-types/README.md), through [bugs](./bugs.md) and [ideas](./ideas.md) |

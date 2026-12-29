@@ -1,6 +1,6 @@
 # RFC: Quantities and units
 
-**Status:** proposed
+**Status:** accepted 2026-12-28. See [Outcome](#outcome).
 
 `render` draws four types of measure: plain numbers, percents, durations and
 file sizes. What each means for a chart, such as which measures share a
@@ -491,4 +491,46 @@ and tables with a unit column.
 
 ## Outcome
 
-To be written when the RFC is decided.
+Accepted on 2026-12-28, after a review by three models (Claude, GPT, and Grok
+standing in for Gemini, which wasn't available) and
+[research by 50 agents](../../research/2026-12-28-units-in-data/README.md)
+on where real data puts its units. These points changed from the proposal,
+and are written into the sections above:
+
+- **A temperature axis includes zero,** as a number axis does, rather than
+  fitting the data, and values below zero are still drawn. An axis that
+  fits is in the [ideas](../../ideas.md).
+- **A column named `temperature`, with no unit, stays a number,** since it
+  could be in °C, °F or kelvin.
+- **Unit columns are found by more names, and some by their values,** since
+  only 44 of the 130 unit columns in the research had one of the four exact
+  names. Names are split into words at underscores, spaces and changes of
+  case. A name ending in `uom` or in a phrase such as `unit of measurement`
+  needs no check of its values. For a name ending in `unit` or `units`,
+  such as `UnitName` or `PM25_Unit`, more than half of the different values
+  must be units `render` recognises, so systemd's services and the sensor
+  names from Nushell's `sys temp` aren't read as units. Case counts in
+  values, so `M` isn't metres, and a `unit` column of `M` and `F` fails:
+  only `F` is a unit, which isn't more than half.
+- **A unit column named after a measure,** such as `PM25_Unit` beside
+  `PM25`, gives the units of that measure only.
+- **The third pull request also reads units `render` can't convert,** such
+  as `W` and `hPa`: a series in one is drawn as numbers in that unit, and
+  shares a panel only with series in the same unit. It also reads
+  recognised units in brackets at the end of a name, as in
+  `surface_pressure (hPa)`.
+- **A series whose rows have different units** is converted row by row if
+  they convert to each other, as `ms` and `s` do, and is otherwise left out
+  with a warning.
+- **A word for a difference in a series' name,** such as the `change` in
+  FAOSTAT's `Temperature change`, keeps it a number, whatever its unit. The
+  second pull request lists the words.
+- **Multipliers such as `UNIT_MULT` are never applied,** since the unit may
+  already give the scale, as Statistics Canada's `Persons in thousands`
+  does, and applying the multiplier as well would count it twice.
+
+The review's smaller points went in too, such as reading `kelvin` and `degK`
+as kelvin in cells and ranges, and `--y-log` leaving a temperature panel
+linear. The rest was accepted as proposed: a quantity and a unit for each
+measure, values kept as 64-bit floats, the refactor changing nothing users
+see, and the three pull requests in the order above.
