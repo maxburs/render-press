@@ -22,6 +22,9 @@ row, and its name from the other rows' "Waits for".
 | **Shades for states that mean the same:** in bar and column charts, give states such as `skipped` and `cancelled`, or `failed` and `timeout`, different shades of their color, so their bars can be told apart | Charts | Bar and column charts | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#outcome), as changed on 2026-12-28, and the [research on shades](./research/2026-12-27-more-colors-from-the-palette/README.md#shades-of-one-states-color) |
 | **Stacked bars,** with `--kind` | Charts | Bar and column charts, words from the glossary, shades for states | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 2 of 3 |
 | **Offsets and ticks:** starts and ends given as time since the run began, such as `start_ms`, in timelines and flame charts, and ticks below a second | Types | Starts and ends in traces, under [research to run](#research-to-run) | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 4 of 5 |
+| **Quantities and units:** describe each quantity, such as durations or file sizes, and its units in one place, so that adding one, such as temperature, doesn't mean editing 13 files. Changes nothing users see | Both | Times with no date, bar and column charts, words from the glossary, offsets and ticks | [Quantities and units](./rfc/2026-12-28-quantities/README.md#pull-request-1-the-refactor), 1 of 3 |
+| **Temperatures,** from names such as `temp_c` and `tempF`, or with `--type`, with °C and °F on one axis. Also read a `(%)` at the end of a name as a percent | Types | Quantities and units | [Quantities and units](./rfc/2026-12-28-quantities/README.md#pull-request-2-temperatures), 2 of 3 |
+| **Units from a unit column,** such as Home Assistant's `unit_of_measurement`, so that a humidity in % and a power in W get separate panels. Also read units `render` can't convert, such as `hPa`, in brackets at the end of a name | Types | Temperatures | [Quantities and units](./rfc/2026-12-28-quantities/README.md#pull-request-3-units-from-a-unit-column), 3 of 3 |
 | **Area charts,** unstacked | Charts | | [Areas and scatters](./rfc/2026-12-22-area-and-scatter-charts/README.md#delivery), 2 of 4 |
 | **Stacked areas** | Charts | Stacked bars, area charts | [Areas and scatters](./rfc/2026-12-22-area-and-scatter-charts/README.md#delivery), 3 of 4 |
 | **Scatter charts** | Charts | | [Areas and scatters](./rfc/2026-12-22-area-and-scatter-charts/README.md#delivery), 4 of 4 |
@@ -40,8 +43,10 @@ row, and its name from the other rows' "Waits for".
 - **Shades for states come before stacked bars,** where two bars of the same
   color would touch and look like one.
 - **Stacked bars come before stacked areas,** so `--kind` is added once.
-- **Offsets and less common formats come late,** because no new chart needs
-  them.
+- **Offsets, quantities and less common formats come late,** because no new
+  chart needs them.
+- **Quantities and units come after the rows that change the same code,** such
+  as the glossary's words and offsets, so that it's rewritten only once.
 - **Scatter charts could move up.** They need nothing from bars or areas.
 
 ## Research to run
