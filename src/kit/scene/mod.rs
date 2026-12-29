@@ -25,6 +25,8 @@ pub enum Anchor {
     Right,
     /// The middle of the top.
     Top,
+    /// The right end, centered on the line, of text that climbs to it at 45°.
+    Slanted,
 }
 
 /// One thing drawn, in CSS pixels.

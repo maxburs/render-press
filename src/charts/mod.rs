@@ -432,7 +432,7 @@ mod tests {
                     assert!(inside, "{text:?} is cut off at width {width}: {b:?}");
                     for other in &labels[..i] {
                         assert!(
-                            !b.overlaps(&other.bounds()),
+                            !label.overlaps(other),
                             "{text:?} overlaps {:?} at width {width}: {b:?}",
                             other.text
                         );

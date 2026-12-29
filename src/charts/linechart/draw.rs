@@ -361,7 +361,7 @@ mod tests {
                 for (i, a) in labels.iter().enumerate() {
                     for b in &labels[..i] {
                         assert!(
-                            !a.bounds().overlaps(&b.bounds()),
+                            !a.overlaps(b),
                             "{:?} overlaps {:?}: {about}",
                             a.text,
                             b.text

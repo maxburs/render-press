@@ -1,5 +1,4 @@
-use std::collections::HashMap;
-
+use super::names;
 use super::plan::BarPlan;
 use crate::charts::DrawWarnings;
 use crate::draw::axes::{self, Scale, XAxis};
@@ -19,13 +18,15 @@ use crate::plan::units::Unit;
 use crate::plan::xy::Measure;
 use crate::plan::{Meaning, Zone};
 
-const PAD: f64 = 8.0;
-const TICK: f64 = 6.0;
-const FONT: f64 = 12.0;
+pub(super) const PAD: f64 = 8.0;
+pub(super) const TICK: f64 = 6.0;
+pub(super) const FONT: f64 = 12.0;
 const VALUE_FONT: f64 = 11.0;
 const ROW: f64 = 20.0;
 const SWATCH: f64 = 10.0;
 const PANEL_GAP: f64 = 12.0;
+/// The least height of a column chart's plots.
+const PLOT_MIN: f64 = 52.0;
 const DAY_US: i64 = DAY_MS as i64 * 1000;
 /// The seconds between times that read well on a clock.
 const CLOCK_STEPS: [f64; 20] = [
@@ -587,28 +588,54 @@ fn horizontal(
 fn vertical(
     plan: &BarPlan,
     width: f64,
-    mut top: f64,
+    top: f64,
     height: Height,
     warnings: &[String],
     notes: &mut DrawWarnings,
 ) -> Plot {
+    // The heights of the names, past a level line, and of the warnings come
+    // from the layout, and the plots get what they leave of a set height.
+    // Shorter plots have fewer ticks, so this settles in a few passes.
+    let mut taken = (0.0, 0.0);
+    loop {
+        *notes = DrawWarnings::default();
+        let (plot, names) = columns(plan, width, top, height, taken, notes);
+        let all = plan.warnings_for_draw(warnings, notes);
+        let needed = (names, Warnings::new(&all, width).height());
+        if needed.0 <= taken.0 && needed.1 <= taken.1 {
+            return plot;
+        }
+        taken = (needed.0.max(taken.0), needed.1.max(taken.1));
+    }
+}
+
+/// Lays out a column chart, with the heights that its names, past a level
+/// line, and its warnings have `taken` from its plots. Also returns the
+/// height the names need.
+fn columns(
+    plan: &BarPlan,
+    width: f64,
+    mut top: f64,
+    height: Height,
+    taken: (f64, f64),
+    notes: &mut DrawWarnings,
+) -> (Plot, f64) {
     let cat_title = plan.options.x_title.as_deref().unwrap_or(&plan.x);
     let axis_h = XAxis::height(cat_title);
     let label_room = (width * LABEL_SHARE).floor();
     let n = plan.panels.len() as f64;
     let chrome = top + axis_h + n * ROW + (n - 1.0) * PANEL_GAP + PAD;
     let natural = (width * 0.38).max(90.0) * (1.0 + 0.45 * (n - 1.0));
-    let note_h = Warnings::new(
-        &plan.warnings_for_draw(warnings, &DrawWarnings::default()),
-        width,
-    )
-    .height();
-    let h = match height {
-        Height::Auto => natural,
-        Height::Fill(h) => f64::from(h) - chrome - note_h,
-        Height::AtMost(h) => natural.min(f64::from(h) - chrome - note_h),
+    // The height for the plots and the names.
+    let room = match height {
+        Height::Auto => f64::INFINITY,
+        Height::Fill(h) | Height::AtMost(h) => f64::from(h) - chrome - taken.1,
     };
-    let plot_h = (h / n).max(52.0);
+    let h = match height {
+        Height::Fill(_) => room - taken.0,
+        Height::Auto | Height::AtMost(_) => natural.min(room - taken.0),
+    };
+    let plot_h = (h / n).max(PLOT_MIN);
     let mut panels: Vec<_> = plan
         .panels
         .iter()
@@ -654,7 +681,7 @@ fn vertical(
         .map(|(_, text)| font::width(text, FONT))
         .filter(|&w| w <= label_room)
         .fold(0.0, f64::max);
-    let left = (PAD + max_label + TICK).ceil();
+    let mut left = (PAD + max_label + TICK).ceil();
     let right = width - PAD;
     let max_bars = (plan.panels.iter().map(Vec::len).max().unwrap_or(1) * plan.series.len()) as f64;
     let capacity = ((right - left) / (2.0 * max_bars)).floor().max(1.0) as usize;
@@ -710,6 +737,14 @@ fn vertical(
     } else {
         cat_title.to_owned()
     };
+    let names = text_categories.then(|| {
+        let names: Vec<_> = categories.iter().map(|(_, c)| c.label.as_str()).collect();
+        let depth = (room / 2.0).min(room - n * PLOT_MIN);
+        names::place(&names, (left, bottom), width, 2.0 * max_bars, depth)
+    });
+    if let Some(names) = &names {
+        left = names.left;
+    }
     let mut axis = XAxis::new(
         (domain, false),
         (left, bottom),
@@ -755,36 +790,14 @@ fn vertical(
         },
     );
     let slot_size = (axis.x.range.1 - axis.x.range.0) * grid_step / (domain.1 - domain.0);
-    if text_categories {
-        let room = slot_size - 2.0;
-        if room < font::width("M…", FONT) {
-            notes.push("category labels do not fit; use render barchart to read them".to_owned());
-        } else {
-            // These labels have their own slots, so the axis must not thin them.
-            let mut shortened = HashMap::new();
-            let mut ambiguous = false;
-            axis.ticks = categories
-                .iter()
-                .enumerate()
-                .map(|(i, (_, c))| {
-                    let tick = i as f64 + 0.5;
-                    let at = (axis.x.map(tick), axis.bottom + TICK);
-                    let label = Label::new(&c.label, at, Anchor::Top, FONT, room);
-                    if shortened
-                        .insert(label.text.clone(), c.label.clone())
-                        .is_some_and(|previous| previous != c.label)
-                    {
-                        ambiguous = true;
-                    }
-                    (tick, label)
-                })
-                .collect();
-            if ambiguous {
-                notes.push(
-                    "some category labels repeat after shortening; use render barchart to read them"
-                        .to_owned(),
-                );
-            }
+    let mut extra = 0.0;
+    if let Some(names) = names {
+        let tick = |(i, label)| (i as f64 + 0.5, label);
+        axis.ticks = names.labels.into_iter().map(tick).collect();
+        notes.extend(names.warning.map(str::to_owned));
+        extra = names.extra;
+        if let Some(title) = &mut axis.title {
+            title.at.1 += extra;
         }
     }
     let slots = categories
@@ -799,46 +812,20 @@ fn vertical(
             }),
         })
         .collect();
-    // Width determines the extra warnings. Shorten the plots after fitting
-    // the x labels so the warnings also fit the requested height.
-    let reduce = if !notes.is_empty() && height != Height::Auto {
-        let all = plan.warnings_for_draw(warnings, notes);
-        let warning_h = Warnings::new(&all, width).height();
-        let limit = match height {
-            Height::Fill(h) | Height::AtMost(h) => f64::from(h),
-            Height::Auto => unreachable!(),
-        };
-        ((chrome + n * plot_h + warning_h - limit) / n).clamp(0.0, plot_h - 52.0)
-    } else {
-        0.0
-    };
-    for (i, panel) in panels.iter_mut().enumerate() {
+    for panel in &mut panels {
         panel.area.left = left;
         panel.area.right = axis.right;
-        panel.area.top -= i as f64 * reduce;
-        panel.area.bottom -= (i + 1) as f64 * reduce;
-        panel.scale.range = (panel.area.bottom, panel.area.top);
-        if let Some(title) = &mut panel.title {
-            title.at.1 -= i as f64 * reduce;
-        }
     }
-    let shortened = n * reduce;
-    axis.bottom -= shortened;
-    for (_, label) in &mut axis.ticks {
-        label.at.1 -= shortened;
-    }
-    if let Some(title) = &mut axis.title {
-        title.at.1 -= shortened;
-    }
-    Plot {
+    let plot = Plot {
         direction: plan.direction,
         panels,
         slots,
         slot_size,
         labels: Vec::new(),
         x_axis: Some(axis),
-        bottom: bottom - shortened + axis_h,
-    }
+        bottom: bottom + axis_h + extra,
+    };
+    (plot, extra)
 }
 
 fn grid(

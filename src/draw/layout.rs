@@ -12,6 +12,9 @@ pub(crate) const LABEL_SHARE: f64 = 0.3;
 /// reach a little past its advance, which is all a text's width counts.
 pub(crate) const EDGE: f64 = 2.0;
 
+/// How far across, and how far down, a pixel along slanted text goes.
+pub(crate) const SLANT: f64 = std::f64::consts::FRAC_1_SQRT_2;
+
 /// A rectangle in CSS pixels, such as the area a chart plots its data in.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Area {
@@ -19,16 +22,6 @@ pub(crate) struct Area {
     pub(crate) top: f64,
     pub(crate) right: f64,
     pub(crate) bottom: f64,
-}
-
-#[cfg(test)]
-impl Area {
-    /// Whether the two overlap by more than a pixel each way, as a font's
-    /// lines can by less without touching.
-    pub(crate) fn overlaps(&self, other: &Area) -> bool {
-        self.right.min(other.right) - self.left.max(other.left) > 1.0
-            && self.bottom.min(other.bottom) - self.top.max(other.top) > 1.0
-    }
 }
 
 /// A line of text, placed: shortened with `…` to the room it had, with its
@@ -95,21 +88,60 @@ impl Label {
         }
     }
 
-    /// About where the text's glyphs go: as wide as it measures, and a line
-    /// of its size high, centered on its anchor or hung from it.
-    pub(crate) fn bounds(&self) -> Area {
-        let (x, y) = self.at;
+    /// The corners of about where the text's glyphs go: as wide as it
+    /// measures, and a line of its size high, centered on its anchor or hung
+    /// from it.
+    fn corners(&self) -> [(f64, f64); 4] {
+        let (width, half) = (self.width, self.size / 2.0);
         let (left, top) = match self.anchor {
-            Anchor::Left => (x, y - self.size / 2.0),
-            Anchor::Right => (x - self.width, y - self.size / 2.0),
-            Anchor::Top => (x - self.width / 2.0, y),
+            Anchor::Left => (0.0, -half),
+            Anchor::Right | Anchor::Slanted => (-width, -half),
+            Anchor::Top => (-width / 2.0, 0.0),
         };
-        Area {
-            left,
-            top,
-            right: left + self.width,
-            bottom: top + self.size,
-        }
+        let (right, bottom) = (left + width, top + self.size);
+        [(left, top), (right, top), (right, bottom), (left, bottom)].map(|(x, y)| {
+            let (x, y) = match self.anchor {
+                Anchor::Slanted => ((x + y) * SLANT, (y - x) * SLANT),
+                _ => (x, y),
+            };
+            (self.at.0 + x, self.at.1 + y)
+        })
+    }
+
+    /// The smallest upright area that holds the text.
+    pub(crate) fn bounds(&self) -> Area {
+        let [first, rest @ ..] = self.corners();
+        let start = Area {
+            left: first.0,
+            top: first.1,
+            right: first.0,
+            bottom: first.1,
+        };
+        rest.iter().fold(start, |b, &(x, y)| Area {
+            left: b.left.min(x),
+            top: b.top.min(y),
+            right: b.right.max(x),
+            bottom: b.bottom.max(y),
+        })
+    }
+
+    /// Whether the two overlap by more than a pixel each way, as a font's
+    /// lines can by less without touching.
+    #[cfg(test)]
+    pub(crate) fn overlaps(&self, other: &Label) -> bool {
+        // They're clear of each other if they are along a side of either.
+        let sides = [(1.0, 0.0), (0.0, 1.0), (SLANT, SLANT), (SLANT, -SLANT)];
+        sides.iter().all(|(dx, dy)| {
+            let span = |label: &Label| {
+                let along = label.corners().map(|(x, y)| x * dx + y * dy);
+                (
+                    along.into_iter().fold(f64::INFINITY, f64::min),
+                    along.into_iter().fold(f64::NEG_INFINITY, f64::max),
+                )
+            };
+            let (a, b) = (span(self), span(other));
+            a.1.min(b.1) - a.0.max(b.0) > 1.0
+        })
     }
 
     /// Whether it's inside an image `width` wide, by [`EDGE`] or more.

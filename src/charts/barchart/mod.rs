@@ -1,4 +1,5 @@
 mod draw;
+mod names;
 mod plan;
 
 pub use plan::BarPlan;
