@@ -78,8 +78,6 @@ const STATE_HUES: [usize; 4] = [BLUE, YELLOW, CYAN, MAGENTA];
 /// Tableau's colors for states with no meaning, leaving out its red, green
 /// and gray.
 const TABLEAU_STATES: [usize; 7] = [0, 1, 3, 5, 6, 7, 8];
-const DARK_NEUTRAL_SERIES: [u8; 10] = [0x6e, 0x88, 0xa2, 0xbc, 0xd6, 0xf0, 0x5a, 0x74, 0x9c, 0x38];
-const LIGHT_NEUTRAL_SERIES: [u8; 10] = [0xb4, 0x99, 0x80, 0x66, 0x4d, 0x33, 0xc8, 0xe0, 0x1a, 0x09];
 
 /// The colors of a chart's lines, in turn.
 pub(crate) struct Lines(Vec<Rgb>);
@@ -179,43 +177,6 @@ pub(crate) fn states(theme: Theme, used: impl IntoIterator<Item = Meaning>) -> S
         palette,
         other,
     }
-}
-
-/// Neutral colors for bar series when the theme's palette repeats.
-pub(crate) fn neutral_series(theme: Theme, index: usize) -> Rgb {
-    match theme {
-        Theme::Dark => [DARK_NEUTRAL_SERIES[index % DARK_NEUTRAL_SERIES.len()]; 3],
-        Theme::Light => [LIGHT_NEUTRAL_SERIES[index % LIGHT_NEUTRAL_SERIES.len()]; 3],
-        Theme::Terminal(t) => {
-            let (low, high) = terminal_neutral_range(t.background);
-            let step = index % DARK_NEUTRAL_SERIES.len();
-            let gray = low
-                + (u16::from(high - low) * step as u16 / (DARK_NEUTRAL_SERIES.len() - 1) as u16)
-                    as u8;
-            [gray; 3]
-        }
-    }
-}
-
-fn terminal_neutral_range(background: Rgb) -> (u8, u8) {
-    let mut best = (0, 0);
-    let mut start = None;
-    for gray in 0..=u8::MAX {
-        if contrast([gray; 3], background) >= MIN_CONTRAST {
-            start.get_or_insert(gray);
-        } else if let Some(low) = start.take() {
-            let high = gray - 1;
-            if high - low > best.1 - best.0 {
-                best = (low, high);
-            }
-        }
-    }
-    if let Some(low) = start
-        && u8::MAX - low > best.1 - best.0
-    {
-        best = (low, u8::MAX);
-    }
-    best
 }
 
 /// Text that reads on a fill of `color`.

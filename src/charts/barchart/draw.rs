@@ -72,11 +72,12 @@ pub(super) fn draw(plan: &BarPlan, warnings: &[String], style: &Style) -> (Scene
     (result, notes)
 }
 
-fn next_unused_color(used: &mut Vec<Rgb>, colors: impl IntoIterator<Item = Rgb>) -> Rgb {
+/// The first of `colors` used least: one not used yet, unless the background
+/// makes so many of them alike that they run out.
+fn least_used_color(used: &mut Vec<Rgb>, colors: impl Iterator<Item = Rgb>) -> Rgb {
     let color = colors
-        .into_iter()
-        .find(|color| !used.contains(color))
-        .expect("the bar cap leaves a distinct color for each series");
+        .min_by_key(|color| used.iter().filter(|u| *u == color).count())
+        .expect("a palette has colors");
     used.push(color);
     color
 }
@@ -125,11 +126,10 @@ impl Key {
         for (s, meaning) in meanings.iter().enumerate() {
             if matches!(meaning, Some(Meaning::Palette(_))) {
                 let meaning = (*meaning).expect("palette series has a state meaning");
-                state_series_colors[s] = Some(next_unused_color(
+                state_series_colors[s] = Some(least_used_color(
                     &mut used_state_colors,
                     std::iter::once(state_colors.color(meaning))
-                        .chain((0..count).map(|i| state_palette.color(i)))
-                        .chain((0..count).map(|i| theme::neutral_series(style.theme, i))),
+                        .chain((0..count).map(|i| state_palette.color(i))),
                 ));
             }
         }
@@ -170,11 +170,9 @@ impl Key {
         let mut palette_colors = Vec::with_capacity(palette_slots);
         let mut used_palette_colors = state_colors_used;
         for _ in 0..palette_slots {
-            palette_colors.push(next_unused_color(
+            palette_colors.push(least_used_color(
                 &mut used_palette_colors,
-                (0..palette_count)
-                    .map(|i| palette.color(i))
-                    .chain((0..palette_count).map(|i| theme::neutral_series(style.theme, i))),
+                (0..palette_count).map(|i| palette.color(i)),
             ));
         }
         let mut standalone_palette_slots = vec![None; plan.series.len()];
