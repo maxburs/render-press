@@ -1,0 +1,40 @@
+# Units in data-science libraries
+
+## Sources
+
+“Seen” = fetched; examples are synthetic unless noted. “Docs” = official documentation/example; “real” = public data, not a prevalence estimate. Locations: 1 values, 2 names, 3 separate column, 4 metadata, 5 nowhere.
+
+| Source | Status | Where | Exact names / values |
+|---|---|---|---|
+| [pint-pandas CSV fixture](https://raw.githubusercontent.com/hgrecco/pint-pandas/master/notebooks/pandas_test.csv) | seen | 2 (second header), 5 (blank) | `speed`, `mech power`, `torque`, `rail pressure`, `fuel flow rate`, `fluid power`; second row `rpm,kW,N m,bar,l/min,kW`; data `1000,,10,1000,10,` |
+| [pint-pandas reading](https://pint-pandas.readthedocs.io/en/stable/user/reading.html) | docs | 1, 2, 4 | `mass`, `distance`: `1 kg`, `1 lb`, `1kg`; `torque [lbf ft]`; `ShaftSpeedIndex`, `pump`, `TestDate`, `ShaftSpeed`, `FlowRate`, `DifferentialPressure`, `ShaftPower`, `Efficiency`; `rpm`, `m^3 h^-1`, `kPa`, `kW`, `dimensionless`, `No Unit`. `quantify(level=-1)` uses a MultiIndex; `dequantify()` writes index level `unit`. |
+| [pint-xarray creation](https://pint-xarray.readthedocs.io/en/stable/creation.html) and [quantify API](https://pint-xarray.readthedocs.io/en/stable/generated/xarray.Dataset.pint.quantify.html) | docs | 4, 5 | `a`, `b`, `lat`, `lon`; `b.attrs["units"] = "m"`; `a` is unquantified; `b` values `13`, `2`; `quantify(b="km")` overrides. `u` coordinate has `units="s"`; `none`/`None` opt out. |
+| [Astropy QTable](https://docs.astropy.org/en/stable/table/index.html) and [ECSV](https://docs.astropy.org/en/stable/io/ascii/ecsv.html) | docs | 4 | `q`, `sc.ra`, `sc.dec`: `unit: m`, `unit: deg`; data `1.0`, `3.0`; `x` has `unit: m`, values `1.0`, `3.0`. ECSV header is YAML, not a second data row. |
+| [Astropy Gaia DR3 VOTable fixture](https://raw.githubusercontent.com/astropy/astropy/main/astropy/io/misc/tests/data/gaia_source_dr3_select_1_result.vot) | seen, real query response | 4, 5 | `ra`, `dec`: `unit="deg"`; `parallax`: `unit="mas"`; `source_id`: no unit. Values `112.5836308350694`, `4.667508081125457`, `0.30639294800127265`. |
+| [R units](https://r-quantities.github.io/units/reference/units.html) and [mixed_units](https://r-quantities.github.io/units/reference/mixed_units.html) | docs | 1 (unit strings), 3 (explicit vector), 4 | `a`, `u`: `mixed_units(a,u)` with `u = c("m/s","km/h","mg/L","g")`; output `1 [m/s]`, `2 [km/h]`. `as_units("m2 s-1")`; `degree_C` becomes `°C`. |
+| [R vignette: NASA temperature](https://r-quantities.github.io/units/articles/measurement_units_in_R.html) | docs (dataset not fetched) | 2 (indirect), 5 | `Year`, `Annual_Mean`, `date`, `time`; `1960`, `-0.03`, `0.05`; prose says change is in degrees Celsius per day/second. |
+| [unyt usage](https://unyt.readthedocs.io/en/stable/usage.html) | docs | 1, 4 | `unyt_quantity.from_string("1 cm")`, `"1e3 Msun"`, `"1e-3 g/cm**3"`; whitespace required between magnitude and unit. `unyt_array([-40,23,70], '°C')`; `delta_degC`, `delta_degF`. |
+| [Julia Unitful](https://juliaphysics.github.io/Unitful.jl/stable/) and [temperature](https://juliaphysics.github.io/Unitful.jl/stable/temperature/) | docs | 1 (explicit syntax), 4 | `u"m/s"`, `1u"kg"`, `212°F`, `100//1 °C`; `1°C - 0°C == 1K`; `1°F - 0°F == 1Ra`. |
+| [Julia DataFrames metadata](https://dataframes.juliadata.org/stable/lib/metadata/) and [CSV multirow headers](https://csv.juliadata.org/stable/examples/#multi_row_header) | docs | 2, 4 | `colmetadata!(df, :rating, "label", "ELO rating in classical time control")`; CSV `header=[1,2]` joins `col` + `a/b/c` as `col_a`, `col_b`, `col_c`; data `1,2,3`. No automatic unit recognition shown. |
+| [Julia forum: Excel → DataFrames + Unitful](https://discourse.julialang.org/t/read-dataframe-from-excel-file-skipping-one-line-with-units-and-cleaning-up-column-names/114528) | seen (forum examples) | 2 | `var A`, `var B`, `var C`; second row `m`, `m/s`, `kg`; `uparse.(dss[2,:]) .* eachcol(dss[3:end,:])`; result `10.2 m`, `11.2 m s^-1`, `1000.0 kg`. An alternative writes `v1[m]`, `v2[kg]`, `v3[s]` in headers. |
+| [Julia forum: saving Unitful DataFrames](https://discourse.julialang.org/t/saving-unitful-dataframe-to-file/69313) | seen (forum; not verified independently) | 4 | `colmetadata!(df, colname, "units", ustr, style=:note)`; `ustr = string(Unitful.unit(firstval))`; restored with `Unitful.uparse(ustr)`. Uses Arrow; no literal data example. |
+| [Rust uom](https://docs.rs/uom/latest/uom/) and [parse errors](https://docs.rs/uom/latest/uom/str/enum.ParseQuantityError.html) | docs | 1 (typed parsing), 4 | `Length::new::<kilometer>(5.0)`; `Time::new::<second>(15.0)`; `NoSeparator`, `ValueParseError`, `UnknownUnit`. Parsing requires spaces; only abbreviations supported; units are quantity-specific Rust types. |
+| [MeDaPy transport CSV](https://raw.githubusercontent.com/medapy/medapy/master/examples/files/a_twoband_test_I1-5%2810mA%29_V20-21_Rxx_Bsweep.csv) and [unit rules](https://medapy.github.io/medapy/explanation/) | seen (public example), docs | 2, 4 | `Field (T)`, `Resistance (Ohms)`; rows `-13.9825,21.7327`, `-13.1075,21.6591`. Bracketed suffixes `(...)`, `[...]`, `{...}` are parsed; `Ohm` → `ohm` is a documented translation. |
+| [quantulum3](https://github.com/nielstron/quantulum3) | docs | 1 | Text, not tabular: `2 liters`, `6ft 2in`, `0.34 km/s`, `20 pounds`; `20 pounds` disambiguates as currency vs mass from surrounding text. |
+
+## Unit columns
+
+No dedicated per-row unit column was found in these examples. R’s `u`/`values` is a real parallel vector with arbitrary name, explicitly passed to `mixed_units`; `units(a) <- c("m/s","km/h","km/h")` likewise assigns per-row units. Astropy’s `unit` is a YAML/XML descriptor or metadata field, not a data column; pint-pandas’ `unit` labels a header level, not a separate column. Pint-pandas `No Unit` prevents conversion; `dimensionless` is an actual unit and is explicitly changed to `percent` in its example.
+
+## False positives
+
+- Pint-pandas `pump`: `A`, `B`, `C` are categories; `A` (ampere) and `C` (coulomb) are recognized SI symbols in [Unitful](https://juliaphysics.github.io/Unitful.jl/stable/conversion/). `TestDate`: `01/01`, `01/02` are dates, not units.
+- [Julia DataFrames](https://dataframes.juliadata.org/stable/man/getting_started/): `b`/`B` contains `M`, `F` (synthetic; no semantic label, but the official example uses that pair).
+- [Astropy IPAC fixture](https://raw.githubusercontent.com/astropy/astropy/main/astropy/io/ascii/tests/data/ipac.dat): literal `unit` in a header row for `ra`, `dec`, `sai`, `v2`; `sptype` has literal `ergs`, but `-999` data. This is a deliberately valid-format fixture, not a physical measurement.
+- Unitful lists `F` as farad, not Fahrenheit (`°F`); R’s `in` is a reserved keyword and needs backticks for inches. Both are explicit in their official docs.
+
+## Temperatures and surprises
+
+- `°C`/`°F`, `degC`/`degF` (unyt), `degree_C` (R), `K`/`Ra` (Julia), `degree_celsius`/`degree_fahrenheit` (Rust). [Pint](https://pint.readthedocs.io/en/stable/user/nonmult.html) calls differences `delta_degC`/`delta_degF`; unyt uses the same names. Julia forbids relative `°C`/`°F` as differences, returning `K`/`Ra`. [uom](https://docs.rs/uom/latest/uom/si/thermodynamic_temperature/index.html) uses distinct `TemperatureInterval` vs `ThermodynamicTemperature` types; `°C`/`°F` spellings overlap. R’s NASA example has no inline temperature unit.
+- Pint-pandas `quantify()` recognizes `name [unit]`, `name (unit)`, `name / unit`; it also accepts custom parsing. `h` ambiguity: the older [notebook](https://raw.githubusercontent.com/hgrecco/pint-pandas/master/notebooks/pint-pandas.ipynb) says `m^3 h^-1` parsed as Planck’s constant; stable docs currently show it as hours. Julia explicitly uses `hr` because `h` is Planck’s constant.
+- Julia `CSV.jl` joins multirow headers, unlike pandas MultiIndex. No built-in unit inference from column names was found in it or DataFrames; Unitful’s `u"..."` requires valid Julia expressions (e.g. `u"N*m"`, not `u"N m"`).

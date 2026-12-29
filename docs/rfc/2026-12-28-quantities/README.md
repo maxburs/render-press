@@ -17,24 +17,30 @@ from a column that names them.
 Accepting this RFC means:
 
 1. **Values stay 64-bit floats,** in one base unit for each quantity, as
-   today. `render` doesn't keep the width a value came in, such as `i16` or
-   `f32`, and doesn't use big decimals.
+   today, except that temperatures keep the unit they were written in until
+   an axis in another unit needs them. `render` doesn't keep the width a
+   value came in, such as `i16` or `f32`, and doesn't use big decimals.
 2. **Each quantity decides, in one place,** which measures share a panel,
    how a range is given for them, which unit their ticks use, whether zero
-   is on their axis, whether a log scale suits them, whether they add up
-   and what messages call them. A unit is a row in a table: its names, its
-   quantity, and how to convert it to the base unit.
+   is on their axis, whether a log scale suits them, whether they add up in
+   stacks and pies, and what messages call them. A unit is a row in a
+   table: its names, its quantity, and how to convert it to the base unit.
 3. **The first pull request changes nothing users see.** Charts, warnings,
    `--explain` and saved plans stay the same.
-4. **Temperatures come second,** read from names such as `temp_c`, `tempF`
-   and `temperature_2m (°C)`, and from `--type`. Their axis fits the data
-   rather than starting at zero, they don't add up, and °C and °F in one
-   chart share an axis in one unit. The same pull request reads a `%` in
-   brackets at the end of a name, as in `humidity (%)`, as a percent.
+4. **Temperatures come second,** read from names such as `temp_c`, `tempF`,
+   `maxtempC` and `temperature_2m (°C)`, and from `--type`. A `temperature`
+   with no unit stays a number. Their axis takes in zero, as numbers' does,
+   they don't add up, and °C and °F in one chart share an axis in one unit.
+   The same pull request reads a `%` in brackets at the end of a name, as in
+   `humidity (%)`, as a percent.
 5. **Units from a unit column come third,** such as Home Assistant's
-   `unit_of_measurement`, including units `render` doesn't know, such as
-   `W`. Units that convert to each other share a panel as they do in
-   names; units that don't, such as `W` and `%`, never share one.
+   `unit_of_measurement`, MIMIC's `valueuom` or AirNow's `PM25_Unit`,
+   found by its name and, for a name that ends in `unit` or `units`, by
+   holding units `render` recognises. They include units `render` can't
+   convert, such as `W`, which the same pull request also reads in
+   brackets, as in `(hPa)`. Units that convert to each other share a panel
+   as they do in names; units that don't, such as `W` and `%`, never share
+   one.
 6. **The refactor comes after "Words from the glossary"** in the
    [backlog](../../backlog.md), so that it uses the new names and also
    covers the rule for what adds up that bar charts bring.
@@ -63,7 +69,7 @@ Accepting this RFC means:
   [wttr.in](https://github.com/chubin/wttr.in)'s JSON has `tempC` beside
   `tempF`, and `FeelsLikeC` beside `FeelsLikeF`.
 - **Adding a quantity means editing 13 files.** Outside the tests, the four
-  types and their units are named about 175 times: in type detection,
+  types and their units are named about 200 times: in type detection,
   `--type`, picking, axes, ranges, panels, spans and drawing. Each new
   quantity would add a branch to most of them.
 - **Percents are stored two ways.** Type detection gives a column the type
@@ -79,7 +85,7 @@ Accepting this RFC means:
 | [Kusto](https://learn.microsoft.com/en-us/kusto/query/scalar-data-types/) | `int`, `long`, `real`, a 128-bit `decimal`, `datetime` and `timespan` | None | All, unless [`ysplit`](https://learn.microsoft.com/en-us/kusto/query/render-operator) gives each its own axis or panel |
 | [Grafana](https://grafana.com/docs/grafana/latest/panels-visualizations/configure-standard-options/) | Floats | A unit id for each field, from a [catalog](https://github.com/grafana/grafana/blob/main/packages/grafana-data/src/valueFormats/categories.ts) grouped by quantity: Time, Data, Temperature, Currency and more. `percent` is 0–100 and `percentunit` 0–1. Units "don't change the data, they just change how Grafana displays" it | [One axis for each unit](https://grafana.com/docs/grafana/latest/panels-visualizations/visualizations/time-series/): "Grafana assigns the left axis to the first unit and the right axis to the units that follow". Since units don't convert, °C and °F get an axis each. "By default, Grafana sets the range for the y-axis automatically based on the dataset" |
 | [Vega-Lite](https://vega.github.io/vega-lite/docs/scale.html) | Floats | None; formats such as `%` | Layers share a scale unless [`resolve`](https://vega.github.io/vega-lite/docs/resolve.html) splits them. `zero` is on by default for quantitative x and y |
-| [Arrow](https://arrow.apache.org/docs/format/Columnar.html) and [Polars](https://docs.pola.rs/user-guide/concepts/data-types-and-structures/) | Ints and floats of each width, decimals, and `Duration` and `Timestamp` in s, ms, µs or ns | None built in; Arrow's extension types can carry one in field metadata | Not a charting tool |
+| [Arrow](https://arrow.apache.org/docs/format/Columnar.html) and [Polars](https://docs.pola.rs/user-guide/concepts/data-types-and-structures/) | Ints and floats of each width, decimals, and durations and datetimes in ms, µs or ns, or in Arrow also s | None built in; Arrow's extension types can carry one in field metadata | Not a charting tool |
 | [Prometheus](https://prometheus.io/docs/practices/naming/) | Floats | In the name, in base units: `_seconds`, `_bytes`, and `_ratio` for 0–1 | Left to the charting tool |
 | [OpenTelemetry](https://opentelemetry.io/docs/specs/semconv/general/metrics/) | Ints or floats | A string, [UCUM](https://ucum.org/ucum) recommended: `s`, `By`, and `1` for a ratio | Left to the charting tool |
 | [Pint](https://pint.readthedocs.io/en/stable/user/nonmult.html) and [uom](https://docs.rs/uom/latest/uom/) | Floats, or in uom any number type, converted to the base unit | Units as data, with their quantity | Not charting tools. Pint keeps `degC`, a reading, apart from `delta_degC`, a difference, and won't add two readings |
@@ -115,6 +121,11 @@ The width a value came in, such as Nushell's `int` or an `f32`, isn't kept,
 since it doesn't change the chart. Whether every value in a column was
 whole is kept, as today: it tells counts, which add up, from other numbers.
 
+Temperatures are the exception to one base unit. Converting °F to °C can't
+be exact in floats: 48.2 °F is 9.000000000000004 °C. So a temperature keeps
+the unit it was written in, and is converted only when it shares an axis in
+another unit. 70 °F on a °F axis is drawn, and saved, as 70.
+
 ### Quantities
 
 A measure's type is a quantity, the same for every unit it may be written
@@ -128,22 +139,22 @@ in:
 | Size | B | kB, MiB, GB |
 | Temperature, from the second pull request | °C | °F, K |
 
-Datetimes, bools, text, and the
+Datetimes, bools and text stay types of their own, not quantities, and so
+do the
 [times with no date](../2026-12-21-data-types/README.md#outcome) that the
-data types RFC adds, stay types of their own, not quantities. So a column's
-type is a quantity, a datetime, a time with no date, a bool or text, and a
-measure's type is always a quantity.
+data types RFC adds, which are datetimes with a mark. So a measure's type is
+a quantity or a bool.
 
 Each quantity says, in one place:
 
 | Decision | Number | Percent | Duration and size | Temperature |
 |---|---|---|---|---|
-| Which measures share a panel | Those whose largest value is at least a tenth of the panel's largest; all of them with `--y-log`, or a `--y-max` for the quantity | Same | Same | All |
-| A range, as `--y-max` takes it | `100` | `100%` | `2sec`, `10MB` | `30°C` |
+| Which measures share a panel | Those whose largest absolute value is at least a tenth of the panel's largest, and any that are all zero; all of them with `--y-log`, or a `--y-max` for the quantity | Same | Same | All |
+| A range, as `--y-max` takes it | `100` | `100%` | `2sec`, `10MB` | `30°C`, `30C`, `30degC`, `300kelvin` |
 | The unit on the axis | None | `%` | Chosen from the largest value; with `--y-log`, each tick in the unit that suits it, such as `100 ms` and `1 s` | The one most of the panel's measures are in, or on a tie the first measure's |
-| Zero on the axis | Yes, unless a range is given | Same | Same | In a bar chart, as for numbers. In a line chart, only if a range takes it in: the axis fits the data |
+| Zero on the axis | Yes, unless a range is given | Same | Same | Same, as 0 in the axis's unit |
 | With `--y-log` | A log scale | A log scale | A log scale | Stays linear |
-| Lines ordered by their totals | Only whole numbers, none negative | No | Yes | No |
+| Which lines are kept when there are more than 10 | The largest by total, if all are whole numbers and none negative; else the first 10 | The first 10 | The largest by total | The first 10 |
 | Stacked, or a pie, as the [bar chart RFC](../2026-12-21-bar-and-pie-charts/README.md#picking-columns) decides | Unless named like a rate, ratio, average, percentile, minimum or maximum | No | Same as numbers | No |
 | What messages call it | numbers | percents | durations, file sizes | temperatures |
 
@@ -152,16 +163,19 @@ than listing types.
 
 ### Units
 
-A unit is a row in one table: the names it's read by, its quantity, and the
-factor and offset that convert it to the base unit, as base = value ×
-factor + offset. °F has a factor of 5/9 and an offset of −160/9. `Scale`,
-which `--type` and names already read units with, becomes that table, so
-`ms`, `took_ms` and `--type took=ms` keep finding the same unit. Percent is
-the quantity of the unit `%`, which is what a saved plan already stores. A
-temperature difference can later be a unit with no offset, as Pint's
-`delta_degC` is, without changing the table. The type in today's code
-named `Quantity`, which holds a flag's value such as `--y-max 2sec` in its
-base unit, is renamed `Amount`, so the word means one thing.
+A unit is a row in one table: the names it's read by, its quantity, and how
+to convert it to the base unit. Units that only multiply keep today's
+`Scale`, a power of ten times a whole number, which keeps 0.067 s at
+exactly 67,000,000 ns, where a float factor would give
+67,000,000.00000001. A temperature also has a fraction and an offset: °F is
+°C × 9/5 + 32. `Scale`, which `--type` and names already read units with,
+becomes that table, so `ms`, `took_ms` and `--type took=ms` keep finding the
+same unit. Percent is the quantity of the unit `%`, which is what a saved
+plan already stores. A temperature difference can later be a unit with no
+offset, as Pint's `delta_degC` is, without changing the table. The type in
+today's code named `Quantity`, which holds a flag's value such as
+`--y-max 2sec` in its base unit, is renamed `Amount`, so the word means one
+thing.
 
 ### In the plan
 
@@ -172,7 +186,8 @@ and `took_ms` beside `wait_s` is `"kind": "duration", "unit": "s"`, with
 its axis's unit, such as `"unit": "°F"`. The ranges a plan saves stay in the
 base unit, so `--y-max 3sec` is saved as 3,000,000,000 ns, with one slot for
 each quantity and one for a bare 0, under today's names. The second pull
-request adds one for temperatures. New fields have defaults and are left out when empty, so
+request adds one for temperatures, in °C. New fields have defaults and are
+left out when empty, so
 plans saved earlier still draw, as
 `plans_saved_before_the_options_still_draw` in `tests/draw.rs` checks, and
 the refactor saves the same plans as before. Plans saved by a newer
@@ -191,22 +206,34 @@ none. `tests/unchanged.rs` and the pictures check it.
 
 A number is a temperature if:
 
-- **Its name ends in a temperature's unit:** `°C`, `°F`, `°K`, `degC`,
-  `degF`, `degK`, `celsius`, `fahrenheit` or `kelvin`, after a separator
-  or in brackets, as in `temperature_2m (°C)` or `water_degF`.
+- **Its name ends in a temperature's unit:** `°C`, `°F`, `degC`, `degF`,
+  `degK`, `celsius`, `fahrenheit` or `kelvin`, after a separator or in
+  brackets, as in `temperature_2m (°C)` or `water_degF`.
 - **Or its name has a temperature word and ends in `C`, `F` or `K`:** a
   word such as `temp`, `temperature`, `dew_point`, `feels_like`,
-  `heat_index` or `wind_chill`, in any case or separator, as in `temp_c`,
-  `tempF`, `FeelsLikeC` and `cpu_temp_k`. After any other word, a final `C`,
+  `heat_index` or `wind_chill`, or one that ends in `temp`, such as the
+  `maxtemp` in wttr.in's `maxtempC`. It can be in any case, after any
+  separator or in brackets, as in `temp_c`, `tempF`, `FeelsLikeC`,
+  `cpu_temp_k` and `Temperature (C)`. After any other word, a final `C`,
   `F` or `K` means too many other things, and stays a number.
-- **Or `--type` says so:** `--type temp=°C`, `=°F` or `=K`, or by name, as
-  in `=degC` or `=celsius`. It reads numbers, and text such as `21.5 °C`,
-  as `--type temp=number` does today.
+- **Or `--type` says so:** `--type temp=°C`, `=°F`, `=C`, `=F` or `=K`, or
+  by name, as in `=degC` or `=celsius`. It reads numbers, and text such as
+  `21.5 °C`, as `--type temp=number` does today. A cell that gives its own
+  unit, such as `68 °F`, keeps it.
 
-But a name that also has a word such as `delta`, `diff`, `difference`,
-`change` or `rise`, as in `temp_rise_c`, stays a number unless `--type`
-says otherwise, since converting a difference with the offset would get it
-wrong.
+A name with a temperature word but no unit, such as `temperature`, stays a
+number, since it could be in °C or °F. So does a name that also has a word
+for a difference, such as `delta`, `diff`, `difference`, `change`, `rise`,
+`drop`, `fall`, `anomaly`, `deviation`, `std`, `range`, `error`, `rate` or
+`per`, as in `temp_rise_c` or `temp_anomaly_f`, since converting a
+difference with the offset would get it wrong. And so does a name with
+`color`, such as `color_temp_kelvin`, a light's color rather than its
+heat. `--type` can still make any of them a temperature.
+
+Kelvin is written `kelvin` or `degK` in cells and ranges, not `K`, which
+already means thousands there: `--y-max 300K` is 300 kB, and
+`--type x=number` reads `295K` as 295,000. A `K` gives kelvin only at the
+end of a name, after a temperature word, and in `--type temp=K`.
 
 `--explain` says `temp_c: temperature (°C, from its name)`, as it does for
 `took_ms`. Then, from the table above:
@@ -215,23 +242,27 @@ wrong.
   share an axis in the unit most of the panel's measures are in, or on a
   tie the unit of the measure whose column comes first, never one chosen
   from the computer's settings.
-- **The axis fits the data,** ending on round ticks, so 65–80 °F is drawn
-  from about 60 to 85, not from 0. `--y-min 0°F` puts zero back, and so
-  does a bare `--y-min 0`, which today sets the minimum of every type that
-  has no value of its own, and means 0 in the axis's unit. 0 °C is a mark on a scale, not an absence of
-  temperature, so drawing from it would only flatten the line.
-- **Temperatures don't add up,** so stacks and pies of them fail with the
-  reason, and lines of them aren't ordered by their totals. Plain bars of
-  them run from 0 in the axis's unit, so a bar chart's temperature axis
-  takes in 0, unlike a line chart's, and a value below 0 is a bar below
-  it. Otherwise a bar would run from wherever the fitted axis happened to
-  end, and its length would mean nothing. A range such as
-  `--y-min 10°C` still leaves zero out, and the bars then run from the end
-  of the axis nearest zero, as the bar chart RFC has bars of any type do.
-- **With `--y-log`, a temperature panel stays linear,** as a bool's does,
-  since a log scale of °C would leave out every frost. A chart of only
+- **Zero is on the axis, as for numbers,** as 0 in the axis's unit, so
+  65–80 °F is drawn from 0 °F. A range in another unit, such as
+  `--y-min 10°C` on a °F axis, is converted to the axis's unit, and a bare
+  `--y-min 0`, which today sets the minimum of every type that has no value
+  of its own, means 0 in the axis's unit: 0 °F, not 32 °F. A bare range,
+  such as `--y-max 85`, no longer reaches a temperature; it warns and
+  suggests `--y-max 85°F`, as `--y-max 800` on `cpu_ms` suggests `800ms`
+  today. An axis that fits the data is in the [ideas](../../ideas.md#chart-types).
+- **Temperatures don't add up.** Stacks of them are drawn with a warning
+  that they don't add up, as the
+  [bar chart RFC](../2026-12-21-bar-and-pie-charts/README.md) and the
+  [area chart RFC](../2026-12-22-area-and-scatter-charts/README.md) do for
+  measures that don't. Pies of them fail with the reason, and when there
+  are more than 10 lines, the first 10 are kept rather than the largest.
+- **With `--y-log`, a temperature panel stays linear,** as a bool's does.
+  0 °C and 0 °F are marks on a scale, so ratios between temperatures mean
+  nothing, and readings at or below zero couldn't be drawn. A chart of only
   temperatures and bools warns that `--y-log` matches no panel, with a
   reason that names temperatures, as today's names bools.
+- **A temperature can still be x,** as a sorted `tempC` is picked today,
+  and either axis of a scatter chart.
 
 This pull request also reads a `%` in brackets at the end of a name, such
 as Open-Meteo's `relative_humidity_2m (%)`, as a percent from 0 to 100, as
@@ -251,77 +282,138 @@ time,tempC,tempF,humidity,pressure
 Today, `render linechart` splits this by range alone into three panels,
 each from 0: `pressure`; `tempF` with `humidity`; and `tempC`. After this
 pull request, `tempC` and `tempF` share one panel, on a °C axis since it's
-a tie and `tempC` comes first, fitting them from about 6 to 9. `humidity`
+a tie and `tempC` comes first, drawn from 0 to about 10. `humidity`
 and `pressure` are still numbers, in panels of their own, since 1002 is
 more than 10 times 81.
 
 From Open-Meteo, the temperature and the humidity each get a panel. The
-pressure, wind speed and precipitation, in units `render` doesn't know,
-are still split by range alone.
+pressure, wind speed and precipitation, in units `render` can't convert,
+are still split by range alone, until the third pull request.
 
 ### Pull request 3: units from a unit column
 
-A text column named like a **unit column**, such as `unit`, `units`,
-`unit_of_measurement`, `uom` or `UnitName`, or ending in `_unit`, gives
-the unit of the table's one measure, such as Home Assistant's `state`, for
-each series whose rows all have the same text in it. Beside more than one
-measure it can't say which it belongs to, so it's ignored, as today. A
-measure's quantity can then differ from one series to the next:
+A **unit column** is a text column whose name says it holds units. Real ones
+go by many names: of 130 found in the
+[research on units in data](../../research/2026-12-28-units-in-data/README.md),
+only 44 were named `unit`, `units`, `unit_of_measurement` or `uom`, while
+122 had `unit` or `uom` somewhere in the name. And some columns named
+`unit` hold no units at all, such as systemd's services, or the sensor
+names beside Nushell's `sys temp`. So `render` splits a column's name into
+words, at separators and changes of case and in any case, and looks at how
+it ends, even if the ending is glued to the word before, as in `valueuom`:
 
-- **A known unit gives the series its quantity,** as a unit in the
-  measure's name would: `°F` is a temperature, `%` a percent and `ms` a
+- **A name that ends in `uom` or in a phrase such as `unit of measure`** is
+  a unit column, as in `uom`, MIMIC's `valueuom`, Home Assistant's
+  `unit_of_measurement`, EPA's `Units of Measure` and SDMX's
+  `UNIT_MEASURE`. The phrases are `unit of measure`,
+  `unit of measurement`, either with `units`, `unit measure` and
+  `measure unit`, and `code`, `name` or `text` can follow any of them.
+- **A name that ends in `unit` or `units`** is one only if more than half
+  of its different values, not counting empty cells, are units `render`
+  recognises, as in `unit`, `Units`, Azure's `UnitName`, Google
+  Benchmark's `time_unit` and AirNow's `PM25_Unit`. A `name`, `code`,
+  `symbol`, `desc` or `text` can follow, as in the Water Quality Portal's
+  `MeasureUnitCode`.
+- **No other name is,** including those where `unit` comes before the last
+  word, such as `unit_price`, `units_sold`, `unit_id` and SDMX's
+  `UNIT_MULT`. A multiplier, such as `UNIT_MULT` or Statistics Canada's
+  `SCALAR_FACTOR`, is never applied.
+
+The units `render` recognises are more than the ones it converts. As well
+as durations, sizes, percents and temperatures, in symbols or words, such as
+`ms`, `Bytes`, `Percent`, `°F`, `degC`, `deg C`, `Cel` and
+`Degrees Fahrenheit`, they include common units it draws as plain numbers,
+such as `W`, `kWh`, `V`, `hPa`, `km/h`, `mm`, `ppm`, `µg/m³` and `mg/dL`,
+in the spellings data uses for them, such as AirNow's `UG/M3`. Case
+counts otherwise, since `m` and `M` differ, so a `unit` column of sexes
+fails: of `M` and `F`, only `F` is a unit. In a unit column, a bare `C` or
+`F` is a temperature, as in Tasmota's `TempUnit`, since every unit column
+in the research that held them meant one, though elsewhere they're grades,
+sexes and elements. Once a column passes, any text in it is a unit,
+recognised or not.
+
+A unit column named after a measure, such as `PM25_Unit` beside `PM25`, or
+`weight_unit` beside `weight`, gives that measure's units. Any other gives
+the units of the table's one measure, such as Home Assistant's `state`;
+beside several measures it can't say which it belongs to, so it's ignored,
+and `--explain` says why. A unit column is never used to split lines, as
+`unit` is today in `time,value,unit,entity`, where it comes before
+`entity` and tells the rows apart.
+
+Units are given for each series, from its rows that have one. A measure's
+quantity can then differ from one series to the next:
+
+- **A unit `render` converts gives the series its quantity,** as a unit in
+  the measure's name would: `°F` is a temperature, `%` a percent and `ms` a
   duration. Series in units that convert share panels as measures named
   with them do, so `ms` can share an axis with `s`, and `°F` with `°C`.
   A temperature axis then takes the unit most of its series are in, or on
   a tie the unit of the series whose first row comes first.
-- **Any other text is a unit `render` doesn't know,** such as `W` or `hPa`.
+- **Any other unit is one `render` can't convert,** such as `W` or `hPa`.
   Its series are numbers in that unit. They share a panel, by the numbers'
   rule, only with series in the same unit, and the panel's title gives the
   unit.
+- **A word for a difference in the series' name** keeps it a number, even
+  in a temperature's unit, as in a temperature's name: FAOSTAT's
+  `Temperature change` is in `°C`, but converting it with the offset would
+  get it wrong.
 - **So `ha-sensors.json` draws three panels:** the battery and humidity in
   %, the power in W, and the temperature in °F.
-- **A series with more than one unit** is drawn as numbers, with a warning
-  that names the series and its units. The other series still take their
-  units from the column.
+- **A series with more than one unit** is converted row by row if its units
+  convert to each other, as `ms` and `s` do. If they don't, it's left out,
+  with a warning that names the series and its units. The other series
+  still take their units from the column.
 - **`--type` wins over a unit column,** and a unit column over a unit in
   the measure's name, with a warning if they disagree.
 
+The same pull request reads any recognised unit in round or square brackets
+at the end of a name, as the second reads `(°C)` and `(%)`. So Open-Meteo's
+`surface_pressure (hPa)`, `wind_speed_10m (km/h)` and `precipitation (mm)`
+each get a panel of their own, and brackets that hold something else, such
+as HWiNFO's `[Yes/No]`, are left alone.
+
+Since one measure's series can now be in different panels, a panel holds
+lines rather than measures. Units are read before lines are left out for
+`--y-log` or cut to 10, so those rules see each line's quantity.
 `--explain` lists the unit column as picked. `--unit` names one, and
 `--unit none` turns it off. Each of a saved plan's `lines`, one for each
-series of a measure, gains its own quantity and unit, since a measure can
-now have several.
+series of a measure, gains its own quantity and unit.
 
 ### Order
 
 | Backlog item | Why it's here |
 |---|---|
-| Times with no date | Next already. It changes type detection, as the refactor does, and waits for nothing |
+| Times with no date | Next in the types track, and waits for nothing. It changes type detection, as the refactor does, so the refactor builds on it |
 | Bar and column charts, #10 | Brings the rule for what adds up, which the refactor moves into the quantity |
 | Words from the glossary | Renames `Kind`, for what a column holds, to a type. Both touch the same matches, so the refactor goes second and writes the new names once, rather than leaving fresh code for the rename |
-| **Quantities and units** | This RFC's first pull request |
-| **Temperatures** | Needs the refactor |
-| **Units from a unit column** | Needs temperatures, for Home Assistant's °F |
+| Offsets and ticks | Already ahead in the types track. It changes how durations are read and ticked, so the refactor moves its rules into the duration quantity once, rather than it being written twice |
+| **Quantities and units** | This RFC's first pull request. Like the glossary's words, it takes both tracks, since it changes type detection and every chart |
+| **Temperatures** | Needs the refactor. Types track |
+| **Units from a unit column** | Needs temperatures, for Home Assistant's °F. Types track |
 
-Stacked bars, areas and pies don't wait for the refactor: they use the rule
-#10 brings. If they merge before the refactor, it moves their rule into the
-quantity; if after, they ask the quantity.
+Stacked bars, area charts, stacked areas, scatter charts and pies don't
+wait for the refactor: they use the rule #10 brings. If they merge before
+the refactor, it moves their rule into the quantity; if after, they ask the
+quantity. Less common formats doesn't wait for it either: if it merges
+first, the refactor covers what it adds.
 
 ### Against the principles
 
 | Principle | How this RFC fits |
 |---|---|
-| [Surface anything odd](../../principles.md#surface-anything-odd) | A series with more than one unit is drawn as numbers, with a warning |
+| [Surface anything odd](../../principles.md#surface-anything-odd) | A series in units that don't convert to each other is left out, with a warning that names them. A unit column beside several measures is ignored, and `--explain` says why |
 | [Draw the table as it is](../../principles.md#draw-the-table-as-it-is) | °F converts to °C to share an axis, as `took_ms` and `took_s` already do. The values are the same; only the unit they're shown in changes |
 | [Take a value's meaning from the data, not the computer](../../principles.md#take-a-values-meaning-from-the-data-not-the-computer) | The unit of a temperature axis comes from the data, never the locale |
 | [Choose for the user](../../principles.md#choose-for-the-user) | Temperatures and unit columns are found without flags |
-| [Read values however tools write them](../../principles.md#read-values-however-tools-write-them) | `temp_c`, `tempF`, `(°C)`, `(%)` and a unit column, each from a real source |
-| [Pick the likeliest and say so](../../principles.md#when-a-value-or-unit-has-several-likely-meanings-pick-the-likeliest-and-say-so) | After a temperature word, a final `C` or `F` has one likely meaning, as the `ms` in `took_ms` does, so it gets no warning. A `temp_f` that's a temporary file's size is rare |
+| [Read values however tools write them](../../principles.md#read-values-however-tools-write-them) | `temp_c`, `tempF`, `(°C)`, `(%)`, `(hPa)`, and unit columns named as 122 of 130 real ones were, from `uom` to `PM25_Unit`, each from a real source |
+| [Pick the likeliest and say so](../../principles.md#when-a-value-or-unit-has-several-likely-meanings-pick-the-likeliest-and-say-so) | After a temperature word, a final `C`, `F` or `K` has one likely meaning, as the `ms` in `took_ms` does, so it gets no warning. A `temp_f` that's a temporary file's size is rare. A `temperature` with no unit has two likely meanings, so it stays a number. A column named `unit` must hold units, since in systemd's output it holds services, and a `C` or `F` in it is a temperature |
 | [Show what was chosen](../../principles.md#show-what-was-chosen) | `--explain` gives each temperature's unit and where it came from, and the axis title shows the unit |
-| [Say exactly what to change](../../principles.md#say-exactly-what-to-change) | `--type temp=number` undoes a temperature, and `--unit none` a unit column |
-| [Cite prior art](../../principles.md#how-we-decide-cite-prior-art) | Units as data with a quantity follow Grafana, Pint and uom. Converting units to share an axis departs from Grafana and Home Assistant, as `render` already does for durations. Fitting a temperature axis to its data follows Grafana and departs from Vega-Lite's `zero` |
+| [Say exactly what to change](../../principles.md#say-exactly-what-to-change) | `--type temp=number` undoes a temperature, and `--unit none` a unit column. A bare range that no longer reaches a temperature suggests the range with its unit |
+| [Cite prior art](../../principles.md#how-we-decide-cite-prior-art) | Units as data with a quantity follow Grafana, Pint and uom. Converting units to share an axis departs from Grafana and Home Assistant, as `render` already does for durations. Taking in zero follows Vega-Lite's `zero` and departs from Grafana, which fits the axis to the data |
 
 Only pull requests 2 and 3 change what users see, and only for
-temperatures, names that end in `(%)`, and tables with a unit column.
+temperatures, names that end in a unit in brackets, such as `(%)` or `(hPa)`,
+and tables with a unit column.
 
 ## Room for later
 
@@ -331,13 +423,19 @@ temperatures, names that end in `(%)`, and tables with a unit column.
   the [ideas](../../ideas.md#inputs).
 - **Temperature differences,** such as `temp_rise_c`, which the second
   pull request leaves as numbers. Later they can be a unit with no offset,
-  as Pint's `delta_degC` is.
+  as Pint's `delta_degC` is. Home Assistant marks them with the
+  `device_class` `temperature_delta`, in the same units as readings, so a
+  unit column alone can't tell them apart; reading `device_class` could.
+- **An axis that fits temperatures,** rather than taking in zero, as
+  Grafana's does. It's in the [ideas](../../ideas.md#chart-types).
 - **Ratios from 0 to 1,** such as `cpu_ratio`, or a `cpu_pct` of 0.45, as
   a percent's other unit, like Grafana's `percentunit`.
 - **Temperatures written as text,** such as `21.5 °C`, read without
   `--type`, once there's a real example.
-- **Units in brackets that `render` doesn't know,** such as
-  `surface_pressure (hPa)`, as a unit column's are.
+- **Multipliers in a column of their own,** such as SDMX's `UNIT_MULT`,
+  which the [research](../../research/2026-12-28-units-in-data/README.md#5-scales-and-multipliers)
+  found already applied in some sources and not in others. `--explain`
+  could name the column.
 - **Open-Meteo's `hourly_units`,** which gives units in an object beside
   the values rather than in the table.
 - **Datetimes finer than a microsecond,** stored as an origin and offsets
@@ -368,12 +466,25 @@ temperatures, names that end in `(%)`, and tables with a unit column.
 
 ## Costs
 
-- **The refactor touches about 175 places in 13 files,** without changing
+- **The refactor touches about 200 places in 13 files,** without changing
   what's drawn. Most are matches on the four types.
 - **Names that end in `C` or `F`** could be read wrongly, as in a `temp_f`
   that's a temporary file's size. That's rare, so, as with `took_ms`, it
   gets no warning: `--explain` shows the reading, and
   `--type temp_f=filesize` corrects it.
+- **A bare range stops reaching temperatures.** `--y-max 85` on `temp_f`
+  sets today's axis, and afterwards warns and suggests `--y-max 85°F`.
+- **A difference in a unit column looks like a reading,** unless its
+  series' name says it's one. Home Assistant's `temperature_delta` sensors
+  give °C or °F, so a rise of 5 °F would be converted as a reading, to
+  −15 °C, until `device_class` is read.
+- **A list of units to recognise,** longer than the list `render` converts,
+  to keep up as real examples turn up. A unit it doesn't recognise only
+  stops a column named like `unit` from counting, and `--unit` can name it.
+- **Codes that look like units.** A column named `unit` of apartment letters,
+  such as `A`, `B` and `C`, would pass as amperes, bytes and °C. The
+  research found none, though it found plenty of such codes in other
+  columns.
 - **More panels.** `ha-sensors.json` goes from one panel to three.
 - **A new column role** for units, with its flag, in picking and in the
   plan.

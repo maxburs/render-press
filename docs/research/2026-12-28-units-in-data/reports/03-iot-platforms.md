@@ -1,0 +1,42 @@
+# Hobby and maker IoT: where units live
+
+## Sources
+
+`seen` = live API/file fetched; `docs` = official documentation, schema or example fetched. Location 1–5 follows the brief; 5 means no unit observed. Samples are quoted exactly; documentation-only samples are not live readings.
+
+| Source | Where | Exact names | Sample values | Evidence |
+|---|---|---|---|---|
+| [ThingSpeak channel 12397 JSON](https://api.thingspeak.com/channels/12397/feeds.json?results=2) | 4 | `channel.field2`, `channel.field3`, `channel.field4`, `channel.field5`, `channel.field6`, `channel.field7`; `feeds[].field2/3/4/5/6/7` | `"Wind Speed (mph)"`, `"Temperature (F)"`, `"2.2"` | seen |
+| [ThingSpeak channel 12397 CSV](https://api.thingspeak.com/channels/12397/feeds.csv?results=2) | 5 (unless paired with JSON); 2 in JSON field descriptions, not CSV headers | `created_at,entry_id,field1,field2,field3,field4,field5,field6,field7,field8` | `2.2`, `0.1`, `30.05` | seen |
+| [ThingSpeak channel 9 JSON](https://api.thingspeak.com/channels/9/feeds.json?results=2) / [CSV](https://api.thingspeak.com/channels/9/feeds.csv?results=2) | 5 (no temperature unit) | `channel.field2="Outside Temperature"`; `feeds[].field2` / CSV `field2` | `"Outside Temperature"`, `"39"`, `"340"` (`field1`) | seen |
+| [Adafruit IO public temperature feed](https://io.adafruit.com/api/v2/abachman/feeds/temperature) | 4 when populated; 5 here | `unit_type`, `unit_symbol`, `name`, `key` | `null` (both), `"Temperature"`, `"temperature"` | seen |
+| [Adafruit IO feed data JSON](https://io.adafruit.com/api/v2/abachman/feeds/temperature/data?limit=2) / [CSV](https://io.adafruit.com/api/v2/abachman/feeds/temperature/data.csv?limit=2) | 5 (no unit) | `value`, `feed_key`, `created_at` | `"99.9"`, `"9999"`, `"temperature"` | seen |
+| [Adafruit IO HTTP data](https://io.adafruit.com/api/docs/http.html) / [MQTT formats](https://raw.githubusercontent.com/adafruit/Adafruit_IO_Documentation/main/source/includes/mqtt/_mqtt_data_format.md.erb) | 5 for sensor examples; 4 for feed metadata | `value`, `lat`, `lon`, `ele`; metadata `unit_type`, `unit_symbol` | `22.587`, `38.1123`, `112` | docs |
+| [Blynk historical data](https://docs.blynk.io/en/blynk.cloud/device-https-api/get-device-report) | 5 in response | `meta[].name/type`; `data[].data_stream_name`, `ts`, `value` | `""`, `"Float64"`, `1.6100000000000003` | docs |
+| [Blynk datastream settings](https://docs.blynk.io/en/blynk.console/templates/datastreams/datastreams-common-settings) / [unit conversion](https://docs.blynk.io/en/blynk.console/templates/datastreams/unit-conversion) | 4 | `Unit` (UI label; not an export field) | `Celsius`, `mph`, `%` | docs |
+| [Particle events](https://docs.particle.io/reference/cloud-apis/api/#get-a-stream-of-events) | 5 (event name is not a unit) | `event`, `data` (string), `ttl`, `published_at` | `temperature`, `"25.34"`, `"60"` | docs |
+| [Particle device vitals](https://docs.particle.io/reference/cloud-apis/api/#device-vitals-event) | 3 (paired fields) | `strength_units`, `strengthv_units`, `quality_units`, `qualityv_units`; `strength`, `strengthv`, `quality`, `qualityv` | `"%"`, `"dBm"`, `"dB"` | docs |
+| [Arduino Cloud CSV export](https://support.arduino.cc/hc/en-us/articles/8825464267420-Export-historical-data-in-Arduino-Cloud) / [history docs](https://raw.githubusercontent.com/arduino/docs-content/main/content/arduino-cloud/03.things-data/04.historical-data-export/historical-data-export.md) | 5 (no CSV header/unit example published) | No column names shown; ZIP contains one CSV per variable plus `readme.txt` | `CSV`, `readme.txt`, `Zip archive` (formats, not data) | docs |
+| [Arduino Cloud property type schema](https://raw.githubusercontent.com/arduino/iot-client-js/master/docs/Property.md) / [raw series schema](https://raw.githubusercontent.com/arduino/iot-client-js/master/docs/ArduinoSeriesRawResponse.md) | 4 for `type`; 5 in raw values | `type`, `propertyType`, `propertyName`, `times`, `values` | `"TEMPERATURE_C"`, `"TEMPERATURE_F"`, `"KELVIN"` | docs |
+| [Ubidots variable object](https://docs.ubidots.com/reference/variable-object) | 4 (not in data rows) | `unit`, `label`, `name`, `lastValue.value` | `"°C"`, `"temp"`, `17.84` | docs |
+| [Ubidots variable values JSON/CSV](https://docs.ubidots.com/v1.6/reference/get-variable-data) | 3 for currency context; 5 for unitless demo | `context.Currency` / CSV `context.Currency`, `value`, `timestamp`, `created_at` | `"USD"`, `65084.81`, `65006.39`; another example has `context: {}` | docs |
+| [The Things Stack uplink format](https://www.thethingsindustries.com/docs/integrations/payload-formatters/javascript/uplink/index.md) / [normalized JSON schema](https://raw.githubusercontent.com/TheThingsNetwork/lorawan-devices/master/lib/payload.json) | 4; 5 for arbitrary decoded fields | `decoded_payload.temperature`, `normalized_payload[].air.temperature`, `wind.speed`; schema `description` | `50` (Fahrenheit), `10` (Celsius), `9.002` (m/s) | docs |
+| [Dragino LHT65 codec](https://raw.githubusercontent.com/TheThingsNetwork/lorawan-devices/master/vendor/dragino/lht65-codec.yaml) / [decoder](https://raw.githubusercontent.com/TheThingsNetwork/lorawan-devices/master/vendor/dragino/lht65.js) | 2 (suffixes); 4 (normalized) | `TempC_SHT`, `TempC_DS`, `BatV`, `Hum_SHT`, `ILL_lx`, `ADC_V`, `air.temperature` | `28.29`, `27.81`, `3.062` | docs |
+| [ESPHome sensor](https://esphome.io/components/sensor/) / [MQTT implementation](https://raw.githubusercontent.com/esphome/esphome/dev/esphome/components/mqtt/mqtt_sensor.cpp) / [MQTT keys](https://raw.githubusercontent.com/esphome/esphome/dev/esphome/components/mqtt/mqtt_const.h) | 4 (not in state) | `unit_of_measurement`; MQTT `unit_of_measurement` / `unit_of_meas`; state is numeric only | `"°C"`, `"temperature"`, `1` (`accuracy_decimals`) | docs |
+
+## Unit columns
+
+- Particle is the clear row-wise case: `strength_units`, `strengthv_units`, `quality_units`, `qualityv_units` hold `%`, `dBm`, `dB` (documentation says `dbM`; sample uses `dBm`). They are paired by name, not by generic `unit`.
+- Ubidots CSV `context.Currency` is a row-wise currency column (`USD`); it is not named `unit`. Its separate variable object has `unit` (`°C`, `m/s`, `%`, `null`).
+- Adafruit feed metadata fields `unit_type` and `unit_symbol` are not per-row data columns; both were null in the live temperature feed. ESPHome’s `unit_of_measurement`/`unit_of_meas` is sent in discovery metadata, not alongside states; `unit_of_meas` is the default MQTT abbreviation. Blynk’s `Unit` is UI metadata; stored/exported values keep the device’s base unit.
+- No `UNIT_MEASURE`, `unit_desc`, `valueuom`, `UnitOfMeasure`, `uom`, or UCUM-coded column observed. Arduino `type`/`propertyType` is semantic metadata, not a separate row-wise unit field.
+
+## False positives and temperatures
+
+- Particle `event=temperature` does not establish °C/°F; its `data="25.34"` is a string, and `ttl="60"` is not a sensor value. Particle `strengthv_type="RSCP"` / `qualityv_type="ECN0"` are algorithm names, not units. Adafruit live `name="Temperature"` and key `"temperature"` still had null units. Blynk `data_stream_name=""` is not a unit; `Float64` is a data type. TTN `air.location="indoor"` / `"outdoor"` and `event="setup"` are categorical, not units. Ubidots `label="temp"` does not encode a scale. Arduino `type="STATUS"` is not a unit. No `business_unit` or similar column appeared in this slice.
+- Temperatures: ThingSpeak `Temperature (F)` (not `°F`), `Outside Temperature` without a unit; Adafruit `Temperature` with null metadata; Particle `temperature` without a scale; Blynk `Celsius`, `°C` / `°F` (display conversion only); Arduino `TEMPERATURE_C`, `TEMPERATURE_F`, `KELVIN`, `DEGREES_CELSIUS`; Ubidots `°C`; TTN `temperature` plus °C schema, and Dragino `TempC_SHT` / `TempC_DS`; ESPHome `°C`. No explicit temperature-difference marker (e.g. `Δ°C`, `K` delta) found; TTN `water.temperature.min/max/avg/current` are temperatures, not deltas.
+- Frequency: 2 of 17 source rows explicitly show per-row companion-unit fields (Particle and Ubidots currency); other unit-bearing rows are mostly metadata or names. No unit embedded in an actual numeric reading was seen; bare numeric strings were common. This is a deliberately selected sample, not a prevalence estimate.
+
+## Surprises
+
+- ThingSpeak’s JSON field descriptions include `"% Humidity"` and `"Rain (Inches/minute)"`, but its CSV loses them entirely; JSON numeric values are still strings.

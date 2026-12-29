@@ -1,0 +1,38 @@
+# Cloud monitoring APIs and console exports
+
+## Sources
+
+`seen` = actual public API response or fetched post; `docs` = official documentation/schema/example, not an authenticated service call. 1–5 refer to the brief’s locations.
+
+| Dataset / API / format | URL | Where | Exact names | Sample values | Evidence |
+|---|---|---|---|---|---|
+| AWS CloudWatch GetMetricStatistics | [REST](https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_GetMetricStatistics.html), [CLI example](https://docs.aws.amazon.com/cli/latest/reference/cloudwatch/get-metric-statistics.html) | 3, 4 | `Datapoints[].Unit`; request `Unit` | `Percent`, `Bytes/Second`, `None`; example `Maximum: 44.79` | docs |
+| AWS CloudWatch GetMetricData | [REST](https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_GetMetricData.html), [result](https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_MetricDataResult.html) | 4, 5 | request `MetricStat.Unit`; result `Id`, `Label`, `Timestamps`, `Values`, **no Unit** | request `None`; result `0`, `1.2158469945359334` | docs |
+| AWS CloudWatch metric streams JSON / Glue | [AWS](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-metric-streams-formats-json.html) | 3 | `unit` (also Glue column `Name: "unit"`); `metric_name`, `value` | `Seconds`, `DiskWriteOps`, `count: 3.0` | docs |
+| AWS CloudFront console CloudWatch CSV | [AWS](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cloudwatch-csv.html) | 2, 4, 5 | `BytesDownloaded`, `BytesUploaded`, `TotalErrorRatePct`, `4xxErrorRatePct`, `OriginLatency`, `CacheHitRate`; no unit column | `ONE_MINUTE` (granularity); `200`, `404` (status examples); no data rows published | docs |
+| Azure Monitor Metrics REST list | [Microsoft](https://learn.microsoft.com/en-us/rest/api/monitor/metrics/list?view=rest-monitor-2023-10-01) | 4 | `value[].unit`, `timeseries[].data[].average` | `Count`, `Bytes`; `7`, `621492` | docs |
+| Azure Monitor Metric Definitions REST | [Microsoft](https://learn.microsoft.com/en-us/rest/api/monitor/metric-definitions/list?view=rest-monitor-2023-10-01) | 4 | `value[].unit`, `name.value` | `Percent`, `Count`, `MilliSeconds` | docs |
+| Azure Log Analytics public demo: `AzureMetrics` | [API auth](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/api/access-api), [table](https://learn.microsoft.com/en-us/azure/azure-monitor/reference/tables/azuremetrics) | 3 | `UnitName`, `MetricName`, `Average` | `["availabilityResults/duration","MilliSeconds",274.8]`, `["availabilityResults/duration","MilliSeconds",4527.42857142857]` | seen |
+| Azure Log Analytics demo: distinct `UnitName` | [API auth](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/api/access-api) | 3 | `UnitName` | `Bytes`, `BytesPerSecond`, `Count`, `CountPerSecond`, `MilliSeconds`, `Percent` | seen |
+| Azure Log Analytics generic query response | [Microsoft](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/api/response-format) | 5 | `columns[].name`, `columns[].type`, `rows`; example `Category`, `count_` | `Administrative`, `20839` | docs |
+| Azure `Perf` / `InsightsMetrics` | [Perf](https://learn.microsoft.com/en-us/azure/azure-monitor/reference/queries/perf), [Insights](https://learn.microsoft.com/en-us/azure/azure-monitor/reference/queries/insightsmetrics) | 2, 4, 5 | `CounterName`, `CounterValue`; `Name`, `Val` | `% Processor Time`, `Free Megabytes`, `AvailableMB`, `UtilizationPercentage` | docs |
+| Azure VM supported metrics | [Microsoft](https://learn.microsoft.com/en-us/azure/azure-monitor/reference/supported-metrics/microsoft-compute-virtualmachines-metrics) | 2, 4 | `Unit`, `Name in Rest API`; `Temp Disk Latency` | `BytesPerSecond`, `Milliseconds`, `CountPerSecond` | docs |
+| Azure console exports | [Metrics Explorer](https://learn.microsoft.com/en-us/azure/azure-monitor/metrics/analyze-metrics#share-your-charts), [Log Analytics](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/log-analytics-overview#more-tools) | 2/3/4/5 depending on query; no export schema | Metrics Explorer: **Download to Excel**; Log Analytics: **Export to CSV** | no file/header sample published | docs |
+| Google Cloud Monitoring descriptors | [MetricDescriptor](https://cloud.google.com/monitoring/api/ref_v3/rest/v3/projects.metricDescriptors), [TimeSeries](https://cloud.google.com/monitoring/api/ref_v3/rest/v3/TimeSeries) | 4; 3 if flattened | `unit` (descriptor and series), `points[].value` | `By`, `s`, `ms`, `1`, `10^2.%`, `s{CPU}`, `kBy` | docs |
+| Google Cloud public metric catalog | [Google](https://cloud.google.com/monitoring/api/metrics_gcp_c.html) | 2, 4 | metric type strings; catalog `Unit` column | `function/execution_times`: `ns`; `database/cpu/utilization`: `10^2.%`; `database/cpu/usage_time`: `s{CPU}` | docs |
+| Google Cloud Metrics Explorer CSV | [official download](https://cloud.google.com/monitoring/charts/metrics-explorer#save-the-data-displayed-by-the-chart), [forum](https://discuss.google.dev/t/how-do-i-get-exact-gcs-bucket-object-counts-from-metrics-explorer/178783) | 5; no verified unit column | **Download CSV**; forum describes sample `DateTime` and a column per bucket; exact headers not supplied | console `42.508 M` vs CSV `42508223` | docs + seen (post) |
+
+## Unit columns and false positives
+
+AWS `Unit`/`unit`: case-sensitive title/enum words, not symbols; `None` means unspecified (default if omitted when publishing), not missing data. Azure `unit`: words/codes including `MilliSeconds` (capital S), `BytesPerSecond`, `Unspecified`; `UnitName` is the actual per-row field in Logs. Literal lowercase `unit` rejects AWS `Unit` and Azure `UnitName`. Google `unit`: UCUM-like, case-sensitive codes, `1` dimensionless, `%` 0–100, `10^2.%` 0–1 scaled to percent; annotations can be `{request}`, `s{CPU}`. Google `unit` is not applicable to BOOL/STRING. Azure `Count` is a numeric statistic, not `UnitName`; AWS `SampleCount` is numeric. Azure `Temp Disk Latency` means a *temporary* disk, not temperature. Google `method` values `wrap`/`unwrap` and `memory` (MB label) are not units; Google `1` can be a real unit but also an ordinary scalar. AWS CloudFront `Requests` is a count, not a unit field.
+
+## Temperatures
+
+No Celsius/Fahrenheit/Kelvin unit appeared in the AWS or Azure standard enumerations or Google’s supported base-unit list. Azure `Temp Disk Latency` is explicitly milliseconds, not temperature. Google allows annotations, but standalone `{Celsius}` is defined as equivalent to `1`; it is not a temperature unit. No temperature-difference notation was verified in these sources.
+
+## Surprises
+
+- AWS GetMetricData prose says omitted `Unit` returns corresponding units, but its documented result has **no `Unit`**; explicitly specified units are known only from the request, otherwise use metric metadata or a different API. GetMetricStatistics actually returns per-datapoint `Unit`.
+- Azure public demo actually returned `MilliSeconds`, not `Milliseconds` (the VM reference spells it differently); capitalization matters.
+- Google’s CSV forum says it is transposed: a row per sample, an exact value per bucket, plus other data; actual headers were not available. Azure’s Metrics Explorer download is Excel, not documented as CSV; Log Analytics explicitly offers CSV, with columns determined by the query.
+- AWS stream example combines `metric_name: DiskWriteOps` with `unit: Seconds`; no conversion is performed. CloudFront CSV puts units in names (`Pct`, `Bytes`) or documentation (`OriginLatency` ms; `CacheHitRate` percentage), not a dedicated column. General CloudWatch console CSV headers were not verified; CloudFront is service-specific.

@@ -21,6 +21,11 @@ them once they move to the backlog, are built or are no longer wanted.
 - A flag to raise the caps on lines, timeline lanes and flame chart rows.
 - Put wide columns of the same quantity on one panel, such as one count per
   device, even when their ranges are more than 10 times apart.
+- An axis that fits temperatures to their data, as Grafana's does, rather
+  than taking in zero, as the
+  [quantities RFC](rfc/2026-12-28-quantities/README.md) has them do. It
+  shows a change of a degree better, but needs a smallest span, such as
+  5 °C, so that a steady reading doesn't look like noise.
 
 ## Inputs
 
