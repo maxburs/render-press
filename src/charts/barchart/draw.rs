@@ -367,7 +367,7 @@ fn column_time_labels(
     };
     let reads_well = |n: &usize| {
         let ms = *n as f64 * step;
-        *n == 1 || ms % DAY_MS == 0.0 || CLOCK_STEPS.contains(&(ms / 1000.0))
+        ms % DAY_MS == 0.0 || CLOCK_STEPS.contains(&(ms / 1000.0))
     };
     let all = 1..=columns.len();
     let divides_day = DAY_MS % step == 0.0;
@@ -1067,7 +1067,9 @@ mod tests {
 
     #[test]
     fn time_labels_sit_on_columns_at_even_steps_without_overlapping() {
-        let minutes = [5, 10, 15, 20, 45, 60, 90, 120, 180, 240, 300, 360, 480, 720];
+        let minutes = [
+            5, 10, 15, 20, 40, 45, 60, 90, 120, 180, 240, 300, 360, 480, 720,
+        ];
         // The clocks go forward in Los Angeles on March 8.
         for start in ["2026-03-07T08:00:00Z", "2026-03-07T17:05:00Z"] {
             let start: jiff::Timestamp = start.parse().unwrap();
@@ -1094,6 +1096,12 @@ mod tests {
 
                     assert!(labels.len() >= 2, "{context}");
                     let gap = labels[1].0 - labels[0].0;
+                    if step == 40.0 * 60_000.0 {
+                        assert!(
+                            gap % DAY_MS == 0.0 || CLOCK_STEPS.contains(&(gap / 1000.0)),
+                            "{context}"
+                        );
+                    }
                     let mut end = 0.0;
                     for (i, (at, text)) in labels.iter().enumerate() {
                         assert_eq!((at - lo) % step, 0.0, "{context}");
