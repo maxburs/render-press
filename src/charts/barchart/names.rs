@@ -110,21 +110,20 @@ pub(super) fn place(
             long * cos + sin * FONT / 2.0
         };
         let reach: Vec<_> = (0..count).map(reach).collect();
-        // Where the plots start, to make room on their left for these names. If
-        // that's too far in, a steeper angle may fit them, and at the steepest
-        // the ones on the left are shortened.
+        // Where the plots start, to make room on their left for these names.
         let start = |shown: &[usize]| {
             let needed = shown.iter().map(|&i| {
                 let along = (i as f64 + 0.5) / count as f64;
                 (EDGE + reach[i] - along * right) / (1.0 - along)
             });
             let needed = needed.fold(left, f64::max).ceil();
-            (needed <= furthest || degrees == STEEPEST).then(|| needed.min(furthest).max(left))
+            needed.min(furthest).max(left)
         };
         let shown = choose(count, thinned, |shown| {
-            start(shown).is_some_and(|left| shown.is_sorted_by(|a, b| clear(b - a, left)))
+            let left = start(shown);
+            shown.is_sorted_by(|a, b| clear(b - a, left))
         })?;
-        let left = start(&shown)?;
+        let left = start(&shown);
         let labels = shown.into_iter().map(|i| {
             let x = center(i, left);
             let at = (x, bottom + TICK + cos * FONT / 2.0);
@@ -288,9 +287,9 @@ mod tests {
     }
 
     /// Its first and last names are moved in from the image's sides if need
-    /// be, and a round one that would touch them is left out.
+    /// be, and any between them that would touch either is left out.
     #[test]
-    fn a_sequence_always_names_its_first_and_last() {
+    fn a_sequence_names_its_first_and_last() {
         let long = "integration-tests-shard";
         for (name, numbers, shown) in [
             (long, 0..30, vec![0, 10, 20, 29]),
@@ -328,20 +327,6 @@ mod tests {
         // Where some of a sequence are left out, the rest have the room.
         let long = |i| format!("integration-test-deployment-environment-shard-{i}");
         assert_eq!(angle(60, &long), 20);
-    }
-
-    /// The first name has the least room, as it reaches past its column's
-    /// left.
-    #[test]
-    fn a_steeper_angle_is_better_than_a_shortened_first_name() {
-        let names: Vec<_> = (0..90).map(|i| format!("service-{i}")).collect();
-        let style = Style {
-            width: 240,
-            ..Style::saved()
-        };
-        let labels = named(&columns(&names).scene(&style));
-        assert_eq!(labels[0].text, "service-0");
-        assert_ne!(labels[0].anchor, Anchor::Slanted(super::SHALLOWEST));
     }
 
     #[test]
