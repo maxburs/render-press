@@ -73,8 +73,11 @@ pub(super) fn place(
     let readable = |room: f64| room >= font::width("M…", FONT);
     let level_room = slot(left) - 2.0;
     let room = ((depth + FONT) / SLANT - FONT).min(width * LABEL_SHARE);
-    // How far left of its column's center a slanted name reaches.
-    let reach = |width: f64| SLANT * (width + FONT / 2.0);
+    let slanted =
+        |i: usize, at: (f64, f64), room: f64| Label::new(names[i], at, Anchor::Slanted, FONT, room);
+    // How far left of its column's center each slanted name reaches.
+    let reach = |i| SLANT * (slanted(i, (0.0, 0.0), room).width + FONT / 2.0);
+    let reach: Vec<_> = (0..count).map(reach).collect();
     let least_slot = match sequence {
         Some(_) => narrowest,
         None => narrowest.max(SLANTED_SLOT),
@@ -84,7 +87,7 @@ pub(super) fn place(
     let start = |shown: &[usize]| {
         let needed = shown.iter().map(|&i| {
             let along = (i as f64 + 0.5) / count as f64;
-            (EDGE + reach(whole[i].width.min(room)) - along * right) / (1.0 - along)
+            (EDGE + reach[i] - along * right) / (1.0 - along)
         });
         let needed = needed.fold(left, f64::max).ceil();
         needed.min(furthest).max(left)
@@ -98,13 +101,13 @@ pub(super) fn place(
         && let Some(shown) = choose(count, sequence, |_| true, clear)
     {
         let left = start(&shown);
-        let slanted = |i: usize| {
+        let labels = shown.into_iter().map(|i| {
             let x = center(i, left);
             let at = (x, bottom + TICK + SLANT * FONT / 2.0);
             let room = room.min((x - EDGE) / SLANT - FONT / 2.0);
-            (i, Label::new(names[i], at, Anchor::Slanted, FONT, room))
-        };
-        let labels: Vec<_> = shown.into_iter().map(slanted).collect();
+            (i, slanted(i, at, room))
+        });
+        let labels: Vec<_> = labels.collect();
         let mut lowest = bottom + TICK + FONT;
         for (_, label) in &labels {
             lowest = lowest.max(label.bounds().bottom);
@@ -259,9 +262,17 @@ mod tests {
 
     #[test]
     fn a_sequence_leaves_no_names_out_if_they_all_fit() {
-        let name = |i| format!("integration-test-{i}-deployment-environment-alpha");
-        let names: Vec<_> = (0..31).map(name).collect();
+        let whole = |i| format!("integration-test-{i}-deployment-environment-alpha");
+        let names: Vec<_> = (0..31).map(whole).collect();
         assert_eq!(named(&columns(&names).scene(&Style::saved())).len(), 31);
+
+        let shortened = |i| format!("integration-test-deployment-environment-{i}");
+        let names: Vec<_> = (0..32).map(shortened).collect();
+        let style = Style {
+            height: Height::Fill(384),
+            ..Style::saved()
+        };
+        assert_eq!(named(&columns(&names).scene(&style)).len(), 32);
     }
 
     #[test]
