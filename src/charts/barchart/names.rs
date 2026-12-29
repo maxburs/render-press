@@ -5,11 +5,16 @@ use std::collections::HashSet;
 
 use super::draw::{FONT, PAD, TICK};
 use crate::draw::axes::apart;
-use crate::draw::layout::{EDGE, LABEL_SHARE, Label, SLANT};
+use crate::draw::layout::{EDGE, LABEL_SHARE, Label};
 use crate::kit::scene::{Anchor, font};
 
-/// How far apart columns must be for their slanted names to stay clear.
-const SLANTED_SLOT: f64 = 20.0;
+/// The angles names slant at, in degrees. Shallower is easier to read and
+/// takes less height, and steeper fits under narrower columns.
+const SHALLOWEST: u8 = 20;
+const STEEPEST: u8 = 45;
+
+/// How far apart the lines of slanted names must be to stay clear.
+const LINE: f64 = 14.0;
 
 /// How many columns apart a sequence is best named, so its numbers are round.
 const ROUND: [usize; 8] = [1, 2, 5, 10, 20, 25, 50, 100];
@@ -40,7 +45,7 @@ pub(super) fn place(
     let center = |i: usize, left: f64| left + (i as f64 + 0.5) * slot(left);
     let level = |i: usize, room: f64| {
         let at = (center(i, left), bottom + TICK);
-        (i, Label::new(names[i], at, Anchor::Top, FONT, room))
+        Label::new(names[i], at, Anchor::Top, FONT, room)
     };
     let placed = |labels, warning| Names {
         labels,
@@ -49,22 +54,25 @@ pub(super) fn place(
         warning,
     };
     let sequence = sequence(names);
-    let whole: Vec<_> = (0..count).map(|i| level(i, f64::INFINITY).1).collect();
+    // A name at either end can be to the side of its column.
+    let whole = |i: usize| {
+        let mut label = level(i, f64::INFINITY);
+        if !label.inside(width) {
+            label.move_inside(width, PAD);
+        }
+        label
+    };
+    let whole: Vec<_> = (0..count).map(whole).collect();
     let longest = whole.iter().map(|label| label.width).fold(0.0, f64::max);
 
     // Whether a sequence is level depends on how long its names are, not on
     // how many there are.
     let three_fit = apart((right - left) / 3.0, longest, longest);
-    let shown = choose(
-        count,
-        sequence.filter(|_| three_fit),
-        |i| whole[i].inside(width),
-        |shown| {
-            spaced(shown, |a, b| {
-                apart((b - a) as f64 * slot(left), whole[a].width, whole[b].width)
-            })
-        },
-    );
+    let shown = choose(count, sequence.filter(|_| three_fit), |shown| {
+        let clear = |a: &Label, b: &Label| apart(b.at.0 - a.at.0, a.width, b.width);
+        shown.iter().all(|&i| whole[i].inside(width))
+            && shown.is_sorted_by(|&a, &b| clear(&whole[a], &whole[b]))
+    });
     if let Some(shown) = shown {
         let labels = shown.into_iter().map(|i| (i, whole[i].clone()));
         return placed(labels.collect(), None);
@@ -72,59 +80,80 @@ pub(super) fn place(
 
     let readable = |room: f64| room >= font::width("M…", FONT);
     let level_room = slot(left) - 2.0;
-    let room = ((depth + FONT) / SLANT - FONT).min(width * LABEL_SHARE);
-    let slanted =
-        |i: usize, at: (f64, f64), room: f64| Label::new(names[i], at, Anchor::Slanted, FONT, room);
-    // How far left of its column's center each slanted name reaches.
-    let reach = |i| SLANT * (slanted(i, (0.0, 0.0), room).width + FONT / 2.0);
-    let reach: Vec<_> = (0..count).map(reach).collect();
     let least_slot = match sequence {
         Some(_) => narrowest,
-        None => narrowest.max(SLANTED_SLOT),
+        None => narrowest.max(LINE / f64::from(STEEPEST).to_radians().sin()),
     };
     let furthest = (right - count as f64 * least_slot).floor();
-    // Where the plots start, to make room on their left for these names.
-    let start = |shown: &[usize]| {
-        let needed = shown.iter().map(|&i| {
-            let along = (i as f64 + 0.5) / count as f64;
-            (EDGE + reach[i] - along * right) / (1.0 - along)
-        });
-        let needed = needed.fold(left, f64::max).ceil();
-        needed.min(furthest).max(left)
-    };
-    let clear = |shown: &[usize]| {
-        let slot = slot(start(shown));
-        spaced(shown, |a, b| (b - a) as f64 * slot >= SLANTED_SLOT - 0.01)
-    };
-    if readable(room)
-        && room > level_room
-        && let Some(shown) = choose(count, sequence, |_| true, clear)
-    {
+    // The names at an angle: all of them, or some if they're `thinned`.
+    let slanted = |degrees: u8, thinned: Option<(i128, i128)>| {
+        let (sin, cos) = f64::from(degrees).to_radians().sin_cos();
+        let clear = |columns: usize, left: f64| columns as f64 * slot(left) * sin >= LINE - 0.01;
+        // Making room on the left only narrows the columns, so this saves
+        // measuring names at angles that can't fit.
+        if thinned.is_none() && !clear(1, left) {
+            return None;
+        }
+        let room = ((depth + FONT * (1.0 - cos)) / sin).min(width * LABEL_SHARE);
+        if !readable(room) || room <= level_room {
+            return None;
+        }
+        let label = |i: usize, at: (f64, f64), room: f64| {
+            Label::new(names[i], at, Anchor::Slanted(degrees), FONT, room)
+        };
+        // How far left of its column's center each name reaches.
+        let reach = |i: usize| {
+            let long = match whole[i].width {
+                fits if fits <= room => fits,
+                _ => label(i, (0.0, 0.0), room).width,
+            };
+            long * cos + sin * FONT / 2.0
+        };
+        let reach: Vec<_> = (0..count).map(reach).collect();
+        // Where the plots start, to make room on their left for these names.
+        let start = |shown: &[usize]| {
+            let needed = shown.iter().map(|&i| {
+                let along = (i as f64 + 0.5) / count as f64;
+                (EDGE + reach[i] - along * right) / (1.0 - along)
+            });
+            let needed = needed.fold(left, f64::max).ceil();
+            needed.min(furthest).max(left)
+        };
+        let shown = choose(count, thinned, |shown| {
+            let left = start(shown);
+            shown.is_sorted_by(|a, b| clear(b - a, left))
+        })?;
         let left = start(&shown);
         let labels = shown.into_iter().map(|i| {
             let x = center(i, left);
-            let at = (x, bottom + TICK + SLANT * FONT / 2.0);
-            let room = room.min((x - EDGE) / SLANT - FONT / 2.0);
-            (i, slanted(i, at, room))
+            let at = (x, bottom + TICK + cos * FONT / 2.0);
+            let room = room.min((x - EDGE - sin * FONT / 2.0) / cos);
+            (i, label(i, at, room))
         });
         let labels: Vec<_> = labels.collect();
         let mut lowest = bottom + TICK + FONT;
         for (_, label) in &labels {
             lowest = lowest.max(label.bounds().bottom);
         }
-        return Names {
+        Some(Names {
             left,
             extra: lowest - bottom - TICK - FONT,
             warning: repeats(&labels),
             labels,
-        };
+        })
+    };
+    let shallowest =
+        |thinned| (SHALLOWEST..=STEEPEST).find_map(|degrees| slanted(degrees, thinned));
+    let names = shallowest(None).or_else(|| shallowest(Some(sequence?)));
+    if let Some(names) = names {
+        return names;
     }
 
     if !readable(level_room) {
         let warning = "category labels do not fit; use render barchart to read them";
         return placed(Vec::new(), Some(warning));
     }
-    let labels: Vec<_> = (0..count).map(|i| level(i, level_room)).collect();
+    let labels: Vec<_> = (0..count).map(|i| (i, level(i, level_room))).collect();
     let warning = repeats(&labels);
     placed(labels, warning)
 }
@@ -137,25 +166,16 @@ fn repeats(labels: &[(usize, Label)]) -> Option<&'static str> {
         .then_some("some category labels repeat after shortening; use render barchart to read them")
 }
 
-/// Whether each column of `shown` is `clear` of the next.
-fn spaced(shown: &[usize], clear: impl Fn(usize, usize) -> bool) -> bool {
-    shown.windows(2).all(|pair| clear(pair[0], pair[1]))
-}
-
-/// Which of `count` columns to name: all of them if they're `inside` the
-/// image and those shown are `clear` of each other, or else, as the rest can
-/// be worked out, every nth of a `sequence`.
+/// Which of `count` columns to name: all of them if their names are `clear`
+/// of each other, or else, as the rest can be worked out, every nth of a
+/// `sequence`, and its first and last where they're clear of those.
 fn choose(
     count: usize,
     sequence: Option<(i128, i128)>,
-    inside: impl Fn(usize) -> bool,
     clear: impl Fn(&[usize]) -> bool,
 ) -> Option<Vec<usize>> {
-    let every = |(first, n): (usize, usize)| -> Vec<usize> {
-        (first..count).step_by(n).filter(|&i| inside(i)).collect()
-    };
-    let all = every((0, 1));
-    if all.len() == count && clear(&all) {
+    let all: Vec<_> = (0..count).collect();
+    if clear(&all) {
         return Some(all);
     }
     let (number, step) = sequence?;
@@ -163,10 +183,19 @@ fn choose(
         let is_round = |i: &usize| (number + *i as i128 * step) % (n as i128 * step) == 0;
         Some(((0..n).find(is_round)?, n))
     });
-    let first = *all.first()?;
+    let with_ends = |(first, n): (usize, usize)| {
+        let shown: Vec<_> = (first..count).step_by(n).collect();
+        [0, count - 1].into_iter().fold(shown, |shown, end| {
+            let mut more = shown.clone();
+            more.push(end);
+            more.sort_unstable();
+            more.dedup();
+            if clear(&more) { more } else { shown }
+        })
+    };
     round
-        .chain((1..count).map(|n| (first, n)))
-        .map(every)
+        .chain((1..count).map(|n| (0, n)))
+        .map(with_ends)
         .find(|shown| shown.len() >= 2 && clear(shown))
 }
 
@@ -218,7 +247,7 @@ mod tests {
     fn named(scene: &Scene) -> Vec<Label> {
         let mut labels = Label::drawn(scene);
         labels.retain(|label| {
-            matches!(label.anchor, Anchor::Top | Anchor::Slanted) && label.text != "name"
+            matches!(label.anchor, Anchor::Top | Anchor::Slanted(_)) && label.text != "name"
         });
         labels
     }
@@ -240,7 +269,7 @@ mod tests {
             ),
             (&|i| format!("shard-{:03}", i + 95), "shard-100"),
             (&|i| format!("1.{}.0", i + 7), "1.10.0"),
-            (&|i| format!("part {} of 60", i + 1), "part 10 of 60"),
+            (&|i| format!("part {} of 60", i + 1), "part 1 of 60"),
             (&|i| format!("v{}", 90 - i), "v90"),
             (&|i| format!("bucket {}", i * 25), "bucket 0"),
         ] {
@@ -258,6 +287,48 @@ mod tests {
         ] {
             assert_eq!(shown(name), Vec::<String>::new());
         }
+    }
+
+    /// The first and last names show too, moved in from the image's sides if
+    /// need be, unless they'd touch a round one.
+    #[test]
+    fn a_sequence_names_its_ends_where_they_are_clear() {
+        for (numbers, shown) in [
+            (0..30, vec![0, 10, 20, 29]),
+            (1..31, vec![1, 10, 20, 30]),
+            (1..17, vec![1, 5, 10, 15]),
+            (7..25, vec![10, 15, 20]),
+        ] {
+            let name = |i| format!("integration-tests-shard-{i}");
+            let names: Vec<_> = numbers.map(name).collect();
+            let labels = named(&columns(&names).scene(&Style::saved()));
+            let labels: Vec<_> = labels.into_iter().map(|l| l.text).collect();
+            assert_eq!(labels, shown.into_iter().map(name).collect::<Vec<_>>());
+        }
+    }
+
+    #[test]
+    fn names_slant_only_as_steeply_as_they_need_to() {
+        let angle = |count: usize, name: &dyn Fn(usize) -> String| {
+            let names: Vec<_> = (0..count).map(name).collect();
+            let labels = named(&columns(&names).scene(&Style::saved()));
+            let mut angles = labels.iter().map(|label| match label.anchor {
+                Anchor::Slanted(degrees) => degrees,
+                _ => 0,
+            });
+            let first = angles.next().unwrap();
+            assert!(angles.all(|angle| angle == first), "{labels:?}");
+            first
+        };
+        let service = |i: usize| format!("service-{}-api", i * i);
+        let angles = [4, 14, 26, 34, 37].map(|count| angle(count, &service));
+        assert_eq!(angles[..2], [0, 20]);
+        assert!(angles.is_sorted_by(|a, b| a < b), "{angles:?}");
+        assert!(angles[4] <= 45, "{angles:?}");
+
+        // Where some of a sequence are left out, the rest have the room.
+        let long = |i| format!("integration-test-deployment-environment-shard-{i}");
+        assert_eq!(angle(60, &long), 20);
     }
 
     #[test]

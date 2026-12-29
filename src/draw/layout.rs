@@ -12,9 +12,6 @@ pub(crate) const LABEL_SHARE: f64 = 0.3;
 /// reach a little past its advance, which is all a text's width counts.
 pub(crate) const EDGE: f64 = 2.0;
 
-/// How far across, and how far down, a pixel along slanted text goes.
-pub(crate) const SLANT: f64 = std::f64::consts::FRAC_1_SQRT_2;
-
 /// A rectangle in CSS pixels, such as the area a chart plots its data in.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Area {
@@ -88,6 +85,17 @@ impl Label {
         }
     }
 
+    /// How far across, and how far up, a pixel along the text goes.
+    fn direction(&self) -> (f64, f64) {
+        match self.anchor {
+            Anchor::Slanted(degrees) => {
+                let (sin, cos) = f64::from(degrees).to_radians().sin_cos();
+                (cos, sin)
+            }
+            _ => (1.0, 0.0),
+        }
+    }
+
     /// The corners of about where the text's glyphs go: as wide as it
     /// measures, and a line of its size high, centered on its anchor or hung
     /// from it.
@@ -95,16 +103,16 @@ impl Label {
         let (width, half) = (self.width, self.size / 2.0);
         let (left, top) = match self.anchor {
             Anchor::Left => (0.0, -half),
-            Anchor::Right | Anchor::Slanted => (-width, -half),
+            Anchor::Right | Anchor::Slanted(_) => (-width, -half),
             Anchor::Top => (-width / 2.0, 0.0),
         };
         let (right, bottom) = (left + width, top + self.size);
+        let (across, up) = self.direction();
         [(left, top), (right, top), (right, bottom), (left, bottom)].map(|(x, y)| {
-            let (x, y) = match self.anchor {
-                Anchor::Slanted => ((x + y) * SLANT, (y - x) * SLANT),
-                _ => (x, y),
-            };
-            (self.at.0 + x, self.at.1 + y)
+            (
+                self.at.0 + x * across + y * up,
+                self.at.1 + y * across - x * up,
+            )
         })
     }
 
@@ -130,8 +138,11 @@ impl Label {
     #[cfg(test)]
     pub(crate) fn overlaps(&self, other: &Label) -> bool {
         // They're clear of each other if they are along a side of either.
-        let sides = [(1.0, 0.0), (0.0, 1.0), (SLANT, SLANT), (SLANT, -SLANT)];
-        sides.iter().all(|(dx, dy)| {
+        let sides = [self, other].map(|label| {
+            let (across, up) = label.direction();
+            [(across, -up), (up, across)]
+        });
+        sides.as_flattened().iter().all(|(dx, dy)| {
             let span = |label: &Label| {
                 let along = label.corners().map(|(x, y)| x * dx + y * dy);
                 (
@@ -148,6 +159,13 @@ impl Label {
     pub(crate) fn inside(&self, width: f64) -> bool {
         let Area { left, right, .. } = self.bounds();
         left >= EDGE && right <= width - EDGE
+    }
+
+    /// Moves a label with its middle at its anchor across by as little as
+    /// puts it `pad` inside an image `width` wide.
+    pub(crate) fn move_inside(&mut self, width: f64, pad: f64) {
+        let half = self.width / 2.0;
+        self.at.0 = self.at.0.min(width - pad - half).max(pad + half);
     }
 
     pub(crate) fn paint(&self, c: &mut Canvas, color: Rgb) {

@@ -139,8 +139,7 @@ impl XAxis {
                 // Off center, and shortened if need be, so it's inside the
                 // image's sides.
                 label = Label::new(title, center, Anchor::Top, FONT, width - 2.0 * PAD);
-                let half = label.width / 2.0;
-                label.at.0 = center.0.min(width - PAD - half).max(PAD + half);
+                label.move_inside(width, PAD);
             }
             label
         });
@@ -153,10 +152,11 @@ impl XAxis {
         }
     }
 
-    /// Paints the ticks, their labels, and the title.
+    /// Paints the ticks, their labels, and the title. A label can be to the
+    /// side of its tick, to stay inside the image.
     pub(crate) fn paint(&self, c: &mut Canvas, colors: &Colors) {
-        for (_, label) in &self.ticks {
-            let (at, top) = (label.at.0, self.bottom);
+        for (t, label) in &self.ticks {
+            let (at, top) = (self.x.map(*t), self.bottom);
             c.line((at, top), (at, top + 4.0), colors.axis, 1.0);
             if !label.text.is_empty() {
                 label.paint(c, colors.text);
