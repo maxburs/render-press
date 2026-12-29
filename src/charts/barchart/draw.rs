@@ -308,10 +308,10 @@ fn trim_value_label(text: &str) -> String {
     }
 }
 
-/// Labels for columns less than a day apart: every nth column's time, with the
-/// smallest n that fits and steps by a time people count in, starting from the
-/// roundest one. If the columns cover several days, each day's first label
-/// gives the date.
+/// Labels for columns less than a day apart: every column's time if they all
+/// fit, and otherwise every nth one's, with the smallest n that fits and steps
+/// by a time people count in, starting from the roundest one. If the columns
+/// cover several days, each day's first label gives the date.
 fn column_time_labels(
     scale: &Scale,
     right: f64,
@@ -367,7 +367,7 @@ fn column_time_labels(
     };
     let reads_well = |n: &usize| {
         let ms = *n as f64 * step;
-        ms % DAY_MS == 0.0 || CLOCK_STEPS.contains(&(ms / 1000.0))
+        *n == 1 || ms % DAY_MS == 0.0 || CLOCK_STEPS.contains(&(ms / 1000.0))
     };
     let all = 1..=columns.len();
     let divides_day = DAY_MS % step == 0.0;
@@ -1077,7 +1077,8 @@ mod tests {
                 let zone = Zone::named(zone).unwrap();
                 for (step, local, count) in minutes
                     .iter()
-                    .flat_map(|m| [(m, false, 12), (m, true, 12), (m, false, 48), (m, true, 48)])
+                    .flat_map(|m| [5, 12, 48].map(|count| (m, count)))
+                    .flat_map(|(m, count)| [(m, false, count), (m, true, count)])
                 {
                     let step = f64::from(*step) * 60_000.0;
                     let lo = match local {
@@ -1096,11 +1097,8 @@ mod tests {
 
                     assert!(labels.len() >= 2, "{context}");
                     let gap = labels[1].0 - labels[0].0;
-                    if step == 40.0 * 60_000.0 {
-                        assert!(
-                            gap % DAY_MS == 0.0 || CLOCK_STEPS.contains(&(gap / 1000.0)),
-                            "{context}"
-                        );
+                    if count == 5 {
+                        assert_eq!(labels.len(), 5, "{context}");
                     }
                     let mut end = 0.0;
                     for (i, (at, text)) in labels.iter().enumerate() {
