@@ -21,6 +21,9 @@ them once they move to the backlog, are built or are no longer wanted.
 - A flag to raise the caps on lines, timeline lanes and flame chart rows.
 - Put wide columns of the same quantity on one panel, such as one count per
   device, even when their ranges are more than 10 times apart.
+- Label the columns of a sequence, such as `shard-0`, `shard-1`, with only
+  their numbers, and put the text they share in the axis title. More labels
+  would fit, but they'd no longer match the names in the table.
 - An axis that fits temperatures to their data, as Grafana's does, rather
   than taking in zero, as the
   [quantities RFC](rfc/2026-12-28-quantities/README.md) has them do. It
