@@ -128,8 +128,7 @@ impl Key {
                 let meaning = (*meaning).expect("palette series has a state meaning");
                 state_series_colors[s] = Some(least_used_color(
                     &mut used_state_colors,
-                    std::iter::once(state_colors.color(meaning))
-                        .chain((0..count).map(|i| state_palette.color(i))),
+                    std::iter::once(state_colors.color(meaning)).chain(state_palette.iter()),
                 ));
             }
         }
@@ -165,15 +164,11 @@ impl Key {
         } else {
             shared_color_count + standalone_palette_series.len()
         };
-        let palette_count = palette_slots + state_colors_used.len();
-        let palette = theme::lines(style.theme, palette_count);
+        let palette = theme::lines(style.theme, palette_slots + state_colors_used.len());
         let mut palette_colors = Vec::with_capacity(palette_slots);
         let mut used_palette_colors = state_colors_used;
         for _ in 0..palette_slots {
-            palette_colors.push(least_used_color(
-                &mut used_palette_colors,
-                (0..palette_count).map(|i| palette.color(i)),
-            ));
+            palette_colors.push(least_used_color(&mut used_palette_colors, palette.iter()));
         }
         let mut standalone_palette_slots = vec![None; plan.series.len()];
         for (slot, &series) in standalone_palette_series.iter().enumerate() {
