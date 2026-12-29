@@ -302,6 +302,169 @@ fn trim_value_label(text: &str) -> String {
     }
 }
 
+fn column_time_labels(
+    scale: &Scale,
+    range: (f64, f64),
+    lo: f64,
+    hi: f64,
+    step: f64,
+    local_grid: bool,
+    zone: &Zone,
+) -> Vec<(f64, String)> {
+    let last = ((hi - lo) / step).round().max(0.0) as usize;
+    let instant_at = |at: f64| {
+        let micros = (at * 1000.0).round() as i64;
+        if local_grid {
+            zone.instant(micros)
+        } else {
+            micros
+        }
+    };
+    let date_at = |at: f64| {
+        zone.datetime(instant_at(at).div_euclid(1000))
+            .map(|datetime| datetime.date())
+    };
+    let dated = date_at(lo).zip(date_at(hi)).is_some_and(|(a, b)| a != b);
+    let format = if step < 60_000.0 {
+        "%H:%M:%S%.f"
+    } else {
+        "%H:%M"
+    };
+    let actual_domain = if local_grid {
+        let instant = |at: f64| zone.instant((at * 1000.0).round() as i64) as f64 / 1000.0;
+        (instant(scale.domain.0), instant(scale.domain.1))
+    } else {
+        scale.domain
+    };
+    let clock = Scale {
+        domain: actual_domain,
+        ..*scale
+    };
+    let mut calendar_steps: Vec<_> = axes::fit_times(&clock, format, zone)
+        .windows(2)
+        .map(|pair| pair[1].0 - pair[0].0)
+        .filter(|step| *step > 0.0)
+        .collect();
+    calendar_steps.sort_by(f64::total_cmp);
+    let preferred_stride = calendar_steps
+        .get(calendar_steps.len() / 2)
+        .map_or(1, |calendar_step| {
+            (calendar_step / step).round().max(1.0) as usize
+        });
+    // Keep short sub-day grids from labeling every point.
+    let preferred_stride = if (60_000.0..30.0 * 60_000.0).contains(&step) {
+        preferred_stride.max(2)
+    } else {
+        preferred_stride
+    };
+    let labels_for = |indices: &[usize]| {
+        let mut previous_day = None;
+        indices
+            .iter()
+            .map(|&index| {
+                let at = lo + index as f64 * step;
+                let instant = instant_at(at);
+                let day = date_at(at);
+                let first_of_day = dated && day != previous_day;
+                previous_day = day;
+                let text = if first_of_day && !zone.starts_day(instant as f64 / 1000.0) {
+                    zone.label_microseconds(instant, &format!("%b %d {format}"))
+                } else {
+                    zone.label_microseconds(instant, if first_of_day { "%b %d" } else { format })
+                };
+                (index, text)
+            })
+            .collect::<Vec<_>>()
+    };
+    let fits = |labels: &[(usize, String)]| {
+        let positioned: Vec<_> = labels
+            .iter()
+            .map(|(index, text)| {
+                (
+                    scale.map(lo + *index as f64 * step),
+                    font::width(text, FONT),
+                )
+            })
+            .collect();
+        positioned
+            .iter()
+            .all(|(at, width)| at - width / 2.0 >= PAD && at + width / 2.0 <= range.1 - PAD)
+            && positioned
+                .windows(2)
+                .all(|pair| pair[1].0 - pair[0].0 >= (pair[0].1 + pair[1].1) / 2.0 + 12.0)
+    };
+    let score = |indices: &[usize]| {
+        let mut roundness = (0, 0, 0, 0);
+        for &index in indices {
+            let instant = instant_at(lo + index as f64 * step);
+            let wall = zone.wall(instant).rem_euclid(86_400_000_000);
+            roundness.0 += usize::from(zone.starts_day(instant as f64 / 1000.0));
+            roundness.1 += usize::from(wall % 3_600_000_000 == 0);
+            roundness.2 += usize::from(wall % 1_800_000_000 == 0);
+            roundness.3 += usize::from(wall % 900_000_000 == 0);
+        }
+        (roundness, indices.len())
+    };
+
+    let mut one_label = Vec::new();
+    type LabelScore = ((usize, usize, usize, usize), usize);
+    for stride in preferred_stride..=last.max(preferred_stride) {
+        let mut best: Option<(LabelScore, Vec<(f64, String)>)> = None;
+        for phase in 0..stride.min(last + 1) {
+            let mut indices: Vec<_> = (phase..=last).step_by(stride).collect();
+            if indices.is_empty() {
+                continue;
+            }
+            loop {
+                let labels = labels_for(&indices);
+                let retained: Vec<_> = labels
+                    .iter()
+                    .filter_map(|(index, text)| {
+                        let at = scale.map(lo + *index as f64 * step);
+                        let width = font::width(text, FONT);
+                        (at - width / 2.0 >= PAD && at + width / 2.0 <= range.1 - PAD)
+                            .then_some(*index)
+                    })
+                    .collect();
+                if retained == indices {
+                    break;
+                }
+                indices = retained;
+                if indices.is_empty() {
+                    break;
+                }
+            }
+            let labels = labels_for(&indices);
+            if indices.len() == 1 && one_label.is_empty() && fits(&labels) {
+                one_label = labels
+                    .iter()
+                    .map(|(index, text)| (lo + *index as f64 * step, text.clone()))
+                    .collect();
+            }
+            if indices.len() < 2 || !fits(&labels) {
+                continue;
+            }
+            let candidate_score = score(&indices);
+            if best
+                .as_ref()
+                .is_none_or(|(best_score, _)| candidate_score > *best_score)
+            {
+                best = Some((
+                    candidate_score,
+                    labels
+                        .iter()
+                        .map(|(index, text)| (lo + *index as f64 * step, text.clone()))
+                        .collect(),
+                ));
+            }
+        }
+        if let Some((_, labels)) = best {
+            return labels;
+        }
+    }
+    one_label
+}
+
 fn value_axis(
     plan: &BarPlan,
     members: &[usize],
@@ -648,10 +811,9 @@ fn vertical(
         0.0,
         &title,
         |scale| {
-            if time_grid.is_some() && grid_step < 1000.0 {
-                spaced_labels(&categories, scale, width, |_, c| {
-                    position(c.position.unwrap())
-                })
+            if let Some((lo, hi, step, local)) = time_grid.filter(|(_, _, step, _)| *step < DAY_MS)
+            {
+                column_time_labels(scale, (left, width), lo, hi, step, local, &zone)
             } else if time_grid.is_some() {
                 let format = time_format(domain.1 - domain.0, plan.dates_only);
                 let actual_domain = if local {
@@ -989,5 +1151,192 @@ impl Plot {
         if let Some(axis) = &self.x_axis {
             axis.paint(c, colors);
         }
+    }
+}
+
+#[cfg(test)]
+mod time_grid_tests {
+    use super::*;
+    use crate::charts::{self, Request, barchart};
+    use crate::input;
+    use crate::kit::scene::{Anchor, Shape};
+    use crate::plan::Options;
+    use std::collections::HashSet;
+
+    fn plan(
+        start: &str,
+        step_minutes: i64,
+        count: usize,
+        zone_name: &str,
+    ) -> (BarPlan, Vec<i64>, Zone) {
+        let zone = Zone::named(zone_name).unwrap();
+        let start = start.parse::<jiff::Timestamp>().unwrap().as_microsecond();
+        let step = step_minutes * 60_000_000;
+        let times: Vec<_> = (0..count).map(|i| start + i as i64 * step).collect();
+        let mut csv = String::from("time,count\n");
+        for (i, &micros) in times.iter().enumerate() {
+            csv.push_str(&format!(
+                "{},{}\n",
+                jiff::Timestamp::from_microsecond(micros).unwrap(),
+                i + 10
+            ));
+        }
+        let table = input::read(csv.as_bytes()).unwrap();
+        let request = Request::Columnchart(barchart::ColumnFlags::default());
+        let chart = charts::plan(
+            table,
+            &request,
+            Options {
+                zone: zone.clone(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let crate::charts::Plan::Columnchart(plan) = chart else {
+            unreachable!()
+        };
+        (plan, times, zone)
+    }
+
+    fn labels_on_grid(plan: &BarPlan, times: &[i64], zone: &Zone, style: &Style) -> Vec<String> {
+        let (scene, _) = draw(plan, &[], style);
+        let mut centers: Vec<_> = scene
+            .shapes
+            .iter()
+            .filter_map(|shape| match shape {
+                Shape::Rect { from, to, .. }
+                    if to.0 - from.0 > 2.0
+                        && to.0 - from.0 < style.width as f64 / 2.0
+                        && to.1 - from.1 > 30.0 =>
+                {
+                    Some((from.0 + to.0) / 2.0)
+                }
+                _ => None,
+            })
+            .collect();
+        centers.sort_by(f64::total_cmp);
+        centers.dedup_by(|a, b| (*a - *b).abs() < 0.1);
+        assert_eq!(
+            centers.len(),
+            times.len(),
+            "couldn't find each column: {centers:?}"
+        );
+
+        let expected: HashSet<_> = times
+            .iter()
+            .flat_map(|&micros| {
+                [
+                    zone.label_microseconds(micros, "%H:%M"),
+                    zone.label_microseconds(micros, "%H:%M:%S%.f"),
+                    zone.label_microseconds(micros, "%b %d"),
+                    zone.label_microseconds(micros, "%b %d %H:%M"),
+                    zone.label_microseconds(micros, "%b %d %H:%M:%S%.f"),
+                ]
+            })
+            .collect();
+        let months = [
+            "Jan ", "Feb ", "Mar ", "Apr ", "May ", "Jun ", "Jul ", "Aug ", "Sep ", "Oct ", "Nov ",
+            "Dec ",
+        ];
+        let mut labels: Vec<_> = scene
+            .shapes
+            .iter()
+            .filter_map(|shape| match shape {
+                Shape::Text {
+                    text,
+                    at,
+                    anchor: Anchor::Top,
+                    size,
+                    ..
+                } if text.contains(':') || months.iter().any(|month| text.starts_with(month)) => {
+                    assert!(expected.contains(text), "off-grid time label: {text}");
+                    let nearest = centers
+                        .iter()
+                        .min_by(|a, b| (at.0 - **a).abs().total_cmp(&(at.0 - **b).abs()))
+                        .unwrap();
+                    assert!(
+                        (at.0 - *nearest).abs() < 1.0,
+                        "{text} isn't on a column place: x={}, nearest={nearest}",
+                        at.0
+                    );
+                    Some((at.0, text.clone(), font::width(text, *size)))
+                }
+                _ => None,
+            })
+            .collect();
+        labels.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert!(labels.len() >= 2, "too few labels: {labels:?}");
+        for pair in labels.windows(2) {
+            assert!(
+                pair[1].0 - pair[0].0 >= (pair[0].2 + pair[1].2) / 2.0 + 12.0,
+                "time labels overlap: {pair:?}"
+            );
+        }
+        labels.into_iter().map(|(_, text, _)| text).collect()
+    }
+
+    #[test]
+    fn labels_follow_grids_across_steps_zones_and_clock_changes() {
+        let steps = [5, 10, 15, 20, 45, 60, 90, 120, 180, 240, 300, 360, 480, 720];
+        let zones = ["UTC", "America/Los_Angeles", "Asia/Kolkata"];
+        let base = "2026-03-01T00:00:00Z"
+            .parse::<jiff::Timestamp>()
+            .unwrap()
+            .as_microsecond();
+        let style = Style {
+            width: 1600,
+            ..Style::saved()
+        };
+        for (step_index, step) in steps.into_iter().enumerate() {
+            for (zone_index, zone_name) in zones.into_iter().enumerate() {
+                let offset = ((step_index * 7 + zone_index * 13) % step as usize) as i64;
+                let start = jiff::Timestamp::from_microsecond(base + offset * 60_000_000)
+                    .unwrap()
+                    .to_string();
+                let (plan, times, zone) = plan(&start, step, 12, zone_name);
+                labels_on_grid(&plan, &times, &zone, &style);
+            }
+        }
+
+        let (long, times, zone) = plan("2026-03-01T08:30:00Z", 60, 48, "UTC");
+        labels_on_grid(&long, &times, &zone, &style);
+        let (dst, times, zone) = plan("2026-03-08T07:00:00Z", 60, 48, "America/Los_Angeles");
+        let labels = labels_on_grid(&dst, &times, &zone, &style);
+        assert!(
+            labels.iter().any(|label| label.starts_with("Mar 08")),
+            "{labels:?}"
+        );
+        assert!(
+            labels.iter().any(|label| label.starts_with("Mar 09")),
+            "{labels:?}"
+        );
+    }
+
+    #[test]
+    fn fifteen_minute_columns_prefer_half_hour_labels() {
+        let (plan, times, zone) = plan("2026-01-02T09:00:00Z", 15, 5, "America/Los_Angeles");
+        assert_eq!(times.len(), 5);
+        let (scene, _) = draw(
+            &plan,
+            &[],
+            &Style {
+                width: 1600,
+                ..Style::saved()
+            },
+        );
+        let labels: Vec<_> = scene
+            .shapes
+            .iter()
+            .filter_map(|shape| match shape {
+                Shape::Text { text, .. } if text.contains(':') => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(labels, ["01:00", "01:30", "02:00"]);
+        assert!(labels.iter().all(|label| {
+            times
+                .iter()
+                .any(|&micros| zone.label_microseconds(micros, "%H:%M") == *label)
+        }));
     }
 }

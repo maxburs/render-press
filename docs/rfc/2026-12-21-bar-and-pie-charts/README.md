@@ -854,30 +854,24 @@ bad values stay out, and the error's `--by` suggestion still skips them.
 **Implementation:** In shared series-measure panels, bars avoid colors used
 by state-named series in standalone panels. Repeated unrecognized state
 values get distinct colors, up to the 10-bar category cap.
-Bar and column charts can use a column with values that don't fit their
-inferred type, or durations, sizes, percents and numbers with grouping commas
-(such as `1,234`) parsed from text, as a text category when no ordinary
-category (binned date, text/bool or a text ID) is selected and a measure
-remains. This is the last x rule, across types; labels stay as written, bad
-values get a warning with a working `--x` and `--type` fix, and
-alternate-meaning caveats are omitted. Plain numbers still need `--x`.
-Repeated durations, sizes and percents parsed from text can split rows that
-share a category when they distinguish those rows and another measure
-remains, using the line chart's shared `telling_apart` check. Percent
-measures use `%` units and percent ranges, and aren't included in suggested
-sums.
 
 **Decided on 2026-12-28, while building:** Column-chart time-axis labels are
 thinned to fit and, on sub-day grids, appear only at positions aligned to the
-columns' time grid. A missing grid position may still have a label. Daily,
+columns' time grid. A label may appear at a grid position with no column. Daily,
 weekly and monthly column labels, and line-chart labels, are unchanged.
 
 **Decided on 2026-12-28, while building:** If no ordinary category is
-selected, the last x rule may read a column with values that don't fit their
-inferred type, or quantities and grouped numbers parsed from text, as text
-when a measure remains. It applies across types, including malformed dates
-and sizes with words; plain numbers still need `--x`. Labels stay as written,
-and a bad value's warning gives a working `--x` plus `--type` fix.
+selected (binned date, text/bool or ID), the last x rule may read a column
+with values that don't fit their inferred type, or durations, sizes, percents
+and grouped numbers parsed from text, as text when a measure remains. This
+applies across types, including malformed dates and sizes with words; plain
+numbers still need `--x`. Labels stay as written, bad values get a warning
+with a working `--x` plus `--type` fix, and alternate-meaning caveats are
+omitted. Repeated durations, sizes and percents parsed from text can split
+rows that share a category when they distinguish them and another measure
+remains, using the line chart's shared `telling_apart` check. Percent
+measures use `%` units and percent ranges, and aren't included in suggested
+sums.
 
 Decided on 2026-12-28: states that mean the same, such as `skipped` and
 `cancelled`, will get different shades of their color, in a pull request
