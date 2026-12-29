@@ -42,7 +42,7 @@ impl Scene {
             font: &font::Embedded,
             ..Default::default()
         };
-        let tree = Tree::from_str(&self.svg(), &Options::default(), &resolvers)
+        let tree = Tree::from_str(&self.svg_for_png(), &Options::default(), &resolvers)
             .expect("the scene writes valid SVG");
         let size = tree
             .size()

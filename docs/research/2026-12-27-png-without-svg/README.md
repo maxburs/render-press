@@ -27,7 +27,8 @@ optimization, measured here too, was turned on.
 - **Link-time optimization saves about as much space,** with two lines in
   `Cargo.toml`, and most of the two savings add up: 4.19 MB with both.
 - **Two small changes to the SVG save more than the prototype does:** 2.6 ms
-  on a timeline and 3.0 ms on a flame chart. Neither is built.
+  on a timeline and 3.0 ms on a flame chart. Both have
+  [since been built](#faster-svg).
 - **[vello_cpu](#vello_cpu) is faster still:** inline, 3–4 ms faster than the
   prototype and 4–7 ms faster than main, and nearly as small as the prototype.
   But its pictures aren't identical, and compress less well. It's the one to try
@@ -88,7 +89,9 @@ high, took about 246 ms to draw either way.
 
 ## Faster SVG
 
-Both of these are in the [ideas](../../ideas.md#rendering).
+Both have since been built. `crispEdges` is only in the SVG that PNGs are drawn
+from: in a saved SVG shrunk to two-thirds, it made 76 of the CI runs' bars
+vanish in Chrome and Firefox, on a screen with one pixel per CSS pixel.
 
 **Don't smooth the edges of rectangles.** The scene snaps them to whole device
 pixels, so smoothing changes nothing. Skipping it left the timeline's and the

@@ -12,6 +12,18 @@ impl Scene {
     /// drawn in the embedded font by [`Scene::png`], but may come out wider
     /// or narrower in other viewers.
     pub fn svg(&self) -> String {
+        self.write_svg(false)
+    }
+
+    /// The SVG that [`Scene::png`] draws. Rectangles are on whole pixels of
+    /// the PNG, so it says not to smooth their edges, which is quicker. A
+    /// browser may draw them smaller, where bars narrower than a pixel would
+    /// disappear without smoothing.
+    pub(super) fn svg_for_png(&self) -> String {
+        self.write_svg(true)
+    }
+
+    fn write_svg(&self, crisp: bool) -> String {
         let mut out = String::with_capacity(64 * self.shapes.len() + 256);
         let (mut w, mut h) = (String::new(), String::new());
         num(&mut w, self.width);
@@ -21,14 +33,14 @@ impl Scene {
             r#"<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}" xmlns="http://www.w3.org/2000/svg" stroke-linejoin="round" font-family="{FAMILY}">"#
         );
         for shape in &self.shapes {
-            write_shape(shape, &mut out);
+            write_shape(shape, crisp, &mut out);
         }
         out.push_str("</svg>\n");
         out
     }
 }
 
-fn write_shape(shape: &Shape, out: &mut String) {
+fn write_shape(shape: &Shape, crisp: bool, out: &mut String) {
     match shape {
         Shape::Rect {
             from,
@@ -41,7 +53,10 @@ fn write_shape(shape: &Shape, out: &mut String) {
             attr(out, "y", from.1.min(to.1));
             attr(out, "width", (to.0 - from.0).abs());
             attr(out, "height", (to.1 - from.1).abs());
-            attr(out, "opacity", *opacity);
+            if crisp {
+                out.push_str(r#" shape-rendering="crispEdges""#);
+            }
+            attr(out, "fill-opacity", *opacity);
             color_attr(out, "fill", *color);
             out.push_str("/>\n");
         }
@@ -225,6 +240,22 @@ mod tests {
         assert_eq!(written(-1.05), "-1.05");
         assert_eq!(written(-0.001), "0");
         assert_eq!(written(1e20), "100000000000000000000");
+    }
+
+    #[test]
+    fn only_a_pngs_rectangles_have_crisp_edges() {
+        let scene = Scene {
+            width: 10.0,
+            height: 10.0,
+            shapes: vec![Shape::Rect {
+                from: (1.0, 1.0),
+                to: (1.5, 9.0),
+                color: [0, 0, 0],
+                opacity: 1.0,
+            }],
+        };
+        assert!(scene.svg_for_png().contains("crispEdges"));
+        assert!(!scene.svg().contains("crispEdges"));
     }
 
     #[test]
