@@ -34,7 +34,8 @@ pub enum Anchor {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Shape {
     /// A filled rectangle between two corners: `opacity` 0 is clear and 1
-    /// solid.
+    /// solid. [`Canvas`] puts the corners on device pixels, and PNGs rely on
+    /// that: a thinner rectangle could vanish from one.
     Rect {
         from: (f64, f64),
         to: (f64, f64),
