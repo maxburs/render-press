@@ -376,11 +376,11 @@ The area chart RFC will use the same flag and values, with `default` and
   which shows them when there's room;
   [Datawrapper](https://www.datawrapper.de/developer/visualizations/d3-bars)
   shows them too.
-- **Column charts** put text labels under the columns, shortened to each
+- **Column charts** (text labels changed on 2026-12-28: see
+  [Outcome](#outcome)) put text labels under the columns, shortened to each
   column's width. When a column is too narrow for one letter and "…", the
   labels are left out, and a warning suggests `render barchart`; the scene
-  has no turned text to fit them (changed on 2026-12-28: see
-  [Outcome](#outcome)). Dates on a grid go on a time axis,
+  has no turned text to fit them. Dates on a grid go on a time axis,
   labeled as a line chart's x axis is, with each column as wide as the
   grid's step less a gap, so a missing day shows as a gap, as
   [Vega-Lite](https://vega.github.io/vega-lite/docs/bar.html) draws bars on
@@ -877,23 +877,26 @@ Decided on 2026-12-28: states that mean the same, such as `skipped` and
 `cancelled`, will get different shades of their color, in a pull request
 before stacked bars. Until then they share one.
 
-**Decided on 2026-12-28, after building side-by-side columns:** names that
-don't fit level under a column chart's columns are slanted at 45° instead of
-shortened, so names that differ in the middle stay readable. An 800-pixel
-chart fits about 37 of them. They're never vertical, which is hard to read;
-with more names than fit at 45°, the warning still suggests
-`render barchart`.
+**Decided on 2026-12-28:** names that don't fit level under a column chart's
+columns are slanted at 45° instead of shortened, so names that differ in the
+middle stay readable. An 800-pixel chart fits about 37 typical service names.
+They're never vertical, which is hard to read; with more names than fit at
+45°, the warning still suggests `render barchart`.
 
-- **Every name shows,** or none do and the warning says so, unless the names
-  are a sequence: at least three that differ only by a number that goes up or
-  down evenly, such as `shard-0`, `shard-1`, `shard-2`. Then a reader can
-  work out a missing name from its neighbors, so every 2nd, 5th or 10th
-  shows, at round numbers if possible, with no warning.
-- **A sequence is slanted only if three of its names don't fit level across
-  the chart,** so its angle depends on the width of the chart and the names,
-  not on how many there are.
-- **Slanted names take room from the chart:** at most 30% of its width each,
-  past which they're shortened, and at most half the height when one is set.
+- **Every name shows, or none do and the chart warns,** unless the names are
+  a sequence: at least three that differ only by a number that goes up or
+  down evenly, such as `shard-0`, `shard-1`, `shard-2`. A reader can work
+  out a missing name from its neighbors, so if they don't all fit, only every
+  2nd, 5th, 10th and so on shows, at round numbers if possible, with no
+  warning.
+- **A sequence stays level if three of its longest names would fit side by
+  side across the chart,** even if all would fit at 45°, since level names
+  are easier to read. Otherwise it slants as other names do.
+- **A slanted name is at most 30% of the chart's width long,** as a bar
+  chart's names are, and names take at most half the height when one is set,
+  so the plots stay the larger part. Longer names are shortened, and the
+  chart still warns if that makes two the same. With no set height, the chart
+  grows to hold them.
 - **Names are still level and shortened to their columns** where that leaves
   them more room, as under a few wide columns or in a short chart.
 
