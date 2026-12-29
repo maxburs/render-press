@@ -6,8 +6,7 @@ use serde_json::{Map, Value, json};
 use crate::charts::Report;
 use crate::charts::common::ChartOptions;
 use crate::plan::report;
-use crate::plan::spans::{End, LISTED_COLORS, first_place};
-use crate::plan::times::zone_name;
+use crate::plan::spans::{End, LISTED_COLORS};
 
 use super::{FlamePlan, LISTED, Listed, MAX_ROWS, Nest};
 
@@ -58,7 +57,7 @@ impl Report for FlamePlan {
         }
         let color = self.color.as_deref().unwrap_or("the span's name");
         out.insert("color".into(), json!(color));
-        out.insert("time_zone".into(), json!(zone_name(self.zone.as_ref())));
+        out.insert("time_zone".into(), json!(self.calendar.zone_name()));
         out.insert("time_labels".into(), json!(self.format));
         report::explain_columns(&mut out, &self.columns);
         out.insert("spans".into(), json!(self.spans.len()));
@@ -168,7 +167,7 @@ impl Report for FlamePlan {
 
     fn warnings(&self) -> Vec<String> {
         let mut warnings =
-            report::column_warnings(&self.input_warnings, self.zone.as_ref(), &self.columns);
+            report::column_warnings(&self.input_warnings, &self.calendar, &self.columns);
         let n = &self.notes;
         let (id, parent, path) = match &self.nest {
             Nest::Ids { id, parent } => (id.as_str(), parent.as_str(), ""),
@@ -188,7 +187,8 @@ impl Report for FlamePlan {
         warn(l, format!("left out {} with no {}", spans(l), self.start));
         let l = &n.ending_before_start;
         let ends = one(l, "ends before it starts", "end before they start");
-        let place = first_place(l.count, n.first_ending_before_start.as_deref());
+        let first = n.first_ending_before_start.as_deref();
+        let place = self.end.early_place(l.count, first, &self.calendar);
         warn(l, format!("left out {} that {ends}{place}", spans(l)));
         let l = &n.without_path;
         warn(l, format!("left out {} with no {path}", spans(l)));

@@ -296,6 +296,12 @@ const GIVEN: &[(&str, &str, &str, &str)] = &[
         "1.5 5 0 - - - 5 1.5 min",
     ),
     (
+        "duration",
+        r#"["10:30", "0:45.5", "90:00", "0:01:30", "10:60", "1:5", "10:30 AM"]"#,
+        "duration (from --type)",
+        "10.5 0.7583333333333333 90 1.5 - - - min",
+    ),
+    (
         "filesize",
         r#"[512, "1.5kB", "7B", "20Kb", "5s"]"#,
         "filesize (from --type)",
@@ -329,7 +335,20 @@ const GIVEN: &[(&str, &str, &str, &str)] = &[
         "datetime",
         r#"["10:30:00", "9:05", "11:30 PM", "24:00:00", "2026-01-02T10:00"]"#,
         "datetime (from --type)",
-        "2026-12-22T10:30:00 2026-12-22T09:05:00 2026-12-22T23:30:00 - 2026-01-02T10:00:00",
+        "- - - - 2026-01-02T10:00:00",
+    ),
+    // Times of day with no date are counted from 1970-01-01.
+    (
+        "datetime",
+        r#"["10:30:00", "9:05", "11:30 PM", "24:00:00", "009:05", "10:30Z"]"#,
+        "datetime (from --type)",
+        "1970-01-01T10:30:00 1970-01-01T09:05:00 1970-01-01T23:30:00 - - -",
+    ),
+    (
+        "datetime",
+        r#"["10:30Z", "9:05+00:00", "11:30+01:00", "11:45"]"#,
+        "datetime (from --type)",
+        "1970-01-01T10:30:00 1970-01-01T09:05:00 - -",
     ),
     (
         "unix",
@@ -364,11 +383,10 @@ const GIVEN: &[(&str, &str, &str, &str)] = &[
     ("ms", "[null, null]", "empty", ""),
 ];
 
-/// The options for `--type`, with today a fixed date.
+/// The options for `--type`.
 fn typed(types: &[&str]) -> Options {
     Options {
         types: types.iter().map(|t| t.to_string()).collect(),
-        today: jiff::civil::date(2026, 12, 22),
         ..Default::default()
     }
 }
@@ -451,6 +469,25 @@ fn given_types_read_the_same_from_every_input() {
 /// Columns whose names give a unit: the name; cells, as JSON; what
 /// `--explain` says of the column; and the values drawn, as for [`GIVEN`].
 const NAMED: &[(&str, &str, &str, &str)] = &[
+    (
+        "createdAt",
+        r#"["10:30", "9:05:30.5", null, "unknown", "11:30 PM"]"#,
+        "datetime",
+        "1970-01-01T10:30:00 1970-01-01T09:05:30.5 - - 1970-01-01T23:30:00",
+    ),
+    // An offset is kept, but doesn't move the time.
+    (
+        "start_time",
+        r#"["10:30+02:00", "11:30+02:00"]"#,
+        "datetime",
+        "1970-01-01T10:30:00 1970-01-01T11:30:00",
+    ),
+    (
+        "time",
+        r#"["10:30:00", "25:00:00"]"#,
+        "duration",
+        "10.5 25 h",
+    ),
     (
         "took_ms",
         r#"[500, "1500", null, "0.067", "unknown"]"#,
@@ -543,9 +580,9 @@ fn flags_in(message: &str) -> Vec<String> {
 #[test]
 fn duration_warnings_offer_working_readings() {
     for (sample, clear, other) in [
-        ("5m", "45s", Some("number (from --type)")),
-        ("10:30:00", "25:00:00", None),
-        ("000:30:00", "25:00:00", None),
+        ("5m", "45s", "number (from --type)"),
+        ("10:30:00", "25:00:00", "datetime (from --type)"),
+        ("10:30:00", "000:30:00", "datetime (from --type)"),
     ] {
         let text = csv(&[json!(sample)]);
         let plan = drawn(&text, "x", "value", typed(&[])).unwrap();
@@ -555,11 +592,14 @@ fn duration_warnings_offer_working_readings() {
         };
         assert!(warning.contains(&format!("as in {sample}")), "{warning}");
         let flags = flags_in(warning);
-        let expected = ["duration (from --type)"].into_iter().chain(other);
-        assert_eq!(flags.len(), expected.clone().count());
-        for (flag, expected) in flags.iter().zip(expected) {
+        assert_eq!(flags.len(), 2, "{warning}");
+        for (flag, expected) in flags.iter().zip(["duration (from --type)", other]) {
             assert_eq!(kind(&text, typed(&[flag])), expected);
-            let plan = drawn(&text, "x", "value", typed(&[flag])).unwrap();
+            let (x, y) = match expected.starts_with("datetime") {
+                true => ("value", "y"),
+                false => ("x", "value"),
+            };
+            let plan = drawn(&text, x, y, typed(&[flag])).unwrap();
             assert!(plan.warnings().is_empty());
         }
         let text = csv(&[json!(sample), json!(clear)]);
@@ -572,41 +612,71 @@ fn duration_warnings_offer_working_readings() {
     }
 }
 
+/// The chart `linechart` draws with no flags.
+fn auto(input: &str) -> Plan {
+    drawn_with(input, linechart::Flags::default(), Options::default()).unwrap()
+}
+
 #[test]
-fn clocks_are_left_out_unless_named_like_lengths() {
-    let text = "time,cpu\n23:58:00,1\n23:59:00,2\n00:00:00,3\n00:01:00,4\n";
-    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
-    assert_eq!(plan.explain()["x"], "row");
-    assert_eq!(plan.explain()["y"], "cpu");
-    let [warning] = plan.warnings().try_into().unwrap();
-    assert!(warning.starts_with("time was left out"), "{warning}");
-    let [flag] = flags_in(&warning).try_into().unwrap();
-    let plan = drawn(text, "cpu", "time", typed(&[flag.as_str()])).unwrap();
-    assert!(plan.warnings().is_empty());
-    // Drawn as asked, with a doubt that quotes one of the column's clocks.
-    let plan = drawn(text, "cpu", "time", typed(&[])).unwrap();
+fn clocks_in_a_column_named_like_a_time_are_times_of_day() {
+    let text = "time,cpu\n10:30,1\n10:31,2\n10:32,3\n";
+    let plan = auto(text);
+    let explained = plan.explain();
+    assert_eq!(explained["x"], "time");
     assert_eq!(
-        plan.warnings(),
+        explained["time_zone"],
+        "none, shown as written with no date"
+    );
+    let warnings = plan.warnings();
+    assert_eq!(
+        warnings,
         [
-            "time was read as durations, as in 23:58:00, but may be times of day.\n\
-          If they're durations, add --type time=duration; if they're times of day, \
-          add their dates."
+            "time was read as times of day, as in 10:30, but may be durations.\n\
+          If they're times of day, add --type time=datetime; if not, --type time=duration."
         ]
     );
+    for (flag, kind) in flags_in(&warnings[0]).iter().zip(["datetime", "duration"]) {
+        let flags = linechart::Flags::default();
+        let plan = drawn_with(text, flags, typed(&[flag])).unwrap();
+        assert_eq!(plan.explain()["x"], "time");
+        assert_eq!(plan.explain()["x_kind"], kind);
+        assert!(plan.warnings().is_empty(), "{flag}");
+    }
+    // An offset, or AM or PM, settles it.
+    for settled in ["Z", " AM"] {
+        let plan = auto(
+            &text
+                .replace(',', &format!("{settled},"))
+                .replacen(settled, "", 1),
+        );
+        assert_eq!(plan.explain()["x"], "time", "{settled}");
+        assert!(plan.warnings().is_empty(), "{settled}");
+    }
+    let error = drawn(text, "cpu", "time", Options::default()).unwrap_err();
+    assert_eq!(
+        error.message,
+        "--y time is a datetime column, not a number, percent, duration, file size or bool; \
+         if its values are durations, add --type time=duration"
+    );
+    let help = error.help.unwrap();
+    assert!(!help.contains("time=duration"), "said twice: {help}");
+}
 
+#[test]
+fn clocks_in_other_columns_are_durations_or_left_out() {
     for text in [
-        "event_time,cpu\n22:00:00,1\n23:00:00,2\n00:00:00,3\n01:00:00,4\n",
-        "event_time,cpu\n00:00:00,1\n00:00:00,2\n",
+        "event,cpu\n22:00:00,1\n23:00:00,2\n00:00:00,3\n01:00:00,4\n",
+        "event,cpu\n00:00:00,1\n00:00:00,2\n",
     ] {
-        let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+        let plan = auto(text);
+        assert_eq!(plan.explain()["x"], "row");
         assert_eq!(plan.explain()["y"], "cpu");
         let [warning] = plan.warnings().try_into().unwrap();
-        assert!(warning.starts_with("event_time was left out"), "{warning}");
+        assert!(warning.starts_with("event was left out"), "{warning}");
+        let [times, durations] = flags_in(&warning).try_into().unwrap();
+        assert!(drawn(text, "event", "cpu", typed(&[&times])).is_ok());
+        assert!(drawn(text, "cpu", "event", typed(&[&durations])).is_ok());
     }
-
-    let text = "date,start_time,cpu\n2026-01-01,10:00:00,1\n2026-01-02,10:30:00,2\n";
-    let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
-    assert_eq!(plan.explain()["y"], "cpu");
 
     for (text, y) in [
         (
@@ -618,17 +688,66 @@ fn clocks_are_left_out_unless_named_like_lengths() {
             "latency_at, cpu",
         ),
     ] {
-        let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
+        let plan = auto(text);
         assert_eq!(plan.explain()["y"], y);
         assert!(plan.warnings().is_empty(), "{text}");
     }
 }
 
 #[test]
+fn times_of_day_that_dont_match_the_rest_are_misfits() {
+    for (times, why) in [
+        (
+            ["10:30", "2026-01-02T10:31", "10:32"],
+            "2 values aren't datetimes with a date, first on line 2: 10:30, 10:32.\n\
+             To draw the rest: --type time=datetime",
+        ),
+        (
+            ["10:30Z", "10:31Z", "11:32+01:00"],
+            "1 value isn't a datetime with the first one's offset, on line 4: 11:32+01:00.\n\
+             To draw the rest: --type time=datetime",
+        ),
+        (
+            ["10:30", "12:15", "45:10"],
+            "1 value isn't a datetime, on line 4: 45:10.\n\
+             If they're durations: --type time=duration; if times of day, --type time=datetime",
+        ),
+    ] {
+        let [a, b, c] = times;
+        let text = format!("time,cpu\n{a},1\n{b},2\n{c},3\n");
+        let plan = auto(&text);
+        assert_eq!(plan.explain()["x"], "row");
+        assert_eq!(plan.warnings(), [format!("time was left out: {why}")]);
+        for flag in flags_in(why) {
+            assert!(
+                drawn(&text, "time", "cpu", typed(&[&flag])).is_ok(),
+                "{flag}"
+            );
+        }
+    }
+}
+
+#[test]
+fn dates_are_x_before_times_of_day() {
+    let text = "start_time,date,cpu\n10:00:00,2026-01-01,1\n10:30:00,2026-01-02,2\n";
+    let plan = auto(text);
+    assert_eq!(plan.explain()["x"], "date");
+    assert_eq!(plan.explain()["y"], "cpu");
+    assert_eq!(plan.explain()["by"], "");
+
+    // Each time of day is a line across days that repeat it.
+    let text = "day,time,cpu\n2026-01-01,09:00,1\n2026-01-01,18:00,2\n\
+                2026-01-02,09:00,3\n2026-01-02,18:00,4\n";
+    let plan = auto(text);
+    assert_eq!(plan.explain()["x"], "day");
+    assert_eq!(plan.explain()["by"], "time");
+}
+
+#[test]
 fn every_column_a_flag_names_is_checked_for_values_that_dont_fit() {
-    let text = "date,time,cpu\n2026-01-01,10:00:00,1\n2026-01-02,10:30:00,error\n\
+    let text = "date,took,cpu\n2026-01-01,10:00:00,1\n2026-01-02,10:30:00,error\n\
                 2026-01-03,11:00:00,3\n";
-    for names in [["time", "cpu"], ["cpu", "time"]] {
+    for names in [["took", "cpu"], ["cpu", "took"]] {
         let flags = linechart::Flags {
             y: names.map(str::to_owned).to_vec(),
             ..Default::default()
@@ -1707,7 +1826,7 @@ fn a_mix_of_nushells_types_is_left_out_with_a_warning() {
 }
 
 #[test]
-fn times_of_day_are_drawn_on_todays_date_with_a_warning() {
+fn times_of_day_that_may_pass_midnight_get_a_warning() {
     let warnings = |times: &str| {
         let rows = times.split(' ').enumerate();
         let rows: Vec<String> = rows.map(|(i, time)| format!("{time},{i}\n")).collect();
@@ -1715,21 +1834,14 @@ fn times_of_day_are_drawn_on_todays_date_with_a_warning() {
         let plan = drawn(&csv, "at", "load", typed(&["at=datetime"])).unwrap();
         plan.warnings().join("\n")
     };
-    let today = "at has times with no date, so they were drawn on today's, 2026-12-22";
-    assert_eq!(warnings("10:00 11:00 22:00"), today);
+    assert_eq!(warnings("10:00 11:00 22:00"), "");
     // The newest row last, then first.
     assert_eq!(
         warnings("10:00:00 21:00:00 23:59:50 00:00:10"),
-        format!(
-            "{today}. They may pass midnight on line 5, from 23:59:50 to 00:00:10: \
-             add dates if so."
-        )
+        "at's times may pass midnight on line 5, from 23:59:50 to 00:00:10: add dates if so"
     );
     assert_eq!(
         warnings("00:00:10 23:59:50 23:59:40"),
-        format!(
-            "{today}. They may pass midnight on line 3, from 00:00:10 to 23:59:50: \
-             add dates if so."
-        )
+        "at's times may pass midnight on line 3, from 00:00:10 to 23:59:50: add dates if so"
     );
 }

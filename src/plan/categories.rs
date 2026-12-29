@@ -7,10 +7,10 @@ use serde_json::Value;
 
 use super::pick::{Flag, LABELS, MEASURES, Picker, Rule};
 use super::report::{self, ColumnUse};
-use super::times::{DAY_MS, grid_step, time_text_microseconds};
+use super::times::{Calendar, DAY_MS, grid_step};
 use super::types::{Kind, NO_VALUE, TypedColumn, TypedTable, is_empty, label, spelled_flag};
-use super::xy::{Role, telling_apart};
-use super::{Error, Zone, names};
+use super::xy::{Role, repeating_times, telling_apart};
+use super::{Error, names};
 
 const MAX_BARS: usize = 10;
 const MAX_ROWS: usize = 24;
@@ -58,7 +58,7 @@ pub(crate) struct Categories {
     pub(crate) by: Vec<usize>,
     pub(crate) groups: Vec<Category>,
     pub(crate) series: Vec<Series>,
-    pub(crate) zone: Option<Zone>,
+    pub(crate) calendar: Calendar,
     pub(crate) dates_only: bool,
     pub(crate) columns: Vec<ColumnUse<Role>>,
     pub(crate) warnings: Vec<String>,
@@ -94,7 +94,7 @@ fn key(x: &TypedColumn, row: usize, as_written: bool) -> Option<Key> {
     }
 }
 
-fn binned(c: &TypedColumn, zone: &Zone) -> bool {
+fn binned(c: &TypedColumn) -> bool {
     if c.kind != Kind::Datetime {
         return false;
     }
@@ -104,9 +104,13 @@ fn binned(c: &TypedColumn, zone: &Zone) -> bool {
     if times.is_empty() {
         return false;
     }
-    let utc = times.iter().all(|&t| t % (DAY_MS as i64 * 1000) == 0);
-    let local = !c.naive && times.iter().all(|&t| zone.starts_day(t as f64 / 1000.0));
-    utc || local || grid_step(&times).is_some_and(|step| step % 60_000_000 == 0)
+    let dates = c.calendar.has_dates();
+    let utc = dates && times.iter().all(|&t| t % (DAY_MS as i64 * 1000) == 0);
+    let local = (times.iter()).all(|&t| c.calendar.starts_day(t as f64 / 1000.0));
+    // Times of day that repeat are slots, as 09:00, 12:00 and 15:00 in each
+    // region are.
+    let slots = c.is_undated() && c.distinct * 2 <= c.present;
+    utc || local || slots || grid_step(&times).is_some_and(|step| step % 60_000_000 == 0)
 }
 
 fn is_row_id(c: &TypedColumn, rows: usize) -> bool {
@@ -168,6 +172,8 @@ pub(crate) fn plan(
     let mut pick = Picker::new(direction.chart(), cols, &flags)?;
     let varied = |c: &TypedColumn| different(c) || rows == 1;
     let bins = Rule::of(&[Kind::Datetime], "a binned datetime");
+    let dated_bins = bins.clone().that(|c| !c.is_undated());
+    let times = Rule::of(&[Kind::Datetime], "a time of day").that(TypedColumn::is_undated);
     let text = Rule::of(TEXT, "a category");
     let ids = Rule::of(TEXT, "an identifier used as a category");
     let measure = Rule::of(MEASURES, "a measure")
@@ -177,9 +183,14 @@ pub(crate) fn plan(
         .as_written()
         .that(TypedColumn::can_be_read_as_text)
         .leaving(Role::Y, &measure);
-    let is_binned: Vec<_> = cols.iter().map(|c| binned(c, &table.zone)).collect();
+    let is_binned: Vec<_> = cols.iter().map(binned).collect();
     let datetime = |i: usize| varied(&cols[i]) && is_binned[i];
     let category = |i: usize| varied(&cols[i]) && !is_row_id(&cols[i], rows);
+    // Where text names every row, its time of day says something about it, as
+    // each store's opening time does.
+    let named_rows = (pick.matching(&text).into_iter())
+        .any(|i| category(i) && cols[i].present == rows && cols[i].unique());
+    let slot = |i: usize| datetime(i) && !named_rows;
     let identifier = |i: usize| varied(&cols[i]);
     let written_category = |i: usize| rows == 1 || written_varies(&cols[i]);
     let x_given = x.is_some();
@@ -187,9 +198,11 @@ pub(crate) fn plan(
         .first_where(
             Role::X,
             [
-                (&bins, &datetime as &dyn Fn(usize) -> bool),
+                (&dated_bins, &datetime as &dyn Fn(usize) -> bool),
+                (&bins, &slot),
                 (&text, &category),
                 (&ids, &identifier),
+                (&times, &identifier),
                 (&text_category, &written_category),
             ],
         )
@@ -248,15 +261,15 @@ pub(crate) fn plan(
                 true
             })
             .collect();
-        // Then numbers with a few words, such as devices 1, 2 and A, if they
-        // tell apart the rows that share a category, as in a line chart.
+        // Then numbers with a few words, such as devices 1, 2 and A, or times
+        // of day beside dates, if they tell apart the rows that share a
+        // category, as in a line chart.
         let words = Rule::of(&[Kind::String], "a repeated category")
             .as_written()
             .that(|c| !c.fits() && c.distinct > 1 && !c.unique());
         let shared = sharing(&row_groups);
-        let words = pick
-            .matching(&words)
-            .into_iter()
+        let words = (pick.matching(&words).into_iter())
+            .chain(pick.matching(&repeating_times()))
             .filter(|&i| !pick.skipped(i))
             .collect();
         if let Some(i) = telling_apart(cols, words, &shared) {
@@ -302,7 +315,7 @@ pub(crate) fn plan(
     let events: Vec<_> = if repeated && !by_given {
         (cols.iter().enumerate())
             .filter(|&(i, c)| {
-                (c.kind == Kind::Datetime && different(c) && !is_binned[i] && !(x_given && i == x))
+                (c.kind == Kind::Datetime && different(c) && !is_binned[i] && i != x)
                     || is_row_id(c, rows)
             })
             .map(|(_, c)| c.name.as_str())
@@ -354,8 +367,11 @@ pub(crate) fn plan(
             .map(|&i| &cols[i])
             .find(|c| adds_up(c));
         let what = sum.map_or_else(|| "count the rows".into(), |c| format!("add up {}", c.name));
+        // Adding up the same time on different days would be wrong.
+        let midnight = cat.caveats.midnight_warning(&cat.name);
+        let midnight = midnight.map_or_else(String::new, |warning| format!(" {warning}."));
         return Err(picked.fail(format!(
-            "rows share a {}, and nothing tells them apart.{suggestion} To {what} by {}:\n{}",
+            "rows share a {}, and nothing tells them apart.{suggestion}{midnight} To {what} by {}:\n{}",
             cat.name,
             cat.name,
             summarize(&[&cat.name], sum)
@@ -363,9 +379,10 @@ pub(crate) fn plan(
     }
 
     let dates = cat.kind == Kind::Datetime && cat.fits();
-    let zone = (dates && !cat.naive).then(|| table.zone.clone());
-    let utc = Zone::utc();
-    let calendar = zone.as_ref().unwrap_or(&utc);
+    let calendar = match dates {
+        true => cat.calendar.clone(),
+        false => Calendar::default(),
+    };
     let dates_only = dates
         && first_rows
             .iter()
@@ -468,7 +485,7 @@ pub(crate) fn plan(
             let position = (!category_as_written && numeric(cat.kind) && cat.fits())
                 .then(|| cat.values[r].unwrap());
             let label = if dates {
-                time_text_microseconds(position.unwrap() as i64, calendar)
+                calendar.text(position.unwrap() as i64)
             } else {
                 label(&cat.cells[r])
             };
@@ -501,7 +518,7 @@ pub(crate) fn plan(
     }
     warnings.extend(report::column_warnings(
         &table.warnings,
-        zone.as_ref(),
+        &calendar,
         &columns,
     ));
     let summarized = if repeated {
@@ -515,7 +532,7 @@ pub(crate) fn plan(
         by,
         groups,
         series,
-        zone,
+        calendar,
         dates_only,
         columns,
         warnings,
@@ -713,7 +730,7 @@ mod tests {
         let p = bars(&data, None, &[], &[]).unwrap();
         assert_eq!(p.x, 1);
         assert!(p.dates_only);
-        assert!(p.zone.is_none());
+        assert_eq!(p.calendar, Calendar::Written);
         assert_eq!(p.groups.len(), 24);
         assert_eq!(p.groups[0].label, "2026-02-05");
         assert_eq!(p.groups[23].first, 0);

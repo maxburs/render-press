@@ -1,95 +1,186 @@
-//! Reading datetimes.
+//! Reading datetimes, and times of day with no date.
 
-use jiff::civil::Date;
 use serde_json::Value;
 
+use super::names::Doubt;
 use super::number::{Decimal, parse_number};
-use super::{Today, TypedColumn, trimmed};
+use super::{Kind, TypedColumn, trimmed};
 use crate::kit::table::Places;
 use crate::plan::Zone;
+use crate::plan::times::{Calendar, Undated};
 use crate::plan::units::Scale;
 
-/// A datetime as [`parse_datetime`] returns it.
-type Parsed = (i64, bool);
+/// A date and time as written.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Written {
+    /// Microseconds since 1970-01-01, as if in UTC.
+    micros: i64,
+    /// The offset from UTC it's written with, in seconds.
+    offset: Option<i32>,
+}
 
-pub(super) fn datetime_cell(cell: &Value) -> Option<Parsed> {
+impl Written {
+    /// Microseconds since 1970-01-01 in UTC, or as written if there's no
+    /// offset.
+    fn instant(self) -> i64 {
+        self.micros - i64::from(self.offset.unwrap_or(0)) * 1_000_000
+    }
+}
+
+pub(super) fn datetime_cell(cell: &Value) -> Option<Written> {
     parse_datetime(trimmed(cell.as_str()?))
+}
+
+/// A cell that's a time of day with no date, on 1970-01-01.
+pub(super) fn clock_cell(cell: &Value) -> Option<Written> {
+    time_of_day(cell.as_str()?.trim())
 }
 
 /// Sets a column's values to datetimes. In a column where some have an
 /// offset, those without are local times in `zone`.
-pub(super) fn set_datetimes(typed: &mut TypedColumn, parsed: Vec<Option<Parsed>>, zone: &Zone) {
-    let offsets = parsed.iter().flatten().any(|&(_, offset)| offset);
+pub(super) fn set_datetimes(typed: &mut TypedColumn, parsed: Vec<Option<Written>>, zone: &Zone) {
+    let offsets = parsed.iter().flatten().any(|t| t.offset.is_some());
     if offsets {
-        typed.caveats.local = parsed.iter().flatten().filter(|&&(_, o)| !o).count();
+        typed.caveats.local = parsed
+            .iter()
+            .flatten()
+            .filter(|t| t.offset.is_none())
+            .count();
+        typed.calendar = Calendar::Zone(zone.clone());
     }
     typed.values = parsed
         .into_iter()
         .map(|p| {
-            let (micros, offset) = p?;
-            let micros = if offsets && !offset {
-                zone.instant(micros)
+            let t = p?;
+            let micros = if offsets && t.offset.is_none() {
+                zone.instant(t.micros)
             } else {
-                micros
+                t.instant()
             };
             Some(micros as f64)
         })
         .collect();
-    typed.naive = !offsets;
 }
 
-/// Reads a column as `--type`'s `datetime` does: datetimes, and times of
-/// day on `today`'s date, with what to say about those.
+/// Reads a column as datetimes. If none of its values has a date and
+/// `clocks` allows it, they're times of day, all with the first one's offset
+/// from UTC, or none if it has none.
 pub(super) fn read_datetimes(
+    typed: &mut TypedColumn,
     cells: &[Value],
-    today: Date,
+    clocks: bool,
     places: &Places,
-) -> (Vec<Option<Parsed>>, Option<Today>) {
-    const HALF_A_DAY: i64 = 12 * 3600 * 1_000_000;
-    let mut found: Option<Today> = None;
-    let mut last: Option<(i64, &str)> = None;
-    let parsed = cells
+    zone: &Zone,
+) {
+    let dated: Vec<_> = cells
+        .iter()
+        .map(|c| parse_datetime(c.as_str()?.trim()))
+        .collect();
+    let undated = clocks && dated.iter().all(Option::is_none);
+    let times: Vec<_> = cells
+        .iter()
+        .map(|c| clock_cell(c).filter(|_| undated))
+        .collect();
+    let Some(first) = times.iter().flatten().next() else {
+        return set_datetimes(typed, dated, zone);
+    };
+    let offset = first.offset;
+    typed.values = times
+        .iter()
+        .map(|t| Some(t.filter(|t| t.offset == offset)?.micros as f64))
+        .collect();
+    typed.calendar = Calendar::Undated(Undated { offset });
+    typed.caveats.midnight = midnight(&typed.values, cells, places);
+}
+
+/// What a time of day that was left out of a column of datetimes lacks: a
+/// date, or in a column with none, the offset of the first.
+pub(super) fn lacks(typed: &TypedColumn, cells: &[Value]) -> Option<&'static str> {
+    let left_out = |(c, v): (&Value, &Option<f64>)| v.is_none() && clock_cell(c).is_some();
+    let some = typed.kind == Kind::Datetime && cells.iter().zip(&typed.values).any(left_out);
+    some.then_some(match typed.calendar.has_dates() {
+        true => "a date",
+        false => "the first one's offset",
+    })
+}
+
+/// The first place times of day jump by more than half a day against the
+/// order they're in, and so may pass midnight: `on line 5, from 23:59:50 to
+/// 00:00:10`.
+fn midnight(values: &[Option<f64>], cells: &[Value], places: &Places) -> Option<String> {
+    const HALF_A_DAY: f64 = 12.0 * 3600e6;
+    let times: Vec<(usize, f64)> = values
         .iter()
         .enumerate()
-        .map(|(row, cell)| {
-            let text = cell.as_str()?.trim();
-            if let Some(datetime) = parse_datetime(text) {
-                last = None;
-                return Some(datetime);
-            }
-            let (micros, offset) = time_of_day(text, today)?;
-            let found = found.get_or_insert_with(|| Today {
-                date: today.to_string(),
-                midnight: None,
-            });
-            if let Some((before, written)) = last
-                && found.midnight.is_none()
-                && (micros - before).abs() > HALF_A_DAY
-            {
-                let place = places.of(row);
-                found.midnight = Some(format!("{place}, from {written} to {text}"));
-            }
-            last = Some((micros, text));
-            Some((micros, offset))
-        })
+        .filter_map(|(r, v)| Some((r, (*v)?)))
         .collect();
-    (parsed, found)
+    let steps = || times.windows(2).map(|w| (w[0].0, w[1].0, w[1].1 - w[0].1));
+    let small = |sign: f64| {
+        let small = |s: f64| s > 0.0 && s <= HALF_A_DAY;
+        steps().filter(|&(_, _, step)| small(step * sign)).count()
+    };
+    // The newest is first in some logs, where passing midnight is a jump
+    // forward.
+    let back = if small(-1.0) > small(1.0) { 1.0 } else { -1.0 };
+    let (from, to, _) = steps().find(|(_, _, step)| step * back > HALF_A_DAY)?;
+    let text = |r: usize| cells[r].as_str().unwrap_or_default().trim();
+    Some(format!(
+        "{}, from {} to {}",
+        places.of(to),
+        text(from),
+        text(to)
+    ))
 }
 
-/// A time of day on `today`'s date, such as `10:30`, `9:30:15.5`,
-/// `10:30 PM` or `10:30:00Z`.
-fn time_of_day(s: &str, today: Date) -> Option<Parsed> {
+/// What times of day with no date may be instead, if no value settles it as
+/// an offset or AM or PM does.
+pub(super) fn doubt(typed: &TypedColumn, cells: &[Value]) -> Option<Doubt> {
+    let Calendar::Undated(Undated { offset: None }) = typed.calendar else {
+        return None;
+    };
+    let times = || {
+        cells
+            .iter()
+            .zip(&typed.values)
+            .filter_map(|(c, v)| Some((c, (*v)?)))
+    };
+    let text = |c: &Value| c.as_str().unwrap_or_default().trim().to_owned();
+    if times().any(|(c, _)| half_day(&text(c)).1.is_some()) {
+        return None;
+    }
+    let (example, _) = times()
+        .find(|(_, v)| *v != 0.0)
+        .or_else(|| times().next())?;
+    let source = format!("as in {}", text(example));
+    let other = "duration";
+    Some(Doubt::value(
+        "times of day",
+        &source,
+        "durations",
+        "datetime",
+        other,
+    ))
+}
+
+/// A time without its `AM` or `PM`, and whether that was `PM`.
+fn half_day(s: &str) -> (&str, Option<bool>) {
     let half = |name: &str| {
         let (time, half) = s.split_at_checked(s.len().checked_sub(name.len())?)?;
         half.eq_ignore_ascii_case(name).then(|| time.trim_end())
     };
-    let (time, afternoon) = match (half("am"), half("pm")) {
+    match (half("am"), half("pm")) {
         (Some(time), _) => (time, Some(false)),
         (_, Some(time)) => (time, Some(true)),
         _ => (s, None),
-    };
+    }
+}
+
+/// A time of day, such as `10:30`, `9:30:15.5`, `10:30 PM` or `10:30:00Z`,
+/// on 1970-01-01.
+fn time_of_day(s: &str) -> Option<Written> {
+    let (time, afternoon) = half_day(s);
     let (hour, rest) = time.split_once(':')?;
-    if hour.is_empty() || !hour.bytes().all(|b| b.is_ascii_digit()) {
+    if !matches!(hour.len(), 1 | 2) || !hour.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     let mut hour: u32 = hour.parse().ok()?;
@@ -99,8 +190,8 @@ fn time_of_day(s: &str, today: Date) -> Option<Parsed> {
         }
         hour = hour % 12 + if afternoon { 12 } else { 0 };
     }
-    let (micros, offset) = parse_datetime(&format!("{today}T{hour:02}:{rest}"))?;
-    (afternoon.is_none() || !offset).then_some((micros, offset))
+    let written = parse_datetime(&format!("1970-01-01T{hour:02}:{rest}"))?;
+    (afternoon.is_none() || written.offset.is_none()).then_some(written)
 }
 
 /// The most and least microseconds since 1970 a datetime holds: the years 0
@@ -110,7 +201,11 @@ const YEARS: std::ops::RangeInclusive<i64> = -62_167_219_200_000_000..=253_402_3
 /// A bare number as a Unix time in `unit`: microseconds since 1970, rounded
 /// down. The digits are multiplied as written, so an integer too large for
 /// a float keeps its microseconds.
-pub(super) fn unix_cell(cell: &Value, unit: Scale) -> Option<Parsed> {
+pub(super) fn unix_cell(cell: &Value, unit: Scale) -> Option<Written> {
+    let utc = |micros| Written {
+        micros,
+        offset: Some(0),
+    };
     let text = match cell {
         Value::Number(n) => n.to_string(),
         Value::String(s) => s.trim().to_owned(),
@@ -124,7 +219,7 @@ pub(super) fn unix_cell(cell: &Value, unit: Scale) -> Option<Parsed> {
     // The digits before the point, once it's moved.
     let whole = digits.len() as i64 + i64::from(number.exponent) + i64::from(power);
     if digits.is_empty() {
-        return Some((0, true));
+        return Some(utc(0));
     }
     let whole = usize::try_from(whole.max(0)).ok().filter(|&n| n <= 18)?;
     let digit = |i: usize| digits.get(i).copied().unwrap_or(0);
@@ -135,14 +230,12 @@ pub(super) fn unix_cell(cell: &Value, unit: Scale) -> Option<Parsed> {
     } else {
         micros
     };
-    YEARS.contains(&micros).then_some((micros, true))
+    YEARS.contains(&micros).then_some(utc(micros))
 }
 
 /// An ISO 8601 date or datetime, such as `2026-01-02`, `2026-01-02 10:00`,
-/// `2026-01-02T10:00:00.5Z` or `2026-01-02T10:00:00+01:00`: microseconds
-/// since 1970 in UTC (as written, if there's no offset), and whether it had
-/// an offset.
-pub(super) fn parse_datetime(s: &str) -> Option<Parsed> {
+/// `2026-01-02T10:00:00.5Z` or `2026-01-02T10:00:00+01:00`.
+pub(super) fn parse_datetime(s: &str) -> Option<Written> {
     let b = s.as_bytes();
     let num = |from: usize, len: usize| -> Option<u32> {
         let part = b.get(from..from + len)?;
@@ -186,7 +279,6 @@ pub(super) fn parse_datetime(s: &str) -> Option<Parsed> {
             .ok()?;
     }
     let mut offset_seconds = 0i32;
-    let offset = i < b.len();
     match b.get(i) {
         None => {}
         Some(b'Z' | b'z') if i + 1 == b.len() => {}
@@ -214,8 +306,10 @@ pub(super) fn parse_datetime(s: &str) -> Option<Parsed> {
     // before it.
     let epoch = jiff::civil::date(1970, 1, 1).at(0, 0, 0, 0);
     let nanos = date.to_datetime(time).duration_since(epoch).as_nanos();
-    let micros = i64::try_from(nanos.div_euclid(1000)).ok()?;
-    Some((micros - i64::from(offset_seconds) * 1_000_000, offset))
+    Some(Written {
+        micros: i64::try_from(nanos.div_euclid(1000)).ok()?,
+        offset: (i < b.len()).then_some(offset_seconds),
+    })
 }
 
 #[cfg(test)]
@@ -224,23 +318,19 @@ mod tests {
 
     #[test]
     fn datetimes_with_and_without_offsets() {
-        let base = parse_datetime("2026-01-02T10:00:00Z").unwrap();
-        assert!(base.1);
-        assert_eq!(parse_datetime("2026-01-02T11:00:00+01:00"), Some(base));
-        assert_eq!(parse_datetime("2026-01-02T05:00:00-0500"), Some(base));
-        assert_eq!(parse_datetime("2026-01-02 10:00"), Some((base.0, false)));
-        assert_eq!(
-            parse_datetime("2026-01-02T10:00:00.25"),
-            Some((base.0 + 250_000, false))
-        );
-        assert_eq!(
-            parse_datetime("2026-01-02"),
-            Some((base.0 - 10 * 3_600_000_000, false))
-        );
-        assert_eq!(
-            parse_datetime("1969-12-31T23:59:59.9999999Z"),
-            Some((-1, true))
-        );
+        let read = |s| parse_datetime(s).map(|t| (t.instant(), t.offset));
+        let (base, offset) = read("2026-01-02T10:00:00Z").unwrap();
+        assert_eq!(offset, Some(0));
+        for (s, expected) in [
+            ("2026-01-02T11:00:00+01:00", (base, Some(3600))),
+            ("2026-01-02T05:00:00-0500", (base, Some(-5 * 3600))),
+            ("2026-01-02 10:00", (base, None)),
+            ("2026-01-02T10:00:00.25", (base + 250_000, None)),
+            ("2026-01-02", (base - 10 * 3_600_000_000, None)),
+            ("1969-12-31T23:59:59.9999999Z", (-1, Some(0))),
+        ] {
+            assert_eq!(read(s), Some(expected), "{s}");
+        }
         assert!(parse_datetime("9999-12-31").is_some());
         for s in [
             "2026-13-01",

@@ -14,7 +14,6 @@ use crate::kit::scene::Anchor;
 use crate::kit::scene::font;
 use crate::plan::Kind;
 use crate::plan::axes::Axes;
-use crate::plan::times::DAY_MS;
 use crate::plan::units::Unit;
 use crate::plan::xy::{Line, Measure, X};
 
@@ -419,7 +418,7 @@ fn x_title(plan: &Xy, (low, high): (f64, f64)) -> String {
         X::Number {
             unit: Some(unit), ..
         } => format!("{title} ({})", unit.name()),
-        X::Datetime { zone, .. } => axes::time_title(&title, zone.as_ref(), low, high),
+        X::Datetime { calendar, .. } => calendar.title(&title, low, high),
         X::Row | X::Number { .. } => title,
     }
 }
@@ -445,7 +444,7 @@ fn x_domain(plan: &Xy) -> (f64, f64) {
         };
     }
     let pad = match plan.x {
-        X::Datetime { .. } => DAY_MS / 2.0,
+        X::Datetime { calendar, .. } => calendar.around_one() / 2.0,
         // Adding 1 to a number this large can leave it as it was.
         _ if low.abs() > 1e15 => low.abs() / 10.0,
         _ => 1.0,
@@ -462,8 +461,11 @@ fn x_domain(plan: &Xy) -> (f64, f64) {
 /// As many x ticks as fit without their labels touching. Numbers wider than
 /// `room` are in scientific notation.
 fn fit_ticks(plan: &Xy, x: Scale, room: f64) -> Vec<(f64, String)> {
-    if let X::Datetime { zone, format, .. } = plan.x {
-        return axes::fit_times(&x, format, &zone.clone().unwrap_or_default());
+    if let X::Datetime {
+        calendar, format, ..
+    } = plan.x
+    {
+        return axes::fit_times(&x, format, calendar);
     }
     let (low, high) = x.domain;
     if x.log {

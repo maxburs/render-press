@@ -218,10 +218,15 @@ impl<'a, R: Role> Picker<'a, R> {
                 } else if let Some(clock) = &c.caveats.time_of_day
                     && kinds.contains(&Kind::Datetime)
                 {
+                    let (name, fix) = (flag.name, spelled(&c.name, "datetime"));
                     message = format!(
-                        "--{} {} has times with no date, as in {clock}; add their dates",
-                        flag.name, c.name
+                        "--{name} {} has times with no date, as in {clock}; \
+                         if they're times of day, add {fix}",
+                        c.name
                     );
+                } else if c.is_undated() && kinds.contains(&Kind::Duration) {
+                    let fix = spelled(&c.name, "duration");
+                    message.push_str(&format!("; if its values are durations, add {fix}"));
                 } else if c.kind == Kind::Number && kinds == [Kind::Duration] {
                     let flag = spelled(&c.name, "ms");
                     message.push_str(&format!("; give its unit, as in {flag}"));
@@ -360,8 +365,8 @@ impl<'a, R: Role> Picker<'a, R> {
         }
     }
 
-    /// The table's columns, and why any a rule would have picked were left
-    /// out.
+    /// The table's columns, why any a rule would have picked were left out,
+    /// and how to draw unused times of day as durations.
     fn help(&self) -> String {
         let mut help = columns_help(self.cols);
         for (i, c) in self.cols.iter().enumerate() {
@@ -371,6 +376,18 @@ impl<'a, R: Role> Picker<'a, R> {
             {
                 help.push('\n');
                 help.push_str(&why);
+            }
+            let asked_for = self.given.iter().any(|(_, given, _)| given.contains(&i));
+            if c.is_undated()
+                && c.caveats.doubt.is_some()
+                && !asked_for
+                && self.free(i)
+                && let Some(fix) = R::as_durations(&c.name)
+            {
+                help.push_str(&format!(
+                    "\nIf {}'s values are durations, add {fix}",
+                    c.name
+                ));
             }
         }
         help
@@ -411,7 +428,7 @@ impl<'a, R: Role> Picker<'a, R> {
 
     /// Whether a rule would match a column if its values were all one kind:
     /// most are, or Nushell typed it as a mix of kinds. Clocks that may be
-    /// times of day would be datetimes with their dates.
+    /// times of day would be datetimes.
     fn would_match(&self, rule: &Rule<R>, column: usize) -> bool {
         const NATIVE: [Kind; 3] = [Kind::Datetime, Kind::Duration, Kind::Filesize];
         let c = &self.cols[column];

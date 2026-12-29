@@ -40,12 +40,10 @@ These come up in ordinary data. Most important first.
   no warning. `--end completionTime` fixes it.
 - **Months, such as `2026-01`, are read as text,** so a line chart of monthly
   totals is drawn by row number, with no warning.
-- **Times with no date are drawn on today's date,** so the same table can give
-  a different chart on another day. It only happens with `--type at=datetime`,
-  and there's a warning. If some values do have a date, such as
-  `2026-03-02T10:30:00` above `10:45` and `11:00`, the axis runs from March to
-  today, with the same warning. Where clocks change, `10:30Z`, a UTC time, also
-  moves by an hour between winter and summer.
+- **Offsets into a recording are drawn as times of day.** A video chapter with
+  a `start` of `00:01:30` is drawn just after midnight on a clock axis. Nothing
+  warns that it may be a duration, because a timeline can't start a span at one
+  yet. Of 38 public CSVs of recordings, 31 draw this way.
 
 ## Rare or minor
 
@@ -53,6 +51,19 @@ These come up in ordinary data. Most important first.
   lay out the chart. A column chart of 70 steps with long names warns "some
   category labels repeat after shortening" with `--out`, but not with
   `--explain`.
+- **`24:00` isn't read as a time,** though timetables use it for an end at
+  midnight. A timeline with one in `end` fails, unless another column has the
+  lengths. With `--type end=datetime`, it leaves out the row. One `24:00:00`
+  makes the whole column durations, as `25:00:00` does.
+- An axis longer than a day shows only clock times if the times have no date.
+  A job that starts at `09:00` and takes `10d` gets an axis labeled `00:00`
+  throughout.
+- When `render` picks among several columns of dates, it doesn't prefer
+  `createdAt` or `Start Time`, as it does `created_at` and `start_time`, so it
+  may draw from another column. `10:30` in them is read as a time of day.
+- With an end and a length but no start, as in `job,ended_at,took`, a timeline
+  starts its spans at the end, with no warning. If the ends have no date,
+  that's an error.
 - **File sizes can't be a line chart's x.** In a benchmark table such as
   `bs,iops`, with block sizes from `4K` to `1M`, `bs` is drawn by row as a
   second measure, in its own panel, and `--x bs` fails: `--x bs is a filesize

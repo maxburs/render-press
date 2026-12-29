@@ -90,7 +90,7 @@ pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Scen
             bars,
             domain: (plan.domain[0], plan.domain[1]),
             format: &plan.format,
-            zone: plan.zone.as_ref(),
+            calendar: &plan.calendar,
             title: plan.options.title(),
             axis_title: axis,
             legend_title: plan.color.as_deref(),

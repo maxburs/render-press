@@ -4,8 +4,8 @@ use serde_json::Value;
 
 use super::names::Doubt;
 use super::number::{WholeUnits, decimal_prefix, grouped_decimal_prefix, number_cell};
-use super::trimmed;
-use crate::plan::units::Scale;
+use super::{Kind, trimmed};
+use crate::plan::units::{Quantity, Scale};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Form {
@@ -36,8 +36,8 @@ impl Duration {
     pub(super) fn doubt(values: &[Option<Duration>], cells: &[Value]) -> Option<Doubt> {
         let form = form(values)?;
         let (read_as, may_be, other) = match form {
-            Form::Minutes => ("minutes", "meters, millicores or months", Some("number")),
-            Form::Clock => ("durations", "times of day", None),
+            Form::Minutes => ("minutes", "meters, millicores or months", "number"),
+            Form::Clock => ("durations", "times of day", "datetime"),
             _ => return None,
         };
         let example = trimmed(cells[first(values, form)?].as_str()?);
@@ -46,7 +46,7 @@ impl Duration {
     }
 
     /// Whether every value but zero is a clock under 24 hours, as in
-    /// 10:30:00, which may be a time of day.
+    /// 10:30:00, which may be a time of day. 000:10:30 isn't one.
     pub(super) fn clocks(values: &[Option<Duration>]) -> bool {
         form(values) == Some(Form::Clock)
     }
@@ -79,6 +79,20 @@ fn form(values: &[Option<Duration>]) -> Option<Form> {
         .filter(|f| *f != Form::Zero);
     let first = forms.next()?;
     forms.all(|f| f == first).then_some(first)
+}
+
+/// A cell as `--type`'s `duration` reads it, in nanoseconds, where a clock
+/// can have two parts: `10:30` is 10 minutes and 30 seconds.
+pub(super) fn flagged(cell: &Value) -> Option<f64> {
+    Quantity::in_cell(cell, Kind::Duration, None).or_else(|| {
+        let text = cell.as_str()?.trim();
+        let (minutes, seconds) = text.split_once(':')?;
+        let total = clock(&format!("0:00:{seconds}"))?.nanos;
+        let digits = !minutes.is_empty() && minutes.bytes().all(|b| b.is_ascii_digit());
+        let minutes = minutes.parse::<i64>().ok().filter(|_| digits)?;
+        let nanos = minutes.checked_mul(60_000_000_000)?.checked_add(total)?;
+        Some(nanos as f64)
+    })
 }
 
 pub(crate) fn parse(text: &str) -> Option<Duration> {
@@ -196,7 +210,11 @@ fn clock(text: &str) -> Option<Duration> {
     Some(Duration {
         nanos: total.rounded(false)?,
         single_part: false,
-        form: if hours < 24 { Form::Clock } else { Form::Clear },
+        form: if hours < 24 && h.len() <= 2 {
+            Form::Clock
+        } else {
+            Form::Clear
+        },
     })
 }
 

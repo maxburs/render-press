@@ -2,7 +2,7 @@
 
 use serde_json::Value;
 
-use super::datetime::{datetime_cell, read_datetimes, set_datetimes, unix_cell};
+use super::datetime::{self, datetime_cell, read_datetimes, set_datetimes, unix_cell};
 use super::misfit::{Misfits, Missing};
 use super::names::{Named, units, unix_unit};
 use super::number::{has_text_after, number_cell, parse_number, read_numbers};
@@ -300,20 +300,20 @@ impl Given {
                     .map(|c| super::percent::cell(c, true))
                     .collect();
             }
-            Reading::Duration | Reading::Filesize | Reading::Unit(_) => {
+            Reading::Duration => {
+                typed.values = cells.iter().map(super::duration::flagged).collect();
+            }
+            Reading::Filesize | Reading::Unit(_) => {
                 let unit = match self.reading {
-                    Reading::Unit(unit) => Some(unit),
-                    Reading::Filesize => Some(Scale::BYTES),
-                    _ => None,
+                    Reading::Unit(unit) => unit,
+                    _ => Scale::BYTES,
                 };
-                typed.named = unit.and_then(|unit| Named::confirmed(&typed.name, unit));
-                let read = |cell: &Value| Quantity::in_cell(cell, kind, unit);
+                typed.named = Named::confirmed(&typed.name, unit);
+                let read = |cell: &Value| Quantity::in_cell(cell, kind, Some(unit));
                 typed.values = cells.iter().map(read).collect();
             }
             Reading::Datetime => {
-                let (parsed, today) = read_datetimes(&cells, options.today, places);
-                typed.caveats.today = today;
-                set_datetimes(&mut typed, parsed, &options.zone);
+                read_datetimes(&mut typed, &cells, true, places, &options.zone);
             }
             Reading::Unix(unit) => {
                 let parsed = cells.iter().map(|c| unix_cell(c, unit)).collect();
@@ -328,7 +328,11 @@ impl Given {
             }
         }
         if typed.values.iter().any(Option::is_some) {
+            let lacks = datetime::lacks(&typed, &cells);
             typed.caveats.misfits = Misfits::of(&typed.values, &cells, places);
+            if let Some(misfits) = &mut typed.caveats.misfits {
+                misfits.set_lacks(lacks);
+            }
             typed.caveats.missing = Missing::of(&cells);
             return Ok(typed.with_cells(cells));
         }

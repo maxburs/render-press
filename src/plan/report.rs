@@ -4,8 +4,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use super::Zone;
-use super::times::{local_warning, zone_warning};
+use super::times::Calendar;
 use super::types::{Caveats, Kind, LeavesOut, TypedColumn, left_out, spelled};
 
 /// How a chart used a column, from its own list of roles.
@@ -110,26 +109,29 @@ pub(crate) fn explain_columns<R: Role>(out: &mut Map<String, Value>, columns: &[
 
 /// The warnings every chart starts with, in this order: what reading the
 /// input left out; that the local zone wasn't found; then for each column,
-/// times read as local times in `zone` or on today's date, a unit its name
-/// may not mean, values left out as they don't fit its kind, words for
-/// missing values, or why the column was left out when it would have been
+/// times read as local times, or that may pass midnight; what else its name
+/// or values may mean; values left out as they don't fit its kind; words for
+/// missing values; or why the column was left out when it would have been
 /// picked.
 pub(crate) fn column_warnings<R: Role>(
     input: &[String],
-    zone: Option<&Zone>,
+    calendar: &Calendar,
     columns: &[ColumnUse<R>],
 ) -> Vec<String> {
     let mut warnings = input.to_vec();
-    warnings.extend(zone_warning(zone));
+    warnings.extend(calendar.zone_warning());
     for c in columns {
         if c.role.is_time() {
-            warnings.extend(local_warning(&c.column, c.caveats.local, zone));
-            warnings.extend(c.caveats.today.as_ref().map(|t| t.warning(&c.column)));
+            warnings.extend(calendar.local_warning(&c.column, c.caveats.local));
+            warnings.extend(c.caveats.midnight_warning(&c.column));
         }
         let leaves_out = c.role.leaves_out();
         if leaves_out != LeavesOut::Nothing {
             let row = leaves_out == LeavesOut::Row;
-            let doubt = c.caveats.doubt.as_ref();
+            // A chart that can't draw durations has no use for the flag that
+            // reads times as them.
+            let doubt = (c.caveats.doubt.as_ref())
+                .filter(|_| c.kind != Kind::Datetime || R::as_durations(&c.column).is_some());
             warnings.extend(doubt.map(|d| d.warning(&c.column)));
             let misfits = c.caveats.misfits.as_ref();
             warnings.extend(misfits.map(|m| m.warning(&c.column, c.kind, row)));

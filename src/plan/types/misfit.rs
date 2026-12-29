@@ -41,6 +41,10 @@ pub(crate) struct Misfits {
     /// as petabytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     instead: Option<Instead>,
+    /// What some of the values lack that the column's datetimes have: `a
+    /// date`, as with `10:30` beside `2026-01-02T10:30`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lacks: Option<String>,
 }
 
 /// What `--type` takes to draw a column's misfits as the rest are read.
@@ -53,6 +57,9 @@ pub(crate) enum Instead {
     /// `filesize` does if a bare `B` is bytes, and `number` if it's
     /// billions, as `569B` may be beside `8.4K`.
     Bytes,
+    /// `duration` reads them all, and `datetime` leaves them out, as with
+    /// `45:10` beside `12:30`.
+    Durations,
 }
 
 /// What a chart leaves out for a value that doesn't fit, by the column's
@@ -122,6 +129,7 @@ impl Misfits {
             unit: None,
             likelier: None,
             instead: None,
+            lacks: None,
         })
     }
 
@@ -133,13 +141,20 @@ impl Misfits {
         self.unit = Some(unit.to_owned());
     }
 
-    /// What the values aren't. In a column named with a unit, they're numbers
-    /// before they're durations or sizes: `1.5s` isn't one.
-    fn noun(&self, kind: Kind) -> &'static str {
-        match kind {
+    /// What one of the values isn't, or with an `s`, what they aren't. In a
+    /// column named with a unit, they're numbers before they're durations or
+    /// sizes: `1.5s` isn't one.
+    fn noun(&self, kind: Kind, s: &str) -> String {
+        let name = match kind {
             Kind::Duration | Kind::Filesize if self.unit.is_some() => Kind::Number.name(),
             _ => kind.name(),
-        }
+        };
+        let with = self.lacks.as_ref().map(|what| format!(" with {what}"));
+        format!("{name}{s}{}", with.unwrap_or_default())
+    }
+
+    pub(super) fn set_lacks(&mut self, what: Option<&str>) {
+        self.lacks = what.map(str::to_owned);
     }
 
     pub(super) fn set_instead(&mut self, instead: Instead) {
@@ -158,6 +173,13 @@ impl Misfits {
                     format!("{bytes}; if billions, {billions}"),
                 ));
             }
+            Some(Instead::Durations) => {
+                let (durations, times) = (spelled(column, "duration"), spelled(column, "datetime"));
+                return Some((
+                    "if they're durations".to_owned(),
+                    format!("{durations}; if times of day, {times}"),
+                ));
+            }
             Some(Instead::Type(name)) => name.as_str(),
             None => self.unit.as_deref().unwrap_or(kind.name()),
         };
@@ -172,33 +194,31 @@ impl Misfits {
     /// or `left out 3 values of load that aren't numbers, first on line 4:
     /// error, n/a`.
     pub(crate) fn warning(&self, column: &str, kind: Kind, row: bool) -> String {
-        let (kind, count) = (self.noun(kind), self.count);
+        let (one, all, count) = (self.noun(kind, ""), self.noun(kind, "s"), self.count);
         let what = match (row, count) {
-            (true, 1) => format!("1 row where {column} isn't a {kind}"),
-            (true, _) => format!("{count} rows where {column} isn't a {kind}"),
-            (false, 1) => format!("1 value of {column} that isn't a {kind}"),
-            (false, _) => format!("{count} values of {column} that aren't {kind}s"),
+            (true, 1) => format!("1 row where {column} isn't a {one}"),
+            (true, _) => format!("{count} rows where {column} isn't a {one}"),
+            (false, 1) => format!("1 value of {column} that isn't a {one}"),
+            (false, _) => format!("{count} values of {column} that aren't {all}"),
         };
         format!("left out {what}, {}", self.place())
     }
 
     /// `1 value isn't a datetime`, or `3 values aren't datetimes`.
     pub(crate) fn why(&self, kind: Kind) -> String {
-        let kind = self.noun(kind);
         if self.count == 1 {
-            format!("1 value isn't a {kind}")
+            format!("1 value isn't a {}", self.noun(kind, ""))
         } else {
-            format!("{} values aren't {kind}s", self.count)
+            format!("{} values aren't {}", self.count, self.noun(kind, "s"))
         }
     }
 
     /// `1 value that isn't a datetime`, or `3 values that aren't datetimes`.
     pub(crate) fn that(&self, kind: Kind) -> String {
-        let kind = self.noun(kind);
         if self.count == 1 {
-            format!("1 value that isn't a {kind}")
+            format!("1 value that isn't a {}", self.noun(kind, ""))
         } else {
-            format!("{} values that aren't {kind}s", self.count)
+            format!("{} values that aren't {}", self.count, self.noun(kind, "s"))
         }
     }
 
@@ -227,13 +247,14 @@ pub(crate) fn left_out(
         ));
     }
     if let Some(clock) = &caveats.time_of_day {
-        let why = format!("{column} was left out: it has times with no date, as in {clock}.");
-        return Some(match as_durations(column) {
-            Some(flag) => format!(
-                "{why}\nTo draw them as times, add their dates; if they're durations, add {flag}"
-            ),
-            None => format!("{why}\nTo draw them as times, add their dates."),
-        });
+        let times = spelled(column, "datetime");
+        let durations = as_durations(column)
+            .map(|flag| format!("; if durations, {flag}"))
+            .unwrap_or_default();
+        return Some(format!(
+            "{column} was left out: it has times with no date, as in {clock}.\n\
+             If they're times of day, add {times}{durations}"
+        ));
     }
     let misfits = caveats.misfits.as_ref()?;
     let place = misfits.place();

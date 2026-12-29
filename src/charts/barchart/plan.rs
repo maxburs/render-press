@@ -3,14 +3,14 @@ use serde_json::{Map, Value, json};
 
 use super::Flags;
 use crate::charts::{ChartOptions, DrawWarnings, Report};
+use crate::plan::Error;
 use crate::plan::axes::{Axes, ends_in_own_units, ends_in_unit};
 use crate::plan::categories::{self, Category, Direction, Series};
 use crate::plan::names;
 use crate::plan::report::{self, ColumnUse};
-use crate::plan::times::zone_name;
+use crate::plan::times::Calendar;
 use crate::plan::types::{Kind, TypedTable};
 use crate::plan::xy::{Measure, Role, axis_groups};
-use crate::plan::{Error, Zone};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BarPlan {
@@ -23,7 +23,9 @@ pub struct BarPlan {
     pub(crate) by: Vec<String>,
     pub(crate) groups: Vec<Category>,
     pub(crate) series: Vec<Series>,
-    pub(crate) zone: Option<Zone>,
+    /// How times are shown.
+    #[serde(rename = "zone", default)]
+    pub(crate) calendar: Calendar,
     pub(crate) dates_only: bool,
     pub(crate) panels: Vec<Vec<usize>>,
     pub(crate) axes: Axes,
@@ -116,7 +118,7 @@ pub(super) fn plan(
         by: p.by.iter().map(|&i| cols[i].name.clone()).collect(),
         groups,
         series: p.series,
-        zone: p.zone,
+        calendar: p.calendar,
         dates_only: p.dates_only,
         panels,
         axes,
@@ -287,7 +289,7 @@ impl Report for BarPlan {
             ),
         );
         if self.dates() {
-            out.insert("time_zone".into(), json!(zone_name(self.zone.as_ref())));
+            out.insert("time_zone".into(), json!(self.calendar.zone_name()));
         }
         report::explain_columns(&mut out, &self.columns);
         out.into()

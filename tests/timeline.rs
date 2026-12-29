@@ -253,19 +253,132 @@ fn numbers_named_as_unix_times_are_starts_and_ends() {
 
 #[test]
 fn clocks_with_no_date_say_why_they_arent_a_start_or_end() {
-    let text = "job,start,end\na,10:30:00,10:45:00\nb,10:40:00,11:05:00\n";
+    let text = "job,began,finish\na,10:30:00,10:45:00\nb,10:40:00,11:05:00\n";
     let help = plan_text(text, "").unwrap_err().help.unwrap();
-    let start = "start was left out: it has times with no date, as in 10:30:00.\n\
-                 To draw them as times, add their dates.";
+    let start = "began was left out: it has times with no date, as in 10:30:00.\n\
+                 If they're times of day, add --type began=datetime";
     assert!(help.contains(start), "{help}");
-    let end = "end was left out: it has times with no date, as in 10:45:00.\n\
-               To draw them as times, add their dates.";
+    let end = "finish was left out: it has times with no date, as in 10:45:00.\n\
+               If they're times of day, add --type finish=datetime";
     assert!(help.contains(end), "{help}");
-    let error = plan_text(text, "--start start").unwrap_err();
+    let error = plan_text(text, "--start began").unwrap_err();
     assert_eq!(
         error.message,
-        "--start start has times with no date, as in 10:30:00; add their dates"
+        "--start began has times with no date, as in 10:30:00; \
+         if they're times of day, add --type began=datetime"
     );
+    let plan = plan_text(text, "--type began=datetime,finish=datetime").unwrap();
+    assert!(plan.warnings().is_empty());
+}
+
+#[test]
+fn starts_and_ends_can_be_times_of_day() {
+    // A duration can run past midnight.
+    let plan = auto("job,start_time,took\nbackup,23:50,20min\nsync,23:40,5min\n");
+    assert_eq!(
+        explain(&plan)["time_zone"],
+        "none, shown as written with no date"
+    );
+    assert_eq!(full(&plan)["domain"], json!([85_200_000.0, 87_000_000.0]));
+    assert!(plan.warnings().is_empty());
+
+    // An end can't, as it may be from the day before.
+    let text = "job,start_time,end_time\nbackup,23:50,00:10\nsync,22:55,23:20\n";
+    let plan = auto(text);
+    assert_eq!(full(&plan)["domain"], json!([82_500_000.0, 84_000_000.0]));
+    assert_eq!(
+        plan.warnings(),
+        ["left out 1 row that ends before it starts, on line 2; add dates if they pass midnight"]
+    );
+    let error = plan_text(&text[..text.find("sync").unwrap()], "").unwrap_err();
+    assert_eq!(
+        error.message,
+        "nothing to draw: every row ends before it starts; add dates if they pass midnight"
+    );
+
+    let plan = auto("shop,opening_time,closing_time\nA,09:00,17:30\nB,08:00,20:00\n");
+    assert_eq!(
+        plan.summary(),
+        "start=opening_time, end=closing_time, 2 rows"
+    );
+
+    let plan = auto("task,start,end\nstandup,09:00,09:15\nreview,13:30,14:00\n");
+    assert_eq!(plan.summary(), "start=start, end=end, 2 rows");
+    assert!(plan.warnings().is_empty());
+}
+
+#[test]
+fn dates_the_chart_leaves_out_get_a_warning() {
+    let text = "room,date,start,end\n\
+                A,2026-01-05,09:00,10:00\nB,2026-01-05,11:00,12:00\n\
+                A,2026-01-06,09:30,10:30\nB,2026-01-06,13:00,14:00\n";
+    assert_eq!(
+        auto(text).warnings(),
+        [
+            "date's 2 dates are drawn over one day, as start has no date: \
+          combine the two columns to keep them apart"
+        ]
+    );
+    let by_date = plan_text(text, "--by date").unwrap();
+    assert!(by_date.warnings().is_empty());
+    let one_day = auto(&text.replace("01-06", "01-05"));
+    assert!(one_day.warnings().is_empty());
+}
+
+#[test]
+fn starts_that_pass_midnight_get_a_warning_wherever_the_end_is() {
+    for text in [
+        "job,start_time,end_time\na,23:40,23:50\nb,00:10,00:20\n",
+        "job,end_time,start_time\na,23:50,23:40\nb,00:20,00:10\n",
+    ] {
+        assert_eq!(
+            auto(text).warnings(),
+            [
+                "start_time's times may pass midnight on line 3, from 23:40 to 00:10: \
+                 add dates if so"
+            ]
+        );
+    }
+}
+
+#[test]
+fn an_end_with_no_date_isnt_a_start() {
+    for text in ["job,end,took\na,10:00,20min\n", "job,end_time\na,10:00\n"] {
+        assert_eq!(
+            plan_text(text, "").unwrap_err().message,
+            "nothing to draw: no datetime column for the start; use --start"
+        );
+    }
+}
+
+#[test]
+fn a_start_with_dates_goes_with_an_end_with_dates() {
+    let text = "job,start,started_at,ended_at\n\
+                a,09:00,2026-01-05T09:00,2026-01-05T09:30\n";
+    assert_eq!(
+        auto(text).summary(),
+        "start=started_at, end=ended_at, 1 row"
+    );
+}
+
+#[test]
+fn a_start_and_end_that_dont_match_are_an_error() {
+    for (start, end, expected) in [
+        (
+            "2026-01-01T10:30",
+            "10:45",
+            "start_time has dates and end_time doesn't: add dates to end_time",
+        ),
+        (
+            "10:30Z",
+            "10:45",
+            "start_time and end_time have different offsets from UTC, and no dates to \
+             convert them with: add dates to both",
+        ),
+    ] {
+        let text = format!("job,start_time,end_time\na,{start},{end}\n");
+        assert_eq!(plan_text(&text, "").unwrap_err().message, expected);
+    }
 }
 
 #[test]

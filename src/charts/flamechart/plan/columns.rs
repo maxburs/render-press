@@ -34,7 +34,8 @@ pub(super) fn choose(cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Error
     if flags.path.is_some() && (flags.id.is_some() || flags.parent.is_some()) {
         return Err(pick.fail("give --path, or --id and --parent, not both".to_owned()));
     }
-    let (start, end) = spans::pick_times(&mut pick, |c| !c.text_quantity() || !is_path(&c.name))?;
+    let (start, end) =
+        spans::pick_times(&mut pick, cols, |c| !c.text_quantity() || !is_path(&c.name))?;
     let Some(start) = start else {
         return Err(spans::no_start(&pick, cols));
     };

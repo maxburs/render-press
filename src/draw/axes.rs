@@ -9,6 +9,7 @@ use super::theme::Colors;
 use crate::kit::scene::font;
 use crate::kit::scene::{Anchor, Canvas};
 use crate::plan::Zone;
+use crate::plan::times::Calendar;
 use crate::plan::units::Unit;
 
 /// Maps values from a domain onto pixels: evenly, or on a log scale by
@@ -193,17 +194,18 @@ pub(crate) fn fit_ticks(
 }
 
 /// As many ticks along a time axis as fit with labels in `format`, without
-/// touching. Where `format` has no date and the axis isn't within one day,
-/// the first tick of each day shows its date: alone where the day starts, as
-/// in `Dec 21`, or else before the time, as in `Dec 20 18:00`. A time that
-/// would touch a date leaves its tick blank. Of dates that would touch, the
-/// latest stays, as the times after it would seem to be the day before's
-/// without it.
-pub(crate) fn fit_times(x: &Scale, format: &str, zone: &Zone) -> Vec<(f64, String)> {
+/// touching. Where the times have dates, but `format` has none and the axis
+/// isn't within one day, the first tick of each day shows its date: alone
+/// where the day starts, as in `Dec 21`, or else before the time, as in
+/// `Dec 20 18:00`. A time that would touch a date leaves its tick blank. Of
+/// dates that would touch, the latest stays, as the times after it would seem
+/// to be the day before's without it.
+pub(crate) fn fit_times(x: &Scale, format: &str, calendar: &Calendar) -> Vec<(f64, String)> {
     let (low, high) = x.domain;
+    let zone = calendar.zone();
     let label = |t: f64, format: &str| zone.label(t.floor() as i64, format);
     let day = |t: f64| zone.datetime(t.floor() as i64).map(|t| t.date());
-    let dated = format.starts_with("%H") && day(low) != day(high);
+    let dated = calendar.has_dates() && format.starts_with("%H") && day(low) != day(high);
 
     let sample = font::width(&label(low, format), FONT);
     let ticks = fit_ticks(x, sample, FONT, |count| {
@@ -709,15 +711,6 @@ fn time_ticks(low: f64, high: f64, format: &str, count: usize, zone: &Zone) -> V
         .collect()
 }
 
-/// A time axis title with the zone its times are shown in, as in
-/// `started_at (PDT/PST)`, or as it is for times shown as written.
-pub(crate) fn time_title(title: &str, zone: Option<&Zone>, low: f64, high: f64) -> String {
-    match zone {
-        Some(zone) => format!("{title} ({})", zone.abbreviations(low, high)),
-        None => title.to_owned(),
-    }
-}
-
 /// Days since 1970-01-01, as written.
 fn epoch_day(date: Date) -> i64 {
     date.duration_since(jiff::civil::date(1970, 1, 1)).as_secs() / 86_400
@@ -1091,7 +1084,7 @@ mod tests {
             range: (left, left + width),
             log: false,
         };
-        let ticks = fit_times(&x, "%H:%M", zone);
+        let ticks = fit_times(&x, "%H:%M", &Calendar::Zone(zone.clone()));
         ticks.into_iter().map(|(_, l)| l).collect()
     }
 
@@ -1157,7 +1150,7 @@ mod tests {
             240.0,
             0.0,
             "",
-            |x| fit_times(x, "%H:%M", &utc),
+            |x| fit_times(x, "%H:%M", &Calendar::Written),
         );
         let drawn: Vec<&str> = axis.ticks.iter().map(|(_, l)| l.text.as_str()).collect();
         assert_eq!(drawn, ["", "", "Dec 21"]);

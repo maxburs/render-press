@@ -14,12 +14,12 @@ use serde::{Deserialize, Serialize};
 
 use crate::charts::common::ChartOptions;
 
+use crate::plan::Error;
 use crate::plan::pick::Picked;
 use crate::plan::report::ColumnUse;
-use crate::plan::spans::{End, Ends, Key, SpanRole, nothing_fits};
-use crate::plan::times::time_format;
+use crate::plan::spans::{End, Ends, Key, SpanRole, dates_warning, nothing_fits};
+use crate::plan::times::Calendar;
 use crate::plan::types::{self, LeavesOut, TypedTable, columns_help, label};
-use crate::plan::{Error, Zone};
 
 use columns::choose;
 use layout::{color_keys, depths, lay_out};
@@ -46,10 +46,9 @@ pub struct FlamePlan {
     /// The column of states, or `None` to color spans by name.
     pub(crate) color: Option<String>,
     pub(crate) columns: Vec<ColumnUse<Role>>,
-    /// The zone times are shown in, or `None` to show them as written.
-    /// Times are milliseconds since 1970 in UTC, or with no zone, as
-    /// written.
-    pub(crate) zone: Option<Zone>,
+    /// How times, in milliseconds since 1970, are shown.
+    #[serde(rename = "zone", default)]
+    pub(crate) calendar: Calendar,
     /// The strftime format of the tick labels.
     pub(crate) format: String,
     /// The first start and the end of the data: the last start or end.
@@ -65,7 +64,7 @@ pub struct FlamePlan {
     /// names.
     pub(crate) keys: Vec<Key>,
     pub(crate) notes: Box<Notes>,
-    /// What reading the input left out.
+    /// What reading the input left out, and dates the starts lack.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) input_warnings: Vec<String>,
     /// The options every chart takes, as given.
@@ -302,9 +301,12 @@ struct Node {
 pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error> {
     let mut cols = table.columns;
     let roles = choose(&cols, flags)?;
-    roles.end.match_offsets(&mut cols, roles.start, &table.zone);
-    let zone = roles.end.zone(&cols, roles.start, &table.zone);
-    let calendar = zone.clone().unwrap_or_default();
+    let calendar = roles.end.calendar(&mut cols, roles.start, &table.zone);
+    let calendar = calendar.map_err(|message| Error {
+        chart: "flamechart",
+        message,
+        help: Some(columns_help(&cols)),
+    })?;
     let text = |i: usize, r: usize| {
         let cell = &cols[i].cells[r];
         (!types::is_empty(cell)).then(|| label(cell))
@@ -482,6 +484,9 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
         })
         .collect();
 
+    let columns = roles.picked.report(&cols);
+    let mut input_warnings = table.warnings;
+    input_warnings.extend(dates_warning(&cols, roles.start, &columns));
     let dates_only = spans
         .iter()
         .all(|s| calendar.starts_day(s.start) && calendar.starts_day(s.end));
@@ -502,16 +507,16 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
         name: roles.name.map(|i| cols[i].name.clone()),
         nest,
         color: roles.color.map(|i| cols[i].name.clone()),
-        columns: roles.picked.report(&cols),
-        zone,
-        format: time_format(last - first, dates_only).to_owned(),
+        columns,
+        format: calendar.format(last - first, dates_only).to_owned(),
+        calendar,
         domain: [first, last],
         spans,
         chart_rows,
         bands,
         keys: keys_of.0,
         notes: Box::new(notes),
-        input_warnings: table.warnings,
+        input_warnings,
         options: ChartOptions::default(),
     })
 }

@@ -108,13 +108,7 @@ impl Size {
         } else {
             (may_be.1, "string")
         };
-        Some(Doubt::value(
-            read_as,
-            &source,
-            other,
-            "filesize",
-            Some(alternate),
-        ))
+        Some(Doubt::value(read_as, &source, other, "filesize", alternate))
     }
 }
 

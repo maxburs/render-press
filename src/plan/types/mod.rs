@@ -19,13 +19,14 @@ use serde_json::Value;
 
 use super::{Error, Options, Zone};
 use crate::kit::table::{Column, Places, Table};
-use crate::plan::names::{is_length, is_size};
-use datetime::{datetime_cell, set_datetimes};
+use crate::plan::names::{has_times_of_day, is_length, is_size};
+use crate::plan::times::Calendar;
+use datetime::{clock_cell, datetime_cell, read_datetimes, set_datetimes};
 use duration::Duration;
 pub(crate) use duration::parse as duration_text;
 pub(crate) use flag::{spelled, spelled_flag};
+use misfit::{Instead, Misfits, Missing};
 pub(crate) use misfit::{LeavesOut, left_out};
-use misfit::{Misfits, Missing};
 use names::Doubt;
 pub(crate) use names::Named;
 pub(crate) use number::{Decimal, parse_number};
@@ -81,17 +82,17 @@ pub(crate) struct TypedColumn {
     /// `--type` names the column, even if only to say what it is already, so
     /// a chart draws it whatever values don't fit.
     pub(crate) asked: bool,
-    /// Datetimes written without an offset, to be shown as written.
-    pub(crate) naive: bool,
+    /// How its datetimes are shown.
+    pub(crate) calendar: Calendar,
     /// Every value is written as a whole number.
     pub(crate) integers: bool,
     /// One value per row, `None` where it's empty, missing or a misfit:
     /// numbers; durations in nanoseconds; file sizes in bytes; bools as 0 or
-    /// 1; and datetimes in microseconds since 1970-01-01 in UTC, or as
-    /// written when naive. Other kinds have no values.
+    /// 1; and datetimes in microseconds since 1970-01-01, in UTC or as
+    /// written, by their calendar. Other kinds have no values.
     pub(crate) values: Vec<Option<f64>>,
-    /// Distinct non-empty values, for strings, and for columns with values
-    /// that don't fit, which can be read as written.
+    /// Distinct non-empty values, for strings, times of day, and columns with
+    /// values that don't fit, which can be read as written.
     pub(crate) distinct: usize,
     /// Cells that aren't empty.
     pub(crate) present: usize,
@@ -110,7 +111,7 @@ impl TypedColumn {
             given: None,
             named: None,
             asked: false,
-            naive: false,
+            calendar: Calendar::default(),
             integers: false,
             values: Vec::new(),
             distinct: 0,
@@ -122,7 +123,8 @@ impl TypedColumn {
 
     /// The column with its cells, as they were read.
     fn with_cells(mut self, cells: Vec<Value>) -> TypedColumn {
-        if self.kind == Kind::String || self.text_quantity() || self.caveats.misfits.is_some() {
+        let labels = self.kind == Kind::String || self.text_quantity() || self.is_undated();
+        if labels || self.caveats.misfits.is_some() {
             let present = cells.iter().filter(|c| !is_empty(c));
             let distinct: HashSet<Cow<str>> = present
                 .map(|c| c.as_str().map_or_else(|| label(c).into(), Cow::from))
@@ -161,9 +163,15 @@ impl TypedColumn {
                 .all(|(cell, v)| v.is_none() || is_integer(cell));
     }
 
-    /// Every row's value of a string column is different.
+    /// Every row's value of a column whose `distinct` is counted is
+    /// different.
     pub(crate) fn unique(&self) -> bool {
         self.distinct == self.present
+    }
+
+    /// Whether it holds times of day with no date.
+    pub(crate) fn is_undated(&self) -> bool {
+        !self.calendar.has_dates()
     }
 
     pub(crate) fn text_quantity(&self) -> bool {
@@ -216,8 +224,10 @@ pub(crate) struct Caveats {
     /// column, or in the other column of a span, have one.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub(crate) local: usize,
+    /// The first place times of day jump by more than half a day, and so
+    /// may pass midnight: `on line 5, from 23:59:50 to 00:00:10`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) today: Option<Today>,
+    pub(crate) midnight: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) misfits: Option<Misfits>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -225,8 +235,9 @@ pub(crate) struct Caveats {
     /// The values or name could mean something other than their inferred kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) doubt: Option<Doubt>,
-    /// A clock such as `10:30:00`, from a column named like a time, whose
-    /// clocks may be times of day with no date, so charts leave it out.
+    /// A clock such as `10:30:00`, from a column whose name doesn't say
+    /// whether its clocks are times of day or durations, so charts leave it
+    /// out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) time_of_day: Option<String>,
     /// Nushell typed the column as durations, sizes or datetimes beside
@@ -238,36 +249,18 @@ pub(crate) struct Caveats {
     pub(crate) sparse: bool,
 }
 
-/// Times of day read as `today`'s, as they came with no date.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Today {
-    /// The date they were given.
-    pub(crate) date: String,
-    /// The first place they jump by more than half a day, and so may pass
-    /// midnight: `on line 5, from 23:59:50 to 00:00:10`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) midnight: Option<String>,
-}
-
-impl Today {
-    /// `at has times with no date, so they were drawn on today's,
-    /// 2026-12-22`, and where they may pass midnight.
-    pub(crate) fn warning(&self, column: &str) -> String {
-        let date = &self.date;
-        let drawn =
-            format!("{column} has times with no date, so they were drawn on today's, {date}");
-        match &self.midnight {
-            None => drawn,
-            Some(place) => {
-                format!("{drawn}. They may pass midnight {place}: add dates if so.")
-            }
-        }
-    }
-}
-
 impl Caveats {
     pub(crate) fn is_empty(&self) -> bool {
         *self == Caveats::default()
+    }
+
+    /// `at's times may pass midnight on line 5, from 23:59:50 to 00:00:10:
+    /// add dates if so`.
+    pub(crate) fn midnight_warning(&self, column: &str) -> Option<String> {
+        let place = self.midnight.as_ref()?;
+        Some(format!(
+            "{column}'s times may pass midnight {place}: add dates if so"
+        ))
     }
 }
 
@@ -437,12 +430,14 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
                 .iter()
                 .zip(&sizes)
                 .any(|(c, size)| size.is_some() && number_cell(c).is_none());
-            typed.kind = infer(&cells, options, sizes.iter().flatten().count());
+            // Clocks are times of day if the column is named like a time.
+            let clocks = options.detect_types && has_times_of_day(&typed.name);
+            typed.kind = infer(&cells, options, sizes.iter().flatten().count(), clocks);
             match typed.kind {
                 Kind::Duration => {
                     let values: Vec<_> = cells.iter().map(Duration::cell).collect();
                     typed.caveats.doubt = Duration::doubt(&values, &cells);
-                    // Clocks are times of day unless the name says they're
+                    // Clocks may be times of day unless the name says they're
                     // lengths, which have no other likely meaning.
                     if Duration::clocks(&values) {
                         if is_length(&typed.name) {
@@ -463,6 +458,10 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
                         .into_iter()
                         .map(|v| v.map(|s| s.bytes as f64))
                         .collect();
+                }
+                Kind::Datetime => {
+                    read_datetimes(&mut typed, &cells, clocks, places, &options.zone);
+                    typed.caveats.doubt = datetime::doubt(&typed, &cells);
                 }
                 _ => read(&mut typed, &cells, |_| true, &options.zone),
             }
@@ -493,7 +492,9 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
     }
     if !typed.values.is_empty() {
         typed.caveats.misfits = Misfits::of(&typed.values, &cells, places);
+        let lacks = datetime::lacks(&typed, &cells);
         if let Some(misfits) = &mut typed.caveats.misfits {
+            misfits.set_lacks(lacks);
             if let Some(named) = &typed.named {
                 let likelier = named.likelier(&cells, &typed.values);
                 misfits.set_unit(named.type_name(), likelier);
@@ -505,6 +506,12 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
                 && let Some(instead) = size::instead(&typed.values, &cells, unit)
             {
                 misfits.set_instead(instead);
+            }
+            // Clocks that are all durations, such as 45:10 beside 12:30.
+            let duration = |c: &Value| is_gap(c) || duration::flagged(c).is_some();
+            if !typed.calendar.has_dates() && cells.iter().all(duration) {
+                misfits.set_instead(Instead::Durations);
+                typed.caveats.doubt = None;
             }
         }
         typed.caveats.missing = Missing::of(&cells);
@@ -556,9 +563,10 @@ fn declared_kind(declared: &str) -> Option<Kind> {
 
 /// The kind of a column whose type isn't known: the one more than half of
 /// its values read as, or else text if they all are. Empty cells and words
-/// for missing values don't count. Without type detection, it's the one
-/// JSON type all its values have.
-fn infer(cells: &[Value], options: &Options, sizes: usize) -> Kind {
+/// for missing values don't count. With `clocks`, times of day are
+/// datetimes. Without type detection, it's the one JSON type all its values
+/// have.
+fn infer(cells: &[Value], options: &Options, sizes: usize, clocks: bool) -> Kind {
     if cells.iter().any(|c| c.is_array() || c.is_object()) {
         return Kind::Nested;
     }
@@ -573,7 +581,8 @@ fn infer(cells: &[Value], options: &Options, sizes: usize) -> Kind {
         if is_text && !detect {
             continue;
         }
-        datetimes += usize::from(datetime_cell(cell).is_some());
+        let clock = clocks && clock_cell(cell).is_some();
+        datetimes += usize::from(clock || datetime_cell(cell).is_some());
         numbers += usize::from(number_cell(cell).is_some());
         percents += usize::from(detect && percent::cell(cell, false).is_some());
         durations += usize::from(detect && Duration::cell(cell).is_some());

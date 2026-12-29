@@ -1125,6 +1125,17 @@ fn plans_saved_before_the_options_still_draw() {
     }
 }
 
+#[test]
+fn plans_saved_with_no_other_type_for_clocks_still_draw() {
+    let plan = plan_bytes(b"at,cpu\n10:30:00,1\n10:31:00,2\n10:32:00,3\n");
+    let mut saved = serde_json::to_value(&plan).unwrap();
+    let doubt = &mut saved["columns"][0]["caveats"]["doubt"];
+    assert_eq!(doubt["other"], "datetime");
+    doubt["other"] = Value::Null;
+    let plan: Plan = serde_json::from_value(saved).unwrap();
+    assert!(plan.warnings().join("\n").contains("--type at=datetime"));
+}
+
 /// Checks that each span the plan keeps is drawn as a solid bar, that open
 /// ones fade out, and that every lane and legend entry is named. Flame
 /// charts label bars only where the name fits, so only the root's is sure.
@@ -2086,4 +2097,46 @@ fn a_line_chart_with_every_option() {
     });
     let plan = plan_request(latency, &request);
     assert_picture("every_option", &plan, &Style::saved());
+}
+
+#[test]
+fn times_of_day_never_show_a_date() {
+    let line = b"start_time,load\n10:00Z,1\n14:00Z,5\n18:00Z,3\n22:00Z,2\n02:00Z,4\n";
+    let timeline = b"job,start_time,took\nBackup,23:50,20min\nSync,23:40,5min\n";
+    let mut columns = "time,count\n".to_owned();
+    for (hour, count) in [3, 2, 1, 0, 1, 4, 9, 20, 31, 28, 24, 26].iter().enumerate() {
+        columns += &format!("{hour:02}:00,{count}\n");
+    }
+    let lanes = Request::Timeline(timeline::Flags {
+        by: vec!["job".to_owned()],
+        ..Default::default()
+    });
+    let vertical = Request::Columnchart(barchart::ColumnFlags::default());
+    for (name, plan) in [
+        ("times_of_day_in_utc", plan_bytes(line)),
+        (
+            "a_job_that_runs_past_midnight",
+            plan_request(timeline, &lanes),
+        ),
+        (
+            "hours_of_the_day",
+            plan_request(columns.as_bytes(), &vertical),
+        ),
+        // Days long, so its labels would be dates.
+        (
+            "",
+            timeline_bytes(b"start_time,took\n09:00:00,50h\n10:00:00,70h\n"),
+        ),
+    ] {
+        let svg = plan.svg(&Style::saved());
+        for (_, _, text) in texts(&svg) {
+            assert!(!text.contains("Jan") && !text.contains("1970"), "{text}");
+        }
+        let json = serde_json::to_string(&plan).unwrap();
+        let back: Plan = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.svg(&Style::saved()), svg);
+        if !name.is_empty() {
+            assert_picture(name, &plan, &Style::saved());
+        }
+    }
 }

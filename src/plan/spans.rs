@@ -2,13 +2,14 @@
 //! starts and ends, and colors with fixed meanings for common states.
 
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
 use super::names;
 use super::pick::{Flag, Picker, Rule};
-use super::report::Role;
+use super::report::{ColumnUse, Role};
+use super::times::Calendar;
 use super::types::{Kind, TypedColumn, spelled};
 use super::{Error, Zone};
 
@@ -195,31 +196,53 @@ impl Ends {
         }
     }
 
-    /// Whether times are shown as written: the start, and an end column if
-    /// there is one, have no offsets.
-    pub(crate) fn naive(self, cols: &[TypedColumn], start: usize) -> bool {
-        cols[start].naive && !matches!(self, Ends::Column(i) if !cols[i].naive)
-    }
-
-    /// When only one of the start and end columns has offsets, reads the
-    /// other's times as local times in `zone`, so both hold instants.
-    pub(crate) fn match_offsets(self, cols: &mut [TypedColumn], start: usize, zone: &Zone) {
-        let Ends::Column(end) = self else { return };
-        if cols[start].naive == cols[end].naive {
-            return;
+    /// How a chart shows its times. Where only one of the start and end
+    /// columns has offsets, the other's times are read as local times in
+    /// `zone`, so both hold instants. Fails if only one has dates, or neither
+    /// does and their offsets differ.
+    pub(crate) fn calendar(
+        self,
+        cols: &mut [TypedColumn],
+        start: usize,
+        zone: &Zone,
+    ) -> Result<Calendar, String> {
+        let from = cols[start].calendar.clone();
+        let Ends::Column(end) = self else {
+            return Ok(from);
+        };
+        // Ends pass midnight when starts do, or their row is left out, which
+        // has its own warning.
+        cols[end].caveats.midnight = None;
+        let to = cols[end].calendar.clone();
+        if from == to {
+            return Ok(from);
         }
-        let naive = if cols[start].naive { start } else { end };
-        cols[naive].caveats.local = cols[naive].values.iter().flatten().count();
-        for v in cols[naive].values.iter_mut().flatten() {
+        let (written, calendar) = match (&from, &to) {
+            (Calendar::Written, Calendar::Zone(_)) => (start, to),
+            (Calendar::Zone(_), Calendar::Written) => (end, from),
+            _ => {
+                let (from_name, to_name) = (&cols[start].name, &cols[end].name);
+                return Err(match (from.has_dates(), to.has_dates()) {
+                    (true, _) => format!(
+                        "{from_name} has dates and {to_name} doesn't: add dates to {to_name}"
+                    ),
+                    (_, true) => format!(
+                        "{to_name} has dates and {from_name} doesn't: add dates to {from_name}"
+                    ),
+                    _ => format!(
+                        "{from_name} and {to_name} have different offsets from UTC, \
+                         and no dates to convert them with: add dates to both"
+                    ),
+                });
+            }
+        };
+        let column = &mut cols[written];
+        column.caveats.local = column.values.iter().flatten().count();
+        for v in column.values.iter_mut().flatten() {
             *v = zone.instant(*v as i64) as f64;
         }
-        cols[naive].naive = false;
-    }
-
-    /// The zone a chart's times are shown in, or `None` to show them as
-    /// written.
-    pub(crate) fn zone(self, cols: &[TypedColumn], start: usize, zone: &Zone) -> Option<Zone> {
-        (!self.naive(cols, start)).then(|| zone.clone())
+        column.calendar = calendar.clone();
+        Ok(calendar)
     }
 }
 
@@ -276,8 +299,12 @@ pub(crate) fn no_start<R: SpanRole>(pick: &Picker<R>, cols: &[TypedColumn]) -> E
 /// An interval needs an end named like one, or a duration. Otherwise the
 /// rows are state changes, as with Home Assistant's last_changed and
 /// last_updated, where neither is an end.
+///
+/// Times with no date only start spans that end at one, or where no others
+/// can, so `date` starts them rather than `time`.
 pub(crate) fn pick_times<R: SpanRole>(
     pick: &mut Picker<R>,
+    cols: &[TypedColumn],
     is_length: fn(&TypedColumn) -> bool,
 ) -> Result<(Option<usize>, Ends), Error> {
     let duration_given = !pick.given(R::DURATION).is_empty();
@@ -310,15 +337,51 @@ pub(crate) fn pick_times<R: SpanRole>(
         Ends::Changes
     };
 
+    // Clocks in `end` can't stand in for a missing start.
+    let datetime = datetime.that(|c| !(c.is_undated() && names::is_end(&c.name)));
+    let alike = match ends {
+        Ends::Column(i) if cols[i].is_undated() => datetime.clone().that(TypedColumn::is_undated),
+        _ => datetime.clone().that(|c| !c.is_undated()),
+    };
     let mut starts = vec![
+        alike.clone().named(names::is_start, "a start"),
         datetime.clone().named(names::is_start, "a start"),
-        datetime.clone().named(names::is_time, "a time"),
+        alike.clone().named(names::is_time, "a time"),
+        alike,
         datetime.clone(),
     ];
     if matches!(ends, Ends::Changes) {
         starts.insert(0, datetime.named(names::is_change, "a change"));
     }
     Ok((pick.first(R::START, &starts), ends))
+}
+
+/// `date's 2 dates are drawn over one day, as start has no date: …`, if the
+/// chart doesn't use a column of dates that would tell its days apart.
+pub(crate) fn dates_warning<R: Role>(
+    cols: &[TypedColumn],
+    start: usize,
+    columns: &[ColumnUse<R>],
+) -> Option<String> {
+    let start = Some(&cols[start]).filter(|c| c.is_undated())?;
+    let unused = cols.iter().zip(columns);
+    unused
+        .filter(|(c, used)| used.role.ignored().is_some() && c.kind == Kind::Datetime)
+        .find_map(|(c, _)| {
+            let times: HashSet<i64> = c.values.iter().flatten().map(|&t| t as i64).collect();
+            let dates_only = times
+                .iter()
+                .all(|&t| c.calendar.starts_day(t as f64 / 1000.0));
+            (dates_only && times.len() > 1).then(|| {
+                format!(
+                    "{}'s {} dates are drawn over one day, as {} has no date: \
+                     combine the two columns to keep them apart",
+                    c.name,
+                    times.len(),
+                    start.name
+                )
+            })
+        })
 }
 
 /// A column named like a state, whose values color the spans.
@@ -340,9 +403,31 @@ pub(crate) fn state<R>() -> Rule<R> {
     .as_written()
 }
 
+impl End {
+    /// `; add dates if they pass midnight`, for rows that end before they
+    /// start, whose times have no date.
+    pub(crate) fn add_dates(&self, calendar: &Calendar) -> &'static str {
+        match self {
+            End::Column { .. } if !calendar.has_dates() => "; add dates if they pass midnight",
+            _ => "",
+        }
+    }
+
+    /// Where the first of `count` rows that end before they start is, with
+    /// how to draw them if their times have no date.
+    pub(crate) fn early_place(
+        &self,
+        count: usize,
+        first: Option<&str>,
+        calendar: &Calendar,
+    ) -> String {
+        first_place(count, first) + self.add_dates(calendar)
+    }
+}
+
 /// `, on line 4`, or `, first on line 4` for the first of several rows, for
 /// a warning about them. A plan saved by an older `render` doesn't say.
-pub(crate) fn first_place(count: usize, first: Option<&str>) -> String {
+fn first_place(count: usize, first: Option<&str>) -> String {
     match first {
         Some(place) if count == 1 => format!(", {place}"),
         Some(place) => format!(", first {place}"),

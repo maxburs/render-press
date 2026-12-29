@@ -9,7 +9,7 @@ use crate::plan::Error;
 use crate::plan::axes::{Axes, ends_in_own_units, ends_in_unit};
 use crate::plan::pick::NOT_NEEDED;
 use crate::plan::report::{self, ColumnUse};
-use crate::plan::times::{DAY_MS, zone_name};
+use crate::plan::times::{Calendar, DAY_MS};
 use crate::plan::types::{Kind, TypedTable, spelled_flag};
 use crate::plan::xy::{Line, Measure, OVER_LIMIT, RepeatedX, Role, Rows, Spacing, X, choose};
 
@@ -193,8 +193,11 @@ impl Report for LinePlan {
             X::Datetime { .. } => "datetime",
         };
         out.insert("x_kind".into(), json!(x_kind));
-        if let X::Datetime { zone, format, .. } = &self.x {
-            out.insert("time_zone".into(), json!(zone_name(zone.as_ref())));
+        if let X::Datetime {
+            calendar, format, ..
+        } = &self.x
+        {
+            out.insert("time_zone".into(), json!(calendar.zone_name()));
             out.insert("time_labels".into(), json!(format));
         }
         let units = self
@@ -290,11 +293,11 @@ impl Report for LinePlan {
             }
             names.join(", ")
         };
-        let zone = match &self.x {
-            X::Datetime { zone, .. } => zone.as_ref(),
-            _ => None,
+        let calendar = match &self.x {
+            X::Datetime { calendar, .. } => calendar,
+            _ => &Calendar::Written,
         };
-        let mut notes = report::column_warnings(&self.input_warnings, zone, &self.columns);
+        let mut notes = report::column_warnings(&self.input_warnings, calendar, &self.columns);
         if !self.y_left_out.is_empty() {
             let n = self.y_left_out.len();
             let s = if n == 1 { "" } else { "s" };

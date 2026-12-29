@@ -35,6 +35,12 @@ them once they move to the backlog, are built or are no longer wanted.
 - Downsampling to the output's resolution for 100k+ row charts, such as
   keeping each pixel column's highest and lowest values so spikes survive.
 - Reading Parquet or SQLite directly, reducing data before it reaches Nushell.
+- Combining a column of dates with one of times of day, as in
+  `date,start,end` or `date,time,temp`, so that each time gets its date. Today
+  a timeline draws the days over each other, and a line chart draws `temp` by
+  `date`, with a line for each time of day if they repeat. Of 98 public CSVs
+  that draw a timeline from times of day in `start` and `end`, 30 had several
+  dates in another column.
 - Flags for the readings that `--type`, in the
   [data types RFC](rfc/2026-12-21-data-types/README.md#saying-what-a-column-holds),
   can't settle, so that a script reads and warns the same way whichever rows

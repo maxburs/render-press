@@ -13,11 +13,11 @@ use crate::charts::common::ChartOptions;
 use crate::plan::pick::{Flag, LABELS, Picked, Picker, Rule};
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::spans::{
-    self, End, Ends, Key, LISTED_COLORS, Meaning, PALETTE, SpanRole, first_place, natural_cmp,
+    self, End, Ends, Key, LISTED_COLORS, Meaning, PALETTE, SpanRole, natural_cmp,
 };
-use crate::plan::times::{time_format, zone_name};
+use crate::plan::times::Calendar;
 use crate::plan::types::{self, Kind, LeavesOut, TypedColumn, TypedTable, columns_help, label};
-use crate::plan::{Error, Zone, names};
+use crate::plan::{Error, names};
 
 /// The most rows drawn, counting the extra rows of lanes whose spans
 /// overlap, so the chart stays readable in a terminal 30 rows tall.
@@ -33,10 +33,9 @@ pub struct TimelinePlan {
     pub(crate) by: Vec<String>,
     pub(crate) color: Option<String>,
     pub(crate) columns: Vec<ColumnUse<Role>>,
-    /// The zone times are shown in, or `None` to show them as written.
-    /// Times are milliseconds since 1970 in UTC, or with no zone, as
-    /// written.
-    pub(crate) zone: Option<Zone>,
+    /// How times, in milliseconds since 1970, are shown.
+    #[serde(rename = "zone", default)]
+    pub(crate) calendar: Calendar,
     /// The strftime format of the tick labels.
     pub(crate) format: String,
     /// The first start and the end of the data: the last start or end.
@@ -55,7 +54,7 @@ pub struct TimelinePlan {
     /// Where the first of those is: `on line 4`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) first_ending_before_start: Option<String>,
-    /// What reading the input left out.
+    /// What reading the input left out, and dates the starts lack.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) input_warnings: Vec<String>,
     /// The options every chart takes, as given.
@@ -142,9 +141,13 @@ struct Raw {
 pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Error> {
     let mut cols = table.columns;
     let roles = choose(table.rows, &cols, flags)?;
-    roles.end.match_offsets(&mut cols, roles.start, &table.zone);
-    let zone = roles.end.zone(&cols, roles.start, &table.zone);
-    let calendar = zone.clone().unwrap_or_default();
+    let calendar = roles.end.calendar(&mut cols, roles.start, &table.zone);
+    let calendar = calendar.map_err(|message| Error {
+        chart: "timeline",
+        message,
+        help: Some(columns_help(&cols)),
+    })?;
+    let end = roles.end.end(&cols);
     let ms = |i: usize, r: usize| cols[i].values[r].map(|v| v / 1000.0);
 
     let mut values: Vec<String> = Vec::new();
@@ -208,7 +211,10 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
         } else {
             Error {
                 chart: "timeline",
-                message: "nothing to draw: every row ends before it starts".to_owned(),
+                message: format!(
+                    "nothing to draw: every row ends before it starts{}",
+                    end.add_dates(&calendar)
+                ),
                 help: None,
             }
         });
@@ -259,16 +265,19 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
     let keys = assign_keys(&mut kept, &values);
 
     let spans = || kept.iter().flat_map(|l| &l.rows).flatten();
+    let columns = roles.picked.report(&cols);
+    let mut input_warnings = table.warnings;
+    input_warnings.extend(spans::dates_warning(&cols, roles.start, &columns));
     let dates_only = spans().all(|s| calendar.starts_day(s.start) && calendar.starts_day(s.end));
     Ok(TimelinePlan {
         rows: table.rows,
         start: cols[roles.start].name.clone(),
-        end: roles.end.end(&cols),
+        end,
         by: roles.by.iter().map(|&i| cols[i].name.clone()).collect(),
         color: roles.color.map(|i| cols[i].name.clone()),
-        columns: roles.picked.report(&cols),
-        zone,
-        format: time_format(last - first, dates_only).to_owned(),
+        columns,
+        format: calendar.format(last - first, dates_only).to_owned(),
+        calendar,
         domain: [first, last],
         lanes: kept,
         keys,
@@ -277,7 +286,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
         rows_without_start,
         rows_ending_before_start,
         first_ending_before_start,
-        input_warnings: table.warnings,
+        input_warnings,
         options: ChartOptions::default(),
     })
 }
@@ -401,7 +410,7 @@ fn choose(rows: usize, cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Err
             .as_written(),
     ]);
     let mut pick = Picker::new("timeline", cols, &given)?;
-    let (start, end) = spans::pick_times(&mut pick, |_| true)?;
+    let (start, end) = spans::pick_times(&mut pick, cols, |_| true)?;
     let Some(start) = start else {
         return Err(spans::no_start(&pick, cols));
     };
@@ -524,7 +533,7 @@ impl Report for TimelinePlan {
             "color".into(),
             json!(self.color.clone().unwrap_or_default()),
         );
-        out.insert("time_zone".into(), json!(zone_name(self.zone.as_ref())));
+        out.insert("time_zone".into(), json!(self.calendar.zone_name()));
         out.insert("time_labels".into(), json!(self.format));
         report::explain_columns(&mut out, &self.columns);
         let lanes: Vec<Value> = self
@@ -610,7 +619,7 @@ impl Report for TimelinePlan {
 
     fn warnings(&self) -> Vec<String> {
         let mut notes =
-            report::column_warnings(&self.input_warnings, self.zone.as_ref(), &self.columns);
+            report::column_warnings(&self.input_warnings, &self.calendar, &self.columns);
         if !self.left_out.is_empty() {
             let mut names: Vec<&str> = self.left_out.iter().take(5).map(String::as_str).collect();
             if self.left_out.len() > 5 {
@@ -651,7 +660,8 @@ impl Report for TimelinePlan {
             } else {
                 ("s", "end", "they start")
             };
-            let place = first_place(n, self.first_ending_before_start.as_deref());
+            let first = self.first_ending_before_start.as_deref();
+            let place = self.end.early_place(n, first, &self.calendar);
             notes.push(format!(
                 "left out {n} row{s} that {ends} before {they}{place}"
             ));

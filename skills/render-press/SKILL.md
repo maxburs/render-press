@@ -83,10 +83,16 @@ differ by chart, with examples.
 - Times can be ISO 8601 text, such as `2026-01-02T10:00:00Z` or `2026-01-02`,
   Nushell datetimes, or Unix times named like `ts_ms`. For Unix times with
   other names, give `--type at=unix` for seconds or `at=unix-ms` for
-  milliseconds. For times of day, give `--type at=datetime`, which draws them
-  on today's date. A month alone, such as `2026-01`, is read as text, with no
+  milliseconds. A month alone, such as `2026-01`, is read as text, with no
   warning. That's fine as a category in input order; add a day (`2026-01-01`)
   to use a time axis.
+- Times of day, such as `10:30`, are drawn on a clock axis with no date, so
+  several days are drawn over each other, and a span from `23:50` to `00:10` is
+  left out. If another column has the date, combine the two into one column
+  first, as in `2026-01-02T10:30`. In a column not named like a time, such as
+  `at`, `10:30` is text unless you give `--type at=datetime`. For durations,
+  give `--type time=duration`. A timeline can't start at a duration, so offsets
+  into a recording in `start` are drawn as times of day, with no warning.
 - Times without an offset are drawn as written, so spans across a daylight
   saving change come out wrong. Keep offsets such as `Z` or `-07:00`: `render`
   draws those in the local time zone, the one `TZ` names or else the system's,

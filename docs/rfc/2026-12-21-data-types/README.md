@@ -1495,16 +1495,17 @@ real tables, or in none.
 | Messages about malformed values | Suggest a Nushell cleanup | Give `--type`, which draws the rest |
 | Days in clock text, and clock text of two parts; ISO 8601 years, months and comma fractions; decades; `7B`; `100Mb`; decimal commas; `yes`, `no`, `on` and `off` | In the pull request with the other formats | In [one of their own](#less-common-formats), last, each only with a real example. Until then they stay text, apart from decades, which read as seconds |
 | Warnings about another likely meaning | Give the fix for a wrong guess | Also give the flag that keeps the guess, so that a script gets the same reading, with no warning, from any rows it draws |
-| Times of day | Durations, with a warning that gives a Nushell line for datetimes | The warning gives `--type at=datetime`, which draws them on today's date, with a warning that says so |
+| Times of day | Durations, with a warning that gives a Nushell line for datetimes | The warning gives `--type at=datetime`, which draws them on today's date, with a warning that says so. [Changed again](#outcome) on 2026-12-27 |
 | `1,234` beside `1,5` | 1.234, with a warning | The same. The warning gives a Nushell line, and a flag that settles it for any rows is in [ideas.md](../../ideas.md#inputs) |
 | Pull requests | Three | Five, after the [picking RFC's](../2026-12-22-picking-columns/README.md): `--type`; malformed data and names; formats; offsets and ticks; less common formats |
 
-**Times with no date, changed 2026-12-27.** `--type at=datetime` puts `10:30`
-on today's date, as Nushell does. So the same table can give a different chart
-the next day, and where only some values have a date, the others stretch the
-axis to today. A value's meaning should
+**Times with no date, changed 2026-12-27.** `--type at=datetime` put `10:30`
+on today's date, as Nushell does. So the same table could give a different
+chart the next day, and where only some values had a date, the others stretched
+the axis to today. A value's meaning should
 [come from the data, not the computer](../../principles.md#take-a-values-meaning-from-the-data-not-the-computer),
-so a later pull request will change this:
+so this changed, with details settled
+[while building it](#settled-while-building-times-with-no-date):
 
 - **A column of times with no date gets a clock axis,** which never shows a
   date, even for a job that starts at 23:50 and takes 20 minutes. The warning
@@ -1742,8 +1743,8 @@ The body doesn't say these:
   time=duration` for durations. `--y time` draws them as durations, and
   warns that they may be times of day. By itself, `render` doesn't put a
   time with no date on today's date, so that a chart doesn't change with
-  the day it's drawn. `--type time=datetime` still does, until the change
-  to times with no date, decided 2026-12-27, is built.
+  the day it's drawn. The change to times with no date, decided 2026-12-27,
+  replaced most of this: clocks in a `time` column are times of day.
 - **A lowercase `p` alone isn't petabytes,** unless a flag says so. `render`
   reads `720p` and `1080p` as text, since they're far likelier resolutions,
   which changes the rule above that bare suffixes are read in any case.
@@ -1773,3 +1774,57 @@ The body doesn't say these:
   a `window` of `5m`, `1h`, `5m` and `1h` only with `--y window`; and beside
   an `interval` of `5s`, `5s`, `1m` and `1m`, `step` is x, `interval`
   splits the lines and `load` is y.
+
+### Settled while building times with no date
+
+- **`start` and `end` count as named like a time,** as well as names such as
+  `start_time`, so `task,start,end` with `09:00` draws a timeline with no
+  flags. They can also hold offsets from the start of a recording. In 142
+  different public CSVs with clocks in columns of those names, 104 held times
+  of day. That was nearly all of those written `09:00` (89 of 94), about half
+  written `09:00:00` (14 of 29), and almost none with a fraction, as in
+  `00:00:13.590` (1 of 19). Without this rule, 87 of the 104 were errors and
+  the other 17 drew something else; with it, 98 draw from `start`.
+
+  Of the 38 recordings, 31 draw too, but their offsets look like times of day,
+  with no warning. That's in [bugs.md](../../bugs.md#can-mislead). Times with a
+  fraction still count, though most are offsets, because a timeline can't start
+  a span at a duration yet, so the alternative is an error.
+
+  These are the only two names added: `shift_start`, `stop` and `finish` don't
+  count. Times with no date in an `end` or `end_time` are never picked as the
+  start.
+- **Timelines and flame charts don't warn that times may be durations,** as
+  they can't draw a duration as a start.
+- **A timeline or flame chart warns if it leaves out dates,** as in "date's 2
+  dates are drawn over one day, as start has no date". Of the 98 tables, 30
+  had several dates in another column, and 22 of their charts said nothing
+  about it. The warning now appears for 24 tables; in the other 6, the dates
+  are read as text or used as lanes. It only counts a column of dates with no
+  times, or whose times are all midnight, so a `created_at` with times doesn't
+  set it off. Having `render` combine the two columns is an idea in
+  [ideas.md](../../ideas.md#inputs).
+- **The warning about passing midnight appears only when a time goes against
+  the column's order,** such as `00:10` after `23:50` in a rising column, and
+  is given once per chart. A bar or column chart is an error if rows share a
+  time and no other column tells them apart, and that error mentions midnight
+  too.
+- **If a value doesn't fit its column but could be a time of day or a
+  duration,** such as `45:10` beside `12:30`, the message gives both flags:
+  `--type at=datetime` and `--type at=duration`.
+- **`--y time` on times of day is an error** that suggests
+  `--type time=duration`, rather than durations with a warning.
+- **Dated columns are picked before undated ones.** Beside a `date` column,
+  times of day aren't used as the x. They're used as a start only if the end is
+  a time of day too. Repeated times of day split a line chart's lines only
+  where rows would otherwise share an x.
+- **In bar and column charts, times of day are the categories if they repeat
+  or are evenly spaced,** as with the hours of a day, unless a text column has
+  a different value in every row. Otherwise text comes first.
+- **A lone time of day gets an axis an hour wide,** not a day. An axis longer
+  than a day still shows only clock times, so its labels can all be `00:00`.
+  That's in [bugs.md](../../bugs.md#rare-or-minor).
+- **`opening_time` and `closing_time`, and `open_time` and `close_time`,
+  count as a start and an end.**
+- **Bar charts show the zone or offset in their categories' title,** as column
+  charts did, so `10:30Z` isn't mistaken for a local time.

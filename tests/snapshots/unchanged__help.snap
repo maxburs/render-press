@@ -50,6 +50,11 @@ number. In a column named like ts_ms, created_at_ms or start_unix, numbers are
 Unix times, counted from 1970. --no-detect-types ignores units in names, and
 keeps text as text.
 
+10:30 or 10:30:00 in a column named like a time, such as time, start_time,
+start or end, is a time of day, and the axis shows no date. In other columns,
+such as at, give --type at=datetime. For durations, such as race times, give
+--type time=duration. If times pass midnight or cover several days, add dates.
+
 If render reads a column wrongly, or as text, say what it holds with --type, as
 in --type took=ms,day=datetime. The types are:
 
@@ -61,7 +66,7 @@ in --type took=ms,day=datetime. The types are:
   filesize            file sizes, such as 4 MB, 10MiB or 12K; bare numbers are bytes
   ms, min, MB, ...    the same, with bare numbers in this unit: ns, us, ms, s,
                       min, h, day or wk; or B, kB, MB, KiB, MiB and so on
-  datetime            ISO 8601, or a time of day such as 10:30, on today's date
+  datetime            ISO 8601, or a time of day such as 10:30
   unix, unix-ms,      time since 1970, in seconds, milliseconds, microseconds
   unix-us, unix-ns    or nanoseconds
   bool                true or false, yes or no, on or off, or 1 or 0
@@ -71,11 +76,11 @@ A value that doesn't fit leaves a gap, except in an x, a start, an end or a
 length, where its row is left out. A warning says where the first one is. If no
 value in the column fits, that's an error.
 
-Times with an offset, such as Z or -07:00, are drawn in the local time zone:
-the one TZ names, else the system's. The axis shows the zone, such as PDT/PST;
-set TZ=UTC for UTC. Times without an offset are drawn as written, unless a
-column or span mixes them with times that have one: then they're read as
-local time.
+Times with a date and an offset, such as Z or -07:00, are drawn in the local
+time zone: the one TZ names, else the system's. The axis shows the zone, such
+as PDT/PST; set TZ=UTC for UTC. Times without an offset are drawn as written,
+unless a column or span mixes them with times that have one: then they're read
+as local time. Times with no date, such as 10:30Z, are always drawn as written.
 
 It draws inline in iTerm2, kitty and VS Code's terminal, as wide as the
 terminal and no taller than it. It asks the terminal for its colors and

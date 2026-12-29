@@ -13,7 +13,7 @@ use super::{Height, Style};
 use crate::kit::color::Rgb;
 use crate::kit::scene::font;
 use crate::kit::scene::{self as canvas, Anchor, Canvas, Scene};
-use crate::plan::Zone;
+use crate::plan::times::Calendar;
 
 /// Text size in CSS pixels.
 const FONT: f64 = 12.0;
@@ -46,8 +46,8 @@ pub(crate) struct Bars<'a> {
     pub(crate) domain: (f64, f64),
     /// The strftime format of the tick labels.
     pub(crate) format: &'a str,
-    /// The zone times are shown in, or `None` to show them as written.
-    pub(crate) zone: Option<&'a Zone>,
+    /// How times are shown.
+    pub(crate) calendar: &'a Calendar,
     /// The chart's title, at the top.
     pub(crate) title: Option<&'a str>,
     /// The axis's title, before its zone, or `None` to leave it out.
@@ -135,7 +135,7 @@ impl Layout {
             low - 1_800_000.0
         };
         let axis_title = chart.axis_title.as_deref().map_or(String::new(), |title| {
-            axes::time_title(title, chart.zone, low, high)
+            chart.calendar.title(title, low, high)
         });
         let axis_h = XAxis::height(&axis_title);
         let top = PAD / 2.0 + heading.height + legend.height + PAD;
@@ -195,14 +195,13 @@ impl Layout {
         } else {
             0.0
         };
-        let calendar = chart.zone.cloned().unwrap_or_default();
         let axis = XAxis::new(
             ((low, high), false),
             (left, bottom),
             width,
             fade,
             &axis_title,
-            |x| axes::fit_times(x, chart.format, &calendar),
+            |x| axes::fit_times(x, chart.format, chart.calendar),
         );
         let x = axis.x;
 

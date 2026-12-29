@@ -9,10 +9,10 @@ use serde_json::Value;
 
 use super::axes::{Axes, text};
 use super::pick::{Flag, LABELS, MEASURES, Picked, Picker, Rule};
-use super::times::{DAY_MS, grid_step, time_format, time_text};
+use super::times::{Calendar, grid_step};
 use super::types::{Kind, LeavesOut, Named, TypedColumn, TypedTable, label};
 use super::units::Unit;
-use super::{Error, Zone, names, report};
+use super::{Error, names, report};
 
 /// The most lines drawn: series times measures.
 const MAX_LINES: usize = 10;
@@ -40,11 +40,11 @@ pub(crate) enum X {
         title: Option<String>,
         unit: Unit,
     },
-    /// Milliseconds since 1970 in UTC or, with no zone, as written.
     Datetime {
         column: String,
-        /// The zone times are shown in, or `None` to show them as written.
-        zone: Option<Zone>,
+        /// How times, in milliseconds since 1970, are shown.
+        #[serde(rename = "zone", default)]
+        calendar: Calendar,
         /// The strftime format of the tick labels.
         format: String,
     },
@@ -227,8 +227,8 @@ pub(crate) struct Rows {
     /// Each row's x: a duration in `x_unit`, a datetime in milliseconds.
     xs: Vec<Option<f64>>,
     x_unit: Option<Unit>,
-    /// The zone an x of datetimes is shown in, or `None` as in `X`.
-    zone: Option<Zone>,
+    /// How an x of datetimes is shown.
+    calendar: Calendar,
     /// The series, in the order first seen among rows that have an x, and
     /// each one's index by its name.
     series_names: Vec<String>,
@@ -253,9 +253,7 @@ impl Rows {
         let log_left_out = leave_out_undrawable(&mut table, &roles, axes)?;
         let cols = &table.columns;
         let x_col = roles.x.map(|i| &cols[i]);
-        let zone = x_col
-            .filter(|c| c.kind == Kind::Datetime && !c.naive)
-            .map(|_| table.zone.clone());
+        let calendar = x_col.map_or_else(Calendar::default, |c| c.calendar.clone());
 
         // A log scale keeps durations in nanoseconds, labeling each tick in its
         // own unit.
@@ -302,7 +300,7 @@ impl Rows {
             log_left_out,
             xs,
             x_unit,
-            zone,
+            calendar,
             series_names,
             index,
             series_of,
@@ -450,7 +448,7 @@ impl Rows {
             drawn,
             ..
         } = self;
-        let calendar = self.zone.clone().unwrap_or_default();
+        let zone = self.calendar.zone();
         let mut local_grid = false;
         let spacing = match self.roles.x.map(|i| &self.table.columns[i]) {
             Some(c) if c.kind == Kind::Datetime => {
@@ -459,7 +457,7 @@ impl Rows {
                 let times = |local: bool, rows: &mut dyn Iterator<Item = &usize>| {
                     let mut t: Vec<i64> = rows
                         .map(|&r| c.values[r].unwrap() as i64)
-                        .map(|t| if local { calendar.wall(t) } else { t })
+                        .map(|t| if local { zone.wall(t) } else { t })
                         .collect();
                     t.sort_unstable();
                     t.dedup();
@@ -510,7 +508,7 @@ impl Rows {
             ..
         } = self;
         let cols = &self.table.columns;
-        let calendar = self.zone.clone().unwrap_or_default();
+        let zone = self.calendar.zone();
         let (spacing, local_grid) = self.spacing();
         // Lines break at gaps in the times the grid was found in.
         let break_after = match spacing {
@@ -519,7 +517,7 @@ impl Rows {
         };
         let grid_x = |x: f64| {
             if local_grid {
-                calendar.wall((x * 1000.0) as i64) as f64 / 1000.0
+                zone.wall((x * 1000.0) as i64) as f64 / 1000.0
             } else {
                 x
             }
@@ -583,10 +581,7 @@ impl Rows {
         Some(RepeatedX {
             rows: rows.len(),
             example: match x.kind {
-                Kind::Datetime => {
-                    let zone = self.zone.clone().unwrap_or_default();
-                    time_text(self.xs[first].unwrap().floor() as i64, &zone)
-                }
+                Kind::Datetime => self.calendar.text(x.values[first].unwrap() as i64),
                 kind => text(kind, x.values[first].unwrap()),
             },
             by: by.map_or_else(Vec::new, |i| {
@@ -633,19 +628,21 @@ impl Rows {
     /// are labeled.
     pub(crate) fn x(&self, xs: impl Iterator<Item = f64> + Clone) -> X {
         let x_col = self.roles.x.map(|i| &self.table.columns[i]);
-        let calendar = self.zone.clone().unwrap_or_default();
         match x_col {
             Some(c) if c.kind == Kind::Datetime => {
-                // From the points, as the axis is: a lone one is drawn a day
-                // wide, half each side.
+                // From the points, as the axis is.
                 let span = xs.clone().fold(f64::NEG_INFINITY, f64::max)
                     - xs.clone().fold(f64::INFINITY, f64::min);
-                let span = if span > 0.0 { span } else { DAY_MS };
-                let dates_only = xs.clone().all(|t| calendar.starts_day(t));
+                let span = if span > 0.0 {
+                    span
+                } else {
+                    self.calendar.around_one()
+                };
+                let dates_only = xs.clone().all(|t| self.calendar.starts_day(t));
                 X::Datetime {
                     column: c.name.clone(),
-                    zone: self.zone.clone(),
-                    format: time_format(span, dates_only).to_owned(),
+                    calendar: self.calendar.clone(),
+                    format: self.calendar.format(span, dates_only).to_owned(),
                 }
             }
             Some(c) => match self.x_unit {
@@ -877,6 +874,7 @@ pub(crate) fn choose(
     ];
     let mut pick = Picker::new(chart, cols, &flags)?;
     let datetime = Rule::of(&[Kind::Datetime], "a datetime");
+    let dated = datetime.clone().that(|c| !c.is_undated());
     let measure = Rule::of(MEASURES, "a measure").unless_named(names::is_id);
     let bools = Rule::of(&[Kind::Bool], "a bool");
     // A measure left for y, unless it may name the lines and --y doesn't
@@ -893,7 +891,8 @@ pub(crate) fn choose(
     let x = pick.first(
         Role::X,
         &[
-            datetime.clone().named(names::is_time, "a time"),
+            dated.clone().named(names::is_time, "a time"),
+            dated,
             datetime,
             Rule::of(
                 &[Kind::Number, Kind::Duration, Kind::Percent],
@@ -929,8 +928,10 @@ pub(crate) fn choose(
             }
         }
         // Then other numbers with a few words, such as sizes 38, 40 and XL,
-        // if they tell apart the rows that would share an x in a line.
-        let words = pick.matching(&written.that(|c| !c.fits()));
+        // or times of day beside dates, if they tell apart the rows that
+        // would share an x in a line.
+        let mut words = pick.matching(&written.that(|c| !c.fits()));
+        words.extend(pick.matching(&repeating_times()));
         if let Some(x) = x.filter(|_| !words.is_empty()) {
             let shared = sharing_x(&groups, &cols[x]);
             if let Some(i) = telling_apart(cols, words, &shared) {
@@ -1039,9 +1040,17 @@ fn sharing_x(groups: &[usize], x: &TypedColumn) -> Vec<Vec<usize>> {
     rows.into_values().filter(|rows| rows.len() > 1).collect()
 }
 
-/// The first of `words`, columns of numbers with a few words, that tells
-/// apart the rows in each of `shared`, which would otherwise be drawn at one
-/// x, and has no more different values than the largest of them has rows.
+/// Times of day that repeat, as they do beside dates.
+pub(crate) fn repeating_times<R>() -> Rule<R> {
+    Rule::of(&[Kind::Datetime], "times of day that repeat")
+        .that(TypedColumn::is_undated)
+        .that(|c| c.distinct > 1 && !c.unique())
+}
+
+/// The first of `words`, columns of numbers with a few words or of times of
+/// day, that tells apart the rows in each of `shared`, which would otherwise
+/// be drawn at one x, and has no more different values than the largest of
+/// them has rows.
 pub(crate) fn telling_apart(
     cols: &[TypedColumn],
     words: Vec<usize>,

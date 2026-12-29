@@ -42,7 +42,6 @@ pub(crate) fn chart(command: charts::Command) -> Result<(), String> {
     let options = Options {
         detect_types: !common.no_detect_types,
         types: common.types.clone(),
-        today: zone.today(),
         zone,
     };
     let plan = charts::plan(table, &request, options).map_err(|e| e.to_string())?;

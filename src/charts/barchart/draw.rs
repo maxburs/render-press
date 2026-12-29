@@ -12,7 +12,7 @@ use crate::kit::color::Rgb;
 use crate::kit::scene::{self, Anchor, Canvas, Scene, font};
 use crate::plan::categories::{Category, Direction, cap_warning};
 use crate::plan::spans::meaning_of;
-use crate::plan::times::{DAY_MS, grid_step, time_format};
+use crate::plan::times::{Calendar, DAY_MS, grid_step};
 use crate::plan::types::Kind;
 use crate::plan::units::Unit;
 use crate::plan::xy::Measure;
@@ -311,8 +311,9 @@ fn column_time_labels(
     scale: &Scale,
     right: f64,
     (lo, hi, step, local): (f64, f64, f64, bool),
-    zone: &Zone,
+    calendar: &Calendar,
 ) -> Vec<(f64, String)> {
+    let zone = calendar.zone();
     let columns: Vec<_> = (0..=((hi - lo) / step).round() as usize)
         .map(|i| {
             let at = lo + i as f64 * step;
@@ -325,7 +326,7 @@ fn column_time_labels(
             (at, micros, day, time)
         })
         .collect();
-    let dated = columns[0].2 != columns[columns.len() - 1].2;
+    let dated = calendar.has_dates() && columns[0].2 != columns[columns.len() - 1].2;
     let format = if step < 60_000.0 {
         "%H:%M:%S%.f"
     } else {
@@ -474,6 +475,18 @@ fn value_axis(
     }
 }
 
+/// The categories' title, with the zone or offset that times are in.
+fn category_title(plan: &BarPlan, first: Option<&Category>, last: Option<&Category>) -> String {
+    let title = plan.options.x_title.as_deref().unwrap_or(&plan.x);
+    let time = |category: Option<&Category>| category?.position;
+    match time(first).zip(time(last)) {
+        Some((low, high)) if plan.dates() && !title.is_empty() => {
+            plan.calendar.title(title, low, high)
+        }
+        _ => title.to_owned(),
+    }
+}
+
 fn horizontal(
     plan: &BarPlan,
     width: f64,
@@ -481,7 +494,7 @@ fn horizontal(
     height: Height,
     warnings: &[String],
 ) -> Plot {
-    let cat_title = plan.options.x_title.as_deref().unwrap_or(&plan.x);
+    let cat_title = category_title(plan, plan.groups.first(), plan.groups.last());
     let count = plan.groups.len() as f64;
     let bars = plan.panels.iter().map(|p| p.len()).max().unwrap_or(1) * plan.series.len();
     let title_height = if cat_title.is_empty() { 0.0 } else { ROW + 2.0 };
@@ -526,7 +539,7 @@ fn horizontal(
         .collect();
     if !cat_title.is_empty() {
         labels.push(Label::new(
-            cat_title,
+            &cat_title,
             (PAD, label_top + FONT / 2.0),
             Anchor::Left,
             FONT,
@@ -723,10 +736,10 @@ fn columns(
             );
         }
     }
-    let zone = plan.zone.clone().unwrap_or_default();
+    let zone = plan.calendar.zone();
     let time_grid = plan
         .dates()
-        .then(|| grid(&categories, &zone, capacity))
+        .then(|| grid(&categories, zone, capacity))
         .flatten();
     let (domain, grid_step, local) = match time_grid {
         Some((lo, hi, step, local)) => ((lo - step / 2.0, hi + step / 2.0), step, local),
@@ -741,19 +754,11 @@ fn columns(
     };
     let dates = plan.dates();
     let text_categories = !dates && categories[0].1.position.is_none();
-    let title = if dates && !cat_title.is_empty() {
-        let low = categories
-            .first()
-            .and_then(|(_, c)| c.position)
-            .unwrap_or(0.0);
-        let high = categories
-            .last()
-            .and_then(|(_, c)| c.position)
-            .unwrap_or(low);
-        axes::time_title(cat_title, plan.zone.as_ref(), low, high)
-    } else {
-        cat_title.to_owned()
-    };
+    let title = category_title(
+        plan,
+        categories.first().map(|c| c.1),
+        categories.last().map(|c| c.1),
+    );
     let names = text_categories.then(|| {
         let names: Vec<_> = categories.iter().map(|(_, c)| c.label.as_str()).collect();
         let depth = (room / 2.0).min(room - n * PLOT_MIN);
@@ -771,9 +776,9 @@ fn columns(
         |scale| {
             if let Some((lo, hi, step, local)) = time_grid.filter(|(_, _, step, _)| *step < DAY_MS)
             {
-                column_time_labels(scale, width - PAD, (lo, hi, step, local), &zone)
+                column_time_labels(scale, width - PAD, (lo, hi, step, local), &plan.calendar)
             } else if time_grid.is_some() {
-                let format = time_format(domain.1 - domain.0, plan.dates_only);
+                let format = (plan.calendar).format(domain.1 - domain.0, plan.dates_only);
                 let actual_domain = if local {
                     let instant = |ms: f64| zone.instant((ms * 1000.0) as i64) as f64 / 1000.0;
                     (instant(domain.0), instant(domain.1))
@@ -784,7 +789,7 @@ fn columns(
                     domain: actual_domain,
                     ..*scale
                 };
-                axes::fit_times(&clock, format, &zone)
+                axes::fit_times(&clock, format, &plan.calendar)
                     .into_iter()
                     .filter_map(|(t, label)| {
                         let t = position(t);
@@ -1071,7 +1076,8 @@ mod tests {
         for start in ["2026-03-07T08:00:00Z", "2026-03-07T17:05:00Z"] {
             let start: jiff::Timestamp = start.parse().unwrap();
             for zone in ["UTC", "America/Los_Angeles", "Asia/Kolkata"] {
-                let zone = Zone::named(zone).unwrap();
+                let calendar = Calendar::Zone(Zone::named(zone).unwrap());
+                let zone = calendar.zone();
                 for (step, local, count) in minutes
                     .iter()
                     .flat_map(|m| [5, 12, 48].map(|count| (m, count)))
@@ -1088,7 +1094,8 @@ mod tests {
                         range: (50.0, 790.0),
                         log: false,
                     };
-                    let labels = column_time_labels(&scale, 792.0, (lo, hi, step, local), &zone);
+                    let labels =
+                        column_time_labels(&scale, 792.0, (lo, hi, step, local), &calendar);
                     let context =
                         format!("{step} ms, {count}, {local}, {}: {labels:?}", zone.name());
 

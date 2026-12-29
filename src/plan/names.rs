@@ -24,6 +24,20 @@ pub(crate) fn is_time(name: &str) -> bool {
         .any(|end| lower.ends_with(end))
 }
 
+/// Named so that clocks in it are times of day: its last word is one for a
+/// time, as in `start_time`, `Start Time` and `createdAt`, or its only word is
+/// `start` or `end`, and it isn't named like a length of time.
+pub(crate) fn has_times_of_day(name: &str) -> bool {
+    let words = words(name);
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let time = match words.as_slice() {
+        ["start" | "end"] | [.., "time", "stamp"] | [_, .., "at"] => true,
+        [.., last] => matches!(*last, "time" | "timestamp" | "date" | "datetime" | "ts"),
+        [] => false,
+    };
+    time && !is_length(name)
+}
+
 /// Named like a length of time, so clocks in it are durations rather than
 /// times of day: `took`, `elapsed`, `latency_p99`, `uptime`,
 /// `response_time` or `time_to_merge`, but not `event_time` or
@@ -151,7 +165,7 @@ pub(crate) fn has_word(name: &str, any: &[&str]) -> bool {
 }
 
 /// Named like when something ends: `end`, `ended_at`, `finishedAt`,
-/// `stop_time`, `until`, `completed_at`, `closed_at` or `resolved_at`.
+/// `stop_time`, `until`, `completed_at`, `closing_time` or `resolved_at`.
 pub(crate) fn is_end(name: &str) -> bool {
     has_word(
         name,
@@ -168,20 +182,23 @@ pub(crate) fn is_end(name: &str) -> bool {
             "complete",
             "completed",
             "done",
+            "close",
+            "closes",
             "closed",
+            "closing",
             "resolved",
         ],
     )
 }
 
 /// Named like when something starts: `start`, `started_at`, `beginTime`,
-/// `since`, `created_at` or `opened_at`.
+/// `since`, `created_at` or `opening_time`.
 pub(crate) fn is_start(name: &str) -> bool {
     has_word(
         name,
         &[
             "start", "starts", "started", "starting", "begin", "began", "begins", "from", "since",
-            "created", "opened",
+            "created", "open", "opens", "opened", "opening",
         ],
     )
 }
@@ -268,6 +285,23 @@ mod tests {
         }
         for name in ["dates", "format", "update"] {
             assert!(!is_time(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn names_that_have_times_of_day() {
+        for name in [
+            "start",
+            "End",
+            "start_time",
+            "Start Time",
+            "createdAt",
+            "timeStamp",
+        ] {
+            assert!(has_times_of_day(name), "{name}");
+        }
+        for name in ["cold_start", "response_time", "at", "time_zone"] {
+            assert!(!has_times_of_day(name), "{name}");
         }
     }
 

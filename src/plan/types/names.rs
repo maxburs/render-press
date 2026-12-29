@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use super::datetime::{set_datetimes, unix_cell};
@@ -38,11 +38,17 @@ pub(crate) struct Doubt {
     may_be: String,
     /// The type `--type` takes for the unit: `min`.
     unit: String,
-    /// The type it takes if they're something else: `number`. None for
-    /// times of day, which need their dates.
-    other: Option<String>,
+    /// The type it takes if they're something else: `number`. Older plans have
+    /// none for times of day.
+    #[serde(deserialize_with = "other_or_datetime")]
+    other: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     source: Option<String>,
+}
+
+fn other_or_datetime<'de, D: Deserializer<'de>>(other: D) -> Result<String, D::Error> {
+    let other: Option<String> = Option::deserialize(other)?;
+    Ok(other.unwrap_or_else(|| "datetime".to_owned()))
 }
 
 impl Doubt {
@@ -51,13 +57,13 @@ impl Doubt {
         source: &str,
         may_be: &str,
         unit: &str,
-        other: Option<&str>,
+        other: &str,
     ) -> Doubt {
         Doubt {
             read_as: read_as.to_owned(),
             may_be: may_be.to_owned(),
             unit: unit.to_owned(),
-            other: other.map(str::to_owned),
+            other: other.to_owned(),
             source: Some(source.to_owned()),
         }
     }
@@ -76,13 +82,10 @@ impl Doubt {
         let subject = if source.is_some() { "they're" } else { "it's" };
         let source = source.as_deref().unwrap_or("from its name");
         let unit = spelled(column, unit);
-        let other = match other {
-            Some(other) => format!("if not, {}", spelled(column, other)),
-            None => format!("if they're {may_be}, add their dates"),
-        };
+        let other = spelled(column, other);
         format!(
             "{column} was read as {read_as}, {source}, but may be {may_be}.\n\
-             If {subject} {read_as}, add {unit}; {other}."
+             If {subject} {read_as}, add {unit}; if not, {other}."
         )
     }
 }
@@ -210,7 +213,7 @@ impl Named {
             read_as: unit.words().to_owned(),
             may_be: may_be.to_owned(),
             unit: self.type_name().to_owned(),
-            other: Some(other.to_owned()),
+            other: other.to_owned(),
             source: None,
         });
     }
