@@ -54,7 +54,8 @@ pub(super) fn draw(plan: &BarPlan, warnings: &[String], style: &Style) -> (Scene
     };
     let all_notes = plan.warnings_for_draw(warnings, &notes);
     let warnings = Warnings::new(&all_notes, width);
-    let height = (plot.bottom + warnings.height() + PAD).ceil();
+    // Adding up fractions can end a hair past a whole number.
+    let height = (plot.bottom + warnings.height() + PAD - 1e-6).ceil();
     let result = scene::scene(width as u32, height as u32, |c| {
         if let Some(bg) = colors.background {
             c.rect((0.0, 0.0), (width, height), bg);
@@ -596,28 +597,40 @@ fn vertical(
     // The heights of the names, past a level line, and of the warnings come
     // from the layout, and the plots get what they leave of a set height.
     // Shorter plots have fewer ticks, so this settles in a few passes.
-    let mut taken = (0.0, 0.0);
-    loop {
+    let mut lay_out = |taken, spare| {
         *notes = DrawWarnings::default();
-        let (plot, names) = columns(plan, width, top, height, taken, notes);
+        let (plot, names) = columns(plan, width, top, height, taken, spare, notes);
         let all = plan.warnings_for_draw(warnings, notes);
-        let needed = (names, Warnings::new(&all, width).height());
-        if needed.0 <= taken.0 && needed.1 <= taken.1 {
-            return plot;
+        (plot, (names, Warnings::new(&all, width).height()))
+    };
+    let mut taken: (f64, f64) = (0.0, 0.0);
+    loop {
+        let (plot, needed) = lay_out(taken, 0.0);
+        if needed.0 > taken.0 || needed.1 > taken.1 {
+            taken = (needed.0.max(taken.0), needed.1.max(taken.1));
+            continue;
         }
-        taken = (needed.0.max(taken.0), needed.1.max(taken.1));
+        // They can end up needing less than an earlier pass took. The plots
+        // get the rest, but keep their ticks, so that nothing else changes.
+        let spare = taken.0 - needed.0 + taken.1 - needed.1;
+        return if spare > 0.0 {
+            lay_out(taken, spare).0
+        } else {
+            plot
+        };
     }
 }
 
 /// Lays out a column chart, with the heights that its names, past a level
-/// line, and its warnings have `taken` from its plots. Also returns the
-/// height the names need.
+/// line, and its warnings have `taken` from its plots, and what's `spare` of
+/// those. Also returns the height the names need.
 fn columns(
     plan: &BarPlan,
     width: f64,
     mut top: f64,
     height: Height,
     taken: (f64, f64),
+    spare: f64,
     notes: &mut DrawWarnings,
 ) -> (Plot, f64) {
     let cat_title = plan.options.x_title.as_deref().unwrap_or(&plan.x);
@@ -631,11 +644,15 @@ fn columns(
         Height::Auto => f64::INFINITY,
         Height::Fill(h) | Height::AtMost(h) => f64::from(h) - chrome - taken.1,
     };
-    let h = match height {
-        Height::Fill(_) => room - taken.0,
-        Height::Auto | Height::AtMost(_) => natural.min(room - taken.0),
+    let plot_h = |spare: f64| {
+        let h = match height {
+            Height::Fill(_) => room - taken.0 + spare,
+            Height::Auto | Height::AtMost(_) => natural.min(room - taken.0 + spare),
+        };
+        (h / n).max(PLOT_MIN)
     };
-    let plot_h = (h / n).max(PLOT_MIN);
+    let tick_count = (plot_h(0.0) / 32.0) as usize + 1;
+    let plot_h = plot_h(spare);
     let mut panels: Vec<_> = plan
         .panels
         .iter()
@@ -654,7 +671,7 @@ fn columns(
                 plan,
                 members,
                 (bottom, top),
-                (plot_h / 32.0) as usize + 1,
+                tick_count,
                 label_room,
                 plan.groups.len(),
             );
@@ -700,7 +717,7 @@ fn columns(
                 plan,
                 &panel.members,
                 panel.scale.range,
-                (plot_h / 32.0) as usize + 1,
+                tick_count,
                 max_label,
                 capacity,
             );
