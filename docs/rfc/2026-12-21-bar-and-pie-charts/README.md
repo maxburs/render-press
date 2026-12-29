@@ -879,14 +879,15 @@ before stacked bars. Until then they share one.
 
 **Decided on 2026-12-28:** names that don't fit level under a column chart's
 columns slant instead of being shortened, so names that differ in the middle
-stay readable. An 800-pixel chart fits about 37 typical service names.
+stay readable. An 800-pixel chart fits about 38 typical service names.
 They're never vertical, which is hard to read.
 
 - **They slant at the shallowest angle that fits, from 20° to 45°,** such as
-  20° for 14 service names and 30° for 26, as shallower text is easier to
-  read and takes less height. In return, the angle differs between charts,
-  and a long first name reaches further left, which leaves less width for the
-  plots.
+  20° for 14 service names and 30° for 26 at 800 pixels. Shallower text is
+  easier to read and takes less height. The downsides: the angle differs
+  between charts, and a long first name reaches further left, which leaves
+  less width for the plots. If that would leave columns too narrow, the
+  angle is steeper, and at 45° the first name is shortened.
 - **Every name shows, or none do and the chart warns** to use
   `render barchart`, unless the names are a sequence: at least three that
   differ only by a number that goes up or down evenly, such as `shard-0`,
@@ -894,14 +895,18 @@ They're never vertical, which is hard to read.
   neighbors, so if they don't all fit, only every 2nd name shows, or every
   5th, 10th and so on if that's still too many, at round numbers if possible,
   with no warning.
-- **A sequence's first and last names show too,** unless they'd touch another
-  that shows, so a reader sees where it starts and ends: 30 shards show 0,
-  10, 20 and 29. A level name that would be cut off at the chart's edge moves
-  in, and its tick mark stays under its column.
+- **A sequence's first and last names always show too,** so a reader sees
+  where it starts and ends: at 800 pixels, `integration-tests-shard-0` to
+  `integration-tests-shard-29` show 0, 10, 20 and 29. A round number's name
+  that would touch either is left out, so shards 1 to 16 show 1, 5, 10 and
+  16, without 15.
 - **A sequence stays level if three of its longest names would fit side by
   side across the chart,** even if all would fit at an angle, since level
   names are easier to read. Otherwise it slants as other names do, and leaves
-  names out only if they don't all fit at 45°.
+  names out only if they don't all fit even at 45°. Those that show are then
+  usually at 20°.
+- **A level name that would be cut off at the chart's edge moves in,** and its
+  tick mark stays under its column.
 - **A slanted name is at most 30% of the chart's width long,** as a bar
   chart's names are, and names take at most half the height when one is set,
   so the plots stay the larger part. Longer names are shortened, and the
