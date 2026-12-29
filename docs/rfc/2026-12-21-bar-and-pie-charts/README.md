@@ -880,18 +880,19 @@ before stacked bars. Until then they share one.
 **Decided on 2026-12-28:** names that don't fit level under a column chart's
 columns are slanted at 45° instead of shortened, so names that differ in the
 middle stay readable. An 800-pixel chart fits about 37 typical service names.
-They're never vertical, which is hard to read; with more names than fit at
-45°, the warning still suggests `render barchart`.
+They're never vertical, which is hard to read.
 
-- **Every name shows, or none do and the chart warns,** unless the names are
-  a sequence: at least three that differ only by a number that goes up or
-  down evenly, such as `shard-0`, `shard-1`, `shard-2`. A reader can work
-  out a missing name from its neighbors, so if they don't all fit, only every
-  2nd, 5th, 10th and so on shows, at round numbers if possible, with no
-  warning.
+- **Every name shows, or none do and the chart warns** to use
+  `render barchart`, unless the names are a sequence: at least three that
+  differ only by a number that goes up or down evenly, such as `shard-0`,
+  `shard-1`, `shard-2`. A reader can work out a missing name from its
+  neighbors, so if they don't all fit at the angle chosen below, only every
+  2nd name shows, or every 5th, 10th and so on if that's still too many, at
+  round numbers if possible, with no warning.
 - **A sequence stays level if three of its longest names would fit side by
   side across the chart,** even if all would fit at 45°, since level names
-  are easier to read. Otherwise it slants as other names do.
+  are easier to read. Fewer than three may show, if one would be cut off at
+  the chart's edge. Otherwise it slants as other names do.
 - **A slanted name is at most 30% of the chart's width long,** as a bar
   chart's names are, and names take at most half the height when one is set,
   so the plots stay the larger part. Longer names are shortened, and the
