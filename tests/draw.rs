@@ -455,6 +455,25 @@ cloud,hotel,9",
 }
 
 #[test]
+fn bar_colors_repeat_evenly_on_a_background_that_makes_some_alike() {
+    let plan = plan_request(
+        b"service,a,b,c,d,e,f,g,h,i,j\n\
+edge,1,2,3,4,5,6,7,8,9,10\n\
+cloud,2,3,4,5,6,7,8,9,10,11",
+        &Request::Barchart(barchart::BarFlags::default()),
+    );
+    let style = terminal("7370a4", "ffffff", DARK_MODERN);
+    let mut counts = std::collections::HashMap::new();
+    for name in ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"] {
+        *counts.entry(legend_color(&plan, &style, name)).or_insert(0) += 1;
+    }
+    assert!(
+        counts.len() > 5 && counts.values().all(|&n| n <= 2),
+        "{counts:?}"
+    );
+}
+
+#[test]
 fn series_colors_and_legend_entries_are_shared_across_measure_panels() {
     let plan = plan_request(
         &read("synthetic/daily-users.csv"),
