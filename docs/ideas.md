@@ -65,7 +65,6 @@ them once they move to the backlog, are built or are no longer wanted.
 - `save chart.md` with a text renderer: a `to md` that writes charts as
   Mermaid or ASCII, and passes anything else to Nushell's own `to md`. Mermaid
   `xychart-beta` charts render inline in GitHub pull requests.
-- `--out chart.html`: an interactive page with hover and zoom.
 - A text-only fallback for terminals without images.
 - Example charts in `--help`, to show what each chart looks like. Probably only
   in terminals that show images: piped or captured output would stay plain
@@ -74,7 +73,12 @@ them once they move to the backlog, are built or are no longer wanted.
 
 ## Interaction
 
-- `--open`: show the chart in a browser.
+- Resize and zoom a chart on its [page](./rfc/2026-12-28-html-charts/README.md):
+  text that keeps its size, a full-size button, a handle for the height, and
+  zooming in on a time. The ticks and labels have to be laid out again each
+  time, which our own code could do on the page
+  [as WebAssembly](./research/2026-12-28-html-charts/README.md#resizing-the-chart).
+  Needs an RFC.
 - Full-screen mode with mouse hover and zoom in the terminal.
 
 ## Live updates and dashboards

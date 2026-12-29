@@ -11,6 +11,11 @@ The prototype is [spikes/html-page.patch](spikes/html-page.patch), built on
 2026-12-28 on commit 52f75e3. `render linechart`, `timeline` and `flamechart`
 write a page with `--out chart.html`.
 
+After the first pages were tried, the prototype gained a new
+[look for the bar under the pointer](#the-bar-under-the-pointer), a script in
+TypeScript, and [`| save chart.html`](#nushell). The numbers under
+[Speed and size](#speed-and-size) are from before that.
+
 ## Summary
 
 - **It works in Chrome, Firefox and WebKit,** Safari's engine, **and it's
@@ -20,7 +25,9 @@ write a page with `--out chart.html`.
   font, which the prototype reads from a file, would make that about 60 KB.
 - **Hovering keeps up with the screen,** at 60 frames a second, up to 10,000
   rows in all three, and to 100,000 rows in Chrome and WebKit. Firefox drops to
-  30 at 30,000 rows, and about 10 at 100,000, where a page is 23–25 MB.
+  30 at 30,000 rows, and about 10 at 100,000, where a page is 23–25 MB. With
+  the [look chosen since](#the-bar-under-the-pointer), Chrome's slowest 5% of
+  frames took 33 ms at 100,000 rows, twice as long as a frame should.
 - **In a crowded timeline, the pointer can't reach every bar,** since bars
   narrower than a pixel cover each other. On a 1,200-pixel chart it never
   reached 29% of the states in a real Home Assistant table, or 12% of two months
@@ -32,10 +39,14 @@ write a page with `--out chart.html`.
   the ones we laid the chart out for.
 - **A page can be a plain file.** It works from disk, offline, with no server
   to keep running.
+- **Resizing a chart on the page could use our own layout code,** compiled to
+  WebAssembly. One build drew the same SVG as `render`, and would add 2.9 MB to
+  a page, before trying gzip. A smaller one, gzipped, would add about 1 MB, but
+  drew two of four charts differently. We don't know why yet.
 
 ![A line chart's page, with the details of the point nearest the pointer](images/line-chart.png)
 
-![A timeline's page: three bars share the pixel under the pointer](images/timeline.png)
+![A timeline's page: seven bars share the pixel under the pointer](images/timeline.png)
 
 ## How it behaves
 
@@ -86,6 +97,40 @@ Six things are wrong in the prototype, and need care when it's built:
 - **`--tooltip` doesn't keep everything else out of the file.** Headings hold
   series and state names even where the chart doesn't show them, as with
   `--legend none`, and the chart's warnings can name rows it left out.
+
+## The bar under the pointer
+
+The first pages drew a black border around the bar, which looked harsh on
+green and red. What others do, from their source:
+
+| | Hovering | Selected or pressed |
+|---|---|---|
+| [ECharts](https://github.com/apache/echarts), [Highcharts](https://github.com/highcharts/highcharts) | Lighter fill | Not checked |
+| [Chart.js](https://github.com/chartjs/Chart.js) | Darker, more saturated fill | Not checked |
+| [Perfetto](https://github.com/google/perfetto) | Darker, more saturated fill | An outline |
+| [Firefox Profiler](https://github.com/firefox-devtools/profiler) | Another fill | The same fill |
+| [Chrome DevTools](https://github.com/ChromeDevTools/devtools-frontend)'s flame chart | A tint | A 2-pixel outline |
+| Buttons in [Bootstrap](https://github.com/twbs/bootstrap) | A fill 15% darker, or lighter if the text is dark | A fill 20% darker, or lighter |
+| Buttons in [Material 3](https://m3.material.io/foundations/interaction/states/state-layers) | An 8% layer of the text's color over the fill | A stronger layer |
+
+All of them change the fill on hover. Perfetto and Chrome DevTools outline the
+selected bar. The prototype now does both:
+
+![Before, hovering and clicked, on wide, narrow and one-pixel bars, in light and dark](images/hover.png)
+
+- **Hovering darkens the fill.** Blending with `color-burn` darkens the color
+  but leaves white as it is, so a white label stays white. A plain dark layer
+  turned it gray. Labels on light colors are nearly black, and stay so. A pure
+  color such as `#ff0000` wouldn't change, but `render` has none.
+- **A bar that's been clicked, or reached with the arrow keys, also gets a
+  2-pixel ring,** halfway between its own color and the text's.
+- **A bar narrower than 6 pixels gets a 1-pixel ring when hovering too,** since
+  a darker one-pixel bar is hard to see.
+
+It looked the same in Chrome, Firefox and WebKit, and worked with the eight
+colors tried, in light and dark. On the 100,000-row page, blending made
+Chrome's slowest 5% of frames take 33 ms instead of 17. The median stayed at 17,
+and WebKit was no slower. Firefox wasn't compared.
 
 ## Speed and size
 
@@ -167,6 +212,47 @@ on macOS. A wider font, as some Linux systems use, could make labels overlap.
   read. With a minimum width of 800 pixels, it zooms out to show the whole
   chart, and pinching should zoom in.
 
+### Resizing the chart
+
+Shrinking the picture shrinks its text. To keep the text's size, or to let
+someone make the chart wider or taller, its ticks, names and labels have to be
+chosen again for the new size. Only WebAssembly was tried:
+
+| Way | What can adapt | Cost |
+|---|---|---|
+| CSS alone | Text can keep its size, and long labels can be cut short | It can't choose ticks or make room for names, so they'd collide or leave gaps. A second way to lay out each chart |
+| Drawing several widths ahead of time | The width, in steps | Another SVG and set of positions in the page for each. No heights or text sizes |
+| Layout rewritten in TypeScript | Everything | Ticks, labels and every chart written twice, to be kept the same. In Rust that's about 5,000 lines, tests included |
+| Our Rust layout, as WebAssembly | Everything | In each page, 1–3 MB for the module, and the plan. In `render`, the module too |
+| `render` serving the page | Everything | Only works while `render` runs, so not in a page you send someone |
+
+A small WebAssembly module that takes a plan and a size and returns the SVG
+([wasm/](spikes/html-page.patch) in the patch) needed no change to `render`'s
+code:
+
+- **It draws the same SVG as `render`,** at four widths from 600 to 1,777
+  pixels, for the CI runs, the line chart, the flame chart and a 100,000-row
+  timeline. That build is 2.2 MB, of which the font is 0.4 MB.
+- **With only the font's Latin letters it's 1.7 MB,** or 0.7 MB gzipped, which
+  is 1.0 MB as text in the page, for the browser to unzip. But that build drew
+  the flame chart and the 100,000-row timeline differently. We don't know why
+  yet.
+- **Laying out and writing the SVG took 5 ms** for the CI runs, and under 1 ms
+  for the line and flame charts, in Node 24. The 100,000-row timeline took
+  250 ms. The browser then has to show it, which wasn't timed.
+- **A real page would need more,** which wasn't tried: the plan, to redraw from
+  (5.6 MB for the 100,000-row timeline), and each mark's new position, for
+  hovering.
+- **The page's Content-Security-Policy** would have to allow WebAssembly, with
+  `'wasm-unsafe-eval'`.
+- **It might be made smaller** by letting the browser measure text, which would
+  leave out the font and the library that shapes it. That wasn't tried.
+- **Building it needs LLVM's linker, `lld`,** which isn't in the dev shell.
+
+The module takes a height too, but only widths were tried. A text size could be
+had by drawing smaller and scaling up. Zooming in time also needs the chart laid
+out again, for a new range.
+
 ## Opening the page
 
 `--open` would write the page and open the browser. It isn't in the prototype;
@@ -193,13 +279,33 @@ Sizes are stripped. Most of webbrowser's is Unicode tables for reading URLs.
 ## Nushell
 
 - `render linechart --out chart.html` works with no change to the module.
-- **`render linechart | save chart.html` doesn't.** Nushell's own `to html`
-  writes the chart's record, with its plan, as an HTML table. The plan has no
-  room for the table's rows, so the module can't write the page from it.
-- **The module can define its own `to html`,** which `save` then uses. In a
-  test, it failed for a chart, saying to use `--out`, and passed anything else
-  to Nushell's own command. The output was identical, both without flags and
-  with `--partial`, `--raw`, `--dark`, `--theme`, `--html-color` and `--list`.
+- **`render linechart | save chart.html` needs two changes.** Without them,
+  Nushell's own `to html` writes the chart's record, with its plan, as an HTML
+  table.
+  - *The module defines its own `to html`,* which `save` then uses. It passes
+    anything that isn't a chart to Nushell's own command. The output was
+    identical, both without flags and with `--partial`, `--raw`, `--dark`,
+    `--theme`, `--html-color` and `--list`.
+  - *The chart's record keeps the table,* as the JSON that the module already
+    makes for `render`, and the flags. `to html` runs `render` again with them.
+    The page is the same, byte for byte, as `--out`'s.
+- **The copy of the table takes memory.** For 100,000 CI runs it's 19 MB of
+  text. Saving that chart as an SVG took no longer: 178 ms with it, 180 ms
+  without.
+  Making the chart and then saving the page took 1.36 s, and `--out` 1.02 s
+  (medians of 7 runs).
+- **A chart written with `to json` or `to nuon` then has every row in it.** For
+  those runs, `to json` gives 28 MB, of which the plan is 5.6 MB.
+
+## Building the script
+
+The script is TypeScript, which browsers can't run. The prototype's `build.rs`
+turns it into JavaScript with [esbuild](https://esbuild.github.io), a single
+program that Nix has, so building `render` doesn't need Node. It also shrinks
+the script, from 6.6 to 3.0 KB, and would join several files into one. It
+doesn't check types; `pnpm check` does. Both `cargo build` in the dev shell and
+`nix build` worked. Without esbuild, the build stops and says to use the dev
+shell.
 
 ## What others do
 
@@ -226,4 +332,4 @@ Sizes are stripped. Most of webbrowser's is Unicode tables for reading URLs.
   line `render` prints, and thousands separators in headings.
 - Recording marks only when writing a page, which should bring PNGs back to
   main's speed.
-- Zoom, live updates, and hiding a series from the legend.
+- Zoom, resizing, live updates, and hiding a series from the legend.

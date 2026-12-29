@@ -1,6 +1,6 @@
 # RFC: Charts as web pages, with details on hover
 
-**Status:** proposed
+**Status:** accepted, 2026-12-28. See [Outcome](#outcome).
 
 `render` draws pictures. You can see that a build took unusually long, but not
 which build it was. This RFC adds an interactive page: the same chart, where
@@ -29,8 +29,10 @@ Accepting this RFC means:
    instead of 800, so it can have more ticks and categories. It's light unless
    you pass `--theme dark`, as other saved files are.
 5. **`--open` opens the page in the browser,** in a second pull request.
-6. **In Nushell, the module replaces `to html`,** so that saving a chart as
-   `.html` the wrong way says what to do instead.
+6. **In Nushell, `render timeline | save runs.html` writes the page too.** For
+   that, the module replaces Nushell's `to html`, and a chart keeps a copy of
+   its table. So a chart written with `to json` or `to nuon` holds every row
+   and column, not only what it draws.
 
 PNGs, SVGs and inline charts stay the same.
 
@@ -64,10 +66,11 @@ and about 250 lines of our own script and CSS.
 - **The chart shrinks with the window** down to 800 pixels. In a smaller window
   the page scrolls sideways, and a phone zooms out.
 
-A page of 1,363 CI runs is 352 KB, and one of 100,000 rows is 23–25 MB. The
-big one opens in 0.5–2 seconds, and is smooth in Chrome and WebKit. Firefox
-drops to 30 frames a second at 30,000 rows and about 10 at 100,000. There's no
-limit on rows, but `render` says how big the file is:
+A page of 1,363 CI runs is 352 KB, and one of 100,000 rows is 23–25 MB. The big
+one opens in 0.5–2 seconds, and is smooth in WebKit and mostly in Chrome, where
+1 frame in 20 takes twice as long as it should. Firefox drops to 30 frames a
+second at 30,000 rows and about 10 at 100,000. There's no limit on rows, but
+`render` says how big the file is:
 
 ```
 wrote runs.html (timeline: start=started_at, end=finished_at, by=pipeline, color=result, 1363 rows, all 8 columns, 352 KB)
@@ -116,6 +119,23 @@ To move and to keep it open:
 - **A click or tap** keeps the details open. A click on another point or bar
   moves them there. Escape, or a click on empty space, closes them.
 
+### The bar under the pointer
+
+![Before, hovering and clicked, on wide, narrow and one-pixel bars, in light and dark](../../research/2026-12-28-html-charts/images/hover.png)
+
+- **Hovering darkens the bar,** as it does a button. Its label stays as easy to
+  read, and it needs no border.
+- **A bar kept open by a click or reached with the arrow keys also gets a
+  2-pixel ring,** in a shade of its own color, so you can find it again after
+  moving the pointer. Until it's closed, pointing at other bars does nothing.
+- **Bars narrower than 6 pixels get a 1-pixel ring when hovering too,** since a
+  darker one-pixel bar is hard to see.
+- **A line's points** get a ring in the text's color.
+
+The [tools and buttons we looked at](../../research/2026-12-28-html-charts/README.md#the-bar-under-the-pointer)
+all change the fill on hover, and Perfetto and Chrome DevTools outline the
+selected bar.
+
 ### Choosing columns
 
 - **The default is the whole row,** in the table's order. The question is
@@ -126,7 +146,8 @@ To move and to keep it open:
   short command.
 - **`--tooltip run_id,branch`** picks the row's columns and their order. The
   name is Vega-Lite's. A column that isn't in the table is an error. Without a
-  page it does nothing, so it warns.
+  page it does nothing, so the program warns. The module warns only when `--out`
+  names another format, since otherwise the chart may be saved as a page later.
 - **Sharing a page shares every column of the rows drawn,** including any the
   chart doesn't show. `--help` says so, and the `wrote` line counts the columns.
 - **With `--tooltip`, the file still holds what the chart uses:** its series,
@@ -164,13 +185,20 @@ opens it, instead of drawing inline.
 
 - **The module gains `--tooltip` and `--open`.** `--out runs.html` works
   already.
-- **`render timeline | save runs.html` can't work,** because a chart record
-  holds the plan but not the table's rows. Today it silently saves Nushell's
-  own HTML table of that record. The module's `to html` fails for charts,
-  saying to use `--out`, and passes anything else to Nushell's, with its flags.
-  Tested against Nushell's own, its output was identical.
-- **`render draw` doesn't write pages.** A saved plan has no rows either, so the
-  details would be only headings.
+- **`render timeline | save runs.html` writes the same page as `--out`.** Today
+  it silently saves Nushell's own HTML table of the chart's record. The page
+  needs the table's rows, so the module adds them to the record, with the flags.
+  Its `to html` then runs `render` again.
+- **The module's `to html` passes anything that isn't a chart to Nushell's,**
+  with its flags. Tested against Nushell's own, its output was identical.
+- **A chart keeps a copy of its table as text,** 19 MB for 100,000 CI runs.
+  Saving it as an SVG took no longer.
+- **Writing a chart with `to json` or `to nuon` writes every row and column,**
+  even with `--tooltip`. Today it writes only the plan, which has the values the
+  chart draws. The module's help says so.
+- **`render draw` doesn't write pages.** A plan on its own has no rows, so the
+  details would be only headings. A chart saved by an older module has none
+  either, so `to html` fails for it and says to make the chart again.
 
 ### How it's built
 
@@ -180,10 +208,12 @@ opens it, instead of drawing inline.
   page: always recording them made a 100,000-row PNG 5% slower.
 - **`src/page/` writes the page** from the scene and the table.
   `docs/architecture.md` gains its box.
-- **The script is JavaScript, with types in comments,** an exception to
-  [AGENTS.md](../../../AGENTS.md#languages)'s rule of TypeScript, which would
-  need Node to build `render`. `tsconfig.json` includes it, so `pnpm check`
-  checks its types.
+- **The script is TypeScript, built with [esbuild](https://esbuild.github.io)**
+  by `build.rs`. esbuild is a single program, so building `render` doesn't need
+  Node. The dev shell and `nix build` get it from Nix, and a build without it
+  stops with a message that says so. It makes the script smaller but doesn't
+  check types; `pnpm check` does. Publishing to crates.io later would mean
+  including the built script in the package.
 - **The font file is committed** beside the full one, with the command that
   made it. It changes only when Inter does.
 - **A new chart records one mark for each thing it draws.** Area and scatter
@@ -196,8 +226,9 @@ opens it, instead of drawing inline.
   ones; `--tooltip` keeps a column the chart doesn't use out of the file; IDs
   above 2⁵³ keep their digits; times are right around a clock change; and cells
   holding `</script>`, `<!--` or U+2028 stay text.
-- **Nushell tests:** durations and file sizes show their units. `to html` fails
-  for a chart, and otherwise matches Nushell's own output with each flag.
+- **Nushell tests:** durations and file sizes show their units. `| save` writes
+  the same page as `--out`. For anything else, `to html` matches Nushell's own
+  output with each flag.
 - **Browser tests:** a few, using the `playwright-core` and installed Chrome
   that the terminal harness uses. They point, click and press keys, on a chart
   with two panels, on a bar chart, and in a shrunken window. They join
@@ -243,15 +274,40 @@ opens it, instead of drawing inline.
 - **Every new chart has to record its marks,** or its page has no details.
 - **Another output to keep working.** Only Chrome is tested automatically.
 - **The module's `to html` has to keep up** with changes to Nushell's.
+- **Building `render` needs esbuild.** Every way we document to install it uses
+  Nix, which brings it.
 
 ## Room for later
 
 None of this is built now:
 
-- **Zoom,** first. Arrow keys reach covered bars, but zooming shows them.
+- **Resizing and zoom,** first. Shrinking the page's picture shrinks its text,
+  and a chart can't be made taller. Text should keep a readable size, and the
+  page should have a full-size button and a handle for the chart's height.
+  Zooming would show the bars that others cover. Each needs the chart laid out
+  again on the page. Of the
+  [ways we compared](../../research/2026-12-28-html-charts/README.md#resizing-the-chart),
+  compiling our own layout code to WebAssembly looks best. One build drew the
+  same SVG as `render`, but would add 2.9 MB to a page. A smaller one, about
+  1 MB, didn't quite match. So it needs its own RFC.
 - **Every series at one x,** as Plotly and Grafana offer. It would also show
   lines hidden under others.
 - **Live charts and dashboards,** from a server that sends new SVG.
 - **Following the system's dark mode,** with both themes' colors in the page.
 - **Faster hovering in Firefox** on huge charts, by showing the chart as a
   picture behind the box.
+
+## Outcome
+
+Accepted on 2026-12-28, after trying the prototype's pages, with three changes
+that are now part of the text above:
+
+- **Hovering darkens the bar,** and a clicked one gets a ring in a shade of its
+  own color. The first pages drew a black border, which looked harsh on green
+  and red.
+- **`| save runs.html` writes the page.** The first draft said it couldn't.
+- **The script is TypeScript,** built by `cargo build`. The first draft used
+  JavaScript, to avoid a tool that building `render` would need.
+
+For now the chart is laid out once, 1,200 pixels wide, and only shrinks.
+Resizing and zoom need [an RFC of their own](#room-for-later).

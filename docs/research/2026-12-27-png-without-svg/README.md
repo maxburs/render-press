@@ -28,6 +28,10 @@ optimization, measured here too, was turned on.
   `Cargo.toml`, and most of the two savings add up: 4.19 MB with both.
 - **Two small changes to the SVG save more than the prototype does:** 2.6 ms
   on a timeline and 3.0 ms on a flame chart. Neither is built.
+- **[vello_cpu](#vello_cpu) is faster still:** inline, 3–4 ms faster than the
+  prototype and 4–7 ms faster than main, and nearly as small as the prototype.
+  But its pictures aren't identical, and compress less well. It's the one to try
+  again if live charts need speed.
 
 ## Size
 
@@ -106,6 +110,28 @@ from start to a PNG file, the median of 120 runs, and the timeline stayed at
 25.8 ms. Seven of the PNG snapshots changed, by at most 2 in 255, most
 likely because resvg rounds a fill's opacity to 8 bits. The prototype doesn't round it, and
 uses tiny-skia's high-precision blending, so its snapshots stay the same.
+
+## vello_cpu
+
+[vello_cpu](https://github.com/linebender/vello) 0.5.0 is a newer renderer from
+Linebender, which also maintains resvg. It was tried in place of tiny-skia in
+the prototype. These are the times from start to PNG, in ms, with every build
+using link-time optimization. "SVG changes" is main with both changes above.
+
+| Median of 600 | main | SVG changes | Prototype | vello_cpu |
+|---|---|---|---|---|
+| Line chart, inline | 14.2 | 14.1 | 13.5 | 10.6 |
+| Timeline, inline | 18.6 | 16.2 | 16.7 | 12.4 |
+| Flame chart, inline | 15.1 | 12.2 | 12.7 | 8.5 |
+| Line chart, file | 25.5 | 25.8 | 25.2 | 25.2 |
+| Timeline, file | 24.9 | 22.8 | 22.8 | 19.0 |
+| Flame chart, file | 22.4 | 20.0 | 20.5 | 18.1 |
+| Size, stripped | 5.08 MB | 5.08 MB | 4.19 MB | 4.32 MB |
+
+- **1–2% of the pixels differ** from resvg's.
+- **PNG files are 50–60% bigger,** and inline ones about 7% bigger.
+
+The patch, [spikes/vello.patch](./spikes/vello.patch), applies to 45383f6.
 
 ## Are the pixels the same?
 

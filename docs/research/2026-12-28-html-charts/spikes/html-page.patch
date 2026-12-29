@@ -1,3 +1,122 @@
+diff --git a/build.rs b/build.rs
+new file mode 100644
+index 0000000..07c11ec
+--- /dev/null
++++ b/build.rs
+@@ -0,0 +1,31 @@
++//! Turns the page's TypeScript into the script that `render` puts in charts
++//! saved as HTML.
++
++use std::path::Path;
++use std::process::Command;
++
++const SCRIPT: &str = "src/page/page.ts";
++
++fn main() {
++    println!("cargo:rerun-if-changed=src/page");
++    println!("cargo:rerun-if-changed=build.rs");
++    let out = Path::new(&std::env::var_os("OUT_DIR").unwrap()).join("page.js");
++    let status = Command::new("esbuild")
++        .args([
++            SCRIPT,
++            "--bundle",
++            "--minify",
++            "--target=es2022",
++            "--format=iife",
++        ])
++        .args(["--log-level=warning", "--charset=utf8"])
++        .arg(format!("--outfile={}", out.display()))
++        .status();
++    match status {
++        Ok(status) if status.success() => {}
++        Ok(_) => panic!("esbuild couldn't build {SCRIPT}"),
++        Err(e) => panic!(
++            "can't run esbuild, which builds {SCRIPT}: {e}. The dev shell has it: nix develop"
++        ),
++    }
++}
+diff --git a/flake.nix b/flake.nix
+index f7a5fbd..1e1fba5 100644
+--- a/flake.nix
++++ b/flake.nix
+@@ -28,12 +28,14 @@
+               fileset = lib.fileset.unions [
+                 ./Cargo.toml
+                 ./Cargo.lock
++                ./build.rs
+                 ./src
+                 ./assets
+                 (lib.fileset.maybeMissing ./render)
+               ];
+             };
+             cargoLock.lockFile = ./Cargo.lock;
++            nativeBuildInputs = [ pkgs.esbuild ];
+             # CI runs the tests; skipping them here keeps installs quick.
+             doCheck = false;
+             meta = {
+@@ -64,6 +66,7 @@
+               pkgs.clippy
+               pkgs.rustfmt
+               pkgs.typos
++              pkgs.esbuild
+             ];
+           };
+         }
+diff --git a/page-checks/ab.mjs b/page-checks/ab.mjs
+new file mode 100644
+index 0000000..94d668a
+--- /dev/null
++++ b/page-checks/ab.mjs
+@@ -0,0 +1,19 @@
++import { chromium, webkit } from 'playwright-core';
++const styles = { blend: '', plain: '#spot::before { mix-blend-mode: normal !important; }', border: '#spot::before { display: none; }' };
++for (const [name, b] of [['chrome', await chromium.launch({ channel: 'chrome' })], ['webkit', await webkit.launch()]]) {
++  const all = {};
++  for (let round = 0; round < 3; round++) for (const [style, css] of Object.entries(styles)) {
++    const p = await b.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
++    await p.goto('file:///tmp/hv/x.html'); await p.addStyleTag({ content: css || 'x{}' }); await p.waitForTimeout(1500);
++    const box = await p.locator('#chart').boundingBox();
++    let run = true;
++    const frames = p.evaluate(() => new Promise((done) => { const t = []; let last = performance.now(); const go = (now) => { t.push(now - last); last = now; if (t.length < 180) requestAnimationFrame(go); else done(t.slice(5)); }; requestAnimationFrame(go); }));
++    frames.then(() => { run = false; });
++    let shown = 0, n = 0;
++    for (let i = 0; run; i++) { await p.mouse.move(box.x + 160 + (i * 7) % (box.width - 180), box.y + 40 + (i * 3) % (box.height - 90)); if (i % 10 === 0) { n++; shown += await p.evaluate(() => !document.getElementById('spot').hidden); } }
++    (all[style] ??= []).push(...await frames); (all[style].shown ??= []).push(`${shown}/${n}`);
++    await p.close();
++  }
++  for (const [s, t] of Object.entries(all)) { const o = [...t].sort((a, b) => a - b); console.log(name, s, 'median', o[o.length >> 1].toFixed(1), 'p95', o[Math.floor(o.length * 0.95)].toFixed(1), 'shown', t.shown.join(' ')); }
++  await b.close();
++}
+diff --git a/page-checks/browsers.mjs b/page-checks/browsers.mjs
+new file mode 100644
+index 0000000..e3db899
+--- /dev/null
++++ b/page-checks/browsers.mjs
+@@ -0,0 +1,24 @@
++import { chromium, firefox, webkit } from 'playwright-core';
++for (const [name, b] of [['chrome', await chromium.launch({ channel: 'chrome' })], ['firefox', await firefox.launch()], ['webkit', await webkit.launch()]]) {
++  for (const theme of ['light', 'dark']) {
++    const p = await b.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
++    await p.goto(`file:///tmp/hv/p/f-${theme}.html`);
++    const box = await p.locator('#chart').boundingBox();
++    let s;
++    for (let x = 400; x < 1150; x += 4) { await p.mouse.move(box.x + x, box.y + box.height * 0.25); s = await p.locator('#spot').boundingBox(); if (s && s.width > 60) break; }
++    await p.mouse.click(s.x + s.width / 2, s.y + s.height / 2);
++    await p.evaluate(() => { document.getElementById('tip').style.opacity = 0; });
++    await p.waitForTimeout(200);
++    await p.screenshot({ path: `/tmp/hv/s/${name}-${theme}.png`, clip: { x: s.x - 40, y: s.y - 20, width: 260, height: 60 } });
++    await p.close();
++  }
++  const p = await b.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
++  await p.goto('file:///tmp/hv/x.html');
++  await p.waitForTimeout(1500);
++  const frames = p.evaluate(() => new Promise((done) => { const t = []; let last = performance.now(); const go = (now) => { t.push(now - last); last = now; if (t.length < 180) requestAnimationFrame(go); else done(t.slice(5).sort((a, b) => a - b)); }; requestAnimationFrame(go); }));
++  let run = true; frames.then(() => { run = false; });
++  for (let i = 0; run; i++) await p.mouse.move(300 + (i * 7) % 900, 100 + (i * 3) % 300);
++  const t = await frames;
++  console.log(name, 'median', t[87].toFixed(1), 'p95', t[166].toFixed(1), 'shown', await p.evaluate(() => !document.getElementById('spot').hidden));
++  await b.close();
++}
 diff --git a/page-checks/check.mjs b/page-checks/check.mjs
 new file mode 100644
 index 0000000..8a8639d
@@ -112,6 +231,68 @@ index 0000000..53e77f4
 +console.log(await page.title(), '|', await page.locator('#tip').innerText());
 +console.log('scripts', await page.locator('script').count(), 'imgs', await page.locator('img').count(), errors);
 +await b.close();
+diff --git a/page-checks/hover.mjs b/page-checks/hover.mjs
+new file mode 100644
+index 0000000..37cae56
+--- /dev/null
++++ b/page-checks/hover.mjs
+@@ -0,0 +1,56 @@
++import { chromium } from 'playwright-core';
++const b = await chromium.launch({ channel: 'chrome' });
++const old = '#spot::before, #spot::after { display: none; } #spot { border: 1.5px solid var(--text); border-radius: 2px; translate: -1.5px -1.5px; padding: 1.5px; box-sizing: content-box !important; margin: -1.5px 0 0 -1.5px; translate: none; }';
++const rows = [['Before', old, false], ['Hovering', '', false], ['Clicked', '', true]];
++const parts = [];
++for (const theme of ['light', 'dark']) for (const [name, css, click] of rows) {
++  const shots = [];
++  for (const [kind, points] of [['f', [[60, 200], [8, 40]]], ['t', [[1, 6]]]]) {
++    const p = await b.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
++    await p.goto(`file:///tmp/hv/p/${kind}-${theme}.html`);
++    if (css) await p.addStyleTag({ content: css });
++    const at = await p.evaluate((wanted) => {
++      const svg = document.querySelector('#chart svg'), box = svg.getBoundingClientRect(), out = [];
++      const spot = document.getElementById('spot');
++      for (const [i, [min, max]] of wanted.entries()) {
++        found: for (let y = 60 + i * 70; y < box.height - 40; y += 7) for (let x = 300; x < 1150; x += 2) {
++          svg.dispatchEvent(new PointerEvent('pointermove', { clientX: box.x + x, clientY: box.y + y, bubbles: true }));
++          const s = spot.getBoundingClientRect();
++          if (!spot.hidden && s.width >= min && s.width <= max) { out.push([box.x + x, box.y + y]); break found; }
++        }
++      }
++      return out;
++    }, points);
++    for (const [x, y] of at) {
++      if (click) { await p.keyboard.press('Escape'); await p.mouse.click(x, y); } else await p.mouse.move(x, y);
++      await p.evaluate(() => { document.getElementById('tip').style.opacity = 0; });
++      const s = await p.locator('#spot').boundingBox();
++      const clip = { x: s.x + s.width / 2 - 100, y: s.y - 18, width: 200, height: 56 };
++      shots.push((await p.screenshot({ clip })).toString('base64'));
++    }
++    if (at.length < points.length) console.log('missing', kind, theme, name);
++    await p.close();
++  }
++  parts.push(`<div style="display:grid;grid-template-columns:80px repeat(3,210px);gap:10px;align-items:center;padding:6px 10px;background:${theme === 'light' ? '#fff' : '#1e1e1e'};color:${theme === 'light' ? '#333' : '#ddd'}"><b>${name}</b>${shots.map((s) => `<img width=210 src="data:image/png;base64,${s}">`).join('')}</div>`);
++}
++const p = await b.newPage({ viewport: { width: 765, height: 400 }, deviceScaleFactor: 2 });
++await p.setContent(`<body style="margin:0;font:13px sans-serif">${parts.join('')}`);
++await p.locator('body').screenshot({ path: '/tmp/hv/s/hover.png' });
++for (const theme of ['light', 'dark']) {
++  const q = await b.newPage({ viewport: { width: 1240, height: 200 }, deviceScaleFactor: 1 });
++  await q.goto(`file:///tmp/hv/p/c-${theme}.html`);
++  const h = (await q.locator('#chart').boundingBox()).height;
++  await q.setViewportSize({ width: 1240, height: Math.round(h + 32) });
++  await q.evaluate(() => { // Show the shade on every other bar at once
++    const s = document.querySelector('#chart svg');
++    const spot = document.getElementById('spot'); let n = 0, last = '';
++    const box = s.getBoundingClientRect();
++    for (let y = 40; y < box.height; y += 6) for (let x = 10; x < box.width; x += 10) {
++      s.dispatchEvent(new PointerEvent('pointermove', { clientX: box.x + x, clientY: box.y + y, bubbles: true }));
++      if (!spot.hidden && spot.style.left !== last) { last = spot.style.left; const c = spot.cloneNode(); c.style.height = `${spot.offsetHeight / 2}px`; document.getElementById('chart').append(c); n++; if (n >= 6) return; }
++    }
++  });
++  await q.evaluate(() => { document.getElementById('tip').style.opacity = 0; });
++  await q.screenshot({ path: `/tmp/hv/s/colors-${theme}.png` });
++}
++await b.close();
 diff --git a/page-checks/perf.mjs b/page-checks/perf.mjs
 new file mode 100644
 index 0000000..69eda8b
@@ -171,8 +352,56 @@ index 0000000..00581d4
 +  }));
 +}
 +await browser.close();
+diff --git a/render/mod.nu b/render/mod.nu
+index 7cd46f8..1e743cb 100644
+--- a/render/mod.nu
++++ b/render/mod.nu
+@@ -11,6 +11,9 @@
+ 
+ const MARKER = 'render-press'
+ 
++# Nushell's own `to html`, which the one below replaces for charts
++alias nu-to-html = to html
++
+ # Draw a line chart of a table, picking the columns by itself
+ #
+ # `^render linechart --help` says how it picks the columns.
+@@ -179,6 +182,24 @@ export def "to svg" [
+   $chart.plan | ^render draw --to svg --theme $theme --width $width ...(flag height $chart.height?) | decode utf-8
+ }
+ 
++# Convert a chart to a web page, and anything else to an HTML table, as Nushell's own `to html` does; `save chart.html` uses this
++export def "to html" [
++  --html-color (-c)
++  --no-color (-n)
++  --dark (-d)
++  --partial (-p)
++  --theme (-t): string
++  --list (-l)
++  --raw (-r)
++]: any -> any {
++  let input = $in
++  if (is-chart $input) {
++    let theme = $theme | default (if $dark { 'dark' }) | default $input.theme? | default light
++    return (call-render $input.chart ($input.flags | append '--page' | append (flag theme $theme) | append (flag height $input.height?)) $input.table)
++  }
++  $input | nu-to-html --html-color=$html_color --no-color=$no_color --dark=$dark --partial=$partial --theme=$theme --list=$list --raw=$raw
++}
++
+ # ---- Running the program
+ 
+ # A flag and its value as one argument, `--name=value`, so that a value
+@@ -232,7 +253,7 @@ def chart [name: string, flags: list<string>, o: record]: any -> any {
+   let made = call-render $name ($flags | append '--plan') $json | from json
+   if $o.verbose { for info in $made.info { print -e $"render ($name): ($info)" } }
+   for warning in $made.warnings { print -e $"render ($name): warning: ($warning)" }
+-  {$MARKER: chart, chart: $name, summary: $made.summary, theme: $o.theme, height: $o.height, plan: $made.plan}
++  {$MARKER: chart, chart: $name, summary: $made.summary, theme: $o.theme, height: $o.height, plan: $made.plan, table: $json, flags: $flags}
+ }
+ 
+ # Runs render, turning a failure into a Nushell error with its help, and
 diff --git a/src/charts/common.rs b/src/charts/common.rs
-index f207348..48e0f24 100644
+index f207348..afb4dc3 100644
 --- a/src/charts/common.rs
 +++ b/src/charts/common.rs
 @@ -90,6 +90,9 @@ pub struct Common {
@@ -185,6 +414,14 @@ index f207348..48e0f24 100644
      /// dark or light [default: the terminal's colors inline, light for --out]
      #[arg(long)]
      pub theme: Option<Theme>,
+@@ -108,4 +111,7 @@ pub struct Common {
+     /// Print the summary, warnings, info and whole plan as JSON, for the Nushell module
+     #[arg(long, hide = true, conflicts_with_all = ["explain", "out"])]
+     pub plan: bool,
++    /// Print the chart as a web page, without warnings that --plan has, for the Nushell module
++    #[arg(long, hide = true, conflicts_with_all = ["explain", "out", "plan", "verbose"])]
++    pub page: bool,
+ }
 diff --git a/src/charts/flamechart/draw.rs b/src/charts/flamechart/draw.rs
 index 0982684..24ef1b3 100644
 --- a/src/charts/flamechart/draw.rs
@@ -221,7 +458,7 @@ index 34a53c2..9c65288 100644
          .collect();
      let chart_rows = spans.iter().map(|s| s.row + 1).max().unwrap_or(0);
 diff --git a/src/charts/linechart/draw.rs b/src/charts/linechart/draw.rs
-index 735e504..ae5fdca 100644
+index 735e504..13068e0 100644
 --- a/src/charts/linechart/draw.rs
 +++ b/src/charts/linechart/draw.rs
 @@ -7,7 +7,7 @@ use crate::draw::layout::Area;
@@ -233,12 +470,16 @@ index 735e504..ae5fdca 100644
  use crate::plan::xy::Line;
  
  const LINE_WIDTH: f64 = 1.5;
-@@ -128,6 +128,23 @@ fn paint(plan: &LinePlan, looks: &Looks, layout: &Layout, colors: &Colors) -> Sc
+@@ -128,6 +128,27 @@ fn paint(plan: &LinePlan, looks: &Looks, layout: &Layout, colors: &Colors) -> Sc
              for dot in line.dots.iter().filter(inside).map(at) {
                  c.dot(dot, 2.0, color);
              }
 +            let measure = &plan.y[line.measure];
-+            for (p, &row) in line.points().zip(&line.from_rows).filter(|(p, _)| inside(p)) {
++            for (p, &row) in line
++                .points()
++                .zip(&line.from_rows)
++                .filter(|(p, _)| inside(p))
++            {
 +                let value = p[1] * measure.unit.map_or(1.0, |u| u.size());
 +                let value = crate::plan::axes::text(measure.kind(), value);
 +                let title = match &line.series {
@@ -567,6 +808,30 @@ index 5c6cc78..0778312 100644
          c.rect((0.3, 0.7), (10.2, 4.9), [0, 0, 0]);
          c.path(&[(0.3, 0.7), (10.2, 4.9)], [0, 0, 0], 1.5);
          assert_eq!(
+diff --git a/src/kit/scene/png.rs b/src/kit/scene/png.rs
+index 30db0ce..d03bc6e 100644
+--- a/src/kit/scene/png.rs
++++ b/src/kit/scene/png.rs
+@@ -66,6 +66,7 @@ mod tests {
+     #[test]
+     fn pixels_are_twice_the_size_even_for_half_pixels() {
+         let scene = Scene {
++            marks: Default::default(),
+             width: 10.5,
+             height: 3.0,
+             shapes: Vec::new(),
+diff --git a/src/kit/scene/svg.rs b/src/kit/scene/svg.rs
+index 72f1269..eef12a0 100644
+--- a/src/kit/scene/svg.rs
++++ b/src/kit/scene/svg.rs
+@@ -221,6 +221,7 @@ mod tests {
+     #[test]
+     fn text_is_escaped_into_valid_xml() {
+         let scene = Scene {
++            marks: Default::default(),
+             width: 10.0,
+             height: 10.0,
+             shapes: vec![Shape::Text {
 diff --git a/src/lib.rs b/src/lib.rs
 index 3d57b74..2670a0a 100644
 --- a/src/lib.rs
@@ -579,10 +844,10 @@ index 3d57b74..2670a0a 100644
  pub mod plan;
 diff --git a/src/page/mod.rs b/src/page/mod.rs
 new file mode 100644
-index 0000000..c181d08
+index 0000000..c72551b
 --- /dev/null
 +++ b/src/page/mod.rs
-@@ -0,0 +1,176 @@
+@@ -0,0 +1,180 @@
 +//! Writes a chart as an HTML page: the scene as SVG, and a script that shows
 +//! the table's row for the mark under the pointer. The page loads nothing,
 +//! so it works as a file, offline and when sent to someone.
@@ -600,7 +865,7 @@ index 0000000..c181d08
 +use crate::plan::{Error, Zone};
 +
 +const STYLE: &str = include_str!("page.css");
-+const SCRIPT: &str = include_str!("page.js");
++const SCRIPT: &str = include_str!(concat!(env!("OUT_DIR"), "/page.js"));
 +
 +/// The table's columns, as the page shows them.
 +#[derive(Debug, Clone)]
@@ -748,7 +1013,11 @@ index 0000000..c181d08
 +        return String::new();
 +    };
 +    let bytes = std::fs::read(&path).unwrap();
-+    let kind = std::path::Path::new(&path).extension().unwrap().to_str().unwrap();
++    let kind = std::path::Path::new(&path)
++        .extension()
++        .unwrap()
++        .to_str()
++        .unwrap();
 +    let kind = if kind == "ttf" { "truetype" } else { kind };
 +    format!(
 +        "@font-face {{ font-family: chart; src: url(data:font/{kind};base64,{}) format(\"{kind}\"); }}\n",
@@ -761,18 +1030,25 @@ index 0000000..c181d08
 +}
 diff --git a/src/page/page.css b/src/page/page.css
 new file mode 100644
-index 0000000..0011a1d
+index 0000000..3bf0e72
 --- /dev/null
 +++ b/src/page/page.css
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,30 @@
 +body { margin: 0; background: var(--background); color: var(--text); }
 +#chart { position: relative; margin: 16px auto; min-width: min(800px, var(--width)); max-width: var(--width); cursor: default; }
 +#chart svg { will-change: transform; display: block; width: 100%; height: auto; font-family: var(--font), sans-serif; }
-+#spot {
-+  position: absolute; top: 0; left: 0; box-sizing: border-box; pointer-events: none;
-+  border: 1.5px solid var(--text); border-radius: 2px;
++#spot { position: absolute; box-sizing: border-box; pointer-events: none; }
++/* Darkens the bar and leaves its white label and the gaps around it white. */
++#spot:not(.point)::before {
++  content: ''; position: absolute; inset: 0; background: rgb(85% 85% 85%); mix-blend-mode: color-burn;
 +}
-+#spot.point { border-radius: 50%; }
++#spot:is(.thin, .pinned):not(.point)::after {
++  content: ''; position: absolute; inset: -2px; border-radius: 2px;
++  border: 2px solid color-mix(in oklab, var(--mark), var(--text) 50%);
++}
++#spot.thin:not(.point)::after { inset: -3.5px; }
++#spot.thin:not(.pinned, .point)::after { border-width: 1px; }
++#spot.point { border: 1.5px solid var(--text); border-radius: 50%; }
 +#tip {
 +  position: fixed; top: 0; left: 0; box-sizing: border-box; max-width: min(480px, 100vw - 8px);
 +  max-height: calc(100vh - 8px); overflow: hidden; padding: 8px 10px; pointer-events: none;
@@ -788,48 +1064,50 @@ index 0000000..0011a1d
 +#tip dd { margin: 0; overflow-wrap: anywhere; }
 +#tip dd.empty { opacity: 0.5; }
 +[hidden] { display: none !important; }
-diff --git a/src/page/page.js b/src/page/page.js
+diff --git a/src/page/page.ts b/src/page/page.ts
 new file mode 100644
-index 0000000..0eaab00
+index 0000000..a4eedaf
 --- /dev/null
-+++ b/src/page/page.js
-@@ -0,0 +1,228 @@
-+// @ts-check
++++ b/src/page/page.ts
+@@ -0,0 +1,210 @@
 +// Shows the table's row for whatever is under the pointer. A click keeps the
 +// details open, to select text in them; Escape or another click closes them.
 +
 +/**
 + * What `render` writes into the page. Marks are in the order drawn, column
 + * by column.
-+ * @typedef {object} Data
-+ * @property {string[]} columns
-+ * @property {unknown[][]} rows
-+ * @property {string[]} colors
-+ * @property {boolean} points whether the marks are points, not bars
-+ * @property {number[]} left
-+ * @property {number[]} top
-+ * @property {number[]} right
-+ * @property {number[]} bottom
-+ * @property {number[]} color index into `colors`
-+ * @property {string[]} title
-+ * @property {number[]} row index into `rows`, or -1
-+ * @property {number[]} count how many of the table's rows the mark stands for
 + */
++interface Data {
++  columns: string[];
++  rows: unknown[][];
++  colors: string[];
++  /** Whether the marks are points, not bars. */
++  points: boolean;
++  left: number[];
++  top: number[];
++  right: number[];
++  bottom: number[];
++  /** Index into `colors`. */
++  color: number[];
++  title: string[];
++  /** Index into `rows`, or -1. */
++  row: number[];
++  /** How many of the table's rows the mark stands for. */
++  count: number[];
++}
 +
 +/** How far from a bar the pointer can be, in CSS pixels, to hit thin ones. */
 +const REACH = 4;
 +/** How far from a point, so an empty part of the chart shows nothing. */
 +const POINT_REACH = 60;
 +
-+/** @param {string} id */
-+function element(id) {
++function element(id: string) {
 +  const found = document.getElementById(id);
 +  if (found === null) throw new Error(`no #${id}`);
 +  return found;
 +}
 +
-+/** @type {Data} */
-+const data = JSON.parse(element('data').textContent ?? '');
++const data: Data = JSON.parse(element('data').textContent ?? '');
 +const chart = element('chart');
 +const spot = element('spot');
 +const tip = element('tip');
@@ -842,10 +1120,8 @@ index 0000000..0eaab00
 +/**
 + * The mark at a position in the chart, or -1. Of marks as near as each
 + * other, it's the last drawn, which is on top.
-+ * @param {number} x
-+ * @param {number} y
 + */
-+function find(x, y) {
++function find(x: number, y: number) {
 +  const { left, top, right, bottom } = data;
 +  let best = -1;
 +  let nearest = data.points ? POINT_REACH ** 2 : REACH ** 2;
@@ -864,11 +1140,8 @@ index 0000000..0eaab00
 +  return best;
 +}
 +
-+/**
-+ * How many bars of a row share the pixel a bar starts in.
-+ * @param {number} i
-+ */
-+function crowd(i) {
++/** How many bars of a row share the pixel a bar starts in. */
++function crowd(i: number) {
 +  if (data.points) return 1;
 +  const { left, top, right } = data;
 +  const from = left[i] ?? 0;
@@ -880,17 +1153,12 @@ index 0000000..0eaab00
 +  return here;
 +}
 +
-+/**
-+ * The next mark after `i` in its row or line, or the one before it.
-+ * @param {number} i
-+ * @param {number} step 1 or -1
-+ */
-+function next(i, step) {
++/** The next mark after `i` in its row or line, or the one before it. */
++function next(i: number, step: 1 | -1) {
 +  if (data.points) return data.color[i + step] === data.color[i] ? i + step : i;
 +  const { left, top } = data;
 +  // How far mark `j` is past `i`. Marks that start together go in the order drawn.
-+  /** @param {number} j */
-+  const past = (j) => ((left[j] ?? 0) - (left[i] ?? 0)) * step || ((j - i) * step) / left.length / 100;
++  const past = (j: number) => ((left[j] ?? 0) - (left[i] ?? 0)) * step || ((j - i) * step) / left.length / 100;
 +  let best = i;
 +  for (let j = 0; j < left.length; j++) {
 +    if (top[j] === top[i] && past(j) > 0 && (best === i || past(j) < past(best))) best = j;
@@ -898,26 +1166,19 @@ index 0000000..0eaab00
 +  return best;
 +}
 +
-+/** @param {unknown} value */
-+function text(value) {
++function text(value: unknown) {
 +  if (value === null || value === '') return '–';
 +  return typeof value === 'string' ? value : JSON.stringify(value);
 +}
 +
-+/**
-+ * @param {string} tag
-+ * @param {string} content
-+ * @param {string} [className]
-+ */
-+function make(tag, content, className = '') {
++function make(tag: string, content: string, className = '') {
 +  const made = document.createElement(tag);
 +  made.textContent = content;
 +  made.className = className;
 +  return made;
 +}
 +
-+/** @param {number} i */
-+function fill(i) {
++function fill(i: number) {
 +  const color = data.colors[data.color[i] ?? 0] ?? '';
 +  const heading = make('b', data.title[i] ?? '');
 +  heading.style.borderColor = color;
@@ -938,25 +1199,23 @@ index 0000000..0eaab00
 +  tip.replaceChildren(...parts);
 +}
 +
-+/** @param {number} i */
-+function highlight(i) {
++function highlight(i: number) {
 +  const box = chart.getBoundingClientRect();
 +  const scale = box.width / width;
-+  const grow = data.points ? 5 : 1.5;
++  const grow = data.points ? 5 : 0;
 +  const left = (data.left[i] ?? 0) * scale - grow;
 +  const top = (data.top[i] ?? 0) * scale - grow;
-+  spot.style.transform = `translate(${left}px, ${top}px)`;
++  spot.style.left = `${left}px`;
++  spot.style.top = `${top}px`;
 +  spot.style.width = `${(data.right[i] ?? 0) * scale + grow - left}px`;
 +  spot.style.height = `${(data.bottom[i] ?? 0) * scale + grow - top}px`;
-+  spot.className = data.points ? 'point' : '';
++  spot.classList.toggle('point', data.points);
++  spot.classList.toggle('thin', spot.offsetWidth < 6);
++  spot.style.setProperty('--mark', data.colors[data.color[i] ?? 0] ?? '');
 +}
 +
-+/**
-+ * Puts the details beside the pointer, on the side with room.
-+ * @param {number} x
-+ * @param {number} y
-+ */
-+function place(x, y) {
++/** Puts the details beside the pointer, on the side with room. */
++function place(x: number, y: number) {
 +  const gap = 14;
 +  const { offsetWidth: w, offsetHeight: h } = tip;
 +  const left = x + gap + w <= innerWidth ? x + gap : Math.max(4, x - gap - w);
@@ -964,8 +1223,7 @@ index 0000000..0eaab00
 +  tip.style.transform = `translate(${left}px, ${top}px)`;
 +}
 +
-+/** @param {MouseEvent} event */
-+function show(event) {
++function show(event: MouseEvent) {
 +  const box = chart.getBoundingClientRect();
 +  const scale = box.width / width;
 +  const i = find((event.clientX - box.left) / scale, (event.clientY - box.top) / scale);
@@ -981,10 +1239,10 @@ index 0000000..0eaab00
 +  if (i >= 0) place(event.clientX, event.clientY);
 +}
 +
-+/** @param {boolean} on */
-+function pin(on) {
++function pin(on: boolean) {
 +  pinned = on;
 +  tip.classList.toggle('pinned', on);
++  spot.classList.toggle('pinned', on);
 +}
 +
 +function hide() {
@@ -1104,7 +1362,7 @@ index 6af2c3b..4cb4fb8 100644
  
  /// The largest absolute value, or 0.
 diff --git a/src/run.rs b/src/run.rs
-index 0a782d6..34310dc 100644
+index 0a782d6..bb5609f 100644
 --- a/src/run.rs
 +++ b/src/run.rs
 @@ -10,6 +10,7 @@ use render_press::draw::{Height, Style, TerminalColors, Theme};
@@ -1115,16 +1373,17 @@ index 0a782d6..34310dc 100644
  use render_press::plan::{Options, Zone};
  
  #[derive(Clone, Copy, clap::ValueEnum)]
-@@ -45,11 +46,14 @@ pub(crate) fn chart(command: charts::Command) -> Result<(), String> {
+@@ -45,11 +46,15 @@ pub(crate) fn chart(command: charts::Command) -> Result<(), String> {
          today: zone.today(),
          zone,
      };
 -    let plan = charts::plan(table, &request, options).map_err(|e| e.to_string())?;
 -    finish(&plan, &common)
-+    let page = (common.out.as_ref()).is_some_and(|out| out.extension().is_some_and(|e| e == "html"));
++    let page = common.page
++        || (common.out.as_ref()).is_some_and(|out| out.extension().is_some_and(|e| e == "html"));
 +    let wanted = page.then_some(common.tooltip.as_slice());
-+    let (plan, details) = charts::plan_with_details(table, &request, options, wanted)
-+        .map_err(|e| e.to_string())?;
++    let (plan, details) =
++        charts::plan_with_details(table, &request, options, wanted).map_err(|e| e.to_string())?;
 +    finish(&plan, &common, details.as_ref())
  }
  
@@ -1133,7 +1392,18 @@ index 0a782d6..34310dc 100644
      if common.plan {
          // The plan is a string, so Nushell passes it to `render draw` as it is
          let made = serde_json::json!({
-@@ -69,7 +73,7 @@ fn finish(plan: &Plan, common: &Common) -> Result<(), String> {
+@@ -60,6 +65,10 @@ fn finish(plan: &Plan, common: &Common) -> Result<(), String> {
+         });
+         return write_stdout(made.to_string().as_bytes());
+     }
++    if common.page {
++        let style = file_style(common.theme, common.height);
++        return write_stdout(html(plan, &style, details, WarningMode::New).as_bytes());
++    }
+     if common.explain {
+         return write_stdout(format!("{:#}\n", plan.explain()).as_bytes());
+     }
+@@ -69,7 +78,7 @@ fn finish(plan: &Plan, common: &Common) -> Result<(), String> {
          }
      }
      match &common.out {
@@ -1142,11 +1412,41 @@ index 0a782d6..34310dc 100644
          None => show(plan, common.theme, common.height, WarningMode::All),
      }
  }
-@@ -167,11 +171,17 @@ fn queries_off() -> bool {
+@@ -167,21 +176,47 @@ fn queries_off() -> bool {
      std::env::var_os("RENDER_NO_QUERIES").is_some_and(|v| !v.is_empty() && v != "0")
  }
  
 -fn save(plan: &Plan, out: &Path, theme: Option<Theme>, rows: Option<u16>) -> Result<(), String> {
+-    let style = Style {
++fn describe(plan: &Plan) -> String {
++    format!(
++        "{}: {}",
++        plan.chart(),
++        plan.title().map_or_else(|| plan.summary(), str::to_owned)
++    )
++}
++
++fn file_style(theme: Option<Theme>, rows: Option<u16>) -> Style {
++    Style {
+         theme: theme.unwrap_or(Theme::Light),
+         height: fill(rows).unwrap_or(Height::Auto),
+-        ..Style::saved()
++        width: std::env::var("RP_WIDTH").map_or(800, |w| w.parse().unwrap()),
++    }
++}
++
++fn html(plan: &Plan, style: &Style, details: Option<&Details>, mode: WarningMode) -> String {
++    let scene = scene(plan, style, mode);
++    let (background, text) = style.theme.page();
++    let what = describe(plan);
++    let look = Look {
++        title: plan.title().unwrap_or(&what),
++        background,
++        text,
+     };
++    page::write(&scene, details.expect("asked for with the plan"), &look)
++}
++
 +fn save(
 +    plan: &Plan,
 +    out: &Path,
@@ -1154,34 +1454,35 @@ index 0a782d6..34310dc 100644
 +    rows: Option<u16>,
 +    details: Option<&Details>,
 +) -> Result<(), String> {
-     let style = Style {
-         theme: theme.unwrap_or(Theme::Light),
-         height: fill(rows).unwrap_or(Height::Auto),
--        ..Style::saved()
-+        width: std::env::var("RP_WIDTH").map_or(800, |w| w.parse().unwrap()),
-     };
++    let style = file_style(theme, rows);
      let write = |path: &Path, bytes: &[u8]| {
          std::fs::write(path, bytes)
-@@ -194,6 +204,18 @@ fn save(plan: &Plan, out: &Path, theme: Option<Theme>, rows: Option<u16>) -> Res
+             .map_err(|e| format!("render: can't write {}: {e}", path.display()))
+     };
+-    let what = format!(
+-        "{}: {}",
+-        plan.chart(),
+-        plan.title().map_or_else(|| plan.summary(), str::to_owned)
+-    );
++    let what = describe(plan);
+     match out.extension().and_then(|e| e.to_str()) {
+         Some("png") => {
+             write(
+@@ -194,6 +229,13 @@ fn save(plan: &Plan, out: &Path, theme: Option<Theme>, rows: Option<u16>) -> Res
              write(out, scene(plan, &style, WarningMode::All).svg().as_bytes())?;
              println!("wrote {} ({what})", out.display());
          }
 +        Some("html") => {
-+            let scene = scene(plan, &style, WarningMode::All);
-+            let (background, text) = style.theme.page();
-+            let look = Look {
-+                title: plan.title().unwrap_or(&what),
-+                background,
-+                text,
-+            };
-+            let details = details.expect("asked for with the plan");
-+            write(out, page::write(&scene, details, &look).as_bytes())?;
++            write(
++                out,
++                html(plan, &style, details, WarningMode::All).as_bytes(),
++            )?;
 +            println!("wrote {} ({what})", out.display());
 +        }
          Some("md") => {
              let png = out.with_extension("png");
              write(
-@@ -207,7 +229,7 @@ fn save(plan: &Plan, out: &Path, theme: Option<Theme>, rows: Option<u16>) -> Res
+@@ -207,7 +249,7 @@ fn save(plan: &Plan, out: &Path, theme: Option<Theme>, rows: Option<u16>) -> Res
          }
          _ => {
              return Err(format!(
@@ -1190,3 +1491,68 @@ index 0a782d6..34310dc 100644
                  plan.chart()
              ));
          }
+diff --git a/wasm/Cargo.toml b/wasm/Cargo.toml
+new file mode 100644
+index 0000000..b8e0378
+--- /dev/null
++++ b/wasm/Cargo.toml
+@@ -0,0 +1,15 @@
++[package]
++name = "chart-wasm"
++version = "0.0.0"
++edition = "2024"
++[lib]
++crate-type = ["cdylib"]
++[dependencies]
++render-press = { path = ".." }
++serde_json = "1"
++[profile.release]
++lto = "fat"
++codegen-units = 1
++opt-level = "s"
++panic = "abort"
++strip = true
+diff --git a/wasm/same.mjs b/wasm/same.mjs
+new file mode 100644
+index 0000000..99ae77e
+--- /dev/null
++++ b/wasm/same.mjs
+@@ -0,0 +1,15 @@
++import { readFileSync } from 'node:fs';
++import { execFileSync } from 'node:child_process';
++const render = (args, input) => execFileSync('/tmp/html/target/release/render', args, { maxBuffer: 1e9, input, stdio: ['pipe', 'pipe', 'ignore'] });
++const wasm = process.argv[2];
++const { exports: x } = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(wasm)));
++const dir = '/tmp/html/tests/fixtures/synthetic/';
++for (const [chart, file] of [['timeline', dir + 'ci-runs.json'], ['linechart', dir + 'daily-users.csv'], ['flamechart', dir + 'run-steps.json'], ['timeline', '/tmp/hv/big.json']]) {
++  const plan = Buffer.from(JSON.parse(render([chart, '--plan', file])).plan);
++  const p = x.alloc(plan.length); new Uint8Array(x.memory.buffer).set(plan, p);
++  let t = performance.now(); const loaded = x.load(p, plan.length); const load = performance.now() - t;
++  const draw = (w) => { const at = x.draw(loaded, w, 0); const [q, n] = new Uint32Array(x.memory.buffer, at, 2); return new TextDecoder().decode(new Uint8Array(x.memory.buffer, q, n)); };
++  const same = [600, 800, 1200, 1777].map((w) => draw(w).trim() === render(['draw', '--to', 'svg', '--theme', 'light', '--width', String(w)], plan).toString().trim());
++  const times = Array.from({ length: 15 }, (_, i) => { t = performance.now(); draw(900 + i); return performance.now() - t; }).sort((a, b) => a - b);
++  console.log(chart, 'plan', plan.length, 'load', load.toFixed(1), 'draw', times[7].toFixed(1), 'ms; same', same.join(' '));
++}
+diff --git a/wasm/src/lib.rs b/wasm/src/lib.rs
+new file mode 100644
+index 0000000..5e9adaf
+--- /dev/null
++++ b/wasm/src/lib.rs
+@@ -0,0 +1,17 @@
++use render_press::draw::{Height, Style, Theme};
++use render_press::charts::Plan;
++#[unsafe(no_mangle)]
++pub extern "C" fn alloc(len: usize) -> *mut u8 { Box::leak(vec![0u8; len].into_boxed_slice()).as_mut_ptr() }
++#[unsafe(no_mangle)]
++pub extern "C" fn load(ptr: *const u8, len: usize) -> *mut Plan {
++    let json = unsafe { std::slice::from_raw_parts(ptr, len) };
++    Box::into_raw(Box::new(serde_json::from_slice(json).unwrap()))
++}
++#[unsafe(no_mangle)]
++pub extern "C" fn draw(plan: *const Plan, width: u32, height: u32) -> *const u32 {
++    let height = if height == 0 { Height::Auto } else { Height::Fill(height) };
++    let style = Style { theme: Theme::Light, width, height };
++    let svg = unsafe { &*plan }.scene_with_warnings(&style).0.svg();
++    let svg = Box::leak(svg.into_boxed_str());
++    Box::leak(Box::new([svg.as_ptr() as u32, svg.len() as u32])).as_ptr()
++}
