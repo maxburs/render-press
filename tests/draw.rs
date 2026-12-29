@@ -69,37 +69,6 @@ fn plan_request(bytes: &[u8], request: &Request) -> Plan {
     charts::plan(table, request, Options::default()).unwrap()
 }
 
-fn timed_columns(
-    start: &str,
-    step_minutes: i64,
-    count: usize,
-    zone_name: &str,
-) -> (Plan, Vec<i64>, Zone) {
-    let zone = Zone::named(zone_name).unwrap();
-    let start = start.parse::<jiff::Timestamp>().unwrap().as_microsecond();
-    let step = step_minutes * 60_000_000;
-    let times: Vec<_> = (0..count).map(|i| start + i as i64 * step).collect();
-    let mut csv = String::from("time,count\n");
-    for (i, &micros) in times.iter().enumerate() {
-        csv.push_str(&format!(
-            "{},{}\n",
-            jiff::Timestamp::from_microsecond(micros).unwrap(),
-            i + 1
-        ));
-    }
-    let table = input::read(csv.as_bytes()).unwrap();
-    let plan = charts::plan(
-        table,
-        &Request::Columnchart(barchart::ColumnFlags::default()),
-        Options {
-            zone: zone.clone(),
-            ..Default::default()
-        },
-    )
-    .unwrap();
-    (plan, times, zone)
-}
-
 fn read(path: &str) -> Vec<u8> {
     let path = format!("{}/tests/fixtures/{path}", env!("CARGO_MANIFEST_DIR"));
     std::fs::read(path).unwrap()
@@ -615,13 +584,21 @@ fn column_time_labels_align_to_the_grid_and_keep_missing_places() {
 }
 
 #[test]
-fn column_time_labels_follow_grids_across_steps_zones_and_clock_changes() {
-    let (picture, _, _) = timed_columns("2026-03-02T00:00:00Z", 180, 16, "America/Los_Angeles");
-    assert_picture(
-        "three_hour_columns_la_grid_ticks",
-        &picture,
-        &Style::saved(),
-    );
+fn column_time_labels_name_the_columns_times_in_the_charts_zone() {
+    let start: jiff::Timestamp = "2026-03-02T00:00:00Z".parse().unwrap();
+    let rows: String = (0..16)
+        .map(|i| format!("{},{}\n", start + jiff::Span::new().hours(3 * i), i + 1))
+        .collect();
+    let plan = charts::plan(
+        input::read(format!("time,count\n{rows}").as_bytes()).unwrap(),
+        &Request::Columnchart(barchart::ColumnFlags::default()),
+        Options {
+            zone: Zone::named("America/Los_Angeles").unwrap(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_picture("three_hour_columns_la_grid_ticks", &plan, &Style::saved());
 }
 
 #[test]
