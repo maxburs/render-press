@@ -689,6 +689,33 @@ fn column_names_slant_to_fit_and_a_sequence_leaves_some_out() {
     }
 }
 
+/// Names that need less height once the plots are shorter give it back.
+#[test]
+fn a_set_height_is_used_in_full_whatever_the_names_need() {
+    let rows = |row: &dyn Fn(usize) -> String| (0..10).map(row).collect::<String>();
+    let letters = rows(&|i| format!("integration-{},2.6\n", char::from(b'a' + i as u8)));
+    let nine = letters.lines().take(9).collect::<Vec<_>>().join("\n");
+    let squares = rows(&|i| format!("integration-tests-shard-{},{i}\n", i * i));
+    let panels = rows(&|i| format!("payments-{},1,12,128,80%\n", char::from(b'a' + i as u8)));
+    for (table, y_log, height) in [
+        (format!("name,runs\n{nine}"), false, 240),
+        (format!("name,runs\n{squares}"), true, 240),
+        (format!("name,a,b_ms,c_mb,rate\n{panels}"), false, 480),
+    ] {
+        let request = Request::Columnchart(barchart::ColumnFlags {
+            fields: barchart::Flags {
+                y_log,
+                ..Default::default()
+            },
+        });
+        let scene = plan_request(table.as_bytes(), &request).scene(&Style {
+            height: Height::Fill(height),
+            ..Style::saved()
+        });
+        assert_eq!(scene.height, f64::from(height), "{table}");
+    }
+}
+
 #[test]
 fn small_values_keep_zero_on_the_value_axis() {
     use render_press::kit::scene::{Anchor, Shape};

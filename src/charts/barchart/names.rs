@@ -59,7 +59,11 @@ pub(super) fn place(
         count,
         sequence.filter(|_| three_fit),
         |i| whole[i].inside(width),
-        |a, b| apart((b - a) as f64 * slot(left), whole[a].width, whole[b].width),
+        |shown| {
+            spaced(shown, |a, b| {
+                apart((b - a) as f64 * slot(left), whole[a].width, whole[b].width)
+            })
+        },
     );
     if let Some(shown) = shown {
         let labels = shown.into_iter().map(|i| (i, whole[i].clone()));
@@ -75,30 +79,34 @@ pub(super) fn place(
         Some(_) => narrowest,
         None => narrowest.max(SLANTED_SLOT),
     };
-    // The furthest in that the plots may start.
-    let start = (EDGE + reach(longest.min(room)))
-        .min((right - count as f64 * least_slot).floor())
-        .max(left);
-    let clear = |a: usize, b: usize| (b - a) as f64 * slot(start) >= SLANTED_SLOT - 0.01;
+    let furthest = (right - count as f64 * least_slot).floor();
+    // Where the plots start, to make room on their left for these names.
+    let start = |shown: &[usize]| {
+        let needed = shown.iter().map(|&i| {
+            let along = (i as f64 + 0.5) / count as f64;
+            (EDGE + reach(whole[i].width.min(room)) - along * right) / (1.0 - along)
+        });
+        let needed = needed.fold(left, f64::max).ceil();
+        needed.min(furthest).max(left)
+    };
+    let clear = |shown: &[usize]| {
+        let slot = slot(start(shown));
+        spaced(shown, |a, b| (b - a) as f64 * slot >= SLANTED_SLOT - 0.01)
+    };
     if readable(room)
         && room > level_room
         && let Some(shown) = choose(count, sequence, |_| true, clear)
     {
+        let left = start(&shown);
         let slanted = |i: usize| {
-            let room = room.min((center(i, start) - EDGE) / SLANT - FONT / 2.0);
-            let label = Label::new(names[i], (0.0, 0.0), Anchor::Slanted, FONT, room);
-            (i, label)
+            let x = center(i, left);
+            let at = (x, bottom + TICK + SLANT * FONT / 2.0);
+            let room = room.min((x - EDGE) / SLANT - FONT / 2.0);
+            (i, Label::new(names[i], at, Anchor::Slanted, FONT, room))
         };
-        let mut labels: Vec<_> = shown.into_iter().map(slanted).collect();
-        // Only as far in as these names need.
-        let needed = labels.iter().map(|(i, label)| {
-            let along = (*i as f64 + 0.5) / count as f64;
-            (EDGE + reach(label.width) - along * right) / (1.0 - along)
-        });
-        let left = needed.fold(left, f64::max).ceil();
+        let labels: Vec<_> = shown.into_iter().map(slanted).collect();
         let mut lowest = bottom + TICK + FONT;
-        for (i, label) in &mut labels {
-            label.at = (center(*i, left), bottom + TICK + SLANT * FONT / 2.0);
+        for (_, label) in &labels {
             lowest = lowest.max(label.bounds().bottom);
         }
         return Names {
@@ -126,21 +134,25 @@ fn repeats(labels: &[(usize, Label)]) -> Option<&'static str> {
         .then_some("some category labels repeat after shortening; use render barchart to read them")
 }
 
+/// Whether each column of `shown` is `clear` of the next.
+fn spaced(shown: &[usize], clear: impl Fn(usize, usize) -> bool) -> bool {
+    shown.windows(2).all(|pair| clear(pair[0], pair[1]))
+}
+
 /// Which of `count` columns to name: all of them if they're `inside` the
-/// image and `clear` of each other, or else, as the rest can be worked out,
-/// every nth of a `sequence`.
+/// image and those shown are `clear` of each other, or else, as the rest can
+/// be worked out, every nth of a `sequence`.
 fn choose(
     count: usize,
     sequence: Option<(i128, i128)>,
     inside: impl Fn(usize) -> bool,
-    clear: impl Fn(usize, usize) -> bool,
+    clear: impl Fn(&[usize]) -> bool,
 ) -> Option<Vec<usize>> {
     let every = |(first, n): (usize, usize)| -> Vec<usize> {
         (first..count).step_by(n).filter(|&i| inside(i)).collect()
     };
-    let fits = |shown: &[usize]| shown.windows(2).all(|pair| clear(pair[0], pair[1]));
     let all = every((0, 1));
-    if all.len() == count && fits(&all) {
+    if all.len() == count && clear(&all) {
         return Some(all);
     }
     let (number, step) = sequence?;
@@ -152,7 +164,7 @@ fn choose(
     round
         .chain((1..count).map(|n| (first, n)))
         .map(every)
-        .find(|shown| shown.len() >= 2 && fits(shown))
+        .find(|shown| shown.len() >= 2 && clear(shown))
 }
 
 /// The first number, and the step to the next, of names that differ only by
@@ -243,6 +255,13 @@ mod tests {
         ] {
             assert_eq!(shown(name), Vec::<String>::new());
         }
+    }
+
+    #[test]
+    fn a_sequence_leaves_no_names_out_if_they_all_fit() {
+        let name = |i| format!("integration-test-{i}-deployment-environment-alpha");
+        let names: Vec<_> = (0..31).map(name).collect();
+        assert_eq!(named(&columns(&names).scene(&Style::saved())).len(), 31);
     }
 
     #[test]
