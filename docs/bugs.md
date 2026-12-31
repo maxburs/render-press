@@ -21,6 +21,23 @@ These come up in ordinary data. Most important first.
   [ha-sensors.json](../tests/fixtures/derived/ha-sensors.json), which covers a
   week, `sensor.power_1` looks like one long `(none)`, though it reads `0.0`
   three times, for up to 15 seconds. A brief outage would vanish the same way.
+- **Numbers that aren't Unix times are drawn in 1970,** with no warning, if
+  their column is named like one. A `ts_ms` that counts from when a device
+  started, such as 3932, is drawn on 1 January 1970. `--type ts_ms=ms` draws it
+  as a duration. In a
+  [survey](./research/2026-12-28-starts-and-ends-in-traces/README.md#1-unix-times-without-a-marker)
+  of public CSV files, 150 of the 205 GitHub accounts with columns like this had
+  something other than Unix times in them.
+- **Placeholder dates are drawn as real ones.** Docker writes
+  `0001-01-01T00:00:00Z` as the end of a container that's still running, so a
+  timeline leaves out its row, with a warning that it ends before it starts. If
+  the start is that too, the axis runs from year 1, with no warning, and the
+  other bars are too thin to see. An end of `9999-12-31` stretches the axis to
+  that year, also with no warning.
+- **`completionTime` isn't read as an end,** nor is `endtime` as one word. In a
+  table of `startTime`, `completionTime` and `status`, as Kubernetes jobs have, a
+  timeline draws each status until it changes, not each job until it ended, with
+  no warning. `--end completionTime` fixes it.
 - **Months, such as `2026-01`, are read as text,** so a line chart of monthly
   totals is drawn by row number, with no warning.
 - **Times with no date are drawn on today's date,** so the same table can give

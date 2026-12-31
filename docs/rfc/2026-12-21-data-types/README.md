@@ -730,7 +730,9 @@ when their names have:
 
 The [Outcome](#outcome) changes this, the `epoch` rule and the table's row for
 these names: only seconds and shorter units make a Unix time, so `ts_min`,
-`ts_hour`, `date_day` and `epoch_day` are plain numbers.
+`ts_hour`, `date_day` and `epoch_day` are plain numbers. And in a column named
+like `ts_ms` or `start_ms`, the size of the numbers says whether they're Unix
+times.
 
 The units are those of names, and `nano`, as OpenTelemetry writes it. With
 no unit, they're seconds. A value may have a fraction in any unit. `time`
@@ -772,7 +774,9 @@ show them. They can be Nushell durations, text
 durations, or numbers named with a unit, as in `start_ms` and `end_ms`.
 `--start` and `--end` take any of them, such as `offset_ms`. Start and end
 words, which match anywhere in a name, as today, matter only when picking.
-`started_at_ms` is a Unix time, so it's a datetime.
+`started_at_ms` is a Unix time, so it's a datetime. (The [Outcome](#outcome)
+changes that: the size of its numbers decides. It also changes where the axis
+starts and which dates are read as empty, and adds start and end words.)
 
 - **Start and end are both datetimes or both offsets;** a mix fails, saying
   which is which. A span's length, given with `--duration` or picked, works
@@ -1535,6 +1539,75 @@ so a later pull request will change this:
   DuckDB's `TIME`, would have to be handled everywhere datetimes are, though
   only the axis and the checks above treat these times differently.
 
+**Unix times, offsets and placeholder dates, changed 2026-12-30.**
+[Research](../../research/2026-12-28-starts-and-ends-in-traces/README.md) on
+how real traces, logs and recordings write starts and ends found that `render`
+often draws them wrong. The pull request for offsets and ticks will make four
+changes:
+
+- **The size of the numbers says whether they're Unix times.** The name still
+  gives the unit, but it can't say what the numbers count from. Of 205 GitHub
+  accounts with columns like `ts_ms` in public CSV files, 150 had something
+  other than Unix times in them. Of 204 with columns like `start_ms`, 29 had
+  Unix times. So the numbers decide if a column's name has a unit of a second or
+  less and one of these:
+  - `ts`, `timestamp`, `date` or `at` right before the unit, as in `ts_ms` and
+    `started_at_ms`. The name says Unix times.
+  - Otherwise, a start or end word, as in `start_ms`. The name says offsets.
+
+  | More than half of the numbers, not counting any that could be placeholders (below), are | Read as |
+  |---|---|
+  | From 10^9 up to 10^10 seconds, which is September 2001 to 2286 | Unix times |
+  | Closer to 0, on either side | Durations, which are offsets in a start or an end |
+  | Anything else, or no one size has more than half | What the name says, as today |
+
+  So milliseconds in `ts_s` are still left out, with a warning that asks if the
+  unit is right. When the size overrides the name of a column the chart draws, a
+  warning gives both flags, such as `--type ts_ms=ms` and `ts_ms=unix-ms`. Some
+  names keep their meaning whatever the numbers: those that say Unix times with
+  `unix` or `epoch`, and those that say a length, such as `uptime_s` and
+  `time_to_complete_ms`. `--type` always wins.
+
+  Two things get worse. Unix times before September 2001 in `timestamp_s` become
+  offsets, with the warning. And a `ts_ms` read as a duration is picked for a
+  line chart's x only if it's sorted, as any duration is. One thing stays wrong,
+  but now with a warning: Unix seconds in `ts_ms`, drawn in January 1970 today,
+  become offsets. The warning's flags don't include the right one,
+  `ts_ms=unix`.
+- **An x axis of durations counts from the lowest value drawn if that's far from
+  0.** Some clocks count from when the computer started, so a run of 6 ms may
+  begin at 2h 15m 34.299s, and every tick would repeat that. If the lowest value
+  drawn is further from 0 than 100 times the distance from it to the highest,
+  ticks count from the lowest, in timelines, flame charts and line charts. The
+  title gives it as precisely as the ticks, as in "from 2h 15m 34.299s", even if
+  `--x-title` replaces or removes the rest. The axis stays as it is if all its
+  values are the same, or with `--x-log`. 100 is a judgment: clocks like these
+  fall on both sides of it.
+- **Placeholder dates in a start or an end are empty,** with a warning that
+  counts them. They're any time in year 1 or on 9999-12-31, midnight UTC on
+  1970-01-01, 0 and −1 as Unix times, and `infinity` and `-infinity`. They're
+  recognized as written, before rounding or time zones, and don't help decide
+  the column's type. Docker, for example, writes `0001-01-01T00:00:00Z` as the
+  end of a container that's still running. Today, that row is left out as ending
+  before it starts, and if its start is the same, the axis runs from year 1.
+  With this change, a span with no end is still going, and one with no start is
+  left out, as with empty cells.
+
+  A start or an end whose values could all be placeholders is read as the other
+  one is. So if every end is `infinity`, every span is still going, and a `ts_ms`
+  of 0 beside an `end_ms` of 500 is an offset. If the other one can't settle it
+  either, the name does. In offsets and in times with no date, 0, −1 and `00:00`
+  are real times.
+- **`starttime` is a start word, and `completion` and `endtime` are end words,**
+  as in Kubernetes's `completionTime`. A `completion_time_ms` that's really a
+  length would be taken as an end, until `--duration` says otherwise. None turned
+  up in the research.
+
+The unit still never comes from the size of the numbers, as the architecture
+RFC says. The research's
+[summary](../../research/2026-12-28-starts-and-ends-in-traces/README.md#summary)
+gives four more rules that it considered, and why they're left out.
+
 **Settled while building malformed data and names.** These change the body's
 rules:
 
@@ -1583,10 +1656,11 @@ rules:
   `process_start_time_seconds` and Google Fit's `startTimeNanos` are Unix times,
   but their names read as durations, so they were drawn as over 50 years long.
   They're still durations, since the unit comes from the name, never from how
-  large the numbers are. But if more than half of the values are 10^18 ns, about
-  32 years, or more, the warning says the column may be a Unix time, and gives
-  both flags that settle it. The body warns only about names that end in `min`,
-  `h` or `hr`.
+  large the numbers are. (Changed on 2026-12-30, above: with a start or end
+  word, numbers of the right size are Unix times.) But if more than half of the
+  values are 10^18 ns, about 32 years, or more, the warning says the column may
+  be a Unix time, and gives both flags that settle it. The body warns only about
+  names that end in `min`, `h` or `hr`.
 
 The body doesn't say these:
 
@@ -1606,7 +1680,8 @@ The body doesn't say these:
   fit in `took_ms`.
 - **Unix times in seconds, in a column named `ts_ms`, are drawn in January 1970,
   with no warning.** We found no tool that writes them, so there's no check for
-  it.
+  it. (Changed on 2026-12-30, above: as milliseconds they're only about 20 days,
+  so they'll be offsets, with a warning.)
 - **A `--type` that repeats the name's unit doesn't change the title.**
   `--type took_min=min`, which the warning about `took_min` suggests, still
   gives `took (min)`. With another unit, as in `took_min=s`, the title keeps

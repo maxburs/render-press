@@ -29,7 +29,8 @@ they're built:
 ## Summary
 
 Three rules should change, one needs more words, and the rest hold. These are
-recommendations: the RFC hasn't changed.
+recommendations. The RFC's [Outcome](../../rfc/2026-12-21-data-types/README.md#outcome)
+says what was decided.
 
 | # | Question | Recommendation | Confidence |
 |---|---|---|---|
