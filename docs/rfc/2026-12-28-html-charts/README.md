@@ -311,3 +311,8 @@ that are now part of the text above:
 
 For now the chart is laid out once, 1,200 pixels wide, and only shrinks.
 Resizing and zoom need [an RFC of their own](#room-for-later).
+
+On 2026-12-30 it was decided that the page also
+[carries a description](../2026-12-30-explain-and-describe/README.md#in-saved-files)
+of the chart, for screen readers and in a collapsed "Description" under it. The
+description can give values that the chart cuts off, as with `--y-max`.

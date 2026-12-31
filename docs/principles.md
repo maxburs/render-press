@@ -122,7 +122,9 @@ and correct it in one step.
 
 ### Show what was chosen
 
-- `--explain` lists the columns picked, without drawing.
+- `--explain` gives
+  [what was chosen, why each column was picked, and every warning](./rfc/2026-12-30-explain-and-describe/README.md#--explain),
+  with or without writing a file.
 - A column read as a duration
   [shows its unit](./rfc/2026-12-21-data-types/README.md#units-and-axis-titles)
   in the chart, as in `took (s)`.
