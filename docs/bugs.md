@@ -49,6 +49,10 @@ These come up in ordinary data. Most important first.
 
 ## Rare or minor
 
+- `--explain` misses warnings that only come up while drawing, as it doesn't
+  lay out the chart. A column chart of 70 steps with long names warns "some
+  category labels repeat after shortening" with `--out`, but not with
+  `--explain`.
 - **File sizes can't be a line chart's x.** In a benchmark table such as
   `bs,iops`, with block sizes from `4K` to `1M`, `bs` is drawn by row as a
   second measure, in its own panel, and `--x bs` fails: `--x bs is a filesize
