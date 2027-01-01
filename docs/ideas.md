@@ -71,6 +71,10 @@ them once they move to the backlog, are built or are no longer wanted.
 - `save chart.md` with a text renderer: a `to md` that writes charts as
   Mermaid or ASCII, and passes anything else to Nushell's own `to md`. Mermaid
   `xychart-beta` charts render inline in GitHub pull requests.
+- Offer a chart's data beside its description, such as a table in `chart.md` or a
+  link on its page. Someone who is sent the file can't look up a single value
+  from the description alone. See the
+  [research](./research/2027-01-01-describing-charts/README.md#what-the-draft-leaves-out).
 - A text-only fallback for terminals without images.
 - Example charts in `--help`, to show what each chart looks like. Probably only
   in terminals that show images: piped or captured output would stay plain

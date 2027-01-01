@@ -326,7 +326,7 @@ The first sentence is a short label, and the rest is a longer description, as
   so a mistake in the new JSON could hide among the expected changes. Nothing
   else in the repo reads it. As today, we don't promise to keep its shape.
 - **SVGs grow.** For the 24 charts our fixtures draw without flags, the
-  descriptions were 98 to 2,090 characters long, and half were under 650.
+  descriptions were 98 to 2,333 characters long, and half were under 650.
 - **Markdown files gain a line** that everyone sees: the collapsed
   "Description".
 
