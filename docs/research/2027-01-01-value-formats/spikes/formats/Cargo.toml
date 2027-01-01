@@ -1,0 +1,30 @@
+# Compares ways to hold a column's values: see ../../README.md. From here:
+#
+#   nix develop ../../../../.. -c cargo run --release -- cases
+#   nix develop ../../../../.. -c cargo run --release -- speed 1000000
+#   nix develop ../../../../.. -c cargo test --release
+[package]
+name = "formats"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Keeps this apart from the repo's own package.
+[workspace]
+
+[features]
+default = ["arrow", "fastnum"]
+arrow = ["dep:arrow-array", "dep:arrow-buffer"]
+fastnum = ["dep:fastnum"]
+
+[dependencies]
+fastnum = { version = "0.7.5", optional = true }
+arrow-array = { version = "60.3.0", optional = true }
+arrow-buffer = { version = "60.3.0", optional = true }
+
+[dev-dependencies]
+proptest = { version = "1.12.0", default-features = false, features = ["std"] }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1

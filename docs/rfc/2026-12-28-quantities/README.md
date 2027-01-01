@@ -117,6 +117,12 @@ which is 104 days in nanoseconds, 9 PB in bytes, and dates up to the year
 less than a pixel. Type detection already reads text exactly before
 converting, and tick labels come from round numbers, not from the values.
 
+*Correction, 2027-01-01:* that's far less than a pixel only on an axis that
+starts near 0. On one that covers a short range far from it, such as a few
+nanoseconds of Unix time, different values can be drawn at one place. The
+proposed [exact numbers RFC](../2027-01-01-value-formats/README.md) would
+replace the first decision above, and what this section says about floats.
+
 The width a value came in, such as Nushell's `int` or an `f32`, isn't kept,
 since it doesn't change the chart. Whether every value in a column was
 whole is kept, as today: it tells counts, which add up, from other numbers.

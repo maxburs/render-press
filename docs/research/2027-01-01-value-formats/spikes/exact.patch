@@ -1,0 +1,2174 @@
+diff --git c/Cargo.toml i/Cargo.toml
+index 641f3ed..6b69558 100644
+--- c/Cargo.toml
++++ i/Cargo.toml
+@@ -32,7 +32,7 @@ resvg = { version = "0.51.0", default-features = false, features = ["text"] }
+ serde = { version = "1.0.230", features = ["derive"] }
+ # float_roundtrip reads back the floats a saved plan wrote exactly, so
+ # `render draw` draws the same chart.
+-serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip"] }
++serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip", "raw_value"] }
+ terminal_size = "0.4.4"
+ unicode-bidi = "0.3.18"
+ 
+diff --git c/src/charts/flamechart/draw.rs i/src/charts/flamechart/draw.rs
+index 52b710a..3d7fe9d 100644
+--- c/src/charts/flamechart/draw.rs
++++ i/src/charts/flamechart/draw.rs
+@@ -89,6 +89,7 @@ pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Scen
+             groups,
+             bars,
+             domain: (plan.domain[0], plan.domain[1]),
++            origin: plan.origin,
+             format: &plan.format,
+             calendar: &plan.calendar,
+             title: plan.options.title(),
+diff --git c/src/charts/flamechart/plan/mod.rs i/src/charts/flamechart/plan/mod.rs
+index b32905f..569fb79 100644
+--- c/src/charts/flamechart/plan/mod.rs
++++ i/src/charts/flamechart/plan/mod.rs
+@@ -53,6 +53,9 @@ pub struct FlamePlan {
+     pub(crate) format: String,
+     /// The first start and the end of the data: the last start or end.
+     pub(crate) domain: [f64; 2],
++    /// The milliseconds that the times are counted from, if not 0.
++    #[serde(default, skip_serializing_if = "is_zero_ms")]
++    pub(crate) origin: f64,
+     /// Each parent before its children, and siblings by start.
+     pub(crate) spans: Vec<Span>,
+     /// The rows the spans are on.
+@@ -298,6 +301,10 @@ struct Node {
+     added: bool,
+ }
+ 
++fn is_zero_ms(ms: &f64) -> bool {
++    *ms == 0.0
++}
++
+ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error> {
+     let mut cols = table.columns;
+     let roles = choose(&cols, flags)?;
+@@ -307,6 +314,8 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
+         message,
+         help: Some(columns_help(&cols)),
+     })?;
++    let origin = roles.end.origin(&cols, roles.start);
++    let from = origin.to_f64() / 1000.0;
+     let text = |i: usize, r: usize| {
+         let cell = &cols[i].cells[r];
+         (!types::is_empty(cell)).then(|| label(cell))
+@@ -317,8 +326,8 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
+     let mut value_index: HashMap<String, usize> = HashMap::new();
+     let mut nodes: Vec<Node> = (0..table.rows)
+         .map(|r| {
+-            let start = cols[roles.start].values[r].map(|v| v / 1000.0);
+-            let end = start.and_then(|start| roles.end.at(&cols, r, start));
++            let start = cols[roles.start].values[r].map(|v| v.from_origin(origin) / 1000.0);
++            let end = start.and_then(|start| roles.end.at(&cols, r, start, origin));
+             let value = roles.color.map(|i| {
+                 let value = label(&cols[i].cells[r]);
+                 let next = values.len();
+@@ -361,7 +370,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
+         } else if node.start.is_none() {
+             notes.without_start.add(&node.name);
+             node.whole = false;
+-        } else if (node.start).is_some_and(|start| roles.end.early(&cols, r, start)) {
++        } else if (node.start).is_some_and(|start| roles.end.early(&cols, r, start, origin)) {
+             notes.ending_before_start.add(&node.name);
+             (notes.first_ending_before_start).get_or_insert_with(|| table.places.of(r));
+             node.whole = false;
+@@ -489,7 +498,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
+     input_warnings.extend(dates_warning(&cols, roles.start, &columns));
+     let dates_only = spans
+         .iter()
+-        .all(|s| calendar.starts_day(s.start) && calendar.starts_day(s.end));
++        .all(|s| calendar.starts_day(from + s.start) && calendar.starts_day(from + s.end));
+     let nest = match roles.nest {
+         Nesting::Ids { id, parent } => Nest::Ids {
+             id: cols[id].name.clone(),
+@@ -511,6 +520,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
+         format: calendar.format(last - first, dates_only).to_owned(),
+         calendar,
+         domain: [first, last],
++        origin: from,
+         spans,
+         chart_rows,
+         bands,
+diff --git c/src/charts/linechart/plan.rs i/src/charts/linechart/plan.rs
+index 8744bf9..160f514 100644
+--- c/src/charts/linechart/plan.rs
++++ i/src/charts/linechart/plan.rs
+@@ -5,6 +5,7 @@ use serde_json::{Map, Value, json};
+ 
+ use crate::charts::Report;
+ use crate::charts::common::ChartOptions;
++use crate::kit::exact::Exact;
+ use crate::plan::Error;
+ use crate::plan::axes::{Axes, ends_in_own_units, ends_in_unit};
+ use crate::plan::pick::NOT_NEEDED;
+@@ -125,8 +126,7 @@ impl LinePlan {
+ 
+     /// The y range given for a measure, in its unit.
+     pub(crate) fn y_range(&self, measure: usize) -> (Option<f64>, Option<f64>) {
+-        let m = &self.y[measure];
+-        self.axes.y_range(m.kind(), m.unit)
++        self.y[measure].range(&self.axes)
+     }
+ 
+     /// For each measure and end, how many of its points lie past the end,
+@@ -149,7 +149,10 @@ impl LinePlan {
+                 || ys(m).collect(),
+                 |p| p.iter().flat_map(|&n| ys(n)).collect(),
+             );
+-            let ends = if self.axes.y_log {
++            let ends = if !measure.origin.is_zero() {
++                let text = |v: f64| Some(Exact::from_f64(v)?.plus(measure.origin).text());
++                [min.and_then(text), max.and_then(text)]
++            } else if self.axes.y_log {
+                 ends_in_own_units([min, max], &panel, measure.unit)
+             } else {
+                 ends_in_unit([min, max], &panel, measure.unit)
+@@ -209,6 +212,7 @@ impl Report for LinePlan {
+             | X::Number {
+                 column,
+                 unit: Some(unit),
++                ..
+             } => Some(format!("{column}: {}", unit.name())),
+             _ => None,
+         };
+diff --git c/src/charts/timeline/draw.rs i/src/charts/timeline/draw.rs
+index 0509d6d..f267148 100644
+--- c/src/charts/timeline/draw.rs
++++ i/src/charts/timeline/draw.rs
+@@ -65,6 +65,7 @@ pub(crate) fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> S
+             groups,
+             bars,
+             domain: (plan.domain[0], plan.domain[1]),
++            origin: plan.origin,
+             format: &plan.format,
+             calendar: &plan.calendar,
+             title: plan.options.title(),
+diff --git c/src/charts/timeline/plan.rs i/src/charts/timeline/plan.rs
+index 7d0bd04..4c18cd8 100644
+--- c/src/charts/timeline/plan.rs
++++ i/src/charts/timeline/plan.rs
+@@ -40,6 +40,9 @@ pub struct TimelinePlan {
+     pub(crate) format: String,
+     /// The first start and the end of the data: the last start or end.
+     pub(crate) domain: [f64; 2],
++    /// The milliseconds that the times are counted from, if not 0.
++    #[serde(default, skip_serializing_if = "is_zero_ms")]
++    pub(crate) origin: f64,
+     /// Sorted by name.
+     pub(crate) lanes: Vec<Lane>,
+     /// The values of the color column, longest in total first.
+@@ -138,6 +141,10 @@ struct Raw {
+     value: Option<usize>,
+ }
+ 
++fn is_zero_ms(ms: &f64) -> bool {
++    *ms == 0.0
++}
++
+ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Error> {
+     let mut cols = table.columns;
+     let roles = choose(table.rows, &cols, flags)?;
+@@ -148,7 +155,9 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
+         help: Some(columns_help(&cols)),
+     })?;
+     let end = roles.end.end(&cols);
+-    let ms = |i: usize, r: usize| cols[i].values[r].map(|v| v / 1000.0);
++    let origin = roles.end.origin(&cols, roles.start);
++    let from = origin.to_f64() / 1000.0;
++    let ms = |i: usize, r: usize| cols[i].values[r].map(|v| v.from_origin(origin) / 1000.0);
+ 
+     let mut values: Vec<String> = Vec::new();
+     let mut value_index: HashMap<String, usize> = HashMap::new();
+@@ -167,12 +176,12 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
+             rows_without_start += 1;
+             continue;
+         };
+-        if roles.end.early(&cols, r, start) {
++        if roles.end.early(&cols, r, start, origin) {
+             rows_ending_before_start += 1;
+             first_ending_before_start.get_or_insert_with(|| table.places.of(r));
+             continue;
+         }
+-        let end = roles.end.at(&cols, r, start);
++        let end = roles.end.at(&cols, r, start, origin);
+         let value = roles.color.map(|i| {
+             let value = label(&cols[i].cells[r]);
+             let next = values.len();
+@@ -268,7 +277,8 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
+     let columns = roles.picked.report(&cols);
+     let mut input_warnings = table.warnings;
+     input_warnings.extend(spans::dates_warning(&cols, roles.start, &columns));
+-    let dates_only = spans().all(|s| calendar.starts_day(s.start) && calendar.starts_day(s.end));
++    let dates_only =
++        spans().all(|s| calendar.starts_day(from + s.start) && calendar.starts_day(from + s.end));
+     Ok(TimelinePlan {
+         rows: table.rows,
+         start: cols[roles.start].name.clone(),
+@@ -279,6 +289,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
+         format: calendar.format(last - first, dates_only).to_owned(),
+         calendar,
+         domain: [first, last],
++        origin: from,
+         lanes: kept,
+         keys,
+         left_out,
+diff --git c/src/draw/axes.rs i/src/draw/axes.rs
+index 652d618..b664d47 100644
+--- c/src/draw/axes.rs
++++ i/src/draw/axes.rs
+@@ -6,6 +6,7 @@ use jiff::tz::AmbiguousOffset;
+ 
+ use super::layout::{EDGE, Label};
+ use super::theme::Colors;
++use crate::kit::exact::Exact;
+ use crate::kit::scene::font;
+ use crate::kit::scene::{Anchor, Canvas};
+ use crate::plan::Zone;
+@@ -201,6 +202,21 @@ pub(crate) fn fit_ticks(
+ /// dates that would touch, the latest stays, as the times after it would seem
+ /// to be the day before's without it.
+ pub(crate) fn fit_times(x: &Scale, format: &str, calendar: &Calendar) -> Vec<(f64, String)> {
++    fit_times_from(x, 0.0, format, calendar)
++}
++
++/// As `fit_times`, for an axis of milliseconds counted from `origin`.
++pub(crate) fn fit_times_from(
++    x: &Scale,
++    origin: f64,
++    format: &str,
++    calendar: &Calendar,
++) -> Vec<(f64, String)> {
++    if origin != 0.0 {
++        let domain = (x.domain.0 + origin, x.domain.1 + origin);
++        let ticks = fit_times_from(&Scale { domain, ..*x }, 0.0, format, calendar);
++        return ticks.into_iter().map(|(t, l)| (t - origin, l)).collect();
++    }
+     let (low, high) = x.domain;
+     let zone = calendar.zone();
+     let label = |t: f64, format: &str| zone.label(t.floor() as i64, format);
+@@ -568,26 +584,37 @@ pub(crate) fn log_labels(
+     ticks.iter().map(|t| label(t, scientific)).collect()
+ }
+ 
+-/// A number with thousands separators and as many decimals as `step` needs.
+-pub(crate) fn format_number(v: f64, step: f64) -> String {
+-    let decimals = if step >= 1.0 {
++/// The decimals that numbers `step` apart need.
++fn places(step: f64) -> usize {
++    if step >= 1.0 {
+         0
+     } else {
+         // At most the decimals of the smallest float, for a step of 0.
+         ((-step.log10() - 1e-9).ceil() as usize).min(330)
+-    };
+-    let text = format!("{:.*}", decimals, v.abs());
++    }
++}
++
++/// Digits with thousands separators.
++fn separated(digits: &str) -> String {
++    let mut out = String::new();
++    for (i, digit) in digits.chars().enumerate() {
++        if i > 0 && (digits.len() - i) % 3 == 0 {
++            out.push(',');
++        }
++        out.push(digit);
++    }
++    out
++}
++
++/// A number with thousands separators and as many decimals as `step` needs.
++pub(crate) fn format_number(v: f64, step: f64) -> String {
++    let text = format!("{:.*}", places(step), v.abs());
+     let (whole, fraction) = text.split_once('.').unwrap_or((&text, ""));
+     let mut out = String::new();
+     if v < 0.0 && text.bytes().any(|b| matches!(b, b'1'..=b'9')) {
+         out.push('−');
+     }
+-    for (i, digit) in whole.chars().enumerate() {
+-        if i > 0 && (whole.len() - i) % 3 == 0 {
+-            out.push(',');
+-        }
+-        out.push(digit);
+-    }
++    out.push_str(&separated(whole));
+     if !fraction.is_empty() {
+         out.push('.');
+         out.push_str(fraction);
+@@ -613,6 +640,31 @@ pub(crate) fn number_labels(values: &[f64], step: f64, room: f64, size: f64) ->
+     }
+ }
+ 
++/// As `number_labels`, for ticks counted from `origin`, which are written out
++/// whatever room there is: shorter, they'd all be alike.
++pub(crate) fn labels_from(
++    origin: Exact,
++    values: &[f64],
++    step: f64,
++    room: f64,
++    size: f64,
++) -> Vec<String> {
++    if origin.is_zero() {
++        return number_labels(values, step, room, size);
++    }
++    let places = places(step);
++    let text = |v: f64| {
++        let v = Exact::parse(&format!("{v:.places$}")).unwrap_or_default();
++        let text = origin.plus(v).text();
++        let digits = text.trim_start_matches('-');
++        let (whole, fraction) = digits.split_once('.').unwrap_or((digits, ""));
++        let point = if places > 0 { "." } else { "" };
++        let sign = if text.starts_with('-') { "−" } else { "" };
++        format!("{sign}{}{point}{fraction:0<places$}", separated(whole))
++    };
++    values.iter().map(|&v| text(v)).collect()
++}
++
+ /// A number in scientific notation, with as many digits as `step` needs.
+ fn scientific(v: f64, step: f64) -> String {
+     if v == 0.0 {
+diff --git c/src/draw/bars.rs i/src/draw/bars.rs
+index 0db35a5..f69b2ae 100644
+--- c/src/draw/bars.rs
++++ i/src/draw/bars.rs
+@@ -44,6 +44,8 @@ pub(crate) struct Bars<'a> {
+     pub(crate) bars: Vec<Bar<'a>>,
+     /// The first and last time in milliseconds, where open bars end.
+     pub(crate) domain: (f64, f64),
++    /// The milliseconds that times are counted from.
++    pub(crate) origin: f64,
+     /// The strftime format of the tick labels.
+     pub(crate) format: &'a str,
+     /// How times are shown.
+@@ -135,7 +137,7 @@ impl Layout {
+             low - 1_800_000.0
+         };
+         let axis_title = chart.axis_title.as_deref().map_or(String::new(), |title| {
+-            chart.calendar.title(title, low, high)
++            (chart.calendar).title(title, chart.origin + low, chart.origin + high)
+         });
+         let axis_h = XAxis::height(&axis_title);
+         let top = PAD / 2.0 + heading.height + legend.height + PAD;
+@@ -201,7 +203,7 @@ impl Layout {
+             width,
+             fade,
+             &axis_title,
+-            |x| axes::fit_times(x, chart.format, chart.calendar),
++            |x| axes::fit_times_from(x, chart.origin, chart.format, chart.calendar),
+         );
+         let x = axis.x;
+ 
+diff --git c/src/draw/xy.rs i/src/draw/xy.rs
+index 7f30b07..130220c 100644
+--- c/src/draw/xy.rs
++++ i/src/draw/xy.rs
+@@ -282,7 +282,7 @@ pub(crate) fn layout(
+         } else {
+             // A panel's measures share a kind and a unit, so a range.
+             let measure = &plan.y[members[0]];
+-            let (min, max) = plan.axes.y_range(measure.kind(), measure.unit);
++            let (min, max) = measure.range(plan.axes);
+             let values = || {
+                 plan.points
+                     .iter()
+@@ -308,7 +308,7 @@ pub(crate) fn layout(
+             } else {
+                 let whole = values().chain(min).chain(max).all(|v| v.fract() == 0.0);
+                 let (d0, d1, step, values) = axes::y_axis(extent, (min, max), count, whole);
+-                let labels = axes::number_labels(&values, step, label_room, FONT);
++                let labels = axes::labels_from(measure.origin, &values, step, label_room, FONT);
+                 ((d0, d1), values.into_iter().zip(labels).collect())
+             }
+         };
+@@ -418,7 +418,12 @@ fn x_title(plan: &Xy, (low, high): (f64, f64)) -> String {
+         X::Number {
+             unit: Some(unit), ..
+         } => format!("{title} ({})", unit.name()),
+-        X::Datetime { calendar, .. } => calendar.title(&title, low, high),
++        X::Datetime {
++            calendar, origin, ..
++        } => {
++            let from = origin.to_f64();
++            calendar.title(&title, from + low, from + high)
++        }
+         X::Row | X::Number { .. } => title,
+     }
+ }
+@@ -462,10 +467,13 @@ fn x_domain(plan: &Xy) -> (f64, f64) {
+ /// `room` are in scientific notation.
+ fn fit_ticks(plan: &Xy, x: Scale, room: f64) -> Vec<(f64, String)> {
+     if let X::Datetime {
+-        calendar, format, ..
++        calendar,
++        format,
++        origin,
++        ..
+     } = plan.x
+     {
+-        return axes::fit_times(&x, format, calendar);
++        return axes::fit_times_from(&x, origin.to_f64(), format, calendar);
+     }
+     let (low, high) = x.domain;
+     if x.log {
+@@ -496,9 +504,12 @@ fn fit_ticks(plan: &Xy, x: Scale, room: f64) -> Vec<(f64, String)> {
+             step = axes::finer(step);
+             ticks = axes::number_ticks(low, high, step);
+         }
+-        let labels = axes::number_labels(&ticks, step, room, FONT);
++        let labels = axes::labels_from(plan.x.origin(), &ticks, step, room, FONT);
+         ticks.into_iter().zip(labels).collect()
+     };
+-    let sample = font::width(&axes::number_labels(&[high], 1.0, room, FONT)[0], FONT);
++    let sample = font::width(
++        &axes::labels_from(plan.x.origin(), &[high], 1.0, room, FONT)[0],
++        FONT,
++    );
+     axes::fit_ticks(&x, sample, FONT, make)
+ }
+diff --git c/src/kit/exact.rs i/src/kit/exact.rs
+new file mode 100644
+index 0000000..39c1b33
+--- /dev/null
++++ i/src/kit/exact.rs
+@@ -0,0 +1,450 @@
++//! A decimal number of up to 38 digits, times a power of ten.
++
++use std::cmp::Ordering;
++
++/// The most digits that always fit in an `i128`.
++const DIGITS: u32 = 38;
++
++/// `mantissa` × 10^`exponent`, with no trailing zeros in the mantissa, so
++/// that equal numbers are equal bit for bit. The mantissa is in two halves
++/// so that an `Option` of this takes 24 bytes rather than 48.
++#[derive(Clone, Copy, PartialEq, Eq, Hash)]
++pub struct Exact {
++    high: i64,
++    low: u64,
++    exponent: i32,
++    niche: Niche,
++}
++
++/// Gives `Option<Exact>` somewhere to keep its `None`.
++#[derive(Clone, Copy, PartialEq, Eq, Hash)]
++#[repr(u8)]
++enum Niche {
++    Filled,
++}
++
++/// Rounded to the nearest whole number, and halves away from 0.
++fn divide(m: i128, by: i128) -> i128 {
++    let up = (m % by).unsigned_abs() * 2 >= by.unsigned_abs();
++    m / by + i128::from(up) * m.signum() * by.signum()
++}
++
++impl Exact {
++    pub const ZERO: Exact = Exact::raw(0, 0);
++
++    const fn raw(mantissa: i128, exponent: i32) -> Exact {
++        Exact {
++            high: (mantissa >> 64) as i64,
++            low: mantissa as u64,
++            exponent,
++            niche: Niche::Filled,
++        }
++    }
++
++    pub fn new(mut mantissa: i128, mut exponent: i32) -> Exact {
++        if mantissa == 0 {
++            return Exact::ZERO;
++        }
++        // Most mantissas fit in 64 bits, which divide far faster.
++        if let Ok(mut small) = i64::try_from(mantissa) {
++            while small % 10 == 0 {
++                small /= 10;
++                exponent += 1;
++            }
++            return Exact::raw(small.into(), exponent);
++        }
++        // The largest mantissas have 39 digits, one too many to align.
++        if mantissa.unsigned_abs() >= 10u128.pow(DIGITS as u32) {
++            mantissa = divide(mantissa, 10);
++            exponent += 1;
++        }
++        while mantissa % 10 == 0 {
++            mantissa /= 10;
++            exponent += 1;
++        }
++        Exact::raw(mantissa, exponent)
++    }
++
++    fn mantissa(self) -> i128 {
++        (i128::from(self.high) << 64) | i128::from(self.low)
++    }
++
++    /// Reads digits with an optional sign, point and exponent. Digits past
++    /// the 38th are rounded off, half to even.
++    pub fn parse(text: &str) -> Option<Exact> {
++        let b = text.as_bytes();
++        let negative = b.first() == Some(&b'-');
++        let mut i = usize::from(matches!(b.first(), Some(b'-' | b'+')));
++        let (mut mantissa, mut exponent) = (0i128, 0i32);
++        let (mut seen, mut kept, mut point) = (false, 0, false);
++        // The first digit dropped, and whether any after it isn't 0.
++        let (mut dropped, mut more) = (None, false);
++        while let Some(&c) = b.get(i) {
++            match c {
++                b'0'..=b'9' => {
++                    seen = true;
++                    if kept < DIGITS {
++                        mantissa = mantissa * 10 + i128::from(c - b'0');
++                        kept += u32::from(mantissa != 0);
++                        exponent -= i32::from(point);
++                    } else {
++                        if dropped.is_none() {
++                            dropped = Some(c - b'0');
++                        } else {
++                            more |= c != b'0';
++                        }
++                        exponent += i32::from(!point);
++                    }
++                }
++                b'.' if !point => point = true,
++                b'e' | b'E' => {
++                    exponent = exponent.checked_add(text[i + 1..].parse::<i32>().ok()?)?;
++                    i = b.len();
++                    break;
++                }
++                _ => return None,
++            }
++            i += 1;
++        }
++        if !seen || i < b.len() {
++            return None;
++        }
++        if let Some(d) = dropped
++            && (d > 5 || (d == 5 && (more || mantissa % 2 == 1)))
++        {
++            mantissa += 1;
++        }
++        Some(Exact::new(
++            if negative { -mantissa } else { mantissa },
++            exponent,
++        ))
++    }
++
++    /// The whole number at or below it, if an `i128` holds that.
++    pub fn floor(self) -> Option<i128> {
++        let (m, e) = (self.mantissa(), self.exponent);
++        match 10i128.checked_pow(e.unsigned_abs()) {
++            Some(p) if e >= 0 => m.checked_mul(p),
++            Some(p) => Some(m.div_euclid(p)),
++            None if e < 0 || m == 0 => Some(if m < 0 { -1 } else { 0 }),
++            None => None,
++        }
++    }
++
++    pub fn is_whole(self) -> bool {
++        self.exponent >= 0
++    }
++
++    /// The fewest digits that read back as the same float, so an `f32` of
++    /// 0.1 is 0.1.
++    pub fn from_f64(v: f64) -> Option<Exact> {
++        // A decimal of at most 15 digits that reads as `v` is its shortest.
++        for (places, power) in POWERS[..7].iter().enumerate() {
++            let m = (v * power).round();
++            if m.abs() < 1e15 && m / power == v {
++                return Some(Exact::new(m as i128, -(places as i32)));
++            }
++        }
++        v.is_finite().then(|| Exact::parse(&format!("{v:e}")))?
++    }
++
++    pub fn from_f32(v: f32) -> Option<Exact> {
++        v.is_finite().then(|| Exact::parse(&format!("{v:e}")))?
++    }
++
++    /// The nearest float, infinite past a float's range.
++    pub fn to_f64(self) -> f64 {
++        let (m, e) = (self.mantissa(), self.exponent);
++        // Floats hold both of these exactly, so the result is rounded once.
++        if m.unsigned_abs() <= 1 << 53 && e.unsigned_abs() <= 22 {
++            let power = POWERS[e.unsigned_abs() as usize];
++            return if e < 0 {
++                m as f64 / power
++            } else {
++                m as f64 * power
++            };
++        }
++        format!("{m}e{e}").parse().unwrap()
++    }
++
++    /// Both mantissas, at the same exponent: `None` if one doesn't fit there.
++    fn align(self, other: Exact) -> Option<(i128, i128, i32)> {
++        let (a, b) = (self.mantissa(), other.mantissa());
++        let up = |m: i128, by: i32| m.checked_mul(10i128.checked_pow(by.try_into().ok()?)?);
++        let by = self.exponent.checked_sub(other.exponent)?;
++        if by >= 0 {
++            Some((up(a, by)?, b, other.exponent))
++        } else {
++            Some((a, up(b, -by)?, self.exponent))
++        }
++    }
++
++    /// The power of ten of its first digit.
++    fn top(self) -> i32 {
++        self.mantissa().unsigned_abs().checked_ilog10().unwrap_or(0) as i32 + self.exponent
++    }
++
++    /// The sum, exact if it needs at most 38 digits, and rounded to 36 or
++    /// more if not.
++    pub fn plus(self, other: Exact) -> Exact {
++        if let Some((a, b, e)) = self.align(other)
++            && let Some(sum) = a.checked_add(b)
++        {
++            return Exact::new(sum, e);
++        }
++        if other == Exact::ZERO {
++            return self;
++        }
++        if self == Exact::ZERO {
++            return other;
++        }
++        // One digit spare, so that the sum can't overflow.
++        let last = self.top().max(other.top()) - (DIGITS as i32 - 2);
++        Exact::new(self.rounded_to(last) + other.rounded_to(last), last)
++    }
++
++    /// The mantissa at an exponent at which it fits.
++    fn rounded_to(self, exponent: i32) -> i128 {
++        let (m, by) = (self.mantissa(), exponent - self.exponent);
++        if by <= 0 {
++            return m * 10i128.pow(by.unsigned_abs());
++        }
++        match 10i128.checked_pow(by.unsigned_abs()) {
++            None => 0,
++            Some(p) => {
++                let (q, r) = (m / p, m % p);
++                q + i128::from(r.unsigned_abs() * 2 >= p.unsigned_abs()) * m.signum()
++            }
++        }
++    }
++
++    pub fn minus(self, other: Exact) -> Exact {
++        self.plus(Exact::raw(-other.mantissa(), other.exponent))
++    }
++
++    /// How far it is from `origin`, as a float.
++    pub fn from_origin(self, origin: Exact) -> f64 {
++        if origin.is_zero() {
++            self.to_f64()
++        } else {
++            self.minus(origin).to_f64()
++        }
++    }
++
++    /// Times a whole number over another, such as 5/9: exact if it divides.
++    pub fn scaled(self, times: i64, over: i64) -> Option<Exact> {
++        let mut m = self.mantissa().checked_mul(times.into())?;
++        let mut e = self.exponent;
++        while m % i128::from(over) != 0
++            && let Some(more) = m.checked_mul(10)
++        {
++            (m, e) = (more, e - 1);
++        }
++        Some(Exact::new(divide(m, over.into()), e))
++    }
++
++    pub fn is_zero(&self) -> bool {
++        *self == Exact::ZERO
++    }
++
++    /// Rounded down to a multiple of a power of ten.
++    pub fn floor_to(self, exponent: i32) -> Exact {
++        let (m, by) = (self.mantissa(), exponent - self.exponent);
++        match 10i128.checked_pow(by.max(0).unsigned_abs()) {
++            _ if by <= 0 => self,
++            Some(p) => Exact::new(m.div_euclid(p), exponent),
++            None => Exact::new(if m < 0 { -1 } else { 0 }, exponent),
++        }
++    }
++
++    /// Where to count an axis from `low` to `high` from, so that floats
++    /// tell its points apart: 0, unless its numbers are over a billion times
++    /// its length, or else a round number just below `low`. Steps from it
++    /// are as round as steps from 0.
++    pub fn origin(low: Exact, high: Exact) -> Exact {
++        let span = high.minus(low);
++        let largest = low.top().max(high.top());
++        if span <= Exact::ZERO || largest - span.top() < 9 {
++            return Exact::ZERO;
++        }
++        low.floor_to(span.top() + 1)
++    }
++
++    pub fn text(self) -> String {
++        let (m, e) = (self.mantissa(), self.exponent);
++        let sign = if m < 0 { "-" } else { "" };
++        let digits = m.unsigned_abs().to_string();
++        match e {
++            0..=30 => format!("{sign}{digits}{}", "0".repeat(e as usize)),
++            -40..=-1 => {
++                let places = e.unsigned_abs() as usize;
++                let padded = format!("{digits:0>width$}", width = places + 1);
++                let (whole, fraction) = padded.split_at(padded.len() - places);
++                format!("{sign}{whole}.{fraction}")
++            }
++            _ => format!("{sign}{digits}e{e}"),
++        }
++    }
++}
++
++const POWERS: [f64; 23] = [
++    1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16,
++    1e17, 1e18, 1e19, 1e20, 1e21, 1e22,
++];
++
++impl From<i64> for Exact {
++    fn from(v: i64) -> Exact {
++        Exact::new(v.into(), 0)
++    }
++}
++
++impl serde::Serialize for Exact {
++    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
++        s.serialize_str(&self.text())
++    }
++}
++
++impl<'de> serde::Deserialize<'de> for Exact {
++    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Exact, D::Error> {
++        let text = String::deserialize(d)?;
++        Exact::parse(&text).ok_or_else(|| serde::de::Error::custom("not a number"))
++    }
++}
++
++impl Default for Exact {
++    fn default() -> Exact {
++        Exact::ZERO
++    }
++}
++
++impl Ord for Exact {
++    fn cmp(&self, other: &Exact) -> Ordering {
++        let (a, b) = (self.mantissa(), other.mantissa());
++        if self.exponent == other.exponent {
++            return a.cmp(&b);
++        }
++        a.signum().cmp(&b.signum()).then_with(|| {
++            if a == 0 {
++                return Ordering::Equal;
++            }
++            match self.top().cmp(&other.top()) {
++                // With the same top digit, neither needs more than 38 digits.
++                Ordering::Equal => {
++                    let (a, b, _) = self.align(*other).unwrap();
++                    a.cmp(&b)
++                }
++                order if a < 0 => order.reverse(),
++                order => order,
++            }
++        })
++    }
++}
++
++impl PartialOrd for Exact {
++    fn partial_cmp(&self, other: &Exact) -> Option<Ordering> {
++        Some(self.cmp(other))
++    }
++}
++
++impl std::fmt::Debug for Exact {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        f.write_str(&self.text())
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use proptest::prelude::*;
++
++    fn read(s: &str) -> Exact {
++        Exact::parse(s).unwrap()
++    }
++
++    #[test]
++    fn an_option_takes_24_bytes() {
++        assert_eq!(size_of::<Option<Exact>>(), 24);
++    }
++
++    #[test]
++    fn holds_what_a_128_bit_float_does() {
++        // One and the next float after it, in the 36 digits that read back
++        // as the same float, then the largest and the smallest normal ones.
++        let next = read("1.00000000000000000000000000000000019");
++        assert!(next > read("1"));
++        assert_eq!(next.minus(read("1")).to_f64(), 1.9e-34);
++        let largest = read("1.18973149535723176508575932662800702e4932");
++        let smallest = read("3.36210314311209350626267781732175260e-4932");
++        assert!(largest > read("1e4932") && smallest > Exact::ZERO);
++        assert!(largest.minus(smallest) == largest);
++    }
++
++    #[test]
++    fn rounds_past_38_digits() {
++        assert_eq!(read(&format!("1{}", "0".repeat(60))).text(), "1e60");
++        let ether =
++            "115792089237316195423570985008687907853269984665640564039457584007913129639935";
++        assert_eq!(
++            read(ether).text(),
++            "11579208923731619542357098500868790785e40"
++        );
++    }
++
++    #[test]
++    fn divides_to_the_nearest() {
++        assert!(read("2").scaled(1, 3).unwrap().text().ends_with("67"));
++    }
++
++    proptest! {
++        #![proptest_config(ProptestConfig::with_cases(200_000))]
++
++        // Totals can have 39 digits, which rounding has to bring back to 38.
++        #[test]
++        fn long_numbers_compare_and_add(a in any::<i128>(), b in any::<i128>(), e in -45i32..45, f in -45i32..45) {
++            let (x, y) = (Exact::new(a, e), Exact::new(b, f));
++            prop_assert_eq!(x.cmp(&y), y.cmp(&x).reverse());
++            prop_assert_eq!(x.plus(y), y.plus(x));
++            if e == f {
++                prop_assert!(a.cmp(&b) == x.cmp(&y) || x == y);
++            }
++        }
++
++        // What draws the same charts as today: a value written in text
++        // gives the float that Rust's own parser gives.
++        #[test]
++        fn gives_the_float_rust_reads(m in any::<i64>(), places in 0usize..25, e in -330i32..310) {
++            let digits = format!("{:0>width$}", m.unsigned_abs(), width = places + 1);
++            let (whole, fraction) = digits.split_at(digits.len() - places);
++            let sign = if m < 0 { "-" } else { "" };
++            let plain = format!("{sign}{whole}.{fraction}");
++            for text in [format!("{plain}e{e}"), plain] {
++                let float: f64 = text.parse().unwrap();
++                prop_assert_eq!(read(&text).to_f64(), float, "{}", text);
++            }
++        }
++
++        #[test]
++        fn floats_round_trip(bits in any::<u64>()) {
++            let v = f64::from_bits(bits);
++            if v.is_finite() {
++                prop_assert_eq!(Exact::from_f64(v).unwrap().to_f64(), v);
++            }
++        }
++
++        #[test]
++        fn orders_and_adds_as_integers_do(a in any::<i64>(), b in any::<i64>(), e in -9i32..9) {
++            let (x, y) = (Exact::new(a.into(), e), Exact::new(b.into(), e));
++            prop_assert_eq!(x.cmp(&y), a.cmp(&b));
++            prop_assert_eq!(x.plus(y), Exact::new(i128::from(a) + i128::from(b), e));
++            prop_assert_eq!(x.minus(y).plus(y), x);
++        }
++
++        // Across exponents, against a comparison of the digits written out.
++        #[test]
++        fn orders_numbers_of_any_size(a in any::<i32>(), b in any::<i32>(), e in 0i32..25, f in 0i32..25) {
++            let (x, y) = (Exact::new(a.into(), e), Exact::new(b.into(), f));
++            let wide = |m: i32, e: i32| i128::from(m) * 10i128.pow(e.unsigned_abs());
++            prop_assert_eq!(x.cmp(&y), wide(a, e).cmp(&wide(b, f)));
++        }
++    }
++}
+diff --git c/src/kit/mod.rs i/src/kit/mod.rs
+index 179b16f..f2f5ebc 100644
+--- c/src/kit/mod.rs
++++ i/src/kit/mod.rs
+@@ -1,6 +1,7 @@
+ //! Code that isn't specific to render-press, and could be its own crate.
+ 
+ pub mod color;
++pub mod exact;
+ pub mod scene;
+ pub mod table;
+ pub mod terminal;
+diff --git c/src/kit/table.rs i/src/kit/table.rs
+index 75c33bf..9bdbd2c 100644
+--- c/src/kit/table.rs
++++ i/src/kit/table.rs
+@@ -4,6 +4,9 @@ use std::cmp::Ordering;
+ use std::fmt;
+ 
+ use serde_json::Value;
++use serde_json::value::RawValue;
++
++use super::exact::Exact;
+ 
+ /// A table, column by column. Every column has a cell for every row, and a
+ /// missing value is `Value::Null`. Cells from CSV are all strings.
+@@ -67,20 +70,24 @@ pub fn read(bytes: &[u8]) -> Result<Table, Error> {
+     match text.trim_start().chars().next() {
+         None => Err(Error("no input: pass a file, or pipe a table in".into())),
+         Some('[') => {
+-            let values: Vec<Value> = serde_json::from_str(text)
++            let values: Vec<Item> = serde_json::from_str(text)
+                 .map_err(|e| Error(format!("the input isn't valid JSON: {e}")))?;
+-            from_records(values)
++            from_records(values.into_iter().map(|item| item.0).collect())
+         }
+         Some('{') => {
+-            let mut records = serde_json::Deserializer::from_str(text).into_iter::<Value>();
++            let mut records = serde_json::Deserializer::from_str(text).into_iter::<Item>();
+             let mut counter = LineCounter::new(text);
+             let (mut values, mut lines) = (Vec::new(), Vec::new());
+             loop {
+                 let rest = text[records.byte_offset()..].trim_start();
+                 let Some(value) = records.next() else { break };
+-                values.push(value.map_err(|e| {
+-                    Error(format!("the input isn't valid JSON or JSON Lines: {e}"))
+-                })?);
++                values.push(
++                    value
++                        .map_err(|e| {
++                            Error(format!("the input isn't valid JSON or JSON Lines: {e}"))
++                        })?
++                        .0,
++                );
+                 lines.push(counter.line_at(text.len() - rest.len()));
+             }
+             let mut table = from_records(values)?;
+@@ -91,6 +98,66 @@ pub fn read(bytes: &[u8]) -> Result<Table, Error> {
+     }
+ }
+ 
++/// A JSON value whose fields keep every digit: a number that a `Value` would
++/// round is kept as its text, as it would be from CSV.
++struct Item(Value);
++
++impl<'de> serde::Deserialize<'de> for Item {
++    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Item, D::Error> {
++        struct Fields;
++        impl<'de> serde::de::Visitor<'de> for Fields {
++            type Value = Item;
++            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
++                f.write_str("a record")
++            }
++            fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Item, A::Error> {
++                let mut fields = serde_json::Map::new();
++                while let Some(name) = map.next_key::<String>()? {
++                    let raw: &RawValue = map.next_value()?;
++                    fields.insert(name, field(raw.get()).map_err(serde::de::Error::custom)?);
++                }
++                Ok(Item(Value::Object(fields)))
++            }
++            fn visit_bool<E>(self, v: bool) -> Result<Item, E> {
++                Ok(Item(v.into()))
++            }
++            fn visit_i64<E>(self, v: i64) -> Result<Item, E> {
++                Ok(Item(v.into()))
++            }
++            fn visit_u64<E>(self, v: u64) -> Result<Item, E> {
++                Ok(Item(v.into()))
++            }
++            fn visit_f64<E>(self, v: f64) -> Result<Item, E> {
++                Ok(Item(v.into()))
++            }
++            fn visit_str<E>(self, v: &str) -> Result<Item, E> {
++                Ok(Item(v.into()))
++            }
++            fn visit_unit<E>(self) -> Result<Item, E> {
++                Ok(Item(Value::Null))
++            }
++            fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Item, A::Error> {
++                while seq.next_element::<serde::de::IgnoredAny>()?.is_some() {}
++                Ok(Item(Value::Array(Vec::new())))
++            }
++        }
++        from.deserialize_any(Fields)
++    }
++}
++
++fn field(raw: &str) -> Result<Value, serde_json::Error> {
++    let number = raw.starts_with(|c: char| c == '-' || c.is_ascii_digit());
++    // A float keeps any 15 digits.
++    if number && (raw.len() > 15 || raw.contains(['e', 'E'])) {
++        let kept = serde_json::from_str::<Value>(raw).ok();
++        let exact = Exact::parse(raw);
++        if kept.as_ref().and_then(|v| Exact::parse(&v.to_string())) != exact && exact.is_some() {
++            return Ok(Value::String(raw.to_owned()));
++        }
++    }
++    serde_json::from_str(raw)
++}
++
+ /// Columns come in the order they're first seen, so a column that only later
+ /// records have still gets a place.
+ pub fn from_records(values: Vec<Value>) -> Result<Table, Error> {
+diff --git c/src/plan/categories.rs i/src/plan/categories.rs
+index de1807b..276c7a8 100644
+--- c/src/plan/categories.rs
++++ i/src/plan/categories.rs
+@@ -9,8 +9,9 @@ use super::pick::{Flag, LABELS, MEASURES, Picker, Rule};
+ use super::report::{self, ColumnUse};
+ use super::times::{Calendar, DAY_MS, grid_step};
+ use super::types::{Kind, NO_VALUE, TypedColumn, TypedTable, is_empty, label, spelled_flag};
+-use super::xy::{Role, repeating_times, telling_apart};
++use super::xy::{Role, micros, repeating_times, telling_apart};
+ use super::{Error, names};
++use crate::kit::exact::Exact;
+ 
+ const MAX_BARS: usize = 10;
+ const MAX_ROWS: usize = 24;
+@@ -74,7 +75,7 @@ pub(crate) struct CategoryCap {
+ 
+ #[derive(Clone, PartialEq, Eq, Hash)]
+ enum Key {
+-    Number(u64),
++    Number(Exact),
+     Text(Option<String>),
+ }
+ 
+@@ -88,7 +89,7 @@ fn numeric(kind: Kind) -> bool {
+ 
+ fn key(x: &TypedColumn, row: usize, as_written: bool) -> Option<Key> {
+     if !as_written && numeric(x.kind) && x.fits() {
+-        x.values[row].map(|v| Key::Number(if v == 0.0 { 0 } else { v.to_bits() }))
++        x.values[row].map(Key::Number)
+     } else {
+         Some(Key::Text(written(&x.cells[row])))
+     }
+@@ -98,7 +99,7 @@ fn binned(c: &TypedColumn) -> bool {
+     if c.kind != Kind::Datetime {
+         return false;
+     }
+-    let mut times: Vec<i64> = c.values.iter().flatten().map(|&v| v as i64).collect();
++    let mut times: Vec<i64> = c.values.iter().flatten().map(|&v| micros(v)).collect();
+     times.sort_unstable();
+     times.dedup();
+     if times.is_empty() {
+@@ -386,7 +387,7 @@ pub(crate) fn plan(
+     let dates_only = dates
+         && first_rows
+             .iter()
+-            .all(|&r| calendar.starts_day(cat.values[r].unwrap() / 1000.0));
++            .all(|&r| calendar.starts_day(cat.float(r).unwrap() / 1000.0));
+     let mut warnings = Vec::new();
+     if !cat.fits()
+         && let Some(m) = &cat.caveats.misfits
+@@ -477,6 +478,7 @@ pub(crate) fn plan(
+     } else {
+         None
+     };
++    let row_of = first_rows.clone();
+     let mut groups: Vec<_> = first_rows
+         .into_iter()
+         .take(cap)
+@@ -485,13 +487,19 @@ pub(crate) fn plan(
+             let position = (!category_as_written && numeric(cat.kind) && cat.fits())
+                 .then(|| cat.values[r].unwrap());
+             let label = if dates {
+-                calendar.text(position.unwrap() as i64)
++                calendar.text(micros(position.unwrap()))
+             } else {
+                 label(&cat.cells[r])
+             };
+             Category {
+                 label,
+-                position: position.map(|v| if dates { v / 1000.0 } else { v }),
++                position: position.map(|v| {
++                    if dates {
++                        v.to_f64() / 1000.0
++                    } else {
++                        v.to_f64()
++                    }
++                }),
+                 first,
+                 values: vec![None; bars],
+             }
+@@ -502,12 +510,13 @@ pub(crate) fn plan(
+             && let Some(s) = series
+         {
+             for (m, &i) in y.iter().enumerate() {
+-                group.values[s * y.len() + m] = cols[i].values[r];
++                group.values[s * y.len() + m] = cols[i].float(r);
+             }
+         }
+     }
+     if !category_as_written && numeric(cat.kind) && cat.fits() {
+-        groups.sort_by(|a, b| a.position.unwrap().total_cmp(&b.position.unwrap()));
++        let at = |g: &Category| cat.values[row_of[g.first]];
++        groups.sort_by_key(at);
+     }
+     let mut columns = picked.report(cols);
+     if category_as_written {
+diff --git c/src/plan/spans.rs i/src/plan/spans.rs
+index ce9e236..aea14d0 100644
+--- c/src/plan/spans.rs
++++ i/src/plan/spans.rs
+@@ -11,7 +11,9 @@ use super::pick::{Flag, Picker, Rule};
+ use super::report::{ColumnUse, Role};
+ use super::times::Calendar;
+ use super::types::{Kind, TypedColumn, spelled};
++use super::xy::micros;
+ use super::{Error, Zone};
++use crate::kit::exact::Exact;
+ 
+ /// Values without a fixed meaning that get colors of their own, longest
+ /// first; the rest share one color.
+@@ -158,20 +160,47 @@ pub(crate) enum Ends {
+ 
+ impl Ends {
+     /// Row `r`'s end in milliseconds, for a span starting at `start`.
+-    pub(crate) fn at(self, cols: &[TypedColumn], r: usize, start: f64) -> Option<f64> {
++    pub(crate) fn at(
++        self,
++        cols: &[TypedColumn],
++        r: usize,
++        start: f64,
++        origin: Exact,
++    ) -> Option<f64> {
+         match self {
+-            Ends::Column(i) => cols[i].values[r].map(|v| v / 1000.0),
+-            Ends::Duration(i) => cols[i].values[r].map(|nanos| start + nanos / 1e6),
++            Ends::Column(i) => cols[i].values[r].map(|v| v.from_origin(origin) / 1000.0),
++            Ends::Duration(i) => cols[i].float(r).map(|nanos| start + nanos / 1e6),
+             Ends::Changes => None,
+         }
+     }
+ 
+     /// Whether row `r`, starting at `start`, ends before it starts: its end
+     /// is earlier, or its length is negative, however short.
+-    pub(crate) fn early(self, cols: &[TypedColumn], r: usize, start: f64) -> bool {
++    pub(crate) fn early(self, cols: &[TypedColumn], r: usize, start: f64, origin: Exact) -> bool {
+         match self {
+-            Ends::Duration(i) => cols[i].values[r].is_some_and(|length| length < 0.0),
+-            _ => self.at(cols, r, start).is_some_and(|end| end < start),
++            Ends::Duration(i) => cols[i].values[r].is_some_and(|length| length < Exact::ZERO),
++            _ => self
++                .at(cols, r, start, origin)
++                .is_some_and(|end| end < start),
++        }
++    }
++
++    /// The microseconds that times are counted from, so that floats tell
++    /// them apart: a whole second, if they're all within about one.
++    pub(crate) fn origin(self, cols: &[TypedColumn], start: usize) -> Exact {
++        let starts = || cols[start].values.iter().flatten().copied();
++        let ends = || -> Vec<Exact> {
++            match self {
++                Ends::Column(i) => cols[i].values.iter().flatten().copied().collect(),
++                Ends::Duration(i) => (cols[start].values.iter().zip(&cols[i].values))
++                    .filter_map(|(s, d)| Some((*s)?.plus((*d)?.scaled(1, 1000)?)))
++                    .collect(),
++                Ends::Changes => Vec::new(),
++            }
++        };
++        match (starts().min(), starts().chain(ends()).max()) {
++            (Some(low), Some(high)) => Exact::origin(low, high).floor_to(6),
++            _ => Exact::ZERO,
+         }
+     }
+ 
+@@ -239,7 +268,8 @@ impl Ends {
+         let column = &mut cols[written];
+         column.caveats.local = column.values.iter().flatten().count();
+         for v in column.values.iter_mut().flatten() {
+-            *v = zone.instant(*v as i64) as f64;
++            let whole = micros(*v);
++            *v = v.plus(Exact::from(zone.instant(whole) - whole));
+         }
+         column.calendar = calendar.clone();
+         Ok(calendar)
+@@ -368,7 +398,7 @@ pub(crate) fn dates_warning<R: Role>(
+     unused
+         .filter(|(c, used)| used.role.ignored().is_some() && c.kind == Kind::Datetime)
+         .find_map(|(c, _)| {
+-            let times: HashSet<i64> = c.values.iter().flatten().map(|&t| t as i64).collect();
++            let times: HashSet<i64> = c.values.iter().flatten().map(|&t| micros(t)).collect();
+             let dates_only = times
+                 .iter()
+                 .all(|&t| c.calendar.starts_day(t as f64 / 1000.0));
+diff --git c/src/plan/types/datetime.rs i/src/plan/types/datetime.rs
+index a8fd1b4..5329798 100644
+--- c/src/plan/types/datetime.rs
++++ i/src/plan/types/datetime.rs
+@@ -3,8 +3,9 @@
+ use serde_json::Value;
+ 
+ use super::names::Doubt;
+-use super::number::{Decimal, parse_number};
++use super::number::parse_number;
+ use super::{Kind, TypedColumn, trimmed};
++use crate::kit::exact::Exact;
+ use crate::kit::table::Places;
+ use crate::plan::Zone;
+ use crate::plan::times::{Calendar, Undated};
+@@ -15,11 +16,18 @@ use crate::plan::units::Scale;
+ pub(super) struct Written {
+     /// Microseconds since 1970-01-01, as if in UTC.
+     micros: i64,
++    /// Nanoseconds after that, under 1000.
++    nanos: u16,
+     /// The offset from UTC it's written with, in seconds.
+     offset: Option<i32>,
+ }
+ 
+ impl Written {
++    /// Microseconds since 1970, and its nanoseconds as a fraction.
++    fn exact(self, micros: i64) -> Exact {
++        Exact::new(i128::from(micros) * 1000 + i128::from(self.nanos), -3)
++    }
++
+     /// Microseconds since 1970-01-01 in UTC, or as written if there's no
+     /// offset.
+     fn instant(self) -> i64 {
+@@ -57,7 +65,7 @@ pub(super) fn set_datetimes(typed: &mut TypedColumn, parsed: Vec<Option<Written>
+             } else {
+                 t.instant()
+             };
+-            Some(micros as f64)
++            Some(t.exact(micros))
+         })
+         .collect();
+ }
+@@ -87,7 +95,10 @@ pub(super) fn read_datetimes(
+     let offset = first.offset;
+     typed.values = times
+         .iter()
+-        .map(|t| Some(t.filter(|t| t.offset == offset)?.micros as f64))
++        .map(|t| {
++            let t = t.filter(|t| t.offset == offset)?;
++            Some(t.exact(t.micros))
++        })
+         .collect();
+     typed.calendar = Calendar::Undated(Undated { offset });
+     typed.caveats.midnight = midnight(&typed.values, cells, places);
+@@ -96,7 +107,7 @@ pub(super) fn read_datetimes(
+ /// What a time of day that was left out of a column of datetimes lacks: a
+ /// date, or in a column with none, the offset of the first.
+ pub(super) fn lacks(typed: &TypedColumn, cells: &[Value]) -> Option<&'static str> {
+-    let left_out = |(c, v): (&Value, &Option<f64>)| v.is_none() && clock_cell(c).is_some();
++    let left_out = |(c, v): (&Value, &Option<Exact>)| v.is_none() && clock_cell(c).is_some();
+     let some = typed.kind == Kind::Datetime && cells.iter().zip(&typed.values).any(left_out);
+     some.then_some(match typed.calendar.has_dates() {
+         true => "a date",
+@@ -107,12 +118,12 @@ pub(super) fn lacks(typed: &TypedColumn, cells: &[Value]) -> Option<&'static str
+ /// The first place times of day jump by more than half a day against the
+ /// order they're in, and so may pass midnight: `on line 5, from 23:59:50 to
+ /// 00:00:10`.
+-fn midnight(values: &[Option<f64>], cells: &[Value], places: &Places) -> Option<String> {
++fn midnight(values: &[Option<Exact>], cells: &[Value], places: &Places) -> Option<String> {
+     const HALF_A_DAY: f64 = 12.0 * 3600e6;
+     let times: Vec<(usize, f64)> = values
+         .iter()
+         .enumerate()
+-        .filter_map(|(r, v)| Some((r, (*v)?)))
++        .filter_map(|(r, v)| Some((r, (*v)?.to_f64())))
+         .collect();
+     let steps = || times.windows(2).map(|w| (w[0].0, w[1].0, w[1].1 - w[0].1));
+     let small = |sign: f64| {
+@@ -149,7 +160,7 @@ pub(super) fn doubt(typed: &TypedColumn, cells: &[Value]) -> Option<Doubt> {
+         return None;
+     }
+     let (example, _) = times()
+-        .find(|(_, v)| *v != 0.0)
++        .find(|(_, v)| *v != Exact::ZERO)
+         .or_else(|| times().next())?;
+     let source = format!("as in {}", text(example));
+     let other = "duration";
+@@ -198,39 +209,22 @@ fn time_of_day(s: &str) -> Option<Written> {
+ /// to 9999.
+ const YEARS: std::ops::RangeInclusive<i64> = -62_167_219_200_000_000..=253_402_300_799_999_999;
+ 
+-/// A bare number as a Unix time in `unit`: microseconds since 1970, rounded
+-/// down. The digits are multiplied as written, so an integer too large for
+-/// a float keeps its microseconds.
++/// A bare number as a Unix time in `unit`: nanoseconds since 1970, rounded
++/// down.
+ pub(super) fn unix_cell(cell: &Value, unit: Scale) -> Option<Written> {
+-    let utc = |micros| Written {
+-        micros,
+-        offset: Some(0),
+-    };
+     let text = match cell {
+         Value::Number(n) => n.to_string(),
+         Value::String(s) => s.trim().to_owned(),
+         _ => return None,
+     };
+     parse_number(&text)?;
+-    let (power, times) = unit.micros();
+-    let number = Decimal::new(&text)?.times(times);
+-    let first = number.digits.iter().position(|&d| d > 0);
+-    let digits = &number.digits[first.unwrap_or(number.digits.len())..];
+-    // The digits before the point, once it's moved.
+-    let whole = digits.len() as i64 + i64::from(number.exponent) + i64::from(power);
+-    if digits.is_empty() {
+-        return Some(utc(0));
+-    }
+-    let whole = usize::try_from(whole.max(0)).ok().filter(|&n| n <= 18)?;
+-    let digit = |i: usize| digits.get(i).copied().unwrap_or(0);
+-    let micros = (0..whole).fold(0, |n, i| n * 10 + i64::from(digit(i)));
+-    let micros = if number.negative {
+-        let rest = digits.iter().skip(whole).any(|&d| d > 0);
+-        -micros - i64::from(rest)
+-    } else {
+-        micros
+-    };
+-    YEARS.contains(&micros).then_some(utc(micros))
++    let nanos = unit.of(&text)?.floor()?;
++    let micros = i64::try_from(nanos.div_euclid(1000)).ok()?;
++    YEARS.contains(&micros).then_some(Written {
++        micros,
++        nanos: nanos.rem_euclid(1000) as u16,
++        offset: Some(0),
++    })
+ }
+ 
+ /// An ISO 8601 date or datetime, such as `2026-01-02`, `2026-01-02 10:00`,
+@@ -308,6 +302,7 @@ pub(super) fn parse_datetime(s: &str) -> Option<Written> {
+     let nanos = date.to_datetime(time).duration_since(epoch).as_nanos();
+     Some(Written {
+         micros: i64::try_from(nanos.div_euclid(1000)).ok()?,
++        nanos: nanos.rem_euclid(1000) as u16,
+         offset: (i < b.len()).then_some(offset_seconds),
+     })
+ }
+diff --git c/src/plan/types/duration.rs i/src/plan/types/duration.rs
+index 8911b85..ece1ed6 100644
+--- c/src/plan/types/duration.rs
++++ i/src/plan/types/duration.rs
+@@ -5,6 +5,7 @@ use serde_json::Value;
+ use super::names::Doubt;
+ use super::number::{WholeUnits, decimal_prefix, grouped_decimal_prefix, number_cell};
+ use super::{Kind, trimmed};
++use crate::kit::exact::Exact;
+ use crate::plan::units::{Quantity, Scale};
+ 
+ #[derive(Clone, Copy, PartialEq, Eq)]
+@@ -26,7 +27,7 @@ impl Duration {
+         if let Some(duration) = value.as_str().and_then(|s| parse(trimmed(s))) {
+             return Some(duration);
+         }
+-        (number_cell(value)? == 0.0).then_some(Duration {
++        (number_cell(value)? == Exact::ZERO).then_some(Duration {
+             nanos: 0,
+             single_part: false,
+             form: Form::Zero,
+@@ -83,7 +84,7 @@ fn form(values: &[Option<Duration>]) -> Option<Form> {
+ 
+ /// A cell as `--type`'s `duration` reads it, in nanoseconds, where a clock
+ /// can have two parts: `10:30` is 10 minutes and 30 seconds.
+-pub(super) fn flagged(cell: &Value) -> Option<f64> {
++pub(super) fn flagged(cell: &Value) -> Option<Exact> {
+     Quantity::in_cell(cell, Kind::Duration, None).or_else(|| {
+         let text = cell.as_str()?.trim();
+         let (minutes, seconds) = text.split_once(':')?;
+@@ -91,7 +92,7 @@ pub(super) fn flagged(cell: &Value) -> Option<f64> {
+         let digits = !minutes.is_empty() && minutes.bytes().all(|b| b.is_ascii_digit());
+         let minutes = minutes.parse::<i64>().ok().filter(|_| digits)?;
+         let nanos = minutes.checked_mul(60_000_000_000)?.checked_add(total)?;
+-        Some(nanos as f64)
++        Some(nanos.into())
+     })
+ }
+ 
+diff --git c/src/plan/types/flag.rs i/src/plan/types/flag.rs
+index dc19e1c..44a976a 100644
+--- c/src/plan/types/flag.rs
++++ i/src/plan/types/flag.rs
+@@ -7,6 +7,7 @@ use super::misfit::{Misfits, Missing};
+ use super::names::{Named, units, unix_unit};
+ use super::number::{has_text_after, number_cell, parse_number, read_numbers};
+ use super::{Kind, TypedColumn, bool_cell, columns_help, declared_kind, detect, is_empty, label};
++use crate::kit::exact::Exact;
+ use crate::kit::table::{Column, Places, Table};
+ use crate::plan::Options;
+ use crate::plan::units::{Quantity, Scale};
+@@ -360,7 +361,7 @@ impl Given {
+             Value::String(s) => parse_number(s.trim()),
+             _ => number_cell(cell),
+         });
+-        let numbers: Option<Vec<f64>> = numbers.collect();
++        let numbers: Option<Vec<f64>> = numbers.map(|v| v.map(Exact::to_f64)).collect();
+         let all_numbers = numbers.is_some();
+         let unix = || {
+             let (unit, name) = unix_unit(numbers?)?;
+@@ -389,14 +390,14 @@ impl Given {
+ }
+ 
+ /// A cell as `--type`'s `bool` reads it.
+-fn read_bool(cell: &Value) -> Option<f64> {
++fn read_bool(cell: &Value) -> Option<Exact> {
+     match cell {
+         Value::String(s) => match s.trim().to_ascii_lowercase().as_str() {
+-            "true" | "yes" | "on" | "1" => Some(1.0),
+-            "false" | "no" | "off" | "0" => Some(0.0),
++            "true" | "yes" | "on" | "1" => Some(Exact::from(1)),
++            "false" | "no" | "off" | "0" => Some(Exact::ZERO),
+             _ => None,
+         },
+-        Value::Number(_) => number_cell(cell).filter(|&v| v == 0.0 || v == 1.0),
++        Value::Number(_) => number_cell(cell).filter(|&v| v == Exact::ZERO || v == Exact::from(1)),
+         _ => bool_cell(cell),
+     }
+ }
+diff --git c/src/plan/types/misfit.rs i/src/plan/types/misfit.rs
+index 8771074..2290962 100644
+--- c/src/plan/types/misfit.rs
++++ i/src/plan/types/misfit.rs
+@@ -9,6 +9,7 @@ use serde_json::Value;
+ 
+ use super::flag::nu_update;
+ use super::{Caveats, Kind, is_gap, is_missing, label, spelled, trimmed};
++use crate::kit::exact::Exact;
+ use crate::kit::table::Places;
+ 
+ /// The most values a [`Misfits`] or a [`Missing`] lists, and the most characters of each.
+@@ -107,7 +108,11 @@ impl Missing {
+ impl Misfits {
+     /// The cells of a column that have no value of its kind, but aren't
+     /// empty or a word for a missing value.
+-    pub(super) fn of(values: &[Option<f64>], cells: &[Value], places: &Places) -> Option<Misfits> {
++    pub(super) fn of(
++        values: &[Option<Exact>],
++        cells: &[Value],
++        places: &Places,
++    ) -> Option<Misfits> {
+         let misfit = |&r: &usize| values[r].is_none() && !is_gap(&cells[r]);
+         Misfits::in_rows((0..values.len()).filter(misfit), cells, places)
+     }
+diff --git c/src/plan/types/mod.rs i/src/plan/types/mod.rs
+index 65e9fa0..cfd8272 100644
+--- c/src/plan/types/mod.rs
++++ i/src/plan/types/mod.rs
+@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
+ use serde_json::Value;
+ 
+ use super::{Error, Options, Zone};
++use crate::kit::exact::Exact;
+ use crate::kit::table::{Column, Places, Table};
+ use crate::plan::names::{has_times_of_day, is_length, is_size};
+ use crate::plan::times::Calendar;
+@@ -90,7 +91,7 @@ pub(crate) struct TypedColumn {
+     /// numbers; durations in nanoseconds; file sizes in bytes; bools as 0 or
+     /// 1; and datetimes in microseconds since 1970-01-01, in UTC or as
+     /// written, by their calendar. Other kinds have no values.
+-    pub(crate) values: Vec<Option<f64>>,
++    pub(crate) values: Vec<Option<Exact>>,
+     /// Distinct non-empty values, for strings, times of day, and columns with
+     /// values that don't fit, which can be read as written.
+     pub(crate) distinct: usize,
+@@ -135,6 +136,16 @@ impl TypedColumn {
+         self
+     }
+ 
++    /// Row `r`'s value as the nearest float.
++    pub(crate) fn float(&self, r: usize) -> Option<f64> {
++        self.values[r].map(Exact::to_f64)
++    }
++
++    /// Every row's value as the nearest float.
++    pub(crate) fn floats(&self) -> impl Iterator<Item = Option<f64>> + Clone {
++        self.values.iter().map(|v| v.map(Exact::to_f64))
++    }
++
+     /// Row `r`'s cell isn't empty or missing, but has no value of the
+     /// column's kind.
+     pub(crate) fn misfit(&self, r: usize) -> bool {
+@@ -449,14 +460,14 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
+                     }
+                     typed.values = values
+                         .into_iter()
+-                        .map(|v| v.map(|d| d.nanos as f64))
++                        .map(|v| v.map(|d| d.nanos.into()))
+                         .collect();
+                 }
+                 Kind::Filesize => {
+                     typed.caveats.doubt = Size::doubt(&sizes, &cells);
+                     typed.values = sizes
+                         .into_iter()
+-                        .map(|v| v.map(|s| s.bytes as f64))
++                        .map(|v| v.map(|s| s.bytes.into()))
+                         .collect();
+                 }
+                 Kind::Datetime => {
+@@ -465,7 +476,7 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
+                 }
+                 _ => read(&mut typed, &cells, |_| true, &options.zone),
+             }
+-            let text = |(c, v): (&Value, &Option<f64>)| c.is_string() && v.is_some();
++            let text = |(c, v): (&Value, &Option<Exact>)| c.is_string() && v.is_some();
+             typed.converted = cells.iter().zip(&typed.values).any(text);
+         }
+     }
+@@ -615,10 +626,10 @@ fn infer(cells: &[Value], options: &Options, sizes: usize, clocks: bool) -> Kind
+     )
+ }
+ 
+-fn bool_cell(cell: &Value) -> Option<f64> {
++fn bool_cell(cell: &Value) -> Option<Exact> {
+     match cell {
+-        Value::Bool(b) => Some(f64::from(u8::from(*b))),
+-        Value::String(s) => parse_bool(trimmed(s)).map(|b| f64::from(u8::from(b))),
++        Value::Bool(b) => Some(i64::from(*b).into()),
++        Value::String(s) => parse_bool(trimmed(s)).map(|b| i64::from(b).into()),
+         _ => None,
+     }
+ }
+diff --git c/src/plan/types/names.rs i/src/plan/types/names.rs
+index fa41ed4..06b0eeb 100644
+--- c/src/plan/types/names.rs
++++ i/src/plan/types/names.rs
+@@ -9,6 +9,7 @@ use serde_json::Value;
+ use super::datetime::{set_datetimes, unix_cell};
+ use super::number::number_cell;
+ use super::{Kind, TypedColumn, spelled};
++use crate::kit::exact::Exact;
+ use crate::kit::table::Column;
+ use crate::plan::Zone;
+ use crate::plan::names::words;
+@@ -201,8 +202,8 @@ impl Named {
+             };
+             typed.values = cells.iter().map(read).collect();
+         }
+-        let is_long = |v: &&f64| **v >= LONG;
+-        let long = typed.values.iter().flatten().filter(is_long).count();
++        let is_long = |v: &f64| *v >= LONG;
++        let long = typed.floats().flatten().filter(is_long).count();
+         let other = match unix_type(unit) {
+             Some(unix) if typed.kind == Kind::Duration && long > typed.present / 2 => {
+                 Some(("a Unix time", unix))
+@@ -224,11 +225,13 @@ impl Named {
+     pub(super) fn likelier(
+         &self,
+         cells: &[Value],
+-        values: &[Option<f64>],
++        values: &[Option<Exact>],
+     ) -> Option<(&'static str, &'static str)> {
+         self.unix?;
+         let outside = cells.iter().zip(values).filter(|(_, v)| v.is_none());
+-        let outside: Vec<f64> = outside.filter_map(|(c, _)| number_cell(c)).collect();
++        let outside: Vec<f64> = outside
++            .filter_map(|(c, _)| number_cell(c).map(Exact::to_f64))
++            .collect();
+         let inside = values.iter().flatten().count();
+         (outside.len() > inside).then(|| unix_unit(outside).unwrap_or(("plain numbers", "number")))
+     }
+@@ -265,7 +268,7 @@ impl TypedColumn {
+     /// The type that reads a column of plain numbers as Unix times, if most
+     /// are the size of one, for a hint.
+     pub(crate) fn unix_by_size(&self) -> Option<&'static str> {
+-        let numbers = (self.kind == Kind::Number).then(|| self.values.iter().flatten().copied());
++        let numbers = (self.kind == Kind::Number).then(|| self.floats().flatten());
+         let (_, name) = unix_unit(numbers?.collect())?;
+         Some(name)
+     }
+diff --git c/src/plan/types/number.rs i/src/plan/types/number.rs
+index 1adceb6..9632ed8 100644
+--- c/src/plan/types/number.rs
++++ i/src/plan/types/number.rs
+@@ -5,10 +5,15 @@ use std::collections::HashMap;
+ use serde_json::Value;
+ 
+ use super::trimmed;
++use crate::kit::exact::Exact;
+ 
+-pub(super) fn number_cell(cell: &Value) -> Option<f64> {
++pub(super) fn number_cell(cell: &Value) -> Option<Exact> {
+     match cell {
+-        Value::Number(n) => n.as_f64().filter(|v| v.is_finite()),
++        Value::Number(n) => match n.as_i64() {
++            Some(whole) => Some(whole.into()),
++            None if n.is_u64() => parse_number(&n.to_string()),
++            None => Exact::from_f64(n.as_f64()?),
++        },
+         Value::String(s) => parse_number(trimmed(s)),
+         _ => None,
+     }
+@@ -28,16 +33,16 @@ fn is_whole(number: &str) -> bool {
+ }
+ 
+ /// A decimal number, with optional comma groups and exponent.
+-pub(crate) fn parse_number(s: &str) -> Option<f64> {
++pub(crate) fn parse_number(s: &str) -> Option<Exact> {
+     let (number, "") = split_number(s)? else {
+         return None;
+     };
+     let parsed = if number.contains(',') {
+-        number.replace(',', "").parse::<f64>()
++        Exact::parse(&number.replace(',', ""))
+     } else {
+-        number.parse::<f64>()
++        Exact::parse(number)
+     };
+-    parsed.ok().filter(|v| v.is_finite())
++    parsed.filter(|v| v.to_f64().is_finite())
+ }
+ 
+ /// The number `s` starts with, as long as it can be, and the text after it:
+@@ -196,7 +201,7 @@ impl Decimal {
+ 
+ /// A number and any text after it, as `--type` reads them.
+ struct Written<'a> {
+-    value: f64,
++    value: Exact,
+     whole: bool,
+     text: &'a str,
+ }
+@@ -242,7 +247,7 @@ fn written(s: &str) -> Option<Written<'_>> {
+     let value = crate::plan::units::scaled(number, (power, 1))?;
+     Some(Written {
+         value,
+-        whole: value.fract() == 0.0,
++        whole: value.is_whole(),
+         text: "",
+     })
+ }
+@@ -250,7 +255,7 @@ fn written(s: &str) -> Option<Written<'_>> {
+ /// Reads a column as `--type`'s `number` does, and whether every value is
+ /// whole. The text after numbers is dropped if it's the same in more than
+ /// half of the values that have any; a value with other text doesn't fit.
+-pub(super) fn read_numbers(cells: &[Value]) -> (Vec<Option<f64>>, bool) {
++pub(super) fn read_numbers(cells: &[Value]) -> (Vec<Option<Exact>>, bool) {
+     let written: Vec<Option<Written>> = cells
+         .iter()
+         .map(|cell| match cell {
+@@ -301,7 +306,7 @@ mod tests {
+             ("2.", 2.0),
+             ("1e3", 1000.0),
+         ] {
+-            assert_eq!(parse_number(s), Some(v), "{s}");
++            assert_eq!(parse_number(s).map(Exact::to_f64), Some(v), "{s}");
+         }
+         for s in ["", ".", "1,00", "1e", "nan", "inf", "0x10", " 1", "1.2.3"] {
+             assert_eq!(parse_number(s), None, "{s}");
+@@ -316,7 +321,11 @@ mod tests {
+             ("+80,443", 80443.0),
+             ("1,234.", 1234.0),
+         ] {
+-            assert_eq!(parse_number(text), Some(number), "{text}");
++            assert_eq!(
++                parse_number(text).map(Exact::to_f64),
++                Some(number),
++                "{text}"
++            );
+         }
+         for text in [
+             "1,2,3",
+diff --git c/src/plan/types/percent.rs i/src/plan/types/percent.rs
+index d5adb5a..57159bd 100644
+--- c/src/plan/types/percent.rs
++++ i/src/plan/types/percent.rs
+@@ -4,8 +4,9 @@ use serde_json::Value;
+ 
+ use super::number::{grouped_decimal_prefix, number_cell, parse_number};
+ use super::trimmed;
++use crate::kit::exact::Exact;
+ 
+-pub(crate) fn parse(text: &str) -> Option<f64> {
++pub(crate) fn parse(text: &str) -> Option<Exact> {
+     let text = text.strip_suffix('%')?.trim_end_matches([' ', '\t']);
+     if text.starts_with('+') {
+         return None;
+@@ -16,9 +17,9 @@ pub(crate) fn parse(text: &str) -> Option<f64> {
+     parse_number(number)
+ }
+ 
+-pub(super) fn cell(value: &Value, allow_bare: bool) -> Option<f64> {
++pub(super) fn cell(value: &Value, allow_bare: bool) -> Option<Exact> {
+     if let Some(percent) = value.as_str().and_then(|s| parse(trimmed(s))) {
+         return Some(percent);
+     }
+-    number_cell(value).filter(|v| allow_bare || *v == 0.0)
++    number_cell(value).filter(|v| allow_bare || *v == Exact::ZERO)
+ }
+diff --git c/src/plan/types/size.rs i/src/plan/types/size.rs
+index a7cce8a..e8bb5ad 100644
+--- c/src/plan/types/size.rs
++++ i/src/plan/types/size.rs
+@@ -8,6 +8,7 @@ use super::number::{
+     WholeUnits, grouped_decimal_prefix, has_text_after, number_cell, read_numbers,
+ };
+ use super::{is_gap, trimmed};
++use crate::kit::exact::Exact;
+ use crate::plan::units::Scale;
+ 
+ #[derive(Clone, Copy, PartialEq, Eq)]
+@@ -47,7 +48,7 @@ impl Size {
+         let zeros = values.iter().zip(cells).all(|(value, cell)| {
+             is_gap(cell)
+                 || value.as_ref().is_some_and(|v| v.form == Form::ZeroBytes)
+-                || number_cell(cell) == Some(0.0)
++                || number_cell(cell) == Some(Exact::ZERO)
+         });
+         for (value, cell) in values.iter_mut().zip(cells) {
+             match value.as_ref().map(|size| size.form) {
+@@ -55,9 +56,9 @@ impl Size {
+                 Some(Form::ZeroBytes) if !explicit && !zeros => *value = None,
+                 None => {
+                     if let Some(n) = number_cell(cell)
+-                        && (n == 0.0 || abbreviated)
++                        && (n == Exact::ZERO || abbreviated)
+                     {
+-                        let bytes = if n == 0.0 {
++                        let bytes = if n == Exact::ZERO {
+                             Some(0)
+                         } else {
+                             match cell {
+@@ -120,7 +121,7 @@ impl Size {
+ /// type reads a resolution or a fraction of a B as the rest, and the unit's
+ /// reads a whole B as well as any. None if `filesize`, or the unit's type,
+ /// reads them as the rest.
+-pub(super) fn instead(bytes: &[Option<f64>], cells: &[Value], unit: bool) -> Option<Instead> {
++pub(super) fn instead(bytes: &[Option<Exact>], cells: &[Value], unit: bool) -> Option<Instead> {
+     let misfits = (cells.iter().zip(bytes))
+         .filter(|(c, b)| b.is_none() && !is_gap(c))
+         .filter_map(|(c, _)| c.as_str().map(trimmed));
+@@ -168,7 +169,7 @@ fn whole_b(text: &str) -> Option<bool> {
+ /// Whether `--type number` reads these values alike: it multiplies every
+ /// suffix, as in `12.5k` and `2G`, or drops every one, as in `45g` and
+ /// `50g`, but not some of each, as in `1.5k` and `1.5g`.
+-fn alike<'a>(read: impl Iterator<Item = (&'a Value, &'a Option<f64>)>) -> bool {
++fn alike<'a>(read: impl Iterator<Item = (&'a Value, &'a Option<Exact>)>) -> bool {
+     let (mut multiplied, mut dropped) = (false, false);
+     for (cell, number) in read {
+         if number.is_none() {
+diff --git c/src/plan/units.rs i/src/plan/units.rs
+index 47f5655..70e2492 100644
+--- c/src/plan/units.rs
++++ i/src/plan/units.rs
+@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
+ use serde_json::Value;
+ 
+ use super::types::{Decimal, Kind, parse_number};
++use crate::kit::exact::Exact;
+ 
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+ pub(crate) enum Unit {
+@@ -293,7 +294,7 @@ impl Scale {
+     }
+ 
+     /// The number written `digits`, a valid number, in nanoseconds or bytes.
+-    pub(crate) fn of(self, digits: &str) -> Option<f64> {
++    pub(crate) fn of(self, digits: &str) -> Option<Exact> {
+         scaled(digits, self.times)
+     }
+ 
+@@ -307,7 +308,7 @@ impl Scale {
+ /// The number written `digits`, a valid number, times 10 to the `power`
+ /// and `times`. The digits are multiplied as written and rounded once, so
+ /// `0.067` seconds is exactly 67,000,000 nanoseconds.
+-pub(crate) fn scaled(digits: &str, (power, times): (i32, u64)) -> Option<f64> {
++pub(crate) fn scaled(digits: &str, (power, times): (i32, u64)) -> Option<Exact> {
+     let number = Decimal::new(digits)?.times(times);
+     let product: String = number.digits.iter().map(|d| char::from(b'0' + d)).collect();
+     let sign = if number.negative { "-" } else { "" };
+@@ -328,7 +329,7 @@ impl Quantity {
+             );
+         }
+         if let Some(percent) = crate::plan::types::percent_text(text) {
+-            return Ok(Quantity::Percent(percent));
++            return Ok(Quantity::Percent(percent.to_f64()));
+         }
+         if let Some(duration) = crate::plan::types::duration_text(text) {
+             // Keep the existing flag precision for a single value with a unit.
+@@ -346,13 +347,13 @@ impl Quantity {
+         };
+         // None for an unknown unit, and Some(None) for a value too large.
+         let found = if unit.is_empty() {
+-            Some(Some(Quantity::Number(n)))
++            Some(Some(Quantity::Number(n.to_f64())))
+         } else if let Some(unit) = Scale::duration_text(unit) {
+-            Some(unit.of(digits).map(Quantity::Duration))
++            Some(unit.of(digits).map(|v| Quantity::Duration(v.to_f64())))
+         } else {
+             Scale::filesize(unit)
+                 .or_else(|| Scale::abbreviated_filesize(unit).map(|(scale, _)| scale))
+-                .map(|unit| unit.of(digits).map(Quantity::Filesize))
++                .map(|unit| unit.of(digits).map(|v| Quantity::Filesize(v.to_f64())))
+         };
+         let mantissa = digits.split(['e', 'E']).next().unwrap_or_default();
+         let nonzero = mantissa.bytes().any(|b| matches!(b, b'1'..=b'9'));
+@@ -372,16 +373,16 @@ impl Quantity {
+     /// A cell as a duration or a file size, whichever `kind` is. Bare
+     /// numbers are in `unit`, and kept as floats, as with a unit from a
+     /// name; without one, only 0 fits, as it's the same in any.
+-    pub(crate) fn in_cell(cell: &Value, kind: Kind, unit: Option<Scale>) -> Option<f64> {
++    pub(crate) fn in_cell(cell: &Value, kind: Kind, unit: Option<Scale>) -> Option<Exact> {
+         let text = match cell {
+             Value::String(s) => Cow::Borrowed(s.trim()),
+             Value::Number(n) => Cow::Owned(n.to_string()),
+             _ => return None,
+         };
+         let written = if kind == Kind::Duration {
+-            crate::plan::types::duration_text(&text).map(|d| d.nanos as f64)
++            crate::plan::types::duration_text(&text).map(|d| d.nanos.into())
+         } else {
+-            crate::plan::types::size_text(&text, true).map(|s| s.bytes as f64)
++            crate::plan::types::size_text(&text, true).map(|s| s.bytes.into())
+         };
+         if written.is_some() {
+             return written;
+@@ -389,7 +390,7 @@ impl Quantity {
+         let v = parse_number(&text)?;
+         match unit {
+             Some(unit) => unit.of(&text),
+-            None => (v == 0.0).then_some(0.0),
++            None => (v == Exact::ZERO).then_some(Exact::ZERO),
+         }
+     }
+ 
+diff --git c/src/plan/xy.rs i/src/plan/xy.rs
+index e3b264e..fc19384 100644
+--- c/src/plan/xy.rs
++++ i/src/plan/xy.rs
+@@ -13,6 +13,7 @@ use super::times::{Calendar, grid_step};
+ use super::types::{Kind, LeavesOut, Named, TypedColumn, TypedTable, label};
+ use super::units::Unit;
+ use super::{Error, names, report};
++use crate::kit::exact::Exact;
+ 
+ /// The most lines drawn: series times measures.
+ const MAX_LINES: usize = 10;
+@@ -32,6 +33,9 @@ pub(crate) enum X {
+         column: String,
+         #[serde(default, skip_serializing_if = "Option::is_none")]
+         unit: Option<Unit>,
++        /// What the points' x is counted from.
++        #[serde(default, skip_serializing_if = "Exact::is_zero")]
++        origin: Exact,
+     },
+     Duration {
+         column: String,
+@@ -47,6 +51,9 @@ pub(crate) enum X {
+         calendar: Calendar,
+         /// The strftime format of the tick labels.
+         format: String,
++        /// The milliseconds the points' x is counted from.
++        #[serde(default, skip_serializing_if = "Exact::is_zero")]
++        origin: Exact,
+     },
+ }
+ 
+@@ -60,6 +67,13 @@ impl X {
+         }
+     }
+ 
++    pub(crate) fn origin(&self) -> Exact {
++        match self {
++            X::Number { origin, .. } | X::Datetime { origin, .. } => *origin,
++            _ => Exact::ZERO,
++        }
++    }
++
+     /// What the axis's title calls the column.
+     pub(crate) fn title(&self) -> Option<&str> {
+         match self {
+@@ -83,6 +97,9 @@ pub(crate) struct Measure {
+     /// The unit in the column's name, if its values were read in it.
+     #[serde(default, skip_serializing_if = "Option::is_none")]
+     pub(crate) named: Option<String>,
++    /// What the points' y is counted from.
++    #[serde(default, skip_serializing_if = "Exact::is_zero")]
++    pub(crate) origin: Exact,
+ }
+ 
+ impl Measure {
+@@ -103,9 +120,23 @@ impl Measure {
+             kind: if percent { Kind::Number } else { c.kind },
+             unit: percent.then_some(Unit::Percent),
+             named: c.named.as_ref().map(|n| n.unit.name.to_owned()),
++            origin: Exact::ZERO,
+         }
+     }
+ 
++    /// The range given for the measure's axis, in its unit and counted from
++    /// its origin.
++    pub(crate) fn range(&self, axes: &Axes) -> (Option<f64>, Option<f64>) {
++        let (min, max) = axes.y_range(self.kind(), self.unit);
++        let from = |v: Option<f64>| match v {
++            Some(v) if !self.origin.is_zero() => {
++                Some(Exact::from_f64(v)?.minus(self.origin).to_f64())
++            }
++            v => v,
++        };
++        (from(min), from(max))
++    }
++
+     /// What titles and legends call the measure.
+     pub(crate) fn title(&self) -> &str {
+         self.title.as_ref().unwrap_or(&self.column)
+@@ -224,8 +255,12 @@ pub(crate) struct Rows {
+     pub(crate) series_left_out: Vec<String>,
+     /// For each column, the rows whose value a log scale can't show.
+     log_left_out: Vec<Vec<usize>>,
+-    /// Each row's x: a duration in `x_unit`, a datetime in milliseconds.
+-    xs: Vec<Option<f64>>,
++    /// Each row's x, in its column's own unit.
++    xs: Vec<Option<Exact>>,
++    /// The `xs` in an `x_unit`, or in a millisecond.
++    x_size: f64,
++    /// What the points' x is counted from, in the column's own unit.
++    origin: Exact,
+     x_unit: Option<Unit>,
+     /// How an x of datetimes is shown.
+     calendar: Calendar,
+@@ -261,18 +296,27 @@ impl Rows {
+             if axes.x_log {
+                 Unit::Nanoseconds
+             } else {
+-                Unit::for_duration(largest(c.values.iter().flatten().copied()))
++                Unit::for_duration(largest(c.floats().flatten()))
+             }
+         });
+-        let xs: Vec<Option<f64>> = match x_col {
+-            None => (0..table.rows).map(|i| Some(i as f64)).collect(),
+-            Some(c) => {
+-                let size = match c.kind {
+-                    Kind::Datetime => 1000.0,
+-                    _ => x_unit.map_or(1.0, Unit::size),
+-                };
+-                c.values.iter().map(|v| v.map(|v| v / size)).collect()
+-            }
++        let x_size = match x_col {
++            Some(c) if c.kind == Kind::Datetime => 1000.0,
++            _ => x_unit.map_or(1.0, Unit::size),
++        };
++        let xs: Vec<Option<Exact>> = match x_col {
++            None => (0..table.rows).map(|i| Some((i as i64).into())).collect(),
++            Some(c) => c.values.clone(),
++        };
++        let counted = x_col.is_some_and(|c| matches!(c.kind, Kind::Number | Kind::Datetime));
++        let (low, high) = (xs.iter().flatten().min(), xs.iter().flatten().max());
++        let origin = match low.zip(high).filter(|_| counted && !axes.x_log) {
++            Some((low, high)) => Exact::origin(*low, *high),
++            None => Exact::ZERO,
++        };
++        // Datetimes count from a whole second.
++        let origin = match x_col {
++            Some(c) if c.kind == Kind::Datetime => origin.floor_to(6),
++            _ => origin,
+         };
+ 
+         let mut series_names: Vec<String> = Vec::new();
+@@ -299,6 +343,8 @@ impl Rows {
+             series_left_out: Vec::new(),
+             log_left_out,
+             xs,
++            x_size,
++            origin,
+             x_unit,
+             calendar,
+             series_names,
+@@ -350,11 +396,11 @@ impl Rows {
+             };
+             let mut order: Vec<usize> = (0..series_names.len()).collect();
+             if adds_up(first) && roles.y.iter().all(|&i| cols[i].kind != Kind::Percent) {
+-                let mut totals = vec![0.0; series_names.len()];
++                let mut totals = vec![Exact::ZERO; series_names.len()];
+                 for (v, s) in present() {
+-                    totals[s] += v.unwrap_or(0.0);
++                    totals[s] = totals[s].plus(v.unwrap_or(Exact::ZERO));
+                 }
+-                order.sort_by(|&a, &b| totals[b].total_cmp(&totals[a]));
++                order.sort_by(|&a, &b| totals[b].cmp(&totals[a]));
+             }
+             // Series with no points, as a log scale can leave, go last.
+             let mut has_points = vec![false; series_names.len()];
+@@ -428,11 +474,41 @@ impl Rows {
+         let panels = axis_groups(&mut measures, axes, |m| {
+             self.drawn
+                 .iter()
+-                .filter_map(move |&r| cols[roles.y[m]].values[r])
++                .filter_map(move |&r| cols[roles.y[m]].float(r))
+         });
++        for panel in &panels {
++            let origin = self.y_origin(&measures[panel[0]], panel, axes);
++            for &m in panel {
++                measures[m].origin = origin;
++            }
++        }
+         Ok((measures, panels))
+     }
+ 
++    /// What a panel's points are counted from: 0, unless the range given
++    /// leaves 0 out.
++    fn y_origin(&self, measure: &Measure, panel: &[usize], axes: &Axes) -> Exact {
++        let (min, max) = axes.y_range(measure.kind(), None);
++        let zero = min.is_none_or(|v| v <= 0.0) && max.is_none_or(|v| v >= 0.0);
++        if zero || measure.kind() != Kind::Number || axes.y_log {
++            return Exact::ZERO;
++        }
++        let end = |v: Option<f64>| v.and_then(Exact::from_f64);
++        let (min, max) = (end(min), end(max));
++        let inside = || {
++            let columns = panel.iter().map(|&m| &self.table.columns[self.roles.y[m]]);
++            let values = columns.flat_map(|c| self.drawn.iter().filter_map(|&r| c.values[r]));
++            values.filter(|v| min.is_none_or(|lo| *v >= lo) && max.is_none_or(|hi| *v <= hi))
++        };
++        match (
++            min.or_else(|| inside().min()),
++            max.or_else(|| inside().max()),
++        ) {
++            (Some(low), Some(high)) => Exact::origin(low, high),
++            _ => Exact::ZERO,
++        }
++    }
++
+     /// The name of a column without its unit, for a title: see `Measure`.
+     fn without_unit(&self, column: usize) -> Option<String> {
+         without_unit(column, self.roles.x, &self.roles.y, &self.table.columns)
+@@ -456,7 +532,7 @@ impl Rows {
+                 // daylight saving change, when a day is 23 or 25 hours long.
+                 let times = |local: bool, rows: &mut dyn Iterator<Item = &usize>| {
+                     let mut t: Vec<i64> = rows
+-                        .map(|&r| c.values[r].unwrap() as i64)
++                        .map(|&r| micros(c.values[r].unwrap()))
+                         .map(|t| if local { zone.wall(t) } else { t })
+                         .collect();
+                     t.sort_unstable();
+@@ -509,6 +585,7 @@ impl Rows {
+         } = self;
+         let cols = &self.table.columns;
+         let zone = self.calendar.zone();
++        let place = |r: usize| xs[r].unwrap().from_origin(self.origin) / self.x_size;
+         let (spacing, local_grid) = self.spacing();
+         // Lines break at gaps in the times the grid was found in.
+         let break_after = match spacing {
+@@ -529,13 +606,12 @@ impl Rows {
+         }
+         let mut lines = Vec::new();
+         for (s, rows) in rows_of.iter_mut().enumerate().filter(|(s, _)| kept[*s]) {
+-            rows.sort_by(|&a, &b| xs[a].unwrap().total_cmp(&xs[b].unwrap()));
++            rows.sort_by_key(|&r| xs[r].unwrap());
+             for (m, &i) in roles.y.iter().enumerate() {
+                 let size = measures[m].unit.map_or(1.0, Unit::size);
+-                let points: Vec<(f64, Option<f64>)> = rows
+-                    .iter()
+-                    .map(|&r| (xs[r].unwrap(), cols[i].values[r].map(|v| v / size)))
+-                    .collect();
++                let y = |r: usize| Some(cols[i].values[r]?.from_origin(measures[m].origin) / size);
++                let points: Vec<(f64, Option<f64>)> =
++                    rows.iter().map(|&r| (place(r), y(r))).collect();
+                 let (segments, dots) = split_line(&points, break_after, grid_x);
+                 lines.push(Line {
+                     series: (!roles.by.is_empty()).then(|| series_names[s].clone()),
+@@ -557,7 +633,7 @@ impl Rows {
+         let mut sorted = self.drawn.clone();
+         sorted.sort_by(|&a, &b| {
+             let ((sa, xa), (sb, xb)) = (place(a), place(b));
+-            sa.cmp(&sb).then(xa.total_cmp(&xb))
++            sa.cmp(&sb).then(xa.cmp(&xb))
+         });
+         // For each place and measure, the rows whose points are drawn as
+         // dots.
+@@ -581,8 +657,9 @@ impl Rows {
+         Some(RepeatedX {
+             rows: rows.len(),
+             example: match x.kind {
+-                Kind::Datetime => self.calendar.text(x.values[first].unwrap() as i64),
+-                kind => text(kind, x.values[first].unwrap()),
++                Kind::Datetime => self.calendar.text(micros(x.values[first].unwrap())),
++                Kind::Number => x.values[first].unwrap().text(),
++                kind => text(kind, x.float(first).unwrap()),
+             },
+             by: by.map_or_else(Vec::new, |i| {
+                 let by = roles.by.iter().chain([&i]);
+@@ -638,11 +715,14 @@ impl Rows {
+                 } else {
+                     self.calendar.around_one()
+                 };
+-                let dates_only = xs.clone().all(|t| self.calendar.starts_day(t));
++                let origin = self.origin.scaled(1, 1000).unwrap_or_default();
++                let from = origin.to_f64();
++                let dates_only = xs.clone().all(|t| self.calendar.starts_day(from + t));
+                 X::Datetime {
+                     column: c.name.clone(),
+                     calendar: self.calendar.clone(),
+                     format: self.calendar.format(span, dates_only).to_owned(),
++                    origin,
+                 }
+             }
+             Some(c) => match self.x_unit {
+@@ -654,6 +734,7 @@ impl Rows {
+                 None => X::Number {
+                     column: c.name.clone(),
+                     unit: (c.kind == Kind::Percent).then_some(Unit::Percent),
++                    origin: self.origin,
+                 },
+             },
+             None => X::Row,
+@@ -682,7 +763,7 @@ fn leave_out_undrawable(
+     let had_value = (roles.y.iter()).any(|&j| table.columns[j].values.iter().any(Option::is_some));
+     let had_above_0 = roles.y.iter().any(|&j| {
+         let c = &table.columns[j];
+-        c.kind != Kind::Bool && c.values.iter().flatten().any(|&v| v > 0.0)
++        c.kind != Kind::Bool && c.floats().flatten().any(|v| v > 0.0)
+     });
+     // Values a log scale can't show are left out first, so they don't take
+     // the place of ones it can, and are counted once: the rows left out of
+@@ -762,7 +843,7 @@ fn leave_out_undrawable(
+ /// Empties a column's values at or below 0, which a log scale can't show,
+ /// returning their rows.
+ fn at_or_below_zero(c: &mut TypedColumn) -> Vec<usize> {
+-    let rows: Vec<usize> = (c.values.iter().enumerate())
++    let rows: Vec<usize> = (c.floats().enumerate())
+         .filter(|(_, v)| v.is_some_and(|v| v <= 0.0))
+         .map(|(r, _)| r)
+         .collect();
+@@ -823,7 +904,9 @@ impl Roles {
+ /// file sizes and counts.
+ fn adds_up(c: &TypedColumn) -> bool {
+     matches!(c.kind, Kind::Duration | Kind::Filesize)
+-        || (c.kind == Kind::Number && c.integers && c.values.iter().flatten().all(|v| *v >= 0.0))
++        || (c.kind == Kind::Number
++            && c.integers
++            && c.values.iter().flatten().all(|v| *v >= Exact::ZERO))
+ }
+ 
+ /// Keeps at most MAX_LINES measures, in column order: the largest by total
+@@ -834,8 +917,11 @@ fn keep_measures(y: &mut Vec<usize>, cols: &[TypedColumn]) -> Vec<usize> {
+     }
+     let mut order = y.clone();
+     if y.iter().all(|&i| adds_up(&cols[i])) {
+-        let total = |i: usize| cols[i].values.iter().flatten().sum::<f64>();
+-        order.sort_by(|&a, &b| total(b).total_cmp(&total(a)));
++        let total = |i: usize| {
++            let values = cols[i].values.iter().flatten();
++            values.fold(Exact::ZERO, |sum, v| sum.plus(*v))
++        };
++        order.sort_by_cached_key(|&i| std::cmp::Reverse(total(i)));
+     }
+     // Measures with no points, as a log scale can leave, go last.
+     order.sort_by_key(|&i| cols[i].values.iter().all(Option::is_none));
+@@ -1031,10 +1117,10 @@ fn split_groups(groups: &[usize], cells: &[Value]) -> (Vec<usize>, usize) {
+ 
+ /// The rows of each group that share an x, where more than one does.
+ fn sharing_x(groups: &[usize], x: &TypedColumn) -> Vec<Vec<usize>> {
+-    let mut rows: HashMap<(usize, u64), Vec<usize>> = HashMap::new();
++    let mut rows: HashMap<(usize, Exact), Vec<usize>> = HashMap::new();
+     for (r, (&g, x)) in groups.iter().zip(&x.values).enumerate() {
+         if let Some(x) = x {
+-            rows.entry((g, x.to_bits())).or_default().push(r);
++            rows.entry((g, *x)).or_default().push(r);
+         }
+     }
+     rows.into_values().filter(|rows| rows.len() > 1).collect()
+@@ -1182,6 +1268,11 @@ fn split_line(
+     (segments, dots)
+ }
+ 
++/// A datetime's whole microseconds.
++pub(crate) fn micros(v: Exact) -> i64 {
++    v.floor().and_then(|v| i64::try_from(v).ok()).unwrap_or(0)
++}
++
+ /// The largest absolute value, or 0.
+ fn largest(values: impl Iterator<Item = f64>) -> f64 {
+     values.map(f64::abs).fold(0.0, f64::max)

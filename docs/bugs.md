@@ -76,6 +76,12 @@ These come up in ordinary data. Most important first.
 - Numbers too far apart for a 64-bit float, such as −1e308 and 1e308 in one
   column, overflow their axis's scale: a line chart draws the line, but no
   ticks on that axis.
+- **Different values can be drawn as one,** if they're too close for a 64-bit
+  float, or for the whole microseconds that times are kept in. Three rows at
+  `2026-12-20T10:00:00.000000100Z`, `…300Z` and `…900Z` are drawn at one
+  place, with a warning that they "have the same time". 9007199254740992 and
+  …993 are drawn as equal, with no warning. The proposed
+  [exact numbers RFC](./rfc/2027-01-01-value-formats/README.md) would fix both.
 - A tiny duration such as `--y-min 1e-323ns` becomes 0 in a panel in seconds,
   as a float can't hold it once converted.
 - An option's value that starts with a dash, as in `--title '-5%'`, fails with
