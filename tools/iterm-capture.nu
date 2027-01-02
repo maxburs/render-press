@@ -8,9 +8,10 @@
 # The window runs this Nushell, with your config, in the repo root. Each
 # command is typed in, all at once unless --one-by-one, and once they've all
 # finished the window is captured and closed. With --clean, the window has none
-# of your config, and shows only the commands and what they print, for pictures
-# that others will see. Returns the screenshot paths and the window's text.
-# Needs macOS Screen Recording permission for the app that runs it.
+# of your config, and shows only the commands and what they print, and the
+# screenshot has its shadow, for pictures that others will see. Returns the
+# screenshot paths and the window's text. Needs macOS Screen Recording
+# permission for the app that runs it.
 
 const ROOT = path self | path dirname | path dirname
 
@@ -119,9 +120,9 @@ def check-only-typed [text: string, commands: list<string>] {
   }
 }
 
-def capture [window: string, out: path] {
+def capture [window: string, out: path, --shadow] {
   sleep 1sec # let the image layer draw
-  ^screencapture -x -o -l $window $out
+  ^screencapture -x ...(if $shadow { [] } else { [-o] }) -l $window $out
   # screencapture exits 0 even when it can't write the file.
   if not ($out | path exists) { error make {msg: $"screencapture didn't write ($out)"} }
   $out
@@ -167,7 +168,7 @@ export def main [
       wait-for $window $"done-($token)" 30sec
     }
     if $clean { iterm $"select window id ($window)"; iterm "activate" }
-    let screenshot = capture $window $out
+    let screenshot = capture $window $out --shadow=$clean
     if $clean and (iterm $"frontmost and id of front window is ($window)") != "true" {
       error make {msg: "another window was in front, so this one is drawn grayed out: don't click elsewhere while it's open"}
     }
