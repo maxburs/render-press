@@ -28,8 +28,9 @@ Accepting this RFC means:
 4. **The page's chart is drawn like `--out chart.svg`, but 1,200 pixels wide**
    instead of 800, so it can have more ticks and categories.
 5. **The page follows the reader's light or dark mode,** unless you pass
-   `--theme light` or `--theme dark`. Other saved files are still light unless
-   you pass `--theme dark`.
+   `--theme light` or `--theme dark`. SVG files will too, from
+   [a pull request of their own](../../backlog.md). PNGs stay light unless you
+   pass `--theme dark`.
 6. **`--open` opens the page in the browser,** in a second pull request.
 7. **In Nushell, `render timeline | save runs.html` writes the page too.** For
    that, the module replaces Nushell's `to html`, and a chart keeps a copy of
@@ -309,8 +310,6 @@ None of this is built now:
 - **Every series at one x,** as Plotly and Grafana offer. It would also show
   lines hidden under others.
 - **Live charts and dashboards,** from a server that sends new SVG.
-- **SVG files that follow light and dark mode,** as the page does. Programs
-  other than browsers may show the wrong colors.
 - **Faster hovering in Firefox** on huge charts, by showing the chart as a
   picture behind the box.
 
