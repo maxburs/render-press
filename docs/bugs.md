@@ -9,18 +9,26 @@ that fixes it. Features we might build are in the [ideas](./ideas.md).
 
 These come up in ordinary data. Most important first.
 
-- **A timeline of state changes can drop rows with no warning.** If several
-  rows in a lane have the same time, only the last is drawn. This is likely
-  when no column is picked for the lanes, as every row then shares one. For
-  example, if `device` is a number in a table of `time`, `device` and `state`,
-  devices that report at the same time overwrite each other. `--by device`
-  gives each its own lane.
-- **A state shorter than a pixel can vanish from a timeline.** Its bar is
-  widened to a pixel, but the next bar starts where the state really ended, and
-  is painted over it. In a timeline of
-  [ha-sensors.json](../tests/fixtures/derived/ha-sensors.json), which covers a
-  week, `sensor.power_1` looks like one long `(none)`, though it reads `0.0`
-  three times, for up to 15 seconds. A brief outage would vanish the same way.
+- **Numbered devices can share one lane,** as if they were one device. In a
+  table of `time`, `device` and `state` where `device` is 1, 2 or 3, each device
+  gets its own lane only if all three have a row at some time, as when they're
+  all read at once. If only two ever do, one has two rows at once, or each stays
+  in a state of its own, a warning counts the rows left out, and usually
+  suggests `--by device`. If none do, or they're always in the same state when
+  they do, there's no warning. `--by device` always gives each its own lane.
+- **States less than a pixel apart can hide each other,** with no warning. Where
+  several are too short to have a pixel each, a timeline shows a failure if
+  there is one, or else the latest. In
+  [ha-states.json](../tests/fixtures/derived/ha-states.json), which covers a
+  week, `binary_sensor.problem_1` switches between `on` and `unavailable` so
+  often that over 50 of its `on` states don't show at the default width. A
+  shorter time range shows more of them.
+- **A number with few values, such as a 0/1 flag, can split one device's
+  timeline into lanes,** with no warning, as if 0 and 1 were two devices. It can
+  also be picked instead of a `device` that comes after it in the table. It
+  happens when rows that share a time always differ in that column, even if only
+  two rows do. To fix it, give `--by` the right column or, for a single lane,
+  one with the same value in every row.
 - **Monthly and yearly dates are drawn as steps,** with no warning. A line
   chart of `2024-01-01`, `2024-02-01` and so on should have sloped lines, as a
   daily one does, but months and years differ in length, so `grid_step` finds
@@ -64,6 +72,17 @@ These come up in ordinary data. Most important first.
 - With an end and a length but no start, as in `job,ended_at,took`, a timeline
   starts its spans at the end, with no warning. If the ends have no date,
   that's an error.
+- **A timeline can warn that it left out states when nothing's missing.** If a
+  log writes the old and the new state of each change, as two rows with one
+  time, the old states are counted, though each is drawn up to that time.
+- **A row that isn't drawn can decide a timeline's colors.** If no column is
+  named like a state, the first column of text or bools that differs within a
+  lane colors the bars, even if it only differs in a row with no time. A later
+  column with the real states is then ignored.
+- **Flags that take several columns can't name one with a comma in its name,**
+  such as `cpu, user`, though `render` can pick it by itself. If two columns
+  have the same name, flags only find the first. So a `--y` or `--by` that a
+  warning suggests can fail.
 - **File sizes can't be a line chart's x.** In a benchmark table such as
   `bs,iops`, with block sizes from `4K` to `1M`, `bs` is drawn by row as a
   second measure, in its own panel, and `--x bs` fails: `--x bs is a filesize

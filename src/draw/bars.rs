@@ -37,13 +37,17 @@ const MIN_BARE_ROW: f64 = 5.0;
 /// of each step of the fade.
 const FADE_WIDTH: f64 = 24.0;
 const FADE: [f64; 6] = [0.7, 0.55, 0.4, 0.28, 0.17, 0.08];
+/// Bars narrower than this can end up a pixel wide, as their ends snap to
+/// half pixels.
+const SHORT_BAR: f64 = 1.5;
 /// The opacity of the text color that shades a band of rows.
 const SHADE: f64 = 0.07;
 
 pub(crate) struct Bars<'a> {
     /// Groups of rows, top to bottom, each labeled on its first row.
     pub(crate) groups: Vec<Group>,
-    /// Drawn in order, so later bars cover earlier ones.
+    /// Drawn in order, so later bars cover earlier ones, but short bars are
+    /// drawn after the rest.
     pub(crate) bars: Vec<Bar<'a>>,
     /// The first and last time in milliseconds, where open bars end.
     pub(crate) domain: (f64, f64),
@@ -354,7 +358,12 @@ impl Layout {
                 }
             }
 
-            for bar in &chart.bars {
+            // A bar shorter than a pixel is widened to one, over the start of
+            // the next bar, which would cover it if drawn later.
+            let x = &self.axis.x;
+            let short = |bar: &&Bar| !bar.open && x.map(bar.end) - x.map(bar.start) < SHORT_BAR;
+            let (short, long): (Vec<_>, Vec<_>) = chart.bars.iter().partition(short);
+            for bar in long.into_iter().chain(short) {
                 let (from, to) = self.place(chart, bar);
                 c.rect(from, to, bar.color);
                 if bar.open {

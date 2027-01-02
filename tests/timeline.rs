@@ -88,6 +88,23 @@ fn spans(plan: &Plan) -> Vec<String> {
         .collect()
 }
 
+/// The states in each lane, in order: `["a: on off", "b: off"]`.
+fn states(plan: &Plan) -> Vec<String> {
+    let full = full(plan);
+    let lanes = full["lanes"].as_array().unwrap().iter();
+    lanes
+        .map(|lane| {
+            let spans = lane["rows"].as_array().unwrap().iter();
+            let states = spans.flat_map(|row| row.as_array().unwrap()).map(|s| {
+                let key = s["key"].as_u64().unwrap() as usize;
+                full["keys"][key]["value"].as_str().unwrap()
+            });
+            let name = lane["name"].as_str().unwrap_or("");
+            format!("{name}: {}", states.collect::<Vec<_>>().join(" "))
+        })
+        .collect()
+}
+
 fn snapshot(plan: &Plan) -> Value {
     json!({
         "summary": plan.summary(),
@@ -1204,6 +1221,215 @@ fn the_lane_and_color_are_the_first_labels_that_fit() {
         auto(&without_result).summary(),
         "start=started_at, end=finished_at, by=pipeline, color=branch, 3 rows"
     );
+}
+
+/// Devices that report at the same times, in two rooms with the same numbers.
+const DEVICES: &str = "time,room,device,state\n\
+     2026-03-02T10:00,hall,1,on\n2026-03-02T10:00,hall,2,off\n\
+     2026-03-02T10:00,attic,1,off\n2026-03-02T10:00,attic,2,on\n\
+     2026-03-02T11:00,hall,1,off\n2026-03-02T11:00,hall,2,on\n\
+     2026-03-02T11:00,attic,1,on\n2026-03-02T11:00,attic,2,off\n";
+
+#[test]
+fn a_column_that_tells_apart_changes_at_the_same_time_names_the_lanes_too() {
+    let plan = auto(DEVICES);
+    assert_eq!(
+        plan.summary(),
+        "start=time, by=room · device, color=state, 8 rows"
+    );
+    assert_eq!(plan.warnings(), Vec::<String>::new());
+    let picked = explain(&plan)["picked"].to_string();
+    assert!(
+        picked.contains("device (tells apart rows that share a lane and a time)"),
+        "{picked}"
+    );
+    // Each room can have numbers of its own, or names, which are better than
+    // numbers. And it doesn't matter if the devices all agree.
+    let numbers = DEVICES
+        .replace("attic,1", "attic,3")
+        .replace("attic,2", "attic,4");
+    let names = DEVICES
+        .replace("device", "unit,device")
+        .replace(",1,", ",1,door,")
+        .replace(",2,", ",2,window,");
+    for csv in [numbers, names, DEVICES.replace("off", "on")] {
+        assert_eq!(explain(&auto(&csv))["by"], "room, device", "{csv}");
+    }
+    // Text could be the states if none is named like one, so it's numbers that
+    // name the lanes.
+    let doors = "time,device,position,locked\n\
+         2026-03-02T10:00,1,open,false\n2026-03-02T10:00,2,closed,true\n\
+         2026-03-02T11:00,1,closed,false\n2026-03-02T11:00,2,open,false\n";
+    assert_eq!(
+        auto(doors).summary(),
+        "start=time, by=device, color=position, 4 rows"
+    );
+    // --by is taken as given.
+    let plan = plan_text(DEVICES, "--by room").unwrap();
+    assert_eq!(explain(&plan)["by"], "room");
+    assert!(plan.warnings()[0].ends_with("try --by room,device"));
+    // Intervals at the same time get rows of their own in their lane.
+    let intervals = DEVICES
+        .replace("state", "state,took")
+        .replace("on\n", "on,5min\n")
+        .replace("off\n", "off,5min\n");
+    assert_eq!(
+        auto(&intervals).summary(),
+        "start=time, duration=took, by=room, color=state, 8 rows"
+    );
+}
+
+#[test]
+fn numbers_that_describe_a_state_dont_name_the_lanes() {
+    // Machines polled together, as factories log them: `alarm` tells apart the
+    // rows at each time too, but is 1 only when the status is 3.
+    let machines = "time,alarm,machine,status\n\
+         2026-03-02T10:00,0,1,2\n2026-03-02T10:00,1,2,3\n\
+         2026-03-02T10:01,1,1,3\n2026-03-02T10:01,0,2,2\n\
+         2026-03-02T10:02,0,1,2\n2026-03-02T10:02,1,2,3\n";
+    let plan = auto(machines);
+    assert_eq!(
+        plan.summary(),
+        "start=time, by=machine, color=status, 6 rows"
+    );
+    assert_eq!(plan.warnings(), Vec::<String>::new());
+
+    // Each light has a brightness of its own when it's on.
+    let lights = "time,light,brightness,state\n\
+         2026-03-02T10:00,hall,128,on\n2026-03-02T10:00,hall,0,off\n\
+         2026-03-02T11:00,attic,255,on\n2026-03-02T11:00,attic,0,off\n";
+    // These have more values than rows that share a time.
+    let readings = "time,temperature,state\n\
+         2026-03-02T10:00,20,on\n2026-03-02T10:00,21,off\n\
+         2026-03-02T11:00,21,on\n2026-03-02T11:00,22,off\n\
+         2026-03-02T12:00,22,on\n2026-03-02T12:00,20,off\n";
+    let fractions = "time,volts,state\n\
+         2026-03-02T10:00,1.5,on\n2026-03-02T10:00,3.5,off\n\
+         2026-03-02T11:00,3.5,on\n2026-03-02T11:00,1.5,off\n";
+    let all_different = "time,temperature,state\n\
+         2026-03-02T10:00,20,on\n2026-03-02T10:00,21,off\n\
+         2026-03-02T10:00,22,on\n2026-03-02T10:00,23,off\n";
+    for (csv, by) in [
+        (lights, "light"),
+        (readings, ""),
+        (fractions, ""),
+        (all_different, ""),
+    ] {
+        let plan = auto(csv);
+        assert_eq!(explain(&plan)["by"], by, "{csv}");
+        assert!(plan.warnings()[0].starts_with("left out "), "{csv}");
+    }
+    // Without rows at the same time, nothing says that IDs name things.
+    let apart = "time,user_id,state\n2026-03-02T10:00,1,on\n2026-03-02T10:01,2,off\n\
+         2026-03-02T10:02,1,off\n2026-03-02T10:03,2,on\n";
+    assert_eq!(auto(apart).summary(), "start=time, color=state, 4 rows");
+}
+
+#[test]
+fn changes_left_out_for_another_at_the_same_time_are_counted() {
+    // There are more devices than rows at any time, so it only suggests them,
+    // and not the events, which would nearly all get a lane of their own. Two
+    // rows say that device 2 is off, so one of them can go.
+    let sparse = "time,event,device,state\n2026-03-02T10:00,1,1,on\n\
+         2026-03-02T10:00,2,2,off\n2026-03-02T10:00,2,2,off\n\
+         2026-03-02T11:00,3,3,on\n2026-03-02T12:00,4,4,off\n2026-03-02T13:00,5,1,off\n\
+         2026-03-02T13:00,6,2,on\n2026-03-02T14:00,7,3,off\n2026-03-02T15:00,8,4,on\n";
+    let plan = auto(sparse);
+    assert_eq!(plan.summary(), "start=time, color=state, 9 rows");
+    assert_eq!(
+        plan.warnings(),
+        [
+            "left out 2 rows with the same time as another row in their lane, \
+             such as 2026-03-02 10:00. If device names the lanes, try --by device"
+        ]
+    );
+    for csv in [sparse, &sparse.replace("state", "position")] {
+        assert!(auto(csv).warnings()[0].ends_with("try --by device"));
+        let plan = plan_text(csv, "--by device").unwrap();
+        assert_eq!(plan.warnings(), Vec::<String>::new());
+    }
+    // It adds to the lanes there are.
+    let in_a_room = sparse
+        .replace("time,", "time,my room,")
+        .replace(":00,", ":00,hall,");
+    let warnings = auto(&in_a_room).warnings();
+    assert!(
+        warnings[0].ends_with("If device names the lanes, try --by 'my room,device'"),
+        "{warnings:?}"
+    );
+    // Offsets are written as durations, not dates in 1970.
+    let offsets = "start_ms,device,state\n1000,1,on\n3932,1,off\n3932,2,on\n\
+         4000,2,off\n5000,3,on\n6000,3,off\n";
+    let warnings = auto(offsets).warnings();
+    assert!(
+        warnings[0].ends_with("such as 3.932 s. If device names the lanes, try --by device"),
+        "{warnings:?}"
+    );
+    // The column suggested tells the most rows apart, which may not be all of
+    // them: here, a machine has two errors in an hour.
+    let errors = "time,shift,machine,error\n\
+         2026-03-02T10:00,1,1,e1\n2026-03-02T10:00,1,1,e2\n2026-03-02T10:00,1,2,e3\n\
+         2026-03-02T10:00,2,3,e4\n2026-03-02T12:00,2,3,e1\n2026-03-02T13:00,1,2,e1\n";
+    let warnings = auto(errors).warnings();
+    assert!(
+        warnings[0].starts_with("left out 3 rows ") && warnings[0].ends_with("try --by machine"),
+        "{warnings:?}"
+    );
+    // None is suggested if none would help.
+    let clash = "time,room,floor,state\n2026-03-02T10:00,hall,1,on\n\
+         2026-03-02T10:00,hall,1,off\n2026-03-02T11:00,attic,2,on\n\
+         2026-03-02T12:00,hall,1,on\n2026-03-02T13:00,attic,2,off\n";
+    assert_eq!(
+        auto(clash).warnings(),
+        [
+            "left out 1 row with the same time as another row in its lane, \
+             such as 2026-03-02 10:00"
+        ]
+    );
+    // Nor if each lane would then stay in one state, leaving no changes to draw.
+    let steady = "time,heater,mode\n2026-03-02T10:00,1,eco\n2026-03-02T10:00,2,boost\n\
+         2026-03-02T10:00,3,eco\n2026-03-02T11:00,1,eco\n2026-03-02T11:00,2,boost\n\
+         2026-03-02T11:00,3,eco\n";
+    let warnings = auto(steady).warnings();
+    assert!(
+        warnings[0].starts_with("left out 2 rows ") && warnings[0].ends_with("2026-03-02 10:00"),
+        "{warnings:?}"
+    );
+}
+
+#[test]
+fn the_latest_of_rows_at_the_same_time_is_drawn() {
+    let log = "time,check,state\n2026-03-02T10:00,build,pending\n\
+         2026-03-02T11:00,license,pending\n2026-03-02T11:00,license,success\n\
+         2026-03-02T12:00,build,success\n";
+    let drawn = ["build: pending success", "license: success"];
+    assert_eq!(states(&auto(log)), drawn);
+    // Some logs list the newest first, as GitHub does for a commit's checks.
+    let mut lines: Vec<&str> = log.lines().collect();
+    lines[1..].reverse();
+    assert_eq!(states(&auto(&lines.join("\n"))), drawn);
+    // One that lists each check in turn doesn't, even if it ends on an older
+    // row than it starts on.
+    let by_check = "time,check,state\n2026-03-02T11:00,build,pending\n\
+         2026-03-02T12:00,build,running\n2026-03-02T12:00,build,success\n\
+         2026-03-02T09:00,license,pending\n2026-03-02T10:00,license,success\n";
+    assert_eq!(
+        states(&auto(by_check)),
+        ["build: pending success", "license: pending success"]
+    );
+}
+
+#[test]
+fn lanes_with_the_same_joined_name_stay_apart() {
+    let plan = auto(
+        "time,room,unit,state\n\
+         2026-03-02T10:00,A · B,C,on\n2026-03-02T10:00,A,B · C,off\n\
+         2026-03-02T10:00,A · B,D,on\n2026-03-02T10:00,A,D,on\n\
+         2026-03-02T11:00,A · B,C,off\n2026-03-02T11:00,A,B · C,on\n",
+    );
+    assert_eq!(explain(&plan)["by"], "room, unit");
+    assert_eq!(states(&plan)[0], "A · B · C: on off");
+    assert_eq!(states(&plan)[1], "A · B · C: off on");
 }
 
 #[test]

@@ -11,12 +11,16 @@ use serde_json::{Map, Value, json};
 use crate::charts::Report;
 use crate::charts::common::ChartOptions;
 use crate::kit::table::Places;
+use crate::plan::axes::text;
 use crate::plan::pick::{Flag, LABELS, Picked, Picker, Rule};
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::spans::{
     self, End, Ends, Key, LISTED_COLORS, Meaning, PALETTE, SpanRole, Times, natural_cmp,
 };
-use crate::plan::types::{self, Kind, LeavesOut, TypedColumn, TypedTable, columns_help, label};
+use crate::plan::types::{
+    self, Kind, LeavesOut, TypedColumn, TypedTable, columns_help, label, spelled_flag,
+};
+use crate::plan::xy::{differs, sharing_x, split_groups};
 use crate::plan::{Error, Zone, names};
 
 /// The most rows drawn, counting the extra rows of lanes whose spans
@@ -46,6 +50,10 @@ pub struct TimelinePlan {
     /// Lanes with more spans at once than they have rows, and the most at
     /// once.
     pub(crate) crowded: Vec<(String, usize)>,
+    /// State changes left out because another row in their lane has the same
+    /// time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) replaced: Option<Replaced>,
     pub(crate) rows_without_start: usize,
     pub(crate) rows_ending_before_start: usize,
     /// Where the first of those is: `on line 4`.
@@ -78,6 +86,19 @@ pub(crate) struct Span {
     /// state, or an interval with no end.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) open: bool,
+}
+
+/// Rows whose state isn't drawn, as another row in their lane has the same
+/// time and a different state.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Replaced {
+    pub(crate) rows: usize,
+    /// The first time that's so, as the chart would show it.
+    pub(crate) example: String,
+    /// The columns to name the lanes by instead, if one more would tell apart
+    /// more of the rows that share a lane and a time.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) by: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -124,6 +145,7 @@ impl SpanRole for Role {
 /// A row before it's laid out: its color value is an index into the
 /// values seen, and an interval's missing end is `None`.
 struct Raw {
+    row: usize,
     start: f64,
     end: Option<f64>,
     value: Option<usize>,
@@ -131,7 +153,7 @@ struct Raw {
 
 pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Error> {
     let mut cols = table.columns;
-    let roles = choose(table.rows, &mut cols, flags, &table.zone, &table.places)?;
+    let roles = choose(&mut cols, flags, &table.zone, &table.places)?;
     let calendar = roles.end.calendar(&mut cols, roles.start, &table.zone);
     let calendar = calendar.map_err(|message| Error {
         chart: "timeline",
@@ -142,13 +164,14 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
 
     let mut values: Vec<String> = Vec::new();
     let mut value_index: HashMap<String, usize> = HashMap::new();
+    let (lane_of, _) = split(&cols, &roles.by);
     let mut lane_names: Vec<Option<String>> = Vec::new();
-    let mut lane_index: HashMap<Option<String>, usize> = HashMap::new();
+    let mut lane_index: HashMap<usize, usize> = HashMap::new();
     let mut raws: Vec<Vec<Raw>> = Vec::new();
     let (mut rows_without_start, mut rows_ending_before_start) = (0, 0);
     let mut first_ending_before_start = None;
     let mut misfits = false;
-    for r in 0..table.rows {
+    for (r, &group) in lane_of.iter().enumerate() {
         if cols[roles.start].misfit(r) || roles.end.misfit(&cols, r) {
             misfits = true;
             continue;
@@ -171,17 +194,17 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
                 next
             })
         });
-        let name = (!roles.by.is_empty()).then(|| {
-            let parts: Vec<String> = roles.by.iter().map(|&i| label(&cols[i].cells[r])).collect();
-            parts.join(" · ")
-        });
-        let next = lane_names.len();
-        let lane = *lane_index.entry(name).or_insert_with_key(|name| {
-            lane_names.push(name.clone());
+        let lane = *lane_index.entry(group).or_insert_with(|| {
+            lane_names.push((!roles.by.is_empty()).then(|| lane_name(&cols, &roles.by, r)));
             raws.push(Vec::new());
-            next
+            raws.len() - 1
         });
-        raws[lane].push(Raw { start, end, value });
+        raws[lane].push(Raw {
+            row: r,
+            start,
+            end,
+            value,
+        });
     }
     let times = || {
         raws.iter()
@@ -216,24 +239,27 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
         });
     }
 
-    let mut lanes: Vec<(Lane, usize)> = lane_names
+    let newest_first = newest_first(&cols[roles.start].values);
+    let mut lanes: Vec<_> = lane_names
         .into_iter()
         .zip(raws)
         .map(|(name, raws)| {
-            let spans = match roles.end {
-                Ends::Changes => changes(raws, last),
-                _ => raws
-                    .into_iter()
-                    .map(|raw| Span {
-                        start: raw.start,
-                        end: raw.end.unwrap_or(last),
-                        key: raw.value,
-                        open: raw.end.is_none(),
-                    })
-                    .collect(),
+            let (spans, replaced) = match roles.end {
+                Ends::Changes => changes(&in_order(raws, newest_first), last),
+                _ => (
+                    raws.into_iter()
+                        .map(|raw| Span {
+                            start: raw.start,
+                            end: raw.end.unwrap_or(last),
+                            key: raw.value,
+                            open: raw.end.is_none(),
+                        })
+                        .collect(),
+                    Vec::new(),
+                ),
             };
             let (rows, at_once) = pack(spans);
-            (Lane { name, rows }, at_once)
+            (Lane { name, rows }, at_once, replaced)
         })
         .collect();
     lanes.sort_by(|a, b| match (&a.0.name, &b.0.name) {
@@ -245,8 +271,9 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
     let mut kept = Vec::new();
     let mut left_out = Vec::new();
     let mut crowded = Vec::new();
+    let mut replaced = Vec::new();
     let mut used = 0;
-    for (lane, at_once) in lanes {
+    for (lane, at_once, rows) in lanes {
         let name = lane.name.clone().unwrap_or_default();
         if !left_out.is_empty() || (used + lane.rows.len() > MAX_ROWS && !kept.is_empty()) {
             left_out.push(name);
@@ -257,8 +284,21 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
         }
         used += lane.rows.len();
         kept.push(lane);
+        replaced.extend(rows);
     }
     let keys = assign_keys(&mut kept, &values);
+    let start = &cols[roles.start];
+    let times = replaced.iter().filter_map(|&r| start.values[r]);
+    let replaced = times.min_by(f64::total_cmp).map(|first| Replaced {
+        rows: replaced.len(),
+        example: match start.kind {
+            Kind::Datetime => calendar.text(first as i64),
+            kind => text(kind, first),
+        },
+        by: (roles.suggested.iter())
+            .map(|&i| cols[i].name.clone())
+            .collect(),
+    });
 
     let spans = || kept.iter().flat_map(|l| &l.rows).flatten();
     let columns = roles.picked.report(&cols);
@@ -284,6 +324,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
         keys,
         left_out,
         crowded,
+        replaced,
         rows_without_start,
         rows_ending_before_start,
         first_ending_before_start,
@@ -292,44 +333,56 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
     })
 }
 
-/// A lane's states, from its rows in any order: each lasts until the next
-/// row with a different state, and the last runs to `last`, the end of the
-/// data. Of rows at the same time, the last one given wins.
-fn changes(mut raws: Vec<Raw>, last: f64) -> Vec<Span> {
-    raws.sort_by(|a, b| a.start.total_cmp(&b.start));
-    let mut spans: Vec<Span> = Vec::new();
-    for raw in raws {
-        match spans.last_mut() {
-            Some(span) if span.start == raw.start => span.key = raw.value,
-            Some(span) if span.key == raw.value => continue,
-            Some(span) => {
-                span.end = raw.start;
-                span.open = false;
-                spans.push(Span {
-                    start: raw.start,
-                    end: last,
-                    key: raw.value,
-                    open: true,
-                });
-            }
-            None => spans.push(Span {
-                start: raw.start,
-                end: last,
-                key: raw.value,
-                open: true,
-            }),
-        }
-        // A state replaced at the same time may now continue the one before.
-        if let [.., before, span] = spans.as_slice()
-            && before.key == span.key
-        {
-            let span = spans.pop().unwrap();
-            let before = spans.last_mut().unwrap();
-            before.end = span.end;
-            before.open = span.open;
-        }
+/// Whether most of a table's steps from row to row go back in time, as in logs
+/// that list the newest first.
+fn newest_first(times: &[Option<f64>]) -> bool {
+    let times: Vec<f64> = times.iter().copied().flatten().collect();
+    let back = |pair: &[f64]| i64::from(pair[0] > pair[1]) - i64::from(pair[0] < pair[1]);
+    times.windows(2).map(back).sum::<i64>() > 0
+}
+
+/// Sorts a lane's rows by time. Those at the same time stay in the table's
+/// order, or the reverse if it's newest first, so that the latest is last.
+fn in_order(mut raws: Vec<Raw>, newest_first: bool) -> Vec<Raw> {
+    if newest_first {
+        raws.reverse();
     }
-    spans
+    raws.sort_by(|a, b| a.start.total_cmp(&b.start));
+    raws
+}
+
+/// A lane's states, from its rows in order: each lasts until the next row
+/// with a different state, and the last runs to `last`, the end of the data.
+/// Of rows at the same time, only the last is drawn. Also returns the row
+/// numbers of the others whose state is different.
+fn changes(raws: &[Raw], last: f64) -> (Vec<Span>, Vec<usize>) {
+    let mut spans: Vec<Span> = Vec::new();
+    let mut left_out = Vec::new();
+    for raws in raws.chunk_by(|a, b| a.start == b.start) {
+        let (raw, others) = raws.split_last().expect("a chunk has rows");
+        let hidden = others.iter().filter(|other| other.value != raw.value);
+        left_out.extend(hidden.map(|other| other.row));
+        if let Some(span) = spans.last_mut() {
+            if span.key == raw.value {
+                continue;
+            }
+            span.end = raw.start;
+            span.open = false;
+        }
+        spans.push(Span {
+            start: raw.start,
+            end: last,
+            key: raw.value,
+            open: true,
+        });
+    }
+    (spans, left_out)
+}
+
+/// What to call the lane a row is in.
+fn lane_name(cols: &[TypedColumn], by: &[usize], row: usize) -> String {
+    let parts: Vec<String> = by.iter().map(|&i| label(&cols[i].cells[row])).collect();
+    parts.join(" · ")
 }
 
 /// Puts spans on as few rows as keep them apart, up to MAX_SUBLANES; past
@@ -404,11 +457,13 @@ struct Roles {
     end: Ends,
     by: Vec<usize>,
     color: Option<usize>,
+    /// The columns to name the lanes by instead, if one more would tell apart
+    /// more of the rows that share a lane and a time.
+    suggested: Vec<usize>,
     picked: Picked<Role>,
 }
 
 fn choose(
-    rows: usize,
     cols: &mut [TypedColumn],
     flags: &Flags,
     zone: &Zone,
@@ -445,32 +500,76 @@ fn choose(
     .that(|c| !c.unique() && (c.fits() || names::is_id(&c.name)));
     let lane = text.clone().unless_named(names::is_state);
     let mut color = pick.first(Role::Color, &[spans::state()]);
-    let by_given = pick.given(Role::By);
-    let by = if !by_given.is_empty() {
-        by_given.to_vec()
+    let by_given = !pick.given(Role::By).is_empty();
+    let mut by = if by_given {
+        pick.given(Role::By).to_vec()
     } else if changes && color.is_none() && pick.matching(&lane).len() < 2 {
         // A lone label is the state, not the lane.
         Vec::new()
     } else {
         let varied = lane.clone().that(|c| c.distinct > 1);
-        pick.first(Role::By, &[varied, lane]).into_iter().collect()
+        pick.first(Role::By, &[varied, lane.clone()])
+            .into_iter()
+            .collect()
     };
-    if color.is_none() {
-        // Another label or bool that tells apart the rows of each lane.
-        let bools = pick
-            .matching(&Rule::of(&[Kind::Bool], "a bool").as_written())
-            .into_iter();
-        let lanes = groups(rows, cols, &by, None);
-        color = (pick.matching(&text).into_iter())
-            .chain(bools.filter(|&i| repeats(&cols[i])))
-            .find(|&i| groups(rows, cols, &by, Some(i)) > lanes.max(1));
-        if let Some(i) = color {
-            let what = match cols[i].kind {
-                Kind::Bool => "a bool",
-                _ => "text",
-            };
-            pick.take(Role::Color, i, format!("{what} that differs within a lane"));
+    // Another label or bool that tells apart the rows of each lane.
+    let bools = pick.matching(&Rule::of(&[Kind::Bool], "a bool").as_written());
+    let labels: Vec<usize> = (pick.matching(&text).into_iter())
+        .chain(bools.into_iter().filter(|&i| repeats(&cols[i])))
+        .collect();
+    let named = color;
+    let state = |by: &[usize]| {
+        named.or_else(|| {
+            let (lanes, count) = split(cols, by);
+            let differs = |&i: &usize| split_groups(&lanes, &cols[i].cells).1 > count;
+            labels.iter().copied().find(differs)
+        })
+    };
+    // Only one state is drawn of those at the same time in a lane, so a column
+    // that tells them apart can name the lanes too.
+    let sharing = |by: &[usize]| sharing_x(&split(cols, by).0, &cols[start]);
+    let shared = if changes { sharing(&by) } else { Vec::new() };
+    let mut suggested = Vec::new();
+    if !shared.is_empty() {
+        let numbers = Rule::of(&[Kind::Number], "whole numbers that repeat")
+            .that(|c| c.integers)
+            .that(repeats);
+        let mut others = pick.matching(&numbers);
+        // If no column is named like a state, text may be the states.
+        if named.is_some() {
+            others.splice(..0, pick.matching(&lane));
         }
+        let with = |i: usize| [&by[..], &[i]].concat();
+        let found = others.iter().copied().find(|&i| {
+            !by_given
+                && state(&with(i)).is_some_and(|color| names_lanes(cols, &by, &shared, color, i))
+        });
+        if let Some(i) = found {
+            let why = "tells apart rows that share a lane and a time";
+            pick.take(Role::By, i, why.to_owned());
+            by.push(i);
+        } else {
+            // Suggest the column that leaves the fewest such rows, but not one
+            // that gives most rows a lane of their own.
+            let extra =
+                |shared: &[Vec<usize>]| -> usize { shared.iter().map(|rows| rows.len() - 1).sum() };
+            suggested = (others.into_iter().map(with))
+                .filter(|by| state(by).is_some())
+                .filter(|by| split(cols, by).1 * 2 <= cols[start].cells.len())
+                .min_by_key(|by| extra(&sharing(by)))
+                .filter(|by| extra(&sharing(by)) < extra(&shared))
+                .unwrap_or_default();
+        }
+    }
+    color = state(&by);
+    if let Some(i) = color
+        && named.is_none()
+    {
+        let what = match cols[i].kind {
+            Kind::Bool => "a bool",
+            _ => "text",
+        };
+        pick.take(Role::Color, i, format!("{what} that differs within a lane"));
     }
     if changes && color.is_none() {
         return Err(pick.fail(
@@ -483,8 +582,31 @@ fn choose(
         end,
         by,
         color,
+        suggested,
         picked: pick.done(),
     })
+}
+
+/// Whether a column can name the lanes along with `by`, as it tells apart all
+/// the rows in `shared`, which share a lane and a time. It can't if it
+/// - has more values in the average lane than the most rows that share a lane
+///   and a time, as readings such as temperatures do;
+/// - follows from the lane and the state, as an alarm that's 1 in one state
+///   and 0 in the others does.
+fn names_lanes(
+    cols: &[TypedColumn],
+    by: &[usize],
+    shared: &[Vec<usize>],
+    color: usize,
+    column: usize,
+) -> bool {
+    let cells = &cols[column].cells;
+    let (lanes, count) = split(cols, by);
+    let (states, pairs) = split_groups(&lanes, &cols[color].cells);
+    let most = shared.iter().map(Vec::len).max().unwrap_or(0);
+    differs(&cols[column], shared)
+        && split_groups(&lanes, cells).1 <= count * most
+        && split_groups(&states, cells).1 > pairs
 }
 
 /// Whether any value is in more than one row.
@@ -494,18 +616,13 @@ fn repeats(c: &TypedColumn) -> bool {
     distinct.len() < c.present
 }
 
-/// How many groups the rows fall into by the `by` columns' values, and by
-/// `extra`'s too.
-fn groups(rows: usize, cols: &[TypedColumn], by: &[usize], extra: Option<usize>) -> usize {
-    let keys: HashSet<Vec<String>> = (0..rows)
-        .map(|r| {
-            by.iter()
-                .chain(&extra)
-                .map(|&i| label(&cols[i].cells[r]))
-                .collect()
-        })
-        .collect();
-    keys.len()
+/// The lane each row is in by the `by` columns' values, and how many there
+/// are.
+fn split(cols: &[TypedColumn], by: &[usize]) -> (Vec<usize>, usize) {
+    let rows = cols.first().map_or(0, |c| c.cells.len());
+    by.iter().fold((vec![0; rows], 1), |(lanes, _), &i| {
+        split_groups(&lanes, &cols[i].cells)
+    })
 }
 
 impl TimelinePlan {
@@ -645,14 +762,25 @@ impl Report for TimelinePlan {
             notes.push(format!("left out {n} lane{s}: {}", names.join(", ")));
         }
         for (lane, at_once) in &self.crowded {
-            let rows = self
-                .lanes
-                .iter()
-                .find(|l| l.name.as_deref().unwrap_or_default() == lane)
-                .map_or(0, |l| l.rows.len());
             let lane = if lane.is_empty() { "the lane" } else { lane };
             notes.push(format!(
-                "{lane} has up to {at_once} spans at once, drawn on {rows} rows, so some overlap"
+                "{lane} has up to {at_once} spans at once, drawn on {MAX_SUBLANES} rows, so some overlap"
+            ));
+        }
+        if let Some(Replaced { rows, example, by }) = &self.replaced {
+            let (s, their) = if *rows == 1 {
+                ("", "its")
+            } else {
+                ("s", "their")
+            };
+            let split = by.last().map_or_else(String::new, |column| {
+                let flag = spelled_flag("--by", &by.join(","));
+                format!(". If {column} names the lanes, try {flag}")
+            });
+            notes.push(format!(
+                "left out {rows} row{s} with the same {} as another row in {their} lane, \
+                 such as {example}{split}",
+                self.start
             ));
         }
         let others = self.others();

@@ -6,7 +6,7 @@ exit: 0
 --- stdout
 {
   "summary": "start=day, color=pipeline, 225 rows",
-  "warnings": [],
+  "warnings": ["left out 165 rows with the same day as another row in their lane, such as 2026-10-02"],
   "info": ["ignored: success_rate"],
   "plan": {
     "chart": "timeline",
@@ -212,6 +212,10 @@ exit: 0
     ],
     "left_out": [],
     "crowded": [],
+    "replaced": {
+      "rows": 165,
+      "example": "2026-10-02"
+    },
     "rows_without_start": 0,
     "rows_ending_before_start": 0
   }
@@ -269,7 +273,7 @@ exit: 0
   "rows_without_start": 0,
   "rows_ending_before_start": 0,
   "left_out": "",
-  "warnings": [],
+  "warnings": ["left out 165 rows with the same day as another row in their lane, such as 2026-10-02"],
   "info": ["ignored: success_rate"]
 }
 --- stderr

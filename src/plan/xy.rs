@@ -1050,7 +1050,7 @@ pub(crate) fn choose(
 
 /// Splits each row's group by a column's values: the new groups and their
 /// number.
-fn split_groups(groups: &[usize], cells: &[Value]) -> (Vec<usize>, usize) {
+pub(crate) fn split_groups(groups: &[usize], cells: &[Value]) -> (Vec<usize>, usize) {
     let mut ids: HashMap<(usize, String), usize> = HashMap::new();
     let split = groups
         .iter()
@@ -1064,7 +1064,7 @@ fn split_groups(groups: &[usize], cells: &[Value]) -> (Vec<usize>, usize) {
 }
 
 /// The rows of each group that share an x, where more than one does.
-fn sharing_x(groups: &[usize], x: &TypedColumn) -> Vec<Vec<usize>> {
+pub(crate) fn sharing_x(groups: &[usize], x: &TypedColumn) -> Vec<Vec<usize>> {
     let mut rows: HashMap<(usize, u64), Vec<usize>> = HashMap::new();
     for (r, (&g, x)) in groups.iter().zip(&x.values).enumerate() {
         if let Some(x) = x {
@@ -1098,7 +1098,7 @@ pub(crate) fn telling_apart(
 
 /// Whether a column has a different value in each row of a group, for every
 /// group.
-fn differs(c: &TypedColumn, groups: &[Vec<usize>]) -> bool {
+pub(crate) fn differs(c: &TypedColumn, groups: &[Vec<usize>]) -> bool {
     groups.iter().all(|rows| {
         let mut seen = HashSet::new();
         rows.iter().all(|&r| seen.insert(label(&c.cells[r])))

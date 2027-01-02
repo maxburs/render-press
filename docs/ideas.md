@@ -19,6 +19,10 @@ them once they move to the backlog, are built or are no longer wanted.
 - Several charts in one image. Needs a layout system; Vega-Lite can place
   charts side by side or in a grid, but only for its own renderer.
 - A flag to raise the caps on lines, timeline lanes and flame chart rows.
+- A way to ask for a single line, or a single timeline lane, when a column is
+  picked to split them. Today the only way is to add a column with the same
+  value in every row and give it to `--by`. In Nushell, with a column named
+  `all`: `insert all x | render timeline --by all`.
 - Put wide columns of the same quantity on one panel, such as one count per
   device, even when their ranges are more than 10 times apart.
 - Label the columns of a sequence, such as `shard-0`, `shard-1`, with only

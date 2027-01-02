@@ -1273,6 +1273,50 @@ light.kitchen_with_a_very_long_name_that_will_not_fit,off,2026-01-05T04:00:00Z
 }
 
 #[test]
+fn numbered_devices_that_change_at_the_same_time() {
+    let plan = timeline_bytes(
+        b"time,device,state
+2026-03-02T10:00:00,1,on
+2026-03-02T10:00:00,2,off
+2026-03-02T10:05:00,1,off
+2026-03-02T10:05:00,2,on
+2026-03-02T10:10:00,1,on
+2026-03-02T10:10:00,2,off
+",
+    );
+    assert_picture(
+        "numbered_devices_that_change_at_the_same_time",
+        &plan,
+        &Style::saved(),
+    );
+}
+
+/// A minute is about 0.08 pixels here, so each `opening` is a sliver over the
+/// start of the next state, except that a 15 minute failure covers it.
+#[test]
+fn states_shorter_than_a_pixel() {
+    let plan = timeline_bytes(
+        b"time,door,state
+2026-03-02T00:00,then a long state,closed
+2026-03-04T00:00,then a long state,opening
+2026-03-04T00:01,then a long state,open
+2026-03-06T00:00,then a long state,closed
+2026-03-02T00:00,then a failure,closed
+2026-03-04T00:00,then a failure,opening
+2026-03-04T00:01,then a failure,error
+2026-03-04T00:16,then a failure,closed
+2026-03-02T00:00,in a failure,error
+2026-03-04T00:00,in a failure,opening
+2026-03-04T00:01,in a failure,error
+2026-03-02T00:00,at the end,closed
+2026-03-07T23:59,at the end,opening
+2026-03-08T00:00,at the end,open
+",
+    );
+    assert_picture("states_shorter_than_a_pixel", &plan, &Style::saved());
+}
+
+#[test]
 fn overlapping_runs_and_one_still_running() {
     let plan = timeline_bytes(
         br#"[

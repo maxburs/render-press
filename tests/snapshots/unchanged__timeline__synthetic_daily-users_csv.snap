@@ -6,7 +6,7 @@ exit: 0
 --- stdout
 {
   "summary": "start=date, color=platform, 355 rows",
-  "warnings": [],
+  "warnings": ["left out 266 rows with the same date as another row in their lane, such as 2026-09-01. If release names the lanes, try --by release"],
   "info": ["ignored: release, active_users"],
   "plan": {
     "chart": "timeline",
@@ -77,6 +77,11 @@ exit: 0
     ],
     "left_out": [],
     "crowded": [],
+    "replaced": {
+      "rows": 266,
+      "example": "2026-09-01",
+      "by": ["release"]
+    },
     "rows_without_start": 0,
     "rows_ending_before_start": 0
   }
@@ -119,7 +124,7 @@ exit: 0
   "rows_without_start": 0,
   "rows_ending_before_start": 0,
   "left_out": "",
-  "warnings": [],
+  "warnings": ["left out 266 rows with the same date as another row in their lane, such as 2026-09-01. If release names the lanes, try --by release"],
   "info": ["ignored: release, active_users"]
 }
 --- stderr

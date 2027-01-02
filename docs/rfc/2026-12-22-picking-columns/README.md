@@ -124,7 +124,7 @@ What each chart picks today, written as preferences:
 | Timeline, flame | end or duration | A datetime named like an end, if another is left for the start; the first column that's a duration, or a number with a unit in its name; else none: a timeline then draws each row as a change of state, lasting until the next, and a flame chart fails |
 | Timeline, flame | start | If there's no end, a datetime named like a change. Then, with or without an end: one named like a start; one named like a time; any datetime |
 | Timeline | color | A column named like a state; else, once lanes are picked, *code:* one that tells apart each lane's rows |
-| Timeline | by | Text whose values repeat, not named like a state, with more than one value if possible; but with no end and no color yet, from a flag or a name like a state, a lone such column is left to be the color |
+| Timeline | by | Text whose values repeat, not named like a state, with more than one value if possible; but with no end and no color yet, from a flag or a name like a state, a lone such column is left to be the color. With no end, *code:* also a column that tells apart rows sharing a lane and a time, as below |
 | Flame | id, parent | *Code:* pairs of columns whose names match |
 | Flame | path | Text or a list named like a path |
 | Flame | color | A column named like a state |
@@ -135,12 +135,32 @@ or bools with more than one value, then IDs no two rows share. A scatter's x
 is the first measure not named like an ID, if another is left for y, then a
 datetime named like a time, then any datetime.
 
-**Rules don't try to say everything.** Four picks above are marked as code:
+**Rules don't try to say everything.** Five picks above are marked as code:
 they compare columns with each other, or rank them, and a rule sees one
 column at a time. For those, a chart lists the free columns that match a
 rule with `matching`, chooses among them itself, and records its choice, and
 why, with `take`. A line chart's limit of 10 lines still applies after
 picking, since it depends on what was picked.
+
+**A timeline of state changes may add a column to its lanes.** A lane shows one
+state at a time, so of rows that share a lane and a time, only the latest is
+drawn: the last in the table, or the first if the table lists the newest first.
+If there are any such rows, and no `--by`, the lanes also split by the first
+column, text before numbers, that meets all of these:
+
+- It's text that could name the lanes, or whole numbers that repeat. If the
+  column of states isn't known from a flag or its name, it's only numbers, as
+  the text may be the states.
+- It differs in all the rows that share a lane and a time.
+- It has no more values in the average lane than the most rows that share one
+  lane and one time. This keeps out readings, such as temperatures.
+- It doesn't follow from the lane and the state, as an `alarm` that's 1 in one
+  state and 0 in the others does.
+
+If rows still share a lane and a time, even with `--by`, a warning counts those
+whose state isn't the one drawn. Of the columns that meet the first condition,
+it suggests the one that would leave the fewest rows sharing a lane and a time,
+if it makes at most one lane for every two rows.
 
 ### The module
 
@@ -426,3 +446,25 @@ changes in output above:
 - **Columns are told apart by position, not name,** as two can share one.
   Before, when a line chart left out a column for being over the line limit,
   `--explain` gave any other column of that name the same reason.
+
+**Changed 2027-01-01: a timeline's lanes can be numbers,** if state changes
+share a lane and a time, as [the rules](#rules-in-order-of-preference) now say.
+Before, only text could name them, so numbered devices shared one lane. Of those
+that changed at the same time, all but the last in the table vanished, with no
+warning.
+
+- **Two public logs of numbered factory machines shaped the rule:**
+  [company A's 9 and company B's 18](https://github.com/HumanCenteredTechnology/SME-Manufacturing-Dataset).
+  Both now get a lane for each machine. Of 7,056 short tables cut from them,
+  3,345 do, 1,904 get a warning that suggests the machines' column, and 8 get
+  lanes by another column, with no warning. None leaves out rows with no
+  warning, as 5,046 did before.
+- **The limit on values favors a warning over wrong lanes.** With up to one
+  lane for every two rows instead, 1,870 more of those tables would get a lane
+  for each machine. But 170, not 8, would get wrong lanes with no warning, such
+  as one for each `power_avg`, and [one car's log](https://github.com/teslamate-org/teslamate/blob/main/elixir/test/fixtures/import/05_dst/TeslaFi102019.csv)
+  would be split by `sleepNumber`.
+- **In a table listed newest first, the first of the rows at one time is
+  drawn,** as it's the latest. GitHub [lists a commit's statuses that way](https://docs.github.com/en/rest/commits/statuses#list-commit-statuses-for-a-reference).
+  In [one commit's](https://api.github.com/repos/elastic/elasticsearch/commits/49fde5520051f71abfe42ec04fa4942e96b73cc2/statuses),
+  `CLA` went from pending to success within a second, and was drawn as pending.

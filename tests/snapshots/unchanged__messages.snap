@@ -24,7 +24,10 @@ render: didn't draw a columnchart (x=day, y=success_rate,median_s, by=pipeline, 
 --- no terminal, exit: 1
 render: didn't draw a linechart (x=day, y=success_rate, by=pipeline, 225 rows): output isn't a terminal. Use --out chart.png or --out chart.md to write a file, or --explain.
 === timeline derived/ci-daily.json
+--- --out chart.svg, exit: 0
+render timeline: warning: left out 165 rows with the same day as another row in their lane, such as 2026-10-02
 --- no terminal, exit: 1
+render timeline: warning: left out 165 rows with the same day as another row in their lane, such as 2026-10-02
 render: didn't draw a timeline (start=day, color=pipeline, 225 rows): output isn't a terminal. Use --out chart.png or --out chart.md to write a file, or --explain.
 === barchart derived/ci-daily.json
 --- --out chart.svg, exit: 0
@@ -120,7 +123,10 @@ render columnchart: warning: left out 67 categories to fit the chart; filter the
 --- no terminal, exit: 1
 render: didn't draw a linechart (x=date, y=release,active_users, by=platform, 355 rows): output isn't a terminal. Use --out chart.png or --out chart.md to write a file, or --explain.
 === timeline synthetic/daily-users.csv
+--- --out chart.svg, exit: 0
+render timeline: warning: left out 266 rows with the same date as another row in their lane, such as 2026-09-01. If release names the lanes, try --by release
 --- no terminal, exit: 1
+render timeline: warning: left out 266 rows with the same date as another row in their lane, such as 2026-09-01. If release names the lanes, try --by release
 render: didn't draw a timeline (start=date, color=platform, 355 rows): output isn't a terminal. Use --out chart.png or --out chart.md to write a file, or --explain.
 === barchart synthetic/daily-users.csv
 --- --out chart.svg, exit: 0
