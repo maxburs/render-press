@@ -26,10 +26,12 @@ Accepting this RFC means:
    the bars for a real Home Assistant table, and 88% for our CI runs fixture.
    Arrow keys reach the rest. A click keeps the details open, to select text.
 4. **The page's chart is drawn like `--out chart.svg`, but 1,200 pixels wide**
-   instead of 800, so it can have more ticks and categories. It's light unless
-   you pass `--theme dark`, as other saved files are.
-5. **`--open` opens the page in the browser,** in a second pull request.
-6. **In Nushell, `render timeline | save runs.html` writes the page too.** For
+   instead of 800, so it can have more ticks and categories.
+5. **The page follows the reader's light or dark mode,** unless you pass
+   `--theme light` or `--theme dark`. Other saved files are still light unless
+   you pass `--theme dark`.
+6. **`--open` opens the page in the browser,** in a second pull request.
+7. **In Nushell, `render timeline | save runs.html` writes the page too.** For
    that, the module replaces Nushell's `to html`, and a chart keeps a copy of
    its table. So a chart written with `to json` or `to nuon` holds every row
    and column, not only what it draws.
@@ -63,6 +65,16 @@ and about 250 lines of our own script and CSS.
 - **The font is Inter's Latin letters and common symbols,** 27 KB, or 36 KB as
   text in the page. Labels are placed by Inter's widths, and another font's can
   differ by 12%. Other alphabets use the system's font.
+- **It follows the reader's light or dark mode,** as set in their browser or
+  system, and switches if that changes while the page is open. The page around
+  the chart, the details and the rings around bars change too. Apart from the
+  light theme's white background, both themes draw the same shapes, so the page
+  holds the chart once, with a light and a dark value for each color. Tried in
+  Chrome with a chart of each kind, each mode looked exactly like the chart
+  drawn with that `--theme`. In a test page with only the chart of 100,000 rows,
+  without the rows or the script, the file grew by 3% and opened in 0.51 seconds
+  instead of 0.47. `--theme light` or `--theme dark` keeps the page in one mode,
+  for example to match a report it goes in.
 - **The chart shrinks with the window** down to 800 pixels. In a smaller window
   the page scrolls sideways, and a phone zooms out.
 
@@ -226,12 +238,16 @@ opens it, instead of drawing inline.
   ones; `--tooltip` keeps a column the chart doesn't use out of the file; IDs
   above 2⁵³ keep their digits; times are right around a clock change; and cells
   holding `</script>`, `<!--` or U+2028 stay text.
+- **Random tables:** a chart's light and dark versions differ only in their
+  colors and background.
 - **Nushell tests:** durations and file sizes show their units. `| save` writes
   the same page as `--out`. For anything else, `to html` matches Nushell's own
   output with each flag.
 - **Browser tests:** a few, using the `playwright-core` and installed Chrome
   that the terminal harness uses. They point, click and press keys, on a chart
-  with two panels, on a bar chart, and in a shrunken window. They join
+  with two panels, on a bar chart, and in a shrunken window. They also open a
+  page in light and dark mode, with and without `--theme`, and change the mode
+  while it's open. They join
   `tools/check.nu`, which skips them with a message if Chrome isn't installed,
   except in CI.
 - **By hand, before `--open` merges:** a VS Code remote window, plain SSH, and
@@ -293,7 +309,8 @@ None of this is built now:
 - **Every series at one x,** as Plotly and Grafana offer. It would also show
   lines hidden under others.
 - **Live charts and dashboards,** from a server that sends new SVG.
-- **Following the system's dark mode,** with both themes' colors in the page.
+- **SVG files that follow light and dark mode,** as the page does. Programs
+  other than browsers may show the wrong colors.
 - **Faster hovering in Firefox** on huge charts, by showing the chart as a
   picture behind the box.
 
@@ -316,3 +333,7 @@ On 2026-12-30 it was decided that the page also
 [carries a description](../2026-12-30-explain-and-describe/README.md#in-saved-files)
 of the chart, for screen readers and in a collapsed "Description" under it. The
 description can give values that the chart cuts off, as with `--y-max`.
+
+On 2027-01-01 it was decided that the page follows the reader's light or dark
+mode unless you pass `--theme`. Until then, the plan was for a light page unless
+you passed `--theme dark`.
