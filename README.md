@@ -6,10 +6,7 @@ terminal. It picks the columns to plot by itself; options only refine its
 choices.
 
 <!-- example: terminal -->
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/terminal-dark.png">
-  <img src="docs/pictures/terminal-light.png" alt="A terminal window. Under the command `http get https://api.npmjs.org/downloads/range/2026-10-01:2026-12-15/esbuild,vite,webpack | values | flatten | flatten | render linechart` is a line chart of daily npm downloads of esbuild, vite and webpack, from October to mid-December 2026. Each line dips every weekend. On weekdays, esbuild rises from about 60 to 80 million, vite from 40 to 54 million, and webpack from 12 to 14 million.">
-</picture>
+<img src="docs/pictures/terminal.png" alt="A terminal window. Under the command `http get https://api.npmjs.org/downloads/range/2026-10-01:2026-12-15/esbuild,vite,webpack | values | flatten | flatten | render linechart` is a line chart of daily npm downloads of esbuild, vite and webpack, from October to mid-December 2026. Each line dips every weekend. On weekdays, esbuild rises from about 60 to 80 million, vite from 40 to 54 million, and webpack from 12 to 14 million.">
 <!-- /example -->
 
 - **Charts in the terminal:** real images, drawn inline in iTerm2, kitty and

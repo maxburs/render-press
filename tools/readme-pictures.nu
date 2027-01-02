@@ -6,10 +6,10 @@
 # To change an example, edit it below, with its alt text, and run this. Each
 # goes in README.md between `<!-- example: name -->` and `<!-- /example -->`.
 #
-# Each has a picture for light pages and one for dark. An example with a
-# `window` size gets photos of a real iTerm2 window, by iterm-capture.nu. That
-# needs a Mac, unlocked, and the windows take the keyboard for a few seconds
-# each, so don't type. The others get a code block, then the chart it draws.
+# An example with a `window` size gets a photo of a real iTerm2 window, by
+# iterm-capture.nu. That needs a Mac, unlocked, and the window takes the keyboard
+# for a few seconds, so don't type. The others get a code block, then the chart
+# it draws, as a picture for light pages and one for dark.
 
 use iterm-capture.nu
 
@@ -52,53 +52,44 @@ END"
   }
 ]
 
-# GitHub's terminal colors, from its Light Default and Dark Default themes, on
-# the background of its code blocks. The light yellows are from its warnings, as
-# the theme's are nearly black. The title bar keeps iTerm2's own theme.
-const COLORS = {
-  light: {
-    bg: f6f8fa, fg: 1f2328, bold: 1f2328, curbg: 0969da
-    black: 1f2328, red: cf222e, green: 116329, yellow: 9a6700
-    blue: 0969da, magenta: 8250df, cyan: 1b7c83, white: 59636e
-    br_black: 393f46, br_red: a40e26, br_green: 1a7f37, br_yellow: bf8700
-    br_blue: 218bff, br_magenta: a475f9, br_cyan: 3192aa, br_white: 818b98
-  }
-  dark: {
-    bg: 151b23, fg: f0f6fc, bold: f0f6fc, curbg: 2f81f7
-    black: 2f3742, red: ff7b72, green: 3fb950, yellow: d29922
-    blue: 58a6ff, magenta: be8fff, cyan: 39c5cf, white: f0f6fc
-    br_black: 656c76, br_red: ffa198, br_green: 56d364, br_yellow: e3b341
-    br_blue: 79c0ff, br_magenta: d2a8ff, br_cyan: 56d4dd, br_white: ffffff
-  }
-}
+# This preset has the dark colors of iTerm2's default profile. Photos are dark on
+# light pages too, as Nushell's commands are bright cyan, hard to read on white.
+const COLORS = {preset: "Smoooooth"}
 
 # Draws the example's pictures, and returns what goes in the README.
 def draw [example: record]: nothing -> string {
   let file = $PICTURES | path join $example.name
-  let photo = "window" in $example
+  if "window" in $example {
+    photograph $example $"($file).png"
+    let command = $example.command | str replace --all "\n" " "
+    let alt = escape-alt $"A terminal window. Under the command `($command)` is ($example.alt)"
+    return $"<img src=\"($file).png\" alt=\"($alt)\">"
+  }
   let shell = $example.shell? | default "nushell"
   for theme in [light dark] {
     let png = $"($file)-($theme).png"
-    if $photo {
-      photograph $example $theme $png
-    } else if $shell == "bash" {
+    if $shell == "bash" {
       ^bash -c $"render\(\) { command render \"$@\" --theme ($theme) --out ($png); }\n($example.command)"
     } else {
       ^$nu.current-exe -n -c $"use ./render *; ($example.command) --theme ($theme) | save -f ($png)"
     }
   }
-  let command = $example.command | str replace --all "\n" " "
-  let alt = if $photo { $"A terminal window. Under the command `($command)` is ($example.alt)" } else { $example.alt }
-  let alt = $alt | str replace --all "&" "&amp;" | str replace --all '"' "&quot;"
-  let picture = $"<picture>
+  $"```($shell)
+($example.command)
+```
+
+<picture>
   <source media=\"\(prefers-color-scheme: dark\)\" srcset=\"($file)-dark.png\">
-  <img src=\"($file)-light.png\" alt=\"($alt)\">
+  <img src=\"($file)-light.png\" alt=\"(escape-alt $example.alt)\">
 </picture>"
-  if $photo { $picture } else { $"```($shell)\n($example.command)\n```\n\n($picture)" }
 }
 
-def photograph [example: record, theme: string, png: string] {
-  let text = iterm-capture --clean --size $example.window --colors ($COLORS | get $theme) $png $example.command | get text
+def escape-alt [alt: string] {
+  $alt | str replace --all "&" "&amp;" | str replace --all '"' "&quot;"
+}
+
+def photograph [example: record, png: string] {
+  let text = iterm-capture --clean --size $example.window --colors $COLORS $png $example.command | get text
   if "Error:" in $text { error make {msg: $"($example.name) failed:\n($text)"} }
 }
 
