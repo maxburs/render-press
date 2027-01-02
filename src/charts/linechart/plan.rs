@@ -237,11 +237,12 @@ impl Report for LinePlan {
             Spacing::Unchecked => "not checked".to_owned(),
             Spacing::Few => "too few times to check".to_owned(),
             Spacing::Regular { step, .. } => format!("every {}", duration_text(*step)),
+            Spacing::Monthly { months, .. } => format!("every {}", months_text(*months)),
             Spacing::Irregular => "irregular".to_owned(),
         };
         out.insert("spacing".into(), json!(spacing));
         let gaps = match self.spacing {
-            Spacing::Regular { gaps, .. } => gaps,
+            Spacing::Regular { gaps, .. } | Spacing::Monthly { gaps, .. } => gaps,
             _ => 0,
         };
         out.insert("gaps".into(), json!(gaps));
@@ -375,6 +376,15 @@ impl Report for LinePlan {
         notes.extend(self.axes.warnings(&self.y, self.panels.len()));
         notes
     }
+}
+
+/// A step in months, such as `1 month` or `2 years`.
+fn months_text(months: i64) -> String {
+    let (n, unit) = match months % 12 {
+        0 => (months / 12, "year"),
+        _ => (months, "month"),
+    };
+    format!("{n} {unit}{}", if n == 1 { "" } else { "s" })
 }
 
 /// A step in milliseconds, such as `1 day` or `15 min`.

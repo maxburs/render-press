@@ -331,6 +331,97 @@ fn by_takes_numbers_with_a_few_words_if_they_say_which_line_a_row_is_in() {
     assert!(twice.warnings()[0].starts_with("size was left out: 1 value isn't a number"));
 }
 
+/// Checks that a line chart warns that it left `month` out, and its columns.
+#[track_caller]
+fn leaves_months_out(csv: &str, summary: &str) {
+    let plan = auto(csv);
+    assert_eq!(plan.summary(), summary);
+    assert_eq!(
+        plan.warnings(),
+        [
+            "month was left out: its months have no day, as in 2026-01.\n\
+          For a time axis, add one, as in 2026-01-01"
+        ]
+    );
+    let ignored = explain(&plan)["ignored"].to_string();
+    assert!(ignored.contains("month (months with no day)"), "{ignored}");
+}
+
+#[test]
+fn months_with_no_day_warn_where_a_date_would_be_x() {
+    leaves_months_out(
+        "month,sold\n2026-01,4\n,2\n2026-02,9\n2026-03,6\n",
+        "x=row, y=sold, 4 rows",
+    );
+    leaves_months_out(
+        "month,sold,returned\n2026-01,4,3\n2026-02,6,1\n2026-03,9,2\n",
+        "x=sold, y=returned, 3 rows",
+    );
+    // A gap in two rows doesn't make the months repeat.
+    leaves_months_out(
+        "day,month,temp\n1,2026-01,7\n2,N/A,2\n3,2026-02,9\n4,N/A,4\n",
+        "x=day, y=temp, 4 rows",
+    );
+    // A column named like a time comes first, unless a flag takes it.
+    let cohorts = "cohort,date,v\n2025-01,2026-01,4\n2025-01,2026-02,9\n2025-02,2026-03,5\n";
+    for (by, splits, left_out) in [
+        (&[][..], "cohort", "date"),
+        (&["cohort"], "cohort", "date"),
+        (&["date"], "date", "cohort"),
+    ] {
+        let plan = plan_csv(cohorts, linechart(None, &[], by)).unwrap();
+        assert_eq!(plan.summary(), format!("x=row, y=v, by={splits}, 3 rows"));
+        let warnings = plan.warnings();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].starts_with(&format!("{left_out} was left out: its months")));
+    }
+    // They don't split the lines either, as each would be a dot.
+    let shops = "2026-01,a,7\n2026-01,b,2\n2026-02,a,9\n2026-02,b,4\n";
+    leaves_months_out(
+        &format!("month,shop,sold\n{shops}"),
+        "x=row, y=sold, by=shop, 4 rows",
+    );
+    // Nor if x is the same in every row, and then --by month isn't suggested.
+    let level = shops.replace(",a,", ",a,1,").replace(",b,", ",b,1,");
+    let plan = auto(&format!("month,shop,level,sold\n{level}"));
+    assert_eq!(plan.summary(), "x=level, y=sold, by=shop, 4 rows");
+    assert_eq!(
+        plan.warnings(),
+        [
+            "month was left out: its months have no day, as in 2026-01.\n\
+             For a time axis, add one, as in 2026-01-01",
+            "4 rows have the same level as another in their line, such as 1, \
+             and are drawn as dots: combine them"
+        ]
+    );
+}
+
+#[test]
+fn months_with_no_day_dont_warn_where_they_wouldnt_be_x() {
+    let quiet = |csv: &str, x: Option<&str>, by: &[&str], summary: &str| {
+        let plan = plan_csv(csv, linechart(x, &[], by)).unwrap();
+        assert_eq!(plan.summary(), summary);
+        assert!(plan.warnings().is_empty(), "{:?}", plan.warnings());
+        let ignored = explain(&plan)["ignored"].to_string();
+        assert!(!ignored.contains("months with no day"), "{ignored}");
+    };
+    let days = "month,day,temp\n2026-01,1,7\n2026-02,1,2\n2026-01,2,9\n2026-02,2,4\n";
+    quiet(days, None, &[], "x=day, y=temp, by=month, 4 rows");
+    let sold = "month,sold\n2026-01,7\n2026-01,2\n2026-02,9\n2026-02,4\n";
+    quiet(sold, None, &["month"], "x=row, y=sold, by=month, 4 rows");
+    let dated = "month,date,sold\n2026-01,2026-01-31,7\n2026-02,2026-02-28,2\n";
+    quiet(dated, None, &[], "x=date, y=sold, 2 rows");
+    let one = "month,sold\n2026-01,7\n2026-01,2\n";
+    quiet(one, None, &[], "x=row, y=sold, 2 rows");
+    let spaced = "month,sold\n2026-01,7\n 2026-01,2\n";
+    quiet(spaced, None, &[], "x=row, y=sold, 2 rows");
+    let given = "month,level,sold\n2026-01,1,7\n2026-02,2,2\n";
+    quiet(given, Some("level"), &[], "x=level, y=sold, 2 rows");
+    // There's no month 13, so these are case numbers.
+    let cases = "case,sold\n2026-11,7\n2026-12,2\n2026-13,4\n";
+    quiet(cases, None, &[], "x=row, y=sold, 3 rows");
+}
+
 #[test]
 fn at_most_ten_lines_keeping_the_largest() {
     let mut csv = String::from("date,host,v\n");
@@ -373,6 +464,119 @@ fn missing_days_break_regular_lines() {
     assert_eq!(explain(&plan)["gaps"], 1);
     assert_eq!(explain(&plan)["drawn_as"], "lines");
     assert_eq!(explain(&plan)["lines"][0]["segments"], 2);
+}
+
+/// How many lines a chart of dates draws, and how `--explain` describes their
+/// spacing.
+fn spacing_of(dates: &[&str]) -> (Value, Value, Value) {
+    let rows = dates.iter().enumerate().map(|(i, d)| format!("{d},{i}\n"));
+    let explain = explain(&auto(&format!("date,v\n{}", rows.collect::<String>())));
+    (
+        explain["spacing"].clone(),
+        explain["drawn_as"].clone(),
+        explain["lines"][0]["segments"].clone(),
+    )
+}
+
+#[test]
+fn dates_an_even_number_of_months_apart_are_regular() {
+    let cases: [(&[&str], &str, usize); 8] = [
+        (
+            &["2026-01-01", "2026-02-01", "2026-03-01", "2026-04-01"],
+            "every 1 month",
+            1,
+        ),
+        // April is missing.
+        (
+            &[
+                "2026-01-15",
+                "2026-02-15",
+                "2026-03-15",
+                "2026-05-15",
+                "2026-06-15",
+            ],
+            "every 1 month",
+            2,
+        ),
+        // The last day of each month, and the 30th, which February lacks.
+        (
+            &[
+                "2023-12-31",
+                "2024-01-31",
+                "2024-02-29",
+                "2024-03-31",
+                "2024-04-30",
+            ],
+            "every 1 month",
+            1,
+        ),
+        (
+            &[
+                "2025-12-30",
+                "2026-01-30",
+                "2026-02-28",
+                "2026-03-30",
+                "2026-04-30",
+            ],
+            "every 1 month",
+            1,
+        ),
+        (
+            &["2025-10-01", "2026-01-01", "2026-04-01", "2026-07-01"],
+            "every 3 months",
+            1,
+        ),
+        // Each of these years has 365 days.
+        (
+            &["2021-01-01", "2022-01-01", "2023-01-01", "2024-01-01"],
+            "every 1 year",
+            1,
+        ),
+        // 2024 is missing.
+        (
+            &[
+                "2021-01-01",
+                "2022-01-01",
+                "2023-01-01",
+                "2025-01-01",
+                "2026-01-01",
+            ],
+            "every 1 year",
+            2,
+        ),
+        (
+            &["2016-02-29", "2020-02-29", "2024-02-29", "2028-02-29"],
+            "every 4 years",
+            1,
+        ),
+    ];
+    for (dates, spacing, segments) in cases {
+        let expected = (json!(spacing), json!("lines"), json!(segments));
+        assert_eq!(spacing_of(dates), expected, "{dates:?}");
+    }
+}
+
+#[test]
+fn dates_about_a_month_apart_are_irregular() {
+    let cases: [&[&str]; 4] = [
+        &["2026-01-01", "2026-02-02", "2026-03-01", "2026-04-01"],
+        // The last weekday of each month: 05-29 isn't the last day.
+        &["2026-03-31", "2026-04-30", "2026-05-29", "2026-06-30"],
+        &[
+            "2026-01-01T06:00",
+            "2026-02-01T06:00",
+            "2026-03-01T06:05",
+            "2026-04-01T06:00",
+        ],
+        // More months are missing than not.
+        &["2026-01-01", "2026-02-01", "2026-06-01", "2026-12-01"],
+    ];
+    for dates in cases {
+        let expected = (json!("irregular"), json!("steps"), json!(1));
+        assert_eq!(spacing_of(dates), expected, "{dates:?}");
+    }
+    let (spacing, ..) = spacing_of(&["2026-01-01", "2026-01-31", "2026-03-02", "2026-04-01"]);
+    assert_eq!(spacing, "every 30 days");
 }
 
 #[test]
@@ -566,15 +770,19 @@ fn bools_beside_measures_get_a_note() {
     assert!(plan.warnings().is_empty());
 }
 
-/// The plan of a CSV table in America/Los_Angeles, where clocks go back an
-/// hour on 2026-11-01.
-fn in_los_angeles(csv: &str) -> Plan {
+fn in_zone(zone: &str, csv: &str) -> Plan {
     let table = input::read(csv.as_bytes()).unwrap();
     let options = Options {
-        zone: Zone::named("America/Los_Angeles").unwrap(),
+        zone: Zone::named(zone).unwrap(),
         ..Options::default()
     };
     charts::plan(table, &linechart(None, &[], &[]), options).unwrap()
+}
+
+/// The plan of a CSV table in America/Los_Angeles, where clocks go back an
+/// hour on 2026-11-01.
+fn in_los_angeles(csv: &str) -> Plan {
+    in_zone("America/Los_Angeles", csv)
 }
 
 #[test]
@@ -589,6 +797,31 @@ fn a_daily_series_stays_regular_when_clocks_go_back() {
     assert_eq!(explain["spacing"], "every 1 day");
     assert_eq!(explain["gaps"], 1);
     assert_eq!(explain["drawn_as"], "lines");
+}
+
+#[test]
+fn gaps_are_counted_where_local_days_go_back() {
+    // A made-up zone whose clocks go back 36 hours, so that the first two times
+    // are local midnight on 11-01 and then on 10-31.
+    let plan = in_zone(
+        "STD24DST-12,M3.2.0/2,M11.1.0/2",
+        "t,v\n2026-10-31T12:00Z,1\n2026-11-01T00:00Z,2\n2026-11-03T00:00Z,3\n\
+         2026-11-04T00:00Z,4\n",
+    );
+    assert_eq!(explain(&plan)["spacing"], "every 1 day");
+    assert_eq!(explain(&plan)["gaps"], 0);
+}
+
+#[test]
+fn a_monthly_series_is_regular_in_local_time() {
+    let plan = in_los_angeles(
+        "month,v\n2026-08-01T07:00:00Z,1\n2026-09-01T07:00:00Z,2\n2026-10-01T07:00:00Z,3\n\
+         2026-12-01T08:00:00Z,4\n2027-01-01T08:00:00Z,5\n",
+    );
+    let explain = explain(&plan);
+    assert_eq!(explain["spacing"], "every 1 month");
+    assert_eq!(explain["gaps"], 1);
+    assert_eq!(explain["lines"][0]["segments"], 2);
 }
 
 #[test]

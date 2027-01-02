@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::pick::{Flag, LABELS, MEASURES, Picker, Rule};
 use super::report::{self, ColumnUse};
-use super::times::{Calendar, DAY_MS, grid_step};
+use super::times::{Calendar, DAY_US, Grid, StepUnit};
 use super::types::{Kind, NO_VALUE, TypedColumn, TypedTable, is_empty, label, spelled_flag};
 use super::xy::{Role, repeating_times, telling_apart};
 use super::{Error, names};
@@ -105,12 +105,15 @@ fn binned(c: &TypedColumn) -> bool {
         return false;
     }
     let dates = c.calendar.has_dates();
-    let utc = dates && times.iter().all(|&t| t % (DAY_MS as i64 * 1000) == 0);
+    let utc = dates && times.iter().all(|&t| t % DAY_US == 0);
     let local = (times.iter()).all(|&t| c.calendar.starts_day(t as f64 / 1000.0));
     // Times of day that repeat are slots, as 09:00, 12:00 and 15:00 in each
     // region are.
     let slots = c.is_undated() && c.distinct * 2 <= c.present;
-    utc || local || slots || grid_step(&times).is_some_and(|step| step % 60_000_000 == 0)
+    utc || local
+        || slots
+        || Grid::of(&times, c.calendar.zone())
+            .is_some_and(|grid| grid.unit == StepUnit::Months || grid.step % 60_000_000 == 0)
 }
 
 fn is_row_id(c: &TypedColumn, rows: usize) -> bool {
@@ -742,6 +745,44 @@ mod tests {
         assert_eq!(p.groups[0].label, "2026-02-05");
         assert_eq!(p.groups[23].first, 0);
         assert!(p.warnings.join("\n").contains("left out 4 categories"));
+    }
+
+    #[test]
+    fn times_even_in_months_or_local_time_are_binned() {
+        let zone = crate::plan::Zone::named("America/Los_Angeles").unwrap();
+        // Monthly at 06:00 UTC, and daily at 06:00 in Los Angeles, where
+        // clocks go back on 2026-11-01.
+        for days in [
+            [
+                "2026-01-01T06",
+                "2026-02-01T06",
+                "2026-03-01T06",
+                "2026-04-01T06",
+            ],
+            [
+                "2026-10-30T13",
+                "2026-10-31T13",
+                "2026-11-01T14",
+                "2026-11-02T14",
+            ],
+        ] {
+            let rows: String = days
+                .iter()
+                .map(|d| format!("a{d},{d}:00:00Z,1\n"))
+                .collect();
+            let table = input::read(format!("pipeline,at,runs\n{rows}").as_bytes()).unwrap();
+            let options = Options {
+                zone: zone.clone(),
+                ..Options::default()
+            };
+            let direction = Direction::Vertical;
+            let table = type_table(table, direction.chart(), false, &options).unwrap();
+            assert_eq!(
+                plan(direction, &table, None, &[], &[]).unwrap().x,
+                1,
+                "{days:?}"
+            );
+        }
     }
 
     #[test]

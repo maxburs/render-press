@@ -267,6 +267,12 @@ pub(crate) fn left_out(column: &str, kind: Kind, caveats: &Caveats) -> Option<St
              If they're times of day, add {times}; if durations, {durations}"
         ));
     }
+    if let Some(month) = &caveats.month {
+        return Some(format!(
+            "{column} was left out: its months have no day, as in {month}.\n\
+             For a time axis, add one, as in {month}-01"
+        ));
+    }
     let misfits = caveats.misfits.as_ref()?;
     let place = misfits.place();
     let end = if place.ends_with('…') { "" } else { "." };

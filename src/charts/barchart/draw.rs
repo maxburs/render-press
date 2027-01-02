@@ -12,7 +12,7 @@ use crate::kit::color::Rgb;
 use crate::kit::scene::{self, Anchor, Canvas, Scene, font};
 use crate::plan::categories::{Category, Direction, cap_warning};
 use crate::plan::spans::meaning_of;
-use crate::plan::times::{Calendar, DAY_MS, grid_step};
+use crate::plan::times::{Calendar, DAY_MS, DAY_US, Grid, StepUnit};
 use crate::plan::types::Kind;
 use crate::plan::units::Unit;
 use crate::plan::xy::Measure;
@@ -27,7 +27,6 @@ const SWATCH: f64 = 10.0;
 const PANEL_GAP: f64 = 12.0;
 /// The least height of a column chart's plots.
 const PLOT_MIN: f64 = 52.0;
-const DAY_US: i64 = DAY_MS as i64 * 1000;
 /// The seconds between times that read well on a clock.
 const CLOCK_STEPS: [f64; 20] = [
     1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 120.0, 300.0, 600.0, 900.0, 1200.0, 1800.0, 3600.0,
@@ -752,18 +751,15 @@ fn columns(
     let zone = plan.calendar.zone();
     let time_grid = plan
         .dates()
-        .then(|| grid(&categories, zone, capacity))
+        .then(|| ColumnGrid::new(&categories, zone, capacity))
         .flatten();
-    let (domain, grid_step, local) = match time_grid {
-        Some((lo, hi, step, local)) => ((lo - step / 2.0, hi + step / 2.0), step, local),
-        None => ((0.0, categories.len() as f64), 1.0, false),
+    let (domain, grid_step) = match &time_grid {
+        Some(g) => ((g.low - g.step / 2.0, g.high + g.step / 2.0), g.step),
+        None => ((0.0, categories.len() as f64), 1.0),
     };
-    let position = |ms: f64| {
-        if local {
-            zone.wall((ms * 1000.0) as i64) as f64 / 1000.0
-        } else {
-            ms
-        }
+    let position = |i: usize, c: &Category| match &time_grid {
+        Some(grid) => grid.position(c.position.unwrap()),
+        None => i as f64 + 0.5,
     };
     let dates = plan.dates();
     let text_categories = !dates && categories[0].1.position.is_none();
@@ -787,12 +783,13 @@ fn columns(
         0.0,
         |_| title.clone(),
         |scale| {
-            if let Some((lo, hi, step, local)) = time_grid.filter(|(_, _, step, _)| *step < DAY_MS)
-            {
-                column_time_labels(scale, width - PAD, (lo, hi, step, local), &plan.calendar)
-            } else if time_grid.is_some() {
+            let clock_grid = (time_grid.as_ref()).filter(|g| g.grid.unit != StepUnit::Months);
+            if let Some(g) = clock_grid.filter(|g| g.step < DAY_MS) {
+                let grid = (g.low, g.high, g.step, g.grid.local.is_some());
+                column_time_labels(scale, width - PAD, grid, &plan.calendar)
+            } else if let Some(g) = clock_grid {
                 let format = (plan.calendar).format(domain.1 - domain.0, plan.dates_only);
-                let actual_domain = if local {
+                let actual_domain = if g.grid.local.is_some() {
                     let instant = |ms: f64| zone.instant((ms * 1000.0) as i64) as f64 / 1000.0;
                     (instant(domain.0), instant(domain.1))
                 } else {
@@ -805,7 +802,7 @@ fn columns(
                 axes::fit_times(&clock, format, &plan.calendar)
                     .into_iter()
                     .filter_map(|(t, label)| {
-                        let t = position(t);
+                        let t = g.position(t);
                         let at = scale.map(t);
                         (at >= left && at <= right).then(|| {
                             let label = if at + font::width(&label, FONT) / 2.0 > width - PAD {
@@ -820,7 +817,7 @@ fn columns(
             } else if text_categories {
                 Vec::new()
             } else {
-                spaced_labels(&categories, scale, width, |i, _| i as f64 + 0.5)
+                spaced_labels(&categories, scale, width, position)
             }
         },
     );
@@ -840,11 +837,7 @@ fn columns(
         .enumerate()
         .map(|(i, (category, c))| Slot {
             category,
-            center: axis.x.map(if time_grid.is_some() {
-                position(c.position.unwrap())
-            } else {
-                i as f64 + 0.5
-            }),
+            center: axis.x.map(position(i, c)),
         })
         .collect();
     for panel in &mut panels {
@@ -863,34 +856,53 @@ fn columns(
     (plot, extra)
 }
 
-fn grid(
-    categories: &[(usize, &Category)],
-    zone: &Zone,
-    capacity: usize,
-) -> Option<(f64, f64, f64, bool)> {
-    let utc: Vec<i64> = categories
-        .iter()
-        .map(|(_, c)| (c.position.unwrap() * 1000.0).round() as i64)
-        .collect();
-    let fits = |times: &[i64], local| {
-        let step = grid_step(times)?;
-        let (&low, &high) = times.first().zip(times.last())?;
-        if (high - low) / step >= capacity as i64 {
-            return None;
-        }
-        Some((
-            low as f64 / 1000.0,
-            high as f64 / 1000.0,
-            step as f64 / 1000.0,
-            local,
-        ))
-    };
-    fits(&utc, false).or_else(|| {
-        let wall: Vec<_> = utc.iter().map(|&t| zone.wall(t)).collect();
-        (wall.windows(2).all(|w| w[0] < w[1]))
-            .then(|| fits(&wall, true))
-            .flatten()
-    })
+/// The regular grid that columns' times lie on, in months if it's one of
+/// months, and otherwise in milliseconds.
+struct ColumnGrid<'a> {
+    grid: Grid<'a>,
+    low: f64,
+    high: f64,
+    step: f64,
+}
+
+impl<'a> ColumnGrid<'a> {
+    fn new(
+        categories: &[(usize, &Category)],
+        zone: &'a Zone,
+        capacity: usize,
+    ) -> Option<ColumnGrid<'a>> {
+        let times: Vec<i64> = categories
+            .iter()
+            .map(|(_, c)| micros(c.position.unwrap()))
+            .collect();
+        let grid = Grid::of(&times, zone)?;
+        let places: Vec<i64> = times.iter().map(|&t| grid.place(t)).collect();
+        let (&low, &high) = places.first().zip(places.last())?;
+        // Local times repeat when clocks go back.
+        let distinct = places.windows(2).all(|w| w[0] < w[1]);
+        (distinct && (high - low) / grid.step < capacity as i64).then(|| ColumnGrid {
+            low: in_axis_units(low, grid.unit),
+            high: in_axis_units(high, grid.unit),
+            step: in_axis_units(grid.step, grid.unit),
+            grid,
+        })
+    }
+
+    /// Where a time in milliseconds is on the axis.
+    fn position(&self, ms: f64) -> f64 {
+        in_axis_units(self.grid.place(micros(ms)), self.grid.unit)
+    }
+}
+
+fn micros(ms: f64) -> i64 {
+    (ms * 1000.0).round() as i64
+}
+
+fn in_axis_units(place: i64, unit: StepUnit) -> f64 {
+    match unit {
+        StepUnit::Microseconds => place as f64 / 1000.0,
+        StepUnit::Months => place as f64,
+    }
 }
 
 fn spaced_labels(

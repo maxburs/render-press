@@ -590,6 +590,37 @@ fn columns_leave_a_missing_day_on_the_time_axis() {
     );
 }
 
+/// No row for 2025-04.
+const MONTHLY: &[u8] = b"month,deploys
+2025-01-01,14
+2025-02-01,18
+2025-03-01,23
+2025-05-01,21
+2025-06-01,26
+2025-07-01,24
+2025-08-01,31
+2025-09-01,29";
+
+#[test]
+fn a_missing_month_breaks_a_line() {
+    let request = Request::Linechart(linechart::Flags::default());
+    assert_picture(
+        "a_missing_month_breaks_a_line",
+        &plan_request(MONTHLY, &request),
+        &Style::saved(),
+    );
+}
+
+#[test]
+fn columns_leave_a_missing_month_on_the_time_axis() {
+    let request = Request::Columnchart(barchart::ColumnFlags::default());
+    assert_picture(
+        "columns_leave_a_missing_month_on_the_time_axis",
+        &plan_request(MONTHLY, &request),
+        &Style::saved(),
+    );
+}
+
 #[test]
 fn column_time_labels_align_to_the_grid_and_keep_missing_places() {
     let mut csv = String::from("time,count\n");

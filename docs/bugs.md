@@ -29,12 +29,10 @@ These come up in ordinary data. Most important first.
   happens when rows that share a time always differ in that column, even if only
   two rows do. To fix it, give `--by` the right column or, for a single lane,
   one with the same value in every row.
-- **Monthly and yearly dates are drawn as steps,** with no warning. A line
-  chart of `2024-01-01`, `2024-02-01` and so on should have sloped lines, as a
-  daily one does, but months and years differ in length, so `grid_step` finds
-  the dates irregular. `--explain` says so, in `spacing` and `drawn_as`.
-- **Months, such as `2026-01`, are read as text,** so a line chart of monthly
-  totals is drawn by row number, with no warning.
+- **A number column with the same value in every row can become a line chart's
+  x** when the table has no dates, as its values count as sorted. Every point is
+  then drawn at one x. To fix it, leave the column out or use `--x` to
+  pick one that varies.
 - **Emoji, Japanese and Arabic are drawn as empty boxes** in the terminal and in
   PNGs, with no warning. So is any other character that `render`'s built-in
   font, Inter, doesn't have, as `select_fallback` in `src/kit/scene/font.rs`
