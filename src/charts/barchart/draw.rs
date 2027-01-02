@@ -182,14 +182,14 @@ impl Key {
         for (s, series) in plan.series.iter().enumerate() {
             for (m, measure) in plan.y.iter().enumerate() {
                 let color = match (shared_slot[m], meanings[s]) {
+                    _ if plan.by.is_empty() => palette_colors[m],
                     (Some(slot), _) => palette_colors[s * shared_measures.len() + slot],
                     (None, Some(_)) => state_series_colors[s]
                         .expect("series with a state meaning has a state color"),
-                    (None, None) if !plan.by.is_empty() => {
+                    (None, None) => {
                         palette_colors[standalone_palette_slots[s]
                             .expect("standalone series has a palette color")]
                     }
-                    _ => palette.color(m),
                 };
                 bars.push(color);
                 if visible {

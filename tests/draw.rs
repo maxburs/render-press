@@ -329,6 +329,18 @@ fn colors_stay_distinct_across_measure_panels() {
 }
 
 #[test]
+fn measures_without_series_have_their_own_colors_across_panels() {
+    let csv = b"service,requests,cpu,memory\nweb,1200,58%,71%\napi,800,40%,64%\n";
+    for request in [
+        Request::Barchart(barchart::BarFlags::default()),
+        Request::Columnchart(barchart::ColumnFlags::default()),
+    ] {
+        let plan = plan_request(csv, &request);
+        assert_unique_legend_colors(&plan, &Style::saved(), &["requests", "cpu", "memory"]);
+    }
+}
+
+#[test]
 fn state_series_keep_their_colors_and_have_unique_legends() {
     let failed_first = b"service,status,users,sessions,took_ms\n\
 edge,failed,12,9,40\n\
