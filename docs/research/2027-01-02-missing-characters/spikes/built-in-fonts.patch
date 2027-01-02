@@ -1,0 +1,1164 @@
+diff --git c/Cargo.lock w/Cargo.lock
+index dd7c63c..054faff 100644
+--- c/Cargo.lock
++++ w/Cargo.lock
+@@ -114,6 +114,12 @@ dependencies = [
+  "syn",
+ ]
+ 
++[[package]]
++name = "byteorder-lite"
++version = "0.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
++
+ [[package]]
+ name = "cfg-if"
+ version = "1.0.5"
+@@ -171,6 +177,12 @@ version = "1.1.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
+ 
++[[package]]
++name = "color_quant"
++version = "1.1.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
++
+ [[package]]
+ name = "colorchoice"
+ version = "1.0.6"
+@@ -360,6 +372,28 @@ dependencies = [
+  "bytemuck",
+ ]
+ 
++[[package]]
++name = "fontconfig-parser"
++version = "0.5.9"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "371ed091fc542446597d799cc6fe2839f763edd49b89208b4cad2973674452dd"
++dependencies = [
++ "roxmltree",
++]
++
++[[package]]
++name = "fontdb"
++version = "0.24.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "2660c5e9157bf76d2db1294e4a9feba604ef610819a3b591088d0d8392a3290f"
++dependencies = [
++ "fontconfig-parser",
++ "log",
++ "memmap2",
++ "slotmap",
++ "tinyvec",
++]
++
+ [[package]]
+ name = "getrandom"
+ version = "0.4.4"
+@@ -372,6 +406,16 @@ dependencies = [
+  "rand_core",
+ ]
+ 
++[[package]]
++name = "gif"
++version = "0.14.2"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
++dependencies = [
++ "color_quant",
++ "weezl",
++]
++
+ [[package]]
+ name = "harfrust"
+ version = "0.16.2"
+@@ -397,6 +441,16 @@ version = "0.5.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
+ 
++[[package]]
++name = "image-webp"
++version = "0.2.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7c8d2831f3eb9706eeac62164959a288f12c047a3c53b353c6c00d5d60eb5c7f"
++dependencies = [
++ "byteorder-lite",
++ "quick-error",
++]
++
+ [[package]]
+ name = "imagesize"
+ version = "0.15.0"
+@@ -527,6 +581,15 @@ version = "2.8.4"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+ 
++[[package]]
++name = "memmap2"
++version = "0.9.12"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
++dependencies = [
++ "libc",
++]
++
+ [[package]]
+ name = "miniz_oxide"
+ version = "0.8.9"
+@@ -636,6 +699,12 @@ dependencies = [
+  "unarray",
+ ]
+ 
++[[package]]
++name = "quick-error"
++version = "2.0.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3"
++
+ [[package]]
+ name = "quote"
+ version = "1.0.47"
+@@ -704,6 +773,7 @@ dependencies = [
+  "base64",
+  "clap",
+  "csv",
++ "fontdb",
+  "harfrust",
+  "insta",
+  "jiff",
+@@ -714,9 +784,11 @@ dependencies = [
+  "rustix",
+  "serde",
+  "serde_json",
++ "skrifa",
+  "tempfile",
+  "terminal_size",
+  "unicode-bidi",
++ "unicode-segmentation",
+ ]
+ 
+ [[package]]
+@@ -726,12 +798,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "30b1d5d388d99fc4d575e4bb7c649638990e4468b1f4ac17ac6a92f974f96851"
+ dependencies = [
+  "filtra",
++ "gif",
++ "image-webp",
+  "log",
+  "pico-args",
+  "rgb",
+  "svgtypes",
+  "tiny-skia",
+  "usvg",
++ "zune-jpeg",
+ ]
+ 
+ [[package]]
+@@ -856,6 +931,15 @@ dependencies = [
+  "yoke",
+ ]
+ 
++[[package]]
++name = "slotmap"
++version = "1.1.1"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "bdd58c3c93c3d278ca835519292445cb4b0d4dc59ccfdf7ceadaab3f8aeb4038"
++dependencies = [
++ "version_check",
++]
++
+ [[package]]
+ name = "smallvec"
+ version = "1.16.6"
+@@ -964,6 +1048,12 @@ dependencies = [
+  "strict-num",
+ ]
+ 
++[[package]]
++name = "tinyvec"
++version = "1.13.3"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
++
+ [[package]]
+ name = "unarray"
+ version = "0.1.4"
+@@ -988,6 +1078,12 @@ version = "0.5.9"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "aa04c955db05429d464c74d495c1ee677e1866e783a4c3747f9c0cef7756cabf"
+ 
++[[package]]
++name = "unicode-segmentation"
++version = "1.14.0"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
++
+ [[package]]
+ name = "unicode-vo"
+ version = "0.1.0"
+@@ -1027,6 +1123,18 @@ version = "0.2.2"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "06abde3611657adf66d383f00b093d7faecc7fa57071cce2578660c9f1010821"
+ 
++[[package]]
++name = "version_check"
++version = "0.9.5"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
++
++[[package]]
++name = "weezl"
++version = "0.1.12"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
++
+ [[package]]
+ name = "windows-link"
+ version = "0.2.1"
+@@ -1118,3 +1226,18 @@ name = "zmij"
+ version = "1.0.23"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
++
++[[package]]
++name = "zune-core"
++version = "0.5.6"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a"
++
++[[package]]
++name = "zune-jpeg"
++version = "0.5.19"
++source = "registry+https://github.com/rust-lang/crates.io-index"
++checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
++dependencies = [
++ "zune-core",
++]
+diff --git c/Cargo.toml w/Cargo.toml
+index c87211b..0f6ecb3 100644
+--- c/Cargo.toml
++++ w/Cargo.toml
+@@ -35,6 +35,13 @@ serde = { version = "1.0.230", features = ["derive"] }
+ serde_json = { version = "1.0.157", features = ["preserve_order", "float_roundtrip"] }
+ terminal_size = "0.4.4"
+ unicode-bidi = "0.3.18"
++unicode-segmentation = "1"
++fontdb = { version = "0.24.0", optional = true, default-features = false, features = ["std", "fs", "memmap", "fontconfig"] }
++skrifa = { version = "0.50.0", optional = true }
++
++# Only to compare with the computer's fonts and other emoji.
++[features]
++compare = ["dep:fontdb", "dep:skrifa", "resvg/raster-images"]
+ 
+ [dev-dependencies]
+ insta = { version = "1.49.0", features = ["json"] }
+diff --git c/src/draw/layout.rs w/src/draw/layout.rs
+index aedb435..7a0a3db 100644
+--- c/src/draw/layout.rs
++++ w/src/draw/layout.rs
+@@ -174,14 +174,15 @@ impl Label {
+ /// `text`, too wide for `room`, with its middle left out for `…`, so both
+ /// ends of names like `binary_sensor.problem_1` stay.
+ fn shorten(text: &str, room: f64, size: f64) -> String {
+-    let chars: Vec<char> = text.chars().collect();
++    let chars = font::clusters(text);
+     longest(chars.len(), room, size, |keep| {
+         let tail = keep / 2;
+         let head = keep - tail;
+         chars[..head]
+             .iter()
+-            .chain(&['…'])
++            .chain(&["…"])
+             .chain(&chars[chars.len() - tail..])
++            .copied()
+             .collect()
+     })
+ }
+diff --git c/src/draw/warnings.rs w/src/draw/warnings.rs
+index 1ce6f51..942e0da 100644
+--- c/src/draw/warnings.rs
++++ w/src/draw/warnings.rs
+@@ -110,9 +110,9 @@ fn cut(text: &str, room: f64) -> String {
+     if font::width(text, FONT) <= room {
+         return text.to_owned();
+     }
+-    let chars: Vec<char> = text.chars().collect();
++    let chars = font::clusters(text);
+     longest(chars.len(), room, FONT, |keep| {
+-        let kept: String = chars[..keep].iter().collect();
++        let kept = chars[..keep].concat();
+         kept.trim_end_matches([' ', ',', '·', ';', ':']).to_owned() + "…"
+     })
+ }
+diff --git c/src/kit/scene/fallback.rs w/src/kit/scene/fallback.rs
+new file mode 100644
+index 0000000..514fc13
+--- /dev/null
++++ w/src/kit/scene/fallback.rs
+@@ -0,0 +1,452 @@
++//! Prototype: fonts for the characters Inter lacks, and labels split into
++//! pieces that are each in one font. RENDER_FONTS picks where they come from:
++//! `none`, `built-in` (the default), `system`, or `both`; RENDER_EMOJI picks
++//! the built-in emoji: `twemoji` (the default), `noto` or `mono`.
++
++use std::collections::HashMap;
++use std::ops::Range;
++use std::sync::{LazyLock, Mutex};
++
++use resvg::usvg::FontData;
++use unicode_bidi::BidiInfo;
++use unicode_segmentation::UnicodeSegmentation;
++
++pub(super) struct Face {
++    pub(super) font: harfrust::Font,
++    pub(super) data: FontData,
++}
++
++impl Face {
++    fn new(data: FontData) -> Option<Face> {
++        let font = harfrust::Font::new(data.data.clone(), data.index)?;
++        Some(Face { font, data })
++    }
++
++    /// Whether the font has every character of a cluster that draws something.
++    fn has(&self, cluster: &str) -> bool {
++        self.maps(cluster) || (!cluster.chars().any(private) && self.composes(cluster))
++    }
++
++    fn maps(&self, text: &str) -> bool {
++        if text.chars().any(private) {
++            return false;
++        }
++        let map = self.font.charmap();
++        text.chars()
++            .filter(|c| !invisible(*c))
++            .all(|c| map.map_unicode(c).is_some_and(|g| g.to_u32() != 0))
++    }
++
++    /// Whether the font has a character that the cluster is another way to
++    /// write, such as a Korean syllable written as its letters, as macOS's
++    /// file names are. Shaping puts them together.
++    fn composes(&self, cluster: &str) -> bool {
++        let mut chars = cluster.chars();
++        let first = chars.next();
++        if chars.next().is_none() && !matches!(first, Some('\u{f900}'..='\u{faff}')) {
++            return false;
++        }
++        let mut buffer = harfrust::Buffer::new();
++        buffer.push_str(cluster);
++        buffer.guess_segment_properties();
++        let font = harfrust::ShaperFont::new(&self.font);
++        harfrust::shape(&font, &mut buffer, harfrust::ShapeOptions::new()).is_ok()
++            && buffer.glyph_infos().iter().all(|g| g.glyph_id != 0)
++    }
++}
++
++/// Characters with no meaning of their own, such as Powerline's icons. Inter
++/// draws other things for some of them.
++fn private(c: char) -> bool {
++    matches!(c, '\u{e000}'..='\u{f8ff}' | '\u{f0000}'..)
++}
++
++fn invisible(c: char) -> bool {
++    matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2069}'
++        | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{e0000}'..='\u{e0fff}' | '\u{ad}')
++}
++
++macro_rules! scripts {
++    ($($name:literal: $ranges:pat),* $(,)?) => {
++        /// The built-in font for a character's script.
++        fn script_font(c: char) -> Option<&'static [u8]> {
++            match u32::from(c) {
++                $($ranges => Some(include_bytes!(concat!("../../../assets/fonts/fallback/", $name, ".ttf"))),)*
++                _ => None,
++            }
++        }
++    };
++}
++
++scripts! {
++    "Armenian": 0x530..=0x58f | 0xfb13..=0xfb17,
++    "Hebrew": 0x590..=0x5ff | 0xfb1d..=0xfb4f,
++    "Arabic": 0x600..=0x6ff | 0x750..=0x77f | 0x870..=0x8ff | 0xfb50..=0xfdff | 0xfe70..=0xfeff | 0x2e41 | 0x10ec0..=0x10eff,
++    "Devanagari": 0x900..=0x97f | 0x1cd0..=0x1cf6 | 0x1cf8..=0x1cff | 0xa830..=0xa83f | 0xa8e0..=0xa8ff | 0x11b00..=0x11b09,
++    "Bengali": 0x980..=0x9ff | 0x1cf7,
++    "Gurmukhi": 0xa00..=0xa7f,
++    "Gujarati": 0xa80..=0xaff,
++    "Oriya": 0xb00..=0xb7f,
++    "Tamil": 0xb80..=0xbff | 0x11300..=0x1137f,
++    "Telugu": 0xc00..=0xc7f,
++    "Kannada": 0xc80..=0xcff,
++    "Malayalam": 0xd00..=0xd7f,
++    "Sinhala": 0xd80..=0xdff | 0x111e0..=0x111ff,
++    "Thai": 0xe00..=0xe7f,
++    "Lao": 0xe80..=0xeff,
++    "Myanmar": 0x1000..=0x109f | 0xa92e | 0xa9e0..=0xa9ff | 0xaa60..=0xaa7f,
++    "Georgian": 0x10a0..=0x10ff | 0x1c90..=0x1cbf | 0x2d00..=0x2d2f,
++    "Ethiopic": 0x1200..=0x139f | 0x2d80..=0x2ddf | 0xab00..=0xab2f | 0x1e7e0..=0x1e7ff | 0x22ee,
++    "Cherokee": 0x13a0..=0x13ff | 0xab70..=0xabbf,
++    "Khmer": 0x1780..=0x17ff | 0x19e0..=0x19ff,
++}
++
++static SYMBOLS: &[u8] = include_bytes!("../../../assets/fonts/fallback/Symbols.ttf");
++static SYMBOLS_2: &[u8] = include_bytes!("../../../assets/fonts/fallback/Symbols2.otf");
++static CJK: &[u8] = include_bytes!("../../../assets/fonts/fallback/DroidSansFallback.ttf");
++static TWEMOJI: &[u8] = include_bytes!("../../../assets/fonts/fallback/Twemoji.ttf");
++#[cfg(feature = "compare")]
++static NOTO: &[u8] = include_bytes!("../../../assets/fonts/fallback/NotoCOLRv1.ttf");
++#[cfg(feature = "compare")]
++static MONO: &[u8] = include_bytes!("../../../assets/fonts/fallback/emoji-all.ttf");
++
++fn setting(name: &str, default: &str) -> String {
++    std::env::var(name).unwrap_or_else(|_| default.to_owned())
++}
++
++fn emoji_font() -> &'static [u8] {
++    static FONT: LazyLock<&[u8]> =
++        LazyLock::new(|| match setting("RENDER_EMOJI", "twemoji").as_str() {
++            #[cfg(feature = "compare")]
++            "mono" => MONO,
++            #[cfg(feature = "compare")]
++            "noto" => NOTO,
++            _ => TWEMOJI,
++        });
++    &FONT
++}
++
++/// Every font opened so far. Inter is the first, and a face's place is its
++/// key. Faces live as long as the program.
++struct Fonts {
++    faces: Vec<&'static Face>,
++    built_in: HashMap<usize, usize>,
++    #[cfg(feature = "compare")]
++    system: Option<System>,
++    chosen: HashMap<String, Option<usize>>,
++    from: String,
++}
++
++static FONTS: LazyLock<Mutex<Fonts>> = LazyLock::new(|| {
++    Mutex::new(Fonts {
++        faces: vec![open(super::font::INTER).expect("the embedded font is valid")],
++        built_in: HashMap::new(),
++        #[cfg(feature = "compare")]
++        system: None,
++        chosen: HashMap::new(),
++        from: setting("RENDER_FONTS", "built-in"),
++    })
++});
++
++fn open(data: &'static [u8]) -> Option<&'static Face> {
++    Face::new(FontData::new(data, 0)).map(|face| &*Box::leak(Box::new(face)))
++}
++
++pub(super) fn face(key: usize) -> &'static Face {
++    FONTS.lock().unwrap().faces[key]
++}
++
++impl Fonts {
++    /// The font to draw a cluster in, or `None` if nothing has it.
++    fn choose(&mut self, cluster: &str) -> Option<usize> {
++        // Inter has one character that's an emoji unless asked otherwise.
++        let asks_for_emoji = cluster.contains('\u{fe0f}') || cluster == "⬜";
++        if !asks_for_emoji && self.faces[0].has(cluster) {
++            return Some(0);
++        }
++        if let Some(chosen) = self.chosen.get(cluster) {
++            return *chosen;
++        }
++        let chosen = match self.from.as_str() {
++            "none" => None,
++            #[cfg(feature = "compare")]
++            "system" => self.in_system(cluster),
++            #[cfg(feature = "compare")]
++            "both" => self
++                .in_system(cluster)
++                .or_else(|| self.in_built_in(cluster)),
++            _ => self.in_built_in(cluster),
++        };
++        let chosen = chosen.or_else(|| self.faces[0].has(cluster).then_some(0));
++        self.chosen.insert(cluster.to_owned(), chosen);
++        chosen
++    }
++
++    fn in_built_in(&mut self, cluster: &str) -> Option<usize> {
++        let script = cluster.chars().next().and_then(script_font);
++        let mut others = [emoji_font(), CJK, SYMBOLS, SYMBOLS_2];
++        if cluster.contains('\u{fe0e}') {
++            others.rotate_left(1);
++        }
++        // Twemoji has blank glyphs for the digits that start a keycap.
++        let blank = cluster.starts_with(|c: char| c.is_ascii()) && !cluster.contains('\u{20e3}');
++        for data in script.into_iter().chain(others) {
++            if blank && std::ptr::eq(data, emoji_font()) {
++                continue;
++            }
++            let key = match self.built_in.get(&(data.as_ptr() as usize)) {
++                Some(key) => *key,
++                None => {
++                    self.faces.push(open(data)?);
++                    self.built_in
++                        .insert(data.as_ptr() as usize, self.faces.len() - 1);
++                    self.faces.len() - 1
++                }
++            };
++            if self.faces[key].has(cluster) {
++                return Some(key);
++            }
++        }
++        None
++    }
++
++    #[cfg(feature = "compare")]
++    fn in_system(&mut self, cluster: &str) -> Option<usize> {
++        if self.system.is_none() {
++            self.system = Some(System::scan());
++        }
++        let system = self.system.as_mut()?;
++        let (id, face) = system.find(cluster)?;
++        if let Some(key) = system.opened.get(&id) {
++            return Some(*key);
++        }
++        self.faces.push(Box::leak(Box::new(face)));
++        system.opened.insert(id, self.faces.len() - 1);
++        Some(self.faces.len() - 1)
++    }
++}
++
++/// The computer's fonts.
++#[cfg(feature = "compare")]
++struct System {
++    db: fontdb::Database,
++    opened: HashMap<fontdb::ID, usize>,
++}
++
++#[cfg(feature = "compare")]
++/// Families to try first, best first: what each system draws these
++/// characters in, or the nearest to it that skrifa can draw.
++const PREFERRED: &[&str] = &[
++    "Apple Color Emoji",
++    "Noto Color Emoji",
++    "Noto Emoji",
++    "Hiragino Sans",
++    "Hiragino Sans GB",
++    "Apple SD Gothic Neo",
++    "Noto Sans CJK JP",
++    "Noto Sans CJK SC",
++    ".SF Arabic",
++    ".SF Hebrew",
++    "Kohinoor Devanagari",
++    "Kohinoor Bangla",
++    "Kohinoor Gujarati",
++    "Kohinoor Telugu",
++    "Tamil Sangam MN",
++    "Thonburi",
++];
++
++#[cfg(feature = "compare")]
++impl System {
++    fn scan() -> System {
++        let mut db = fontdb::Database::new();
++        db.load_system_fonts();
++        System {
++            db,
++            opened: HashMap::new(),
++        }
++    }
++
++    /// The preferred font that has the cluster, or the one with the most
++    /// characters.
++    fn find(&mut self, cluster: &str) -> Option<(fontdb::ID, Face)> {
++        let mut regular: Vec<&fontdb::FaceInfo> = self
++            .db
++            .faces()
++            .filter(|f| {
++                f.style == fontdb::Style::Normal
++                    && f.weight == fontdb::Weight::NORMAL
++                    && f.families
++                        .iter()
++                        .all(|(name, _)| !name.contains("LastResort"))
++            })
++            .collect();
++        let rank = |f: &fontdb::FaceInfo| {
++            let names = |p: &&str| f.families.iter().any(|(name, _)| name == *p);
++            PREFERRED
++                .iter()
++                .position(|p| names(&p))
++                .unwrap_or(usize::MAX)
++        };
++        regular.sort_by_key(|f| rank(f));
++        let mut best: Option<(usize, fontdb::ID)> = None;
++        for info in regular {
++            let size = self.db.with_face_data(info.id, |data, index| {
++                let font = skrifa::FontRef::from_index(data, index).ok()?;
++                let map = skrifa::MetadataProvider::charmap(&font);
++                let has = (cluster.chars().filter(|c| !invisible(*c)))
++                    .all(|c| map.map(c).is_some_and(|g| g.to_u32() != 0));
++                has.then(|| map.mappings().count())
++            });
++            if let Some(size) = size.flatten()
++                && best.is_none_or(|(most, _)| size > most)
++            {
++                best = Some((size, info.id));
++                if rank(info) != usize::MAX {
++                    break;
++                }
++            }
++        }
++        let (_, id) = best?;
++        // SAFETY: a prototype. A font changed while it's mapped could crash it.
++        let (data, index) = unsafe { self.db.make_shared_face_data(id) }?;
++        Some((id, Face::new(FontData { data, index })?))
++    }
++}
++
++/// Part of a label in one font and direction.
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub(super) struct Piece {
++    /// The key of its font, or `None` if no font has it.
++    pub(super) face: Option<usize>,
++    pub(super) text: Range<usize>,
++    pub(super) rtl: bool,
++}
++
++/// Whether Inter has all of `text`, so it's drawn as one element.
++pub(super) fn only_inter(text: &str) -> bool {
++    text.is_ascii() || {
++        let mut fonts = FONTS.lock().unwrap();
++        !text.contains(['\u{fe0f}', '⬜']) && fonts.faces[0].maps(text) || {
++            (text.graphemes(true)).all(|cluster| fonts.choose(cluster) == Some(0))
++        }
++    }
++}
++
++/// Whether the first letter of `text` is from a script written right to left.
++pub(super) fn is_rtl(text: &str) -> bool {
++    !text.is_ascii() && unicode_bidi::get_base_direction(text) == unicode_bidi::Direction::Rtl
++}
++
++/// `text` split into pieces, in the order they're drawn from left to right.
++pub(super) fn pieces(text: &str) -> Vec<Piece> {
++    let mut fonts = FONTS.lock().unwrap();
++    let bidi = BidiInfo::new(text, None);
++    let Some(paragraph) = bidi.paragraphs.first() else {
++        return Vec::new();
++    };
++    let (levels, runs) = bidi.visual_runs(paragraph, paragraph.range.clone());
++    let mut out = Vec::new();
++    for run in runs.into_iter().filter(|run| !run.is_empty()) {
++        let rtl = levels[run.start].is_rtl();
++        let mut line: Vec<Piece> = Vec::new();
++        for (at, cluster) in text[run.clone()].grapheme_indices(true) {
++            let at = run.start + at;
++            let range = at..at + cluster.len();
++            let neutral = !cluster.contains('\u{fe0f}')
++                && cluster.chars().all(|c| !c.is_alphanumeric())
++                && fonts.faces[0].has(cluster);
++            if let Some(last) = line.last_mut() {
++                // Spaces and punctuation stay with the letters before them,
++                // so a right-to-left label's parentheses are mirrored.
++                let stays =
++                    rtl && neutral && last.face.is_some_and(|f| fonts.faces[f].has(cluster));
++                if stays || (last.face.is_some() && fonts.choose(cluster) == last.face) {
++                    last.text.end = range.end;
++                    continue;
++                }
++            }
++            if let Some(face) = fonts.choose(cluster) {
++                line.push(Piece {
++                    face: Some(face),
++                    text: range,
++                    rtl,
++                });
++                continue;
++            }
++            // Keep what can be drawn of it, such as the letter when only its
++            // accent is missing, and box the rest.
++            let mut from = 0;
++            while from < cluster.len() {
++                let ends = cluster[from..]
++                    .char_indices()
++                    .map(|(i, c)| from + i + c.len_utf8());
++                let first = from + cluster[from..].chars().next().map_or(1, char::len_utf8);
++                let drawn = ends
++                    .rev()
++                    .find_map(|end| Some((fonts.choose(&cluster[from..end])?, end)));
++                let (face, end) = drawn.map_or((None, first), |(face, end)| (Some(face), end));
++                line.push(Piece {
++                    face,
++                    text: at + from..at + end,
++                    rtl,
++                });
++                from = end;
++            }
++        }
++        if rtl {
++            line.reverse();
++        }
++        out.append(&mut line);
++    }
++    out
++}
++
++/// A missing character is drawn as a box this wide, in ems.
++pub(super) const BOX: f64 = 0.9;
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn every_character_of_every_font_is_drawn() {
++        let mut lost = Vec::new();
++        let all = (0..0x3_ffff)
++            .filter_map(char::from_u32)
++            .filter_map(script_font);
++        let mut fonts: Vec<&[u8]> = all.collect();
++        fonts.dedup_by_key(|f| f.as_ptr());
++        fonts.extend([TWEMOJI, CJK, SYMBOLS, SYMBOLS_2]);
++        for data in fonts {
++            let face = open(data).unwrap();
++            for c in '\0'..=char::MAX {
++                if !face.maps(c.encode_utf8(&mut [0; 4])) {
++                    continue;
++                }
++                let drawn = FONTS.lock().unwrap().choose(c.encode_utf8(&mut [0; 4]));
++                let mark = matches!(c, '\u{331}' | '\u{30e}');
++                if drawn.is_none() && !mark && !private(c) && !invisible(c) {
++                    lost.push(format!("{:04X}", u32::from(c)));
++                }
++            }
++        }
++        assert!(lost.is_empty(), "{} {}", lost.len(), lost.join(" "));
++    }
++
++    /// Counts the labels in a file that need a box.
++    #[test]
++    fn prints_boxed_labels() {
++        let Ok(path) = std::env::var("RENDER_LABELS") else {
++            return;
++        };
++        let text = std::fs::read_to_string(path).unwrap();
++        let (mut all, mut boxed, mut split) = (0, 0, 0);
++        for label in text.lines() {
++            let pieces = pieces(label);
++            all += 1;
++            boxed += usize::from(pieces.iter().any(|piece| piece.face.is_none()));
++            split += usize::from(pieces.len() > 1);
++        }
++        println!("LABELS\t{all}\t{boxed} boxed\t{split} in several pieces");
++    }
++}
+diff --git c/src/kit/scene/font.rs w/src/kit/scene/font.rs
+index ae592e6..b0051ab 100644
+--- c/src/kit/scene/font.rs
++++ w/src/kit/scene/font.rs
+@@ -5,31 +5,83 @@
+ 
+ use std::borrow::Cow;
+ use std::cell::RefCell;
+-use std::sync::OnceLock;
++use std::collections::HashMap;
+ 
+ use harfrust::{Buffer, Direction, ShapeOptions, ShapePlan, ShapePlanKey, ShaperFont};
+-use resvg::usvg::{Font, FontData, FontKey, FontResolver};
++use resvg::usvg::{Font, FontData, FontFamily, FontKey, FontResolver};
+ use unicode_bidi::{BidiInfo, Level};
+ 
+-static INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
++use super::fallback::{self, Piece};
++
++pub(super) static INTER: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
+ 
+ /// The family name the SVG gives text; resvg draws it in Inter.
+ pub(super) const FAMILY: &str = "sans-serif";
+ 
++/// `text` split where it can be cut: never inside an emoji, a flag, or a
++/// letter and its accents.
++pub(crate) fn clusters(text: &str) -> Vec<&str> {
++    unicode_segmentation::UnicodeSegmentation::graphemes(text, true).collect()
++}
++
+ /// The width of `text` at a font size of `size`, as resvg draws it once
+ /// it's written as SVG.
+ pub(crate) fn width(text: &str, size: f64) -> f64 {
+-    thread_local! {
+-        static SHAPER: RefCell<Shaper> = RefCell::new(Shaper::new());
+-    }
+     let text = super::svg::written(text);
+-    let advance = SHAPER.with_borrow_mut(|shaper| shaper.advance(&text));
+-    advance * size / f64::from(inter().units_per_em())
++    if fallback::only_inter(&text) {
++        return shape(0, |shaper| shaper.advance(&text)) * size;
++    }
++    laid_out(&text)
++        .iter()
++        .map(|(_, _, width)| width * size)
++        .sum()
+ }
+ 
+-fn inter() -> &'static harfrust::Font {
+-    static FONT: OnceLock<harfrust::Font> = OnceLock::new();
+-    FONT.get_or_init(|| harfrust::Font::new(INTER, 0).expect("the embedded font is valid"))
++/// A label's pieces, each with its text and width in ems, in the order
++/// they're drawn from left to right.
++pub(super) fn laid_out(text: &str) -> Vec<(Piece, String, f64)> {
++    let text = one_line(&collapse_whitespace(text));
++    fallback::pieces(&text)
++        .into_iter()
++        .map(|piece| {
++            let run = text[piece.text.clone()].to_owned();
++            let direction = if piece.rtl {
++                Direction::RightToLeft
++            } else {
++                Direction::LeftToRight
++            };
++            let width = match piece.face {
++                Some(key) => shape(key, |shaper| shaper.run_advance(&run, direction)),
++                None => fallback::BOX,
++            };
++            (piece, run, width)
++        })
++        .collect()
++}
++
++/// The advance of spaces in a font, in ems.
++pub(super) fn advance(key: usize, spaces: &str) -> f64 {
++    shape(key, |shaper| {
++        shaper.run_advance(spaces, Direction::RightToLeft)
++    })
++}
++
++/// usvg draws only the first paragraph, so make the text one.
++fn one_line(text: &str) -> String {
++    text.replace('\u{2029}', " ")
++}
++
++/// Shapes with a font's shaper, giving an advance in ems.
++fn shape(key: usize, advance: impl FnOnce(&mut Shaper) -> f64) -> f64 {
++    thread_local! {
++        static SHAPERS: RefCell<HashMap<usize, Shaper>> = RefCell::new(HashMap::new());
++    }
++    SHAPERS.with_borrow_mut(|shapers| {
++        let shaper = shapers
++            .entry(key)
++            .or_insert_with(|| Shaper::new(&fallback::face(key).font));
++        advance(shaper) / f64::from(shaper.of.units_per_em())
++    })
+ }
+ 
+ /// `text` with its whitespace collapsed as usvg does under SVG's default
+@@ -57,15 +109,17 @@ fn collapse_whitespace(text: &str) -> Cow<'_, str> {
+ /// Shapes text with harfrust as usvg does to draw it, kerning from the
+ /// font's GPOS table and all, keeping what can be reused between texts.
+ struct Shaper {
++    of: &'static harfrust::Font,
+     font: ShaperFont<'static, 'static>,
+     plans: Vec<ShapePlan>,
+     buffer: Buffer,
+ }
+ 
+ impl Shaper {
+-    fn new() -> Self {
++    fn new(of: &'static harfrust::Font) -> Self {
+         Shaper {
+-            font: ShaperFont::new(inter()),
++            of,
++            font: ShaperFont::new(of),
+             plans: Vec::new(),
+             buffer: Buffer::new(),
+         }
+@@ -101,12 +155,12 @@ impl Shaper {
+         buffer.set_direction(direction);
+         buffer.guess_segment_properties();
+         let key =
+-            ShapePlanKey::new(inter(), buffer.script(), direction).language(buffer.language());
++            ShapePlanKey::new(self.of, buffer.script(), direction).language(buffer.language());
+         let plan = match self.plans.iter().position(|plan| key.matches(plan)) {
+             Some(index) => &self.plans[index],
+             None => {
+                 self.plans.push(ShapePlan::new(
+-                    inter(),
++                    self.of,
+                     direction,
+                     buffer.script(),
+                     buffer.language(),
+@@ -125,20 +179,24 @@ impl Shaper {
+     }
+ }
+ 
+-/// Gives resvg Inter for every text element.
++/// Gives resvg the font each text element names by its key, or Inter.
+ pub(super) struct Embedded;
+ 
+ impl FontResolver for Embedded {
+-    fn select_font(&self, _: &Font) -> Option<FontKey> {
+-        Some(FontKey(0))
++    fn select_font(&self, font: &Font) -> Option<FontKey> {
++        let key = font.families().iter().find_map(|family| match family {
++            FontFamily::Named(name) => name.strip_prefix("face-")?.parse().ok(),
++            _ => None,
++        });
++        Some(FontKey(key.unwrap_or(0)))
+     }
+ 
+     fn select_fallback(&self, _: char, _: &Font, _: &[FontKey]) -> Option<FontKey> {
+         None
+     }
+ 
+-    fn load(&self, _: FontKey) -> Option<FontData> {
+-        Some(FontData::new(INTER, 0))
++    fn load(&self, key: FontKey) -> Option<FontData> {
++        Some(fallback::face(key.0 as usize).data.clone())
+     }
+ }
+ 
+@@ -149,11 +207,11 @@ mod tests {
+ 
+     /// Where usvg puts the first glyph of `text`, written as the SVG writer
+     /// writes it, when it's anchored at its `anchor` on x = 0.
+-    fn first_glyph_x(text: &str, size: f64, anchor: &str) -> f64 {
++    fn first_glyph_x(text: &str, size: f64, anchor: &str, family: &str, space: &str) -> f64 {
+         let mut escaped = String::new();
+         super::super::svg::escape(text, &mut escaped);
+         let svg = format!(
+-            r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><text x="0" y="50" font-family="{FAMILY}" font-size="{size}" text-anchor="{anchor}">{escaped}</text></svg>"#
++            r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><text x="0" y="50" xml:space="{space}" font-family="{family}" font-size="{size}" text-anchor="{anchor}">{escaped}</text></svg>"#
+         );
+         let resolvers = Resolvers {
+             font: &Embedded,
+@@ -170,7 +228,40 @@ mod tests {
+     /// The width usvg lays `text` out at: how far a glyph moves between text
+     /// anchored at its start and at its end.
+     fn drawn_width(text: &str, size: f64) -> f64 {
+-        first_glyph_x(text, size, "start") - first_glyph_x(text, size, "end")
++        let wide = |text: &str, family: &str, space: &str| {
++            first_glyph_x(text, size, "start", family, space)
++                - first_glyph_x(text, size, "end", family, space)
++        };
++        let text = &super::super::svg::written(text);
++        if fallback::only_inter(text) {
++            return wide(text, FAMILY, "default");
++        }
++        laid_out(text)
++            .iter()
++            .map(|(piece, run, width)| match piece.face {
++                // usvg leaves out an element with only spaces.
++                Some(_) if run.trim().is_empty() => width * size,
++                Some(key) => {
++                    let start = if piece.rtl { "\u{202e}" } else { "" };
++                    wide(&format!("{start}{run}"), &format!("face-{key}"), "preserve")
++                }
++                None => fallback::BOX * size,
++            })
++            .sum()
++    }
++
++    #[test]
++    fn prints_widths() {
++        let Ok(path) = std::env::var("RENDER_WIDTHS") else {
++            return;
++        };
++        for text in std::fs::read_to_string(path).unwrap().lines() {
++            println!(
++                "WIDTH\t{}\t{}\t{text}",
++                width(text, 12.0),
++                shape(0, |s| s.advance(text)) * 12.0
++            );
++        }
+     }
+ 
+     #[test]
+@@ -190,6 +281,11 @@ mod tests {
+             "Build\u{2029}stop",
+             "⚠",
+             "A\u{1e}WW\u{1}W",
++            "東京 Tokyo 한국어",
++            "\u{1112}\u{1161}\u{11ab}.txt",
++            "مرحبا (abc) 123!",
++            "हिन्दी ไทย ខ្មែរ မြန်မာ",
++            "👩‍🚀 1️⃣ 3️ ✔ 🇯🇵 𠮷",
+         ] {
+             for size in [9.0, 12.0, 13.5] {
+                 let (ours, drawn) = (width(text, size), drawn_width(text, size));
+diff --git c/src/kit/scene/mod.rs w/src/kit/scene/mod.rs
+index 23725fe..777b686 100644
+--- c/src/kit/scene/mod.rs
++++ w/src/kit/scene/mod.rs
+@@ -4,6 +4,7 @@
+ //! the same on every machine. The scene holds nothing specific to SVG, so
+ //! other painters can draw it.
+ 
++mod fallback;
+ pub(crate) mod font;
+ mod png;
+ mod svg;
+diff --git c/src/kit/scene/svg.rs w/src/kit/scene/svg.rs
+index 0ad882a..2a5c780 100644
+--- c/src/kit/scene/svg.rs
++++ w/src/kit/scene/svg.rs
+@@ -3,8 +3,8 @@
+ use std::borrow::Cow;
+ use std::fmt::Write as _;
+ 
+-use super::font::FAMILY;
+-use super::{Anchor, Scene, Shape};
++use super::font::{self, FAMILY};
++use super::{Anchor, Scene, Shape, fallback};
+ use crate::kit::color::Rgb;
+ 
+ impl Scene {
+@@ -109,6 +109,10 @@ fn write_shape(shape: &Shape, crisp: bool, out: &mut String) {
+             size,
+             color,
+         } => {
++            if crisp && !fallback::only_inter(&written(text)) {
++                write_pieces(text, *at, *anchor, *size, *color, out);
++                return;
++            }
+             // How far below `at` the baseline is: half an x-height for text
+             // centered on it, and most of the font size for text hung from it.
+             let (align, dy) = match anchor {
+@@ -136,12 +140,108 @@ fn write_shape(shape: &Shape, crisp: bool, out: &mut String) {
+                 out.push_str(")\"");
+             }
+             out.push_str(">\n");
++            // A right-to-left name keeps its own direction, so that its last
++            // punctuation is at its left.
++            let isolate = !crisp && fallback::is_rtl(text);
++            if isolate {
++                out.push('\u{2068}');
++            }
+             escape(text, out);
++            if isolate {
++                out.push('\u{2069}');
++            }
+             out.push_str("\n</text>\n");
+         }
+     }
+ }
+ 
++/// Inter's x-height, in ems.
++const X_HEIGHT: f64 = 1118.0 / 2048.0;
++
++/// Text that needs more than one font, as an element for each piece, where
++/// it was measured to be.
++fn write_pieces(
++    text: &str,
++    at: (f64, f64),
++    anchor: Anchor,
++    size: f64,
++    color: Rgb,
++    out: &mut String,
++) {
++    let pieces = font::laid_out(&written(text));
++    let width: f64 = pieces.iter().map(|(_, _, width)| width * size).sum();
++    let (mut x, y) = match anchor {
++        Anchor::Left => (at.0, at.1 + X_HEIGHT / 2.0 * size),
++        Anchor::Right | Anchor::Slanted(_) => (at.0 - width, at.1 + X_HEIGHT / 2.0 * size),
++        Anchor::Top => (at.0 - width / 2.0, at.1 + 0.76 * size),
++    };
++    out.push_str("<g");
++    if let Anchor::Slanted(degrees) = anchor {
++        let _ = write!(out, r#" transform="rotate(-{degrees} {} {})""#, at.0, at.1);
++    }
++    color_attr(out, "fill", color);
++    out.push_str(">\n");
++    for (piece, run, width) in pieces {
++        match piece.face {
++            Some(key) => {
++                // usvg puts spaces that end a right-to-left text at its right.
++                let trailing = run.len() - run.trim_end_matches(' ').len();
++                let x = if piece.rtl && trailing > 0 {
++                    x + font::advance(key, &run[run.len() - trailing..]) * size
++                } else {
++                    x
++                };
++                let run = if piece.rtl {
++                    run.trim_end_matches(' ')
++                } else {
++                    &run
++                };
++                let _ = write!(
++                    out,
++                    r#"<text xml:space="preserve" x="{x}" y="{y}" font-size="{size}" font-family="face-{key}">"#
++                );
++                // Draws the piece in its direction even if its first
++                // character has none of its own.
++                if piece.rtl {
++                    out.push('\u{202e}');
++                }
++                escape(run, out);
++                out.push_str("</text>\n");
++            }
++            None => write_box(&run, (x, y), size, out),
++        }
++        x += width * size;
++    }
++    out.push_str("</g>\n");
++}
++
++/// A box holding a missing character's code, so that two names made of them
++/// still look different.
++fn write_box(cluster: &str, (x, y): (f64, f64), size: f64, out: &mut String) {
++    let code = cluster.chars().next().map_or(0, u32::from);
++    let digits = if code > 0xffff {
++        format!("{code:06X}")
++    } else {
++        format!("{code:04X}")
++    };
++    let (left, wide) = (x + 0.06 * size, (fallback::BOX - 0.12) * size);
++    let (top, high) = (y - 0.86 * size, 1.0 * size);
++    let _ = writeln!(
++        out,
++        r##"<rect x="{left}" y="{top}" width="{wide}" height="{high}" fill="none" stroke="#888" stroke-width="0.5"/>"##
++    );
++    let (first, second) = digits.split_at(digits.len() / 2);
++    let small = if code > 0xffff { 0.36 } else { 0.46 } * size;
++    for (row, digits) in [first, second].into_iter().enumerate() {
++        let _ = writeln!(
++            out,
++            r#"<text x="{}" y="{}" font-size="{small}" text-anchor="middle">{digits}</text>"#,
++            left + wide / 2.0,
++            top + (0.44 + 0.45 * row as f64) * size
++        );
++    }
++}
++
+ /// ` name="v"`, with `v` written as [`num`] writes it.
+ fn attr(out: &mut String, name: &str, v: f64) {
+     out.push(' ');
+@@ -218,6 +318,7 @@ pub(super) fn written(text: &str) -> Cow<'_, str> {
+ fn xml_char(c: char) -> char {
+     match c {
+         '\t' | '\n' | '\r' => c,
++        '\u{2029}' => ' ',
+         c if c < ' ' || c == '\u{fffe}' || c == '\u{ffff}' => '\u{fffd}',
+         c => c,
+     }
+diff --git c/tests/random_tables.rs w/tests/random_tables.rs
+index 58eb9d3..49e1748 100644
+--- c/tests/random_tables.rs
++++ w/tests/random_tables.rs
+@@ -179,11 +179,19 @@ fn names(rows: usize, different: usize) -> BoxedStrategy<Column> {
+         "ok",
+     ];
+     const SWITCHES: [&str; 6] = ["on", "off", "unavailable", "unknown", "error", "warning"];
+-    const ODD: [&str; 9] = [
++    const ODD: [&str; 17] = [
+         "日本語",
+         "עברית",
+         "👩‍👩‍👧",
++        "🇯🇵 build ✅⚠️ (東京都の一番長い名前)",
++        "مرحبا (نص) 123 עברית",
++        "ကြည့်ရှုခြင်း ខ្មែរ ทดสอบที่นี่ हिन्दी",
++        "𓀀𠮷 \u{e0a0}\u{200d}",
+         "a\u{301}",
++        "\u{1112}\u{1161}\u{11ab} (שלום!) 50%.",
++        "Sḵwx̱wú7mesh ⴰⵎⴽⵏⴰⵙ مكناس",
++        "✔︎ \u{202b}東\u{202c}\u{2029}x\u{331} مرحبا!",
++        "\u{2067}a\u{fe0f}",
+         "-",
+         "N/A",
+         "null",

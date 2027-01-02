@@ -41,7 +41,8 @@ These come up in ordinary data. Most important first.
   never offers another font. `東京都` becomes three identical boxes, so it
   looks the same as `大阪府`. SVG files use the reader's fonts, so they can show
   these characters, but `render` leaves only a box's width for each. Japanese
-  is about 1.5 times as wide, so labels may overlap or be cut off.
+  is about 1.5 times as wide, so labels may overlap or be cut off. An
+  [RFC](./rfc/2027-01-02-missing-characters/README.md) proposes a fix.
 
 ## Rare or minor
 

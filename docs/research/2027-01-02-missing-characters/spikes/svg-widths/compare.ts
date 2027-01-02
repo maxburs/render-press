@@ -1,0 +1,13 @@
+import { chromium } from "playwright-core";
+import { readFileSync, writeFileSync } from "node:fs";
+const rows = readFileSync(process.argv[2], "utf8").trim().split("\n").map((l) => l.split("\t").slice(1));
+const height = 22 * rows.length + 22;
+const esc = (t: string) => t.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+const text = (fix: boolean) => rows.map(([ours, , t], i) => `<text id="${fix ? "f" : "t"}${i}" x="${fix ? 260 : 10}" y="${24 + i * 22}" font-size="12" font-family="sans-serif" xml:space="preserve"${fix ? ` textLength="${ours}" lengthAdjust="spacingAndGlyphs"` : ""}>${esc(t!)}</text><rect x="${fix ? 260 : 10}" y="${27 + i * 22}" width="${ours}" height="1.5" fill="#e15759"/>`).join("");
+const browser = await chromium.launch({ channel: "chrome" });
+const page = await browser.newPage({ viewport: { width: 500, height }, deviceScaleFactor: 2 });
+await page.setContent(`<body style="margin:0;background:#fff"><svg xmlns="http://www.w3.org/2000/svg" width="500" height="${height}">${text(false)}${text(true)}</svg>`);
+const drawn: number[] = await page.evaluate((n) => Array.from({ length: n }, (_, i) => (document.getElementById("t" + i) as unknown as SVGTextElement).getComputedTextLength()), rows.length);
+for (const [i, [ours, boxes, t]] of rows.entries()) console.log(t!.padEnd(28), "chrome", drawn[i]!.toFixed(1), "ours", (+ours!).toFixed(1), (drawn[i]! / +ours!).toFixed(2), "today", (+boxes!).toFixed(1), (drawn[i]! / +boxes!).toFixed(2));
+await page.screenshot({ path: process.argv[3] });
+await browser.close();

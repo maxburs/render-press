@@ -1,0 +1,5 @@
+name,seconds
+build,12
+test,30
+deploy,8
+lint,5
