@@ -14,6 +14,7 @@ use crate::kit::color::Rgb;
 use crate::kit::scene::font;
 use crate::kit::scene::{self as canvas, Anchor, Canvas, Scene};
 use crate::plan::times::Calendar;
+use std::collections::HashMap;
 
 /// Text size in CSS pixels.
 const FONT: f64 = 12.0;
@@ -240,9 +241,17 @@ impl Layout {
             warnings: warnings.place(bottom + axis_h),
         };
         if bar_h >= BAR_FONT {
+            let mut by_row: HashMap<usize, Vec<(usize, Label)>> = HashMap::new();
             for (i, bar) in chart.bars.iter().enumerate() {
-                let Some(text) = bar.label else { continue };
                 let ((x0, y0), (x1, y1)) = layout.place(chart, bar);
+                let labels = by_row.entry(bar.row).or_default();
+                // In a crowded lane, bars share rows, so one can cover an earlier
+                // one's label.
+                labels.retain(|(_, label)| {
+                    let Area { left, right, .. } = label.bounds();
+                    right <= x0 || left >= x1
+                });
+                let Some(text) = bar.label else { continue };
                 let width = font::width(text, BAR_FONT);
                 if width + 8.0 <= x1 - x0 {
                     let label = Label {
@@ -252,9 +261,11 @@ impl Layout {
                         size: BAR_FONT,
                         width,
                     };
-                    layout.bar_labels.push((i, label));
+                    labels.push((i, label));
                 }
             }
+            layout.bar_labels = by_row.into_values().flatten().collect();
+            layout.bar_labels.sort_by_key(|(i, _)| *i);
         }
         layout
     }

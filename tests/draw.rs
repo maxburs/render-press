@@ -1288,6 +1288,22 @@ fn overlapping_runs_and_one_still_running() {
 }
 
 #[test]
+fn a_state_under_a_later_bar_isnt_written() {
+    let states = ["first", "a", "a", "a", "a", "a", "last"];
+    let rows = states.iter().enumerate().map(|(i, state)| {
+        format!(
+            "build,2026-01-01T00:00:{:02}Z,2026-01-01T01:00:00Z,{state}\n",
+            i * 5
+        )
+    });
+    let csv = format!("job,start,end,status\n{}", rows.collect::<String>());
+    let svg = timeline_bytes(csv.as_bytes()).svg(&Style::saved());
+    let written = |state| texts(&svg).iter().filter(|t| t.2 == state).count();
+    // The seventh bar goes on the first one's row. The legend names both.
+    assert_eq!((written("first"), written("last")), (1, 2));
+}
+
+#[test]
 fn folded_stacks_colored_by_name() {
     let plan = flamechart_bytes(FOLDED, None);
     assert_picture("folded_stacks_colored_by_name", &plan, &dark(26 * 16));
