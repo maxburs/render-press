@@ -331,6 +331,97 @@ fn by_takes_numbers_with_a_few_words_if_they_say_which_line_a_row_is_in() {
     assert!(twice.warnings()[0].starts_with("size was left out: 1 value isn't a number"));
 }
 
+/// Checks that a line chart warns that it left `month` out, and its columns.
+#[track_caller]
+fn leaves_months_out(csv: &str, summary: &str) {
+    let plan = auto(csv);
+    assert_eq!(plan.summary(), summary);
+    assert_eq!(
+        plan.warnings(),
+        [
+            "month was left out: its months have no day, as in 2026-01.\n\
+          For a time axis, add one, as in 2026-01-01"
+        ]
+    );
+    let ignored = explain(&plan)["ignored"].to_string();
+    assert!(ignored.contains("month (months with no day)"), "{ignored}");
+}
+
+#[test]
+fn months_with_no_day_warn_where_a_date_would_be_x() {
+    leaves_months_out(
+        "month,sold\n2026-01,4\n,2\n2026-02,9\n2026-03,6\n",
+        "x=row, y=sold, 4 rows",
+    );
+    leaves_months_out(
+        "month,sold,returned\n2026-01,4,3\n2026-02,6,1\n2026-03,9,2\n",
+        "x=sold, y=returned, 3 rows",
+    );
+    // A gap in two rows doesn't make the months repeat.
+    leaves_months_out(
+        "day,month,temp\n1,2026-01,7\n2,N/A,2\n3,2026-02,9\n4,N/A,4\n",
+        "x=day, y=temp, 4 rows",
+    );
+    // A column named like a time comes first, unless a flag takes it.
+    let cohorts = "cohort,date,v\n2025-01,2026-01,4\n2025-01,2026-02,9\n2025-02,2026-03,5\n";
+    for (by, splits, left_out) in [
+        (&[][..], "cohort", "date"),
+        (&["cohort"], "cohort", "date"),
+        (&["date"], "date", "cohort"),
+    ] {
+        let plan = plan_csv(cohorts, linechart(None, &[], by)).unwrap();
+        assert_eq!(plan.summary(), format!("x=row, y=v, by={splits}, 3 rows"));
+        let warnings = plan.warnings();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].starts_with(&format!("{left_out} was left out: its months")));
+    }
+    // They don't split the lines either, as each would be a dot.
+    let shops = "2026-01,a,7\n2026-01,b,2\n2026-02,a,9\n2026-02,b,4\n";
+    leaves_months_out(
+        &format!("month,shop,sold\n{shops}"),
+        "x=row, y=sold, by=shop, 4 rows",
+    );
+    // Nor if x is the same in every row, and then --by month isn't suggested.
+    let level = shops.replace(",a,", ",a,1,").replace(",b,", ",b,1,");
+    let plan = auto(&format!("month,shop,level,sold\n{level}"));
+    assert_eq!(plan.summary(), "x=level, y=sold, by=shop, 4 rows");
+    assert_eq!(
+        plan.warnings(),
+        [
+            "month was left out: its months have no day, as in 2026-01.\n\
+             For a time axis, add one, as in 2026-01-01",
+            "4 rows have the same level as another in their line, such as 1, \
+             and are drawn as dots: combine them"
+        ]
+    );
+}
+
+#[test]
+fn months_with_no_day_dont_warn_where_they_wouldnt_be_x() {
+    let quiet = |csv: &str, x: Option<&str>, by: &[&str], summary: &str| {
+        let plan = plan_csv(csv, linechart(x, &[], by)).unwrap();
+        assert_eq!(plan.summary(), summary);
+        assert!(plan.warnings().is_empty(), "{:?}", plan.warnings());
+        let ignored = explain(&plan)["ignored"].to_string();
+        assert!(!ignored.contains("months with no day"), "{ignored}");
+    };
+    let days = "month,day,temp\n2026-01,1,7\n2026-02,1,2\n2026-01,2,9\n2026-02,2,4\n";
+    quiet(days, None, &[], "x=day, y=temp, by=month, 4 rows");
+    let sold = "month,sold\n2026-01,7\n2026-01,2\n2026-02,9\n2026-02,4\n";
+    quiet(sold, None, &["month"], "x=row, y=sold, by=month, 4 rows");
+    let dated = "month,date,sold\n2026-01,2026-01-31,7\n2026-02,2026-02-28,2\n";
+    quiet(dated, None, &[], "x=date, y=sold, 2 rows");
+    let one = "month,sold\n2026-01,7\n2026-01,2\n";
+    quiet(one, None, &[], "x=row, y=sold, 2 rows");
+    let spaced = "month,sold\n2026-01,7\n 2026-01,2\n";
+    quiet(spaced, None, &[], "x=row, y=sold, 2 rows");
+    let given = "month,level,sold\n2026-01,1,7\n2026-02,2,2\n";
+    quiet(given, Some("level"), &[], "x=level, y=sold, 2 rows");
+    // There's no month 13, so these are case numbers.
+    let cases = "case,sold\n2026-11,7\n2026-12,2\n2026-13,4\n";
+    quiet(cases, None, &[], "x=row, y=sold, 3 rows");
+}
+
 #[test]
 fn at_most_ten_lines_keeping_the_largest() {
     let mut csv = String::from("date,host,v\n");

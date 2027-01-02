@@ -84,9 +84,9 @@ differ by chart, with examples.
   numbers are too small for dates after 2001, they're durations, with a warning.
   For Unix times with
   other names, give `--type at=unix` for seconds or `at=unix-ms` for
-  milliseconds. A month alone, such as `2026-01`, is read as text, with no
-  warning. That's fine as a category in input order; add a day (`2026-01-01`)
-  to use a time axis.
+  milliseconds. A month alone, such as `2026-01`, is read as text. That's fine
+  as a category in input order. For a line chart's time axis, add a day
+  (`2026-01-01`).
 - Times of day, such as `10:30`, are drawn on a clock axis with no date, so
   several days are drawn over each other, and a span from `23:50` to `00:10` is
   left out. If another column has the date, combine the two into one column

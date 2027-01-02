@@ -499,6 +499,11 @@ pub(crate) struct Picked<R> {
 }
 
 impl<R: Role> Picked<R> {
+    /// Whether the chart was told to warn that a column was left out.
+    pub(crate) fn skipped(&self, column: usize) -> bool {
+        self.skipped[column]
+    }
+
     /// Ignores a column and says why, such as a line past the limit.
     pub(crate) fn leave_out(&mut self, column: usize, why: &str) {
         self.taken[column] = Some(Taken {
@@ -512,10 +517,17 @@ impl<R: Role> Picked<R> {
         (cols.iter().zip(self.taken).zip(self.skipped))
             .map(|((c, taken), skipped)| match taken {
                 Some(Taken { role, why }) => ColumnUse::new(c, role, why),
-                None => ColumnUse {
-                    skipped,
-                    ..ColumnUse::new(c, R::ignoring(why_ignored(c)), None)
-                },
+                None => {
+                    let why = if skipped && c.caveats.month.is_some() {
+                        "months with no day".to_owned()
+                    } else {
+                        why_ignored(c)
+                    };
+                    ColumnUse {
+                        skipped,
+                        ..ColumnUse::new(c, R::ignoring(why), None)
+                    }
+                }
             })
             .collect()
     }

@@ -11,7 +11,7 @@ use super::axes::{Axes, text};
 use super::counting::Counting;
 use super::pick::{Flag, LABELS, MEASURES, Picked, Picker, Rule};
 use super::times::{Calendar, DAY_US, Grid, StepUnit};
-use super::types::{Kind, LeavesOut, Named, TypedColumn, TypedTable, label};
+use super::types::{Kind, LeavesOut, Named, TypedColumn, TypedTable, is_gap, label};
 use super::units::Unit;
 use super::{Error, names, report};
 
@@ -618,14 +618,20 @@ impl Rows {
     /// no more different values than the largest group has rows.
     fn tells_apart(&self, column: usize, groups: &[Vec<usize>]) -> bool {
         let Roles {
-            x, y, y_given, by, ..
+            x,
+            y,
+            y_given,
+            by,
+            picked,
+            ..
         } = &self.roles;
         let c = &self.table.columns[column];
         let used = *x == Some(column)
             || by.contains(&column)
             || y_given.contains(&column)
             || *y == [column];
-        if used || !LABELS.contains(&c.kind) {
+        let needs_day = c.caveats.month.is_some() && picked.skipped(column);
+        if used || needs_day || !LABELS.contains(&c.kind) {
             return false;
         }
         let most = if y.contains(&column) || (MEASURES.contains(&c.kind) && !names::is_id(&c.name))
@@ -925,6 +931,32 @@ pub(crate) fn choose(
             .leaving(Role::Y, &left),
         ],
     );
+    // Warn about months that would likely have been x with a day, and don't
+    // split the lines by them. Repeated months can still name the lines over
+    // an x that varies.
+    let x_varies = x.is_some_and(|x| {
+        let mut values = cols[x].values.iter().flatten();
+        let first = values.next();
+        values.any(|v| Some(v) != first)
+    });
+    let missed = |c: &TypedColumn| {
+        let values = || c.cells.iter().filter(|cell| !is_gap(cell));
+        let months = || values().map(|cell| label(cell).trim().to_owned());
+        let distinct = months().collect::<HashSet<_>>().len();
+        distinct > 1 && (distinct == months().count() || !x_varies)
+    };
+    let x_dated = x.is_some_and(|x| cols[x].kind == Kind::Datetime);
+    let months = if x_dated || !pick.given(Role::X).is_empty() {
+        None
+    } else {
+        // Named like a time first, as x is.
+        (0..cols.len())
+            .filter(|&i| cols[i].caveats.month.is_some() && pick.free(i) && missed(&cols[i]))
+            .min_by_key(|&i| !names::is_time(&cols[i].name))
+    };
+    if let Some(months) = months {
+        pick.skip(months);
+    }
     let y_given = pick.given(Role::Y).to_vec();
     let by_given = !by.is_empty();
     // by: text whose values repeat, each kept if it splits the rows further.
@@ -943,6 +975,9 @@ pub(crate) fn choose(
         let mut groups = vec![0; rows];
         let mut count = 1;
         for i in pick.matching(&repeats) {
+            if months == Some(i) {
+                continue;
+            }
             let (split, n) = split_groups(&groups, &cols[i].cells);
             if n > count {
                 pick.take(Role::By, i, "text that splits the lines".to_owned());
@@ -1020,7 +1055,9 @@ pub(crate) fn choose(
         left.push((pick.matching(&bools), "a bool beside measures"));
     }
     if !by_given {
-        left.push((pick.matching(&repeats), "doesn't split the lines further"));
+        let mut repeats = pick.matching(&repeats);
+        repeats.retain(|&i| months != Some(i));
+        left.push((repeats, "doesn't split the lines further"));
     }
     let mut picked = pick.done();
     for (columns, why) in left {

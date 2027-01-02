@@ -280,6 +280,10 @@ pub(crate) struct Caveats {
     /// out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) time_of_day: Option<String>,
+    /// The first value, such as `2026-01`, of a column of months with no day,
+    /// which stay text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) month: Option<String>,
     /// Nushell typed the column as durations, sizes or datetimes beside
     /// other values, which look like plain numbers or text in JSON.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -389,7 +393,7 @@ fn is_missing(cell: &Value) -> bool {
 }
 
 /// A cell that's a gap in a column of any kind but text.
-fn is_gap(cell: &Value) -> bool {
+pub(crate) fn is_gap(cell: &Value) -> bool {
     is_empty(cell) || is_missing(cell)
 }
 
@@ -568,6 +572,9 @@ fn detect(column: Column, unit: Option<Named>, context: Context) -> TypedColumn 
                         && datetime::have_seconds(&cells);
                 }
                 _ => read(&mut typed, &cells, |_| true, &options.zone),
+            }
+            if typed.kind == Kind::String && options.detect_types {
+                typed.caveats.month = datetime::first_month(&cells);
             }
             let text = |(c, v): (&Value, &Option<f64>)| c.is_string() && v.is_some();
             typed.converted = cells.iter().zip(&typed.values).any(text);

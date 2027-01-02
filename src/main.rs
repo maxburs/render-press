@@ -29,7 +29,8 @@ Durations include 1.5s, 1h 2m, PT5M and 00:01:30; sizes include 12 MB and
 100%. Cells take comma groups of three, as in 1,234 or 1,234 MB; ranges do
 not. Where a reading is ambiguous, such as 5m (minutes or meters) or 12K
 (sizes or counts), render warns and suggests a --type. A month alone, such
-as 2026-01, stays text. If
+as 2026-01, stays text, so a line chart may leave out a column of months,
+with a warning. If
 any value doesn't fit, such as error among numbers, render doesn't pick the
 column, and warns if it would have. Using the column for numbers or times, as
 in --y load, is then an error. Both messages give the first value that doesn't

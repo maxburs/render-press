@@ -143,13 +143,18 @@ fn times(rows: usize, start: i64, step: i64) -> BoxedStrategy<Column> {
     .boxed()
 }
 
-/// Dates months or years apart, on one day of the month or its last.
+/// Dates months or years apart, on one day of the month or its last, or with
+/// no day.
 fn months(rows: usize, start: i64) -> BoxedStrategy<Column> {
     let first = jiff::civil::date(2026, 1, 1) + (start % 24).months();
-    (select(&[1, 3, 12][..]), select(&[1, 15, 31][..]))
+    let days = select(&[Some(1), Some(15), Some(31), None][..]);
+    (select(&[1, 3, 12][..]), days)
         .prop_flat_map(move |(every, day)| {
             column(&["month", "date"], rows, move |row, _| {
                 let month = first + (every * row as i64).months();
+                let Some(day) = day else {
+                    return month.strftime("%Y-%m").to_string();
+                };
                 let day = day.min(month.days_in_month());
                 (month + i64::from(day - 1).days()).to_string()
             })

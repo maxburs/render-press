@@ -412,6 +412,23 @@ percents. So nothing the options RFC's flags take changes.
 Not read for now: dates in formats other than ISO 8601, which are left to
 a [later RFC](#room-for-later), and currency.
 
+Months with no day, such as `2026-01`, aren't read as dates either, though
+ISO 8601 allows them, as case numbers can look the same. A column chart draws
+them well as text, in input order. A line chart can't use them as its x, and
+they're common: seven of nine public monthly tables we checked write months
+this way. So a line chart with no `--x`, and no dates or times to use as x,
+leaves out a column of different months, with a warning. It does so if the
+months differ in every row, or if x is the row number or the same in every
+row:
+
+```text
+month was left out: its months have no day, as in 2026-01.
+For a time axis, add one, as in 2026-01-01
+```
+
+Months that repeat still name the lines over an x that varies, as in
+`day,month,temp`, and `--by month` still works, both with no warning.
+
 ### Less common formats
 
 These formats are real, but we know of few tables with them that someone

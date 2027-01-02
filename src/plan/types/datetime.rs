@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use super::names::Doubt;
 use super::number::{Decimal, parse_number};
-use super::{Kind, TypedColumn, trimmed};
+use super::{Kind, TypedColumn, is_gap, trimmed};
 use crate::kit::table::Places;
 use crate::plan::Zone;
 use crate::plan::times::{Calendar, Undated};
@@ -160,6 +160,15 @@ pub(super) fn doubt(typed: &TypedColumn, cells: &[Value]) -> Option<Doubt> {
         "datetime",
         other,
     ))
+}
+
+/// The first month, such as `2026-01`, if every value but the gaps is a month
+/// with no day.
+pub(super) fn first_month(cells: &[Value]) -> Option<String> {
+    let is_month = |s: &str| s.len() == 7 && parse_datetime(&format!("{s}-01")).is_some();
+    let mut values = (cells.iter().filter(|c| !is_gap(c))).map(|c| c.as_str().map(str::trim));
+    let first = values.next()??;
+    (is_month(first) && values.all(|v| v.is_some_and(is_month))).then(|| first.to_owned())
 }
 
 /// Whether its times of day all have seconds, as in `10:30:00`.
