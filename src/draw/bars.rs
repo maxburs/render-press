@@ -4,7 +4,7 @@
 //! inside when the label fits.
 
 use super::axes::{self, Scale, XAxis};
-use super::layout::{Area, LABEL_SHARE, Label};
+use super::layout::{Area, FONT, LABEL_SHARE, Label, SMALL_FONT};
 use super::legend::Legend;
 use super::theme::{self, Colors};
 use super::title::Title;
@@ -18,10 +18,6 @@ use std::collections::HashMap;
 
 /// Nanoseconds in a millisecond, the unit of a plan's times.
 const MS: f64 = 1e6;
-/// Text size in CSS pixels.
-const FONT: f64 = 12.0;
-/// The size of labels inside bars.
-const BAR_FONT: f64 = 11.0;
 const PAD: f64 = 8.0;
 const SWATCH: f64 = 10.0;
 /// Space between groups of rows, where a line separates them.
@@ -277,7 +273,8 @@ impl Layout {
             axis,
             warnings: warnings.place(bottom + axis_h),
         };
-        if bar_h >= BAR_FONT {
+        // Letters are a little shorter than the text's size.
+        if bar_h >= SMALL_FONT - 1.0 {
             let mut by_row: HashMap<usize, Vec<(usize, Label)>> = HashMap::new();
             for (i, bar) in chart.bars.iter().enumerate() {
                 let ((x0, y0), (x1, y1)) = layout.place(chart, bar);
@@ -289,13 +286,13 @@ impl Layout {
                     right <= x0 || left >= x1
                 });
                 let Some(text) = bar.label else { continue };
-                let width = font::width(text, BAR_FONT);
+                let width = font::width(text, SMALL_FONT);
                 if width + 8.0 <= x1 - x0 {
                     let label = Label {
                         text: text.to_owned(),
                         at: (x0 + 4.0, (y0 + y1) / 2.0),
                         anchor: Anchor::Left,
-                        size: BAR_FONT,
+                        size: SMALL_FONT,
                         width,
                     };
                     labels.push((i, label));

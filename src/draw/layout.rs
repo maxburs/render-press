@@ -5,8 +5,15 @@ use crate::kit::color::Rgb;
 use crate::kit::scene::font;
 use crate::kit::scene::{Anchor, Canvas};
 
+/// The size of a chart's text in CSS pixels, to match the terminal's. Charts are
+/// 8 pixels wide for each column, and the letters of most monospace fonts are
+/// about 0.6 of the font's size wide, which makes the terminal's about 13.
+pub(crate) const FONT: f64 = 13.0;
+/// The size of text that comes second: labels on bars, and warnings.
+pub(crate) const SMALL_FONT: f64 = 12.0;
+
 /// The widest the labels beside a plot may be, as a share of the width.
-pub(crate) const LABEL_SHARE: f64 = 0.3;
+pub(crate) const LABEL_SHARE: f64 = 0.325;
 
 /// How far inside the image a text must end to be whole: a glyph's ink can
 /// reach a little past its advance, which is all a text's width counts.

@@ -3,7 +3,7 @@
 //! dash.
 
 use super::axes::{self, Scale, XAxis};
-use super::layout::{Area, EDGE, LABEL_SHARE, Label};
+use super::layout::{Area, EDGE, FONT, LABEL_SHARE, Label};
 use super::legend::Legend;
 use super::theme::{self, Colors, Lines};
 use super::title::Title;
@@ -17,8 +17,6 @@ use crate::plan::axes::Axes;
 use crate::plan::units::Unit;
 use crate::plan::xy::{Line, Measure, X};
 
-/// Text size in CSS pixels.
-const FONT: f64 = 12.0;
 /// The height of a line of text.
 const ROW: f64 = 18.0;
 /// The height of a panel's title, which leaves room for the top tick label.
@@ -28,6 +26,11 @@ const PAD: f64 = 8.0;
 const GAP: f64 = 10.0;
 /// Space between tick labels and the plot.
 const TICK: f64 = 5.0;
+/// The least height of a panel's plot.
+const PLOT_MIN: f64 = 40.0;
+/// The same on a log axis, which can have labels only 0.29 of the plot apart,
+/// such as 1.0 and 1.5 on one from 0.51 to 1.99.
+const LOG_PLOT_MIN: f64 = 42.0;
 /// Dashes for measures sharing a panel, when color already tells series
 /// apart.
 const DASHES: [Option<(f64, f64)>; 4] =
@@ -239,6 +242,13 @@ pub(crate) fn layout(
         .sum();
     let warnings = Warnings::new(warnings, width);
     let chrome = PAD / 2.0 + heading.height + legend.height + titles_h + GAP * (n - 1.0) + axis_h;
+    let is_bool = |panel: &[usize]| panel.iter().all(|&m| plan.y[m].kind == Kind::Bool);
+    let is_log = |panel: &[usize]| plan.axes.y_log && !is_bool(panel);
+    let plot_min = if plan.panels.iter().any(|panel| is_log(panel)) {
+        LOG_PLOT_MIN
+    } else {
+        PLOT_MIN
+    };
     let natural = (width * 0.4 * (1.0 + 0.5 * (n - 1.0))).max(chrome + 60.0 * n);
     let room = |h: u32| f64::from(h) - warnings.height();
     let height = match style.height {
@@ -246,7 +256,7 @@ pub(crate) fn layout(
         Height::AtMost(max) => natural.min(room(max)),
         Height::Fill(h) => room(h),
     }
-    .max(chrome + 40.0 * n);
+    .max(chrome + plot_min * n);
     let plot_h = ((height - chrome) / n).floor();
     let drawn = chrome + plot_h * n + warnings.height();
     let height = match style.height {
@@ -274,9 +284,8 @@ pub(crate) fn layout(
             )
         });
         let range = (top + plot_h, top);
-        let bool_panel = members.iter().all(|&m| plan.y[m].kind == Kind::Bool);
-        let log = plan.axes.y_log && !bool_panel;
-        let (domain, ticks) = if bool_panel {
+        let log = is_log(members);
+        let (domain, ticks) = if is_bool(members) {
             let ticks = vec![(0.0, "false".to_owned()), (1.0, "true".to_owned())];
             ((0.0, 1.0), ticks)
         } else {
@@ -313,13 +322,15 @@ pub(crate) fn layout(
             }
         };
         let y = Scale { domain, range, log };
-        let ticks = ticks
+        let mut ticks: Vec<(f64, Label)> = ticks
             .into_iter()
             .map(|(v, text)| {
                 let label = Label::new(&text, (0.0, y.map(v)), Anchor::Right, FONT, label_room);
                 (v, label)
             })
             .collect();
+        // On a log axis, the smallest floats can be closer than other numbers.
+        ticks.dedup_by(|next, last| next.1.overlaps(&last.1));
         let area = Area {
             left: 0.0,
             top,

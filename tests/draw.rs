@@ -812,6 +812,15 @@ fn bar_value_ticks_in_a_panel_keep_a_regular_step() {
 }
 
 #[test]
+fn a_lone_bar_has_room_for_a_value_in_the_millions() {
+    let request = Request::Barchart(barchart::BarFlags::default());
+    let svg = plan_request(b"step,runs\nbuild,8000000", &request).svg(&Style::saved());
+    let row = text_y(&svg, "build");
+    let on_row: Vec<_> = texts(&svg).into_iter().filter(|t| t.1 == row).collect();
+    assert!(on_row.iter().any(|t| t.2 == "8,000,000"), "{on_row:?}");
+}
+
+#[test]
 fn narrow_columns_keep_first_categories_and_are_at_least_two_pixels_wide() {
     use render_press::kit::scene::Shape;
 
@@ -1509,19 +1518,26 @@ fn a_very_long_warning_is_quick_to_draw() {
 
 #[test]
 fn deep_flame_charts_get_thin_unlabeled_rows_to_fit_the_terminal() {
-    let mut csv = String::from("id,parent_id,name,start,end\n");
-    for i in 1..=64 {
-        let parent = if i == 1 {
-            String::new()
-        } else {
-            (i - 1).to_string()
-        };
-        csv += &format!(
-            "{i},{parent},step {i},2026-01-01T00:{:02}:00Z,2026-01-01T02:00:00Z\n",
-            i / 2
-        );
-    }
-    let plan = flamechart_bytes(csv.as_bytes(), None);
+    let levels = |count: i32| {
+        let mut csv = String::from("id,parent_id,name,start,end\n");
+        for i in 1..=count {
+            let parent = if i == 1 {
+                String::new()
+            } else {
+                (i - 1).to_string()
+            };
+            csv += &format!(
+                "{i},{parent},step {i},2026-01-01T00:{:02}:00Z,2026-01-01T02:00:00Z\n",
+                i / 2
+            );
+        }
+        flamechart_bytes(csv.as_bytes(), None)
+    };
+    // Rows a little shorter than usual still have names.
+    let inline = levels(30).svg(&dark(30 * 16));
+    assert!(inline.contains("\nstep 30\n</text>"));
+
+    let plan = levels(64);
     let inline = plan.svg(&dark(30 * 16));
     assert!(svg_height(&inline) <= 30 * 16);
     assert!(!inline.contains("\nstep 64\n</text>"));
@@ -1663,7 +1679,7 @@ fn a_title_goes_first_at_the_top_and_moves_the_rest_down() {
     for (plain, titled, legend) in &charts {
         let (plain, titled) = (plain.svg(&Style::saved()), titled.svg(&Style::saved()));
         assert_eq!(texts(&titled)[0], (8.0, 14.0, "Users"));
-        assert!(titled.contains("font-size=\"14\" fill=\"#333333\">\nUsers\n</text>"));
+        assert!(titled.contains("font-size=\"15\" fill=\"#333333\">\nUsers\n</text>"));
         assert_eq!(text_y(&titled, legend), text_y(&plain, legend) + 20.0);
     }
     assert_picture("a_title_above_a_legend", &charts[0].1, &Style::saved());
@@ -2187,6 +2203,43 @@ fn a_log_axis_has_powers_of_10_around_its_values() {
         in_line_with(&svg, "1.3", true),
         ["1.1", "1.2", "1.3", "1.4", "1.5"]
     );
+}
+
+/// The first ranges have ticks as close as they get, such as 1 and 1.5, for
+/// which the plot's least height leaves room. Only the smallest floats can be
+/// closer, and then a label is left out.
+#[test]
+fn a_log_axis_in_a_short_terminal_has_room_for_its_labels() {
+    for (low, high, shown) in [
+        ("0.51", "1.99", &["1.0", "1.5"][..]),
+        ("1.01", "3.99", &["2", "3"]),
+        ("2.01", "7.99", &["4", "6"]),
+        ("5e-324", "6.9e-323", &["5e−324"]),
+    ] {
+        let request = Request::Linechart(linechart::Flags {
+            y_min: vec![Quantity::parse(low).unwrap()],
+            y_max: vec![Quantity::parse(high).unwrap()],
+            y_log: true,
+            ..Default::default()
+        });
+        let csv = format!("x,v\n1,{low}\n2,{high}\n");
+        let svg = plan_request(csv.as_bytes(), &request).svg(&dark(16));
+        assert_eq!(in_line_with(&svg, shown[0], true), shown);
+    }
+}
+
+#[test]
+fn a_log_flag_leaves_a_chart_of_only_bools_as_it_was() {
+    let height = |y_log| {
+        let request = Request::Linechart(linechart::Flags {
+            y: vec!["up".to_owned()],
+            y_log,
+            ..Default::default()
+        });
+        let svg = plan_request(b"x,up\n1,false\n2,true\n", &request).svg(&dark(16));
+        text_y(&svg, "false") - text_y(&svg, "true")
+    };
+    assert_eq!(height(true), height(false));
 }
 
 #[test]
