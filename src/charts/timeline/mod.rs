@@ -17,10 +17,14 @@ duration, such as numbers named took_ms or given --type took=ms. Otherwise
 they're state changes, as in Home Assistant history: each state lasts until its
 lane's next change, and the last one runs to the end of the data.
 
+Starts and ends can also be durations from when a run started, such as start_ms
+and end_ms, or 00:01:30 in a recording. Then the axis is durations too.
+
 How it picks columns, unless flags name them:
   --start  a datetime named like a start (started_at, created_at), or for
-           state changes, like a change (last_changed); else the first
-           datetime
+           state changes, like a change (last_changed); else a duration
+           named like a start (start_ms, ts_ms), if there's a duration named
+           like an end too, or no datetime; else the first datetime
   --by     a text column whose values repeat and that isn't named like a
            state, such as entity_id or stage: one lane for each value. A
            column of numbers with a few words is used if it's named like an ID
@@ -39,10 +43,10 @@ Examples:
 #[derive(Debug, Clone, PartialEq, Default, clap::Args)]
 #[command(after_long_help = HELP)]
 pub struct Flags {
-    /// Column for when each span starts
+    /// Column for when each span starts: a datetime, or a duration from when the run started
     #[arg(long)]
     pub start: Option<String>,
-    /// Column for when each span ends
+    /// Column for when each span ends, of the same type as the start
     #[arg(long, conflicts_with = "duration")]
     pub end: Option<String>,
     /// Column for how long each span lasts, instead of --end
@@ -59,6 +63,8 @@ pub struct Flags {
 }
 
 impl Chart for Flags {
+    const SPANS: bool = true;
+
     type Plan = TimelinePlan;
 
     fn plan(&self, table: TypedTable) -> Result<TimelinePlan, Error> {

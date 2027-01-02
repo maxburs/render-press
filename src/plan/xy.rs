@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::axes::{Axes, text};
+use super::counting::Counting;
 use super::pick::{Flag, LABELS, MEASURES, Picked, Picker, Rule};
 use super::times::{Calendar, grid_step};
 use super::types::{Kind, LeavesOut, Named, TypedColumn, TypedTable, label};
@@ -38,7 +39,8 @@ pub(crate) enum X {
         /// As `Measure`'s.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         title: Option<String>,
-        unit: Unit,
+        #[serde(flatten)]
+        counting: Counting,
     },
     Datetime {
         column: String,
@@ -224,9 +226,11 @@ pub(crate) struct Rows {
     pub(crate) series_left_out: Vec<String>,
     /// For each column, the rows whose value a log scale can't show.
     log_left_out: Vec<Vec<usize>>,
-    /// Each row's x: a duration in `x_unit`, a datetime in milliseconds.
+    /// Each row's x: a duration in its axis's unit, a datetime in
+    /// milliseconds.
     xs: Vec<Option<f64>>,
-    x_unit: Option<Unit>,
+    /// The axis of an x of durations.
+    counting: Option<Counting>,
     /// How an x of datetimes is shown.
     calendar: Calendar,
     /// The series, in the order first seen among rows that have an x, and
@@ -257,19 +261,20 @@ impl Rows {
 
         // A log scale keeps durations in nanoseconds, labeling each tick in its
         // own unit.
-        let x_unit = x_col.filter(|c| c.kind == Kind::Duration).map(|c| {
-            if axes.x_log {
+        let counting = x_col.filter(|c| c.kind == Kind::Duration).map(|c| {
+            let unit = if axes.x_log {
                 Unit::Nanoseconds
             } else {
                 Unit::for_duration(largest(c.values.iter().flatten().copied()))
-            }
+            };
+            Counting { unit, from: None }
         });
         let xs: Vec<Option<f64>> = match x_col {
             None => (0..table.rows).map(|i| Some(i as f64)).collect(),
             Some(c) => {
                 let size = match c.kind {
                     Kind::Datetime => 1000.0,
-                    _ => x_unit.map_or(1.0, Unit::size),
+                    _ => counting.map_or(1.0, |c| c.unit.size()),
                 };
                 c.values.iter().map(|v| v.map(|v| v / size)).collect()
             }
@@ -299,7 +304,7 @@ impl Rows {
             series_left_out: Vec::new(),
             log_left_out,
             xs,
-            x_unit,
+            counting,
             calendar,
             series_names,
             index,
@@ -308,7 +313,36 @@ impl Rows {
             drawn,
         };
         rows.keep_largest();
+        if !axes.x_log {
+            rows.count_from_lowest();
+        }
         Ok(rows)
+    }
+
+    /// Counts an x of durations from the lowest one drawn, if that's far from
+    /// 0. Called once the lines to draw are known.
+    fn count_from_lowest(&mut self) {
+        let (roles, cols) = (&self.roles, &self.table.columns);
+        let Some(x) = roles.x.filter(|_| self.counting.is_some()) else {
+            return;
+        };
+        let has_y = |r: usize| roles.y.iter().any(|&y| cols[y].values[r].is_some());
+        let drawn = self.drawn.iter().filter(|&&r| has_y(r));
+        let (low, high) = drawn
+            .filter_map(|&r| cols[x].values[r])
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), v| {
+                (low.min(v), high.max(v))
+            });
+        let counting = Counting::over(low, high);
+        if let Some(from) = counting.from {
+            let size = counting.unit.size();
+            let scaled = cols[x].values.iter().map(|v| v.map(|v| v / size));
+            self.xs = scaled.collect();
+            self.counting = Some(Counting {
+                from: Some(from / size),
+                ..counting
+            });
+        }
     }
 
     /// Keeps at most MAX_LINES lines, counting each measure in each series.
@@ -645,11 +679,11 @@ impl Rows {
                     format: self.calendar.format(span, dates_only).to_owned(),
                 }
             }
-            Some(c) => match self.x_unit {
-                Some(unit) => X::Duration {
+            Some(c) => match self.counting {
+                Some(counting) => X::Duration {
                     column: c.name.clone(),
                     title: self.roles.x.and_then(|i| self.without_unit(i)),
-                    unit,
+                    counting,
                 },
                 None => X::Number {
                     column: c.name.clone(),

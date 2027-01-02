@@ -96,10 +96,34 @@ fn instants(
     })
 }
 
-/// Times, whole or in part: a date, a time of day, or seconds since 1970.
+/// Starts and ends under a second apart, counted from `start`: as durations,
+/// or as times, some of them the dates that programs write for none.
+fn close(rows: usize, start: i64) -> BoxedStrategy<Column> {
+    const OFFSETS: &[&str] = &["start_ms", "end_ms", "ts_ms", "start_us", "end_us"];
+    const TIMES: &[&str] = &["start", "end", "started_at", "finished_at"];
+    const NONE: [&str; 3] = ["0001-01-01T00:00:00Z", "9999-12-31", "infinity"];
+    let time = move |row, n| {
+        let ms = start * 1000 + (row * 100 + n) as i64;
+        jiff::Timestamp::from_millisecond(ms).unwrap().to_string()
+    };
+    prop_oneof![
+        2 => column(OFFSETS, rows, |row, n| (row * 100 + n).to_string()),
+        1 => column(OFFSETS, rows, move |row, n| (start + (row * 100 + n) as i64).to_string()),
+        1 => column(TIMES, rows, time),
+        1 => column(TIMES, rows, move |row, n| match NONE.get(n % 6) {
+            Some(none) => (*none).to_owned(),
+            None => time(row, n),
+        }),
+    ]
+    .boxed()
+}
+
+/// Times, whole or in part: a date, a time of day, a clock from the start of a
+/// recording, or seconds since 1970.
 fn times(rows: usize, start: i64, step: i64) -> BoxedStrategy<Column> {
     const NAMES: &[&str] = &["time", "start", "end", "created_at", "finished_at", "date"];
-    let part = |names, from: usize, to: usize| {
+    let midnight = start - start % 86_400;
+    let part = |names, start, from: usize, to: usize| {
         instants(names, rows, start, step)
             .prop_map(move |(name, cells)| {
                 let part = |cell: String| cell.get(from..to).unwrap_or("").to_owned();
@@ -109,8 +133,9 @@ fn times(rows: usize, start: i64, step: i64) -> BoxedStrategy<Column> {
     };
     prop_oneof![
         2 => instants(NAMES, rows, start, step),
-        1 => part(NAMES, 0, 10),
-        1 => part(&["start", "end", "time"], 11, 16),
+        1 => part(NAMES, start, 0, 10),
+        1 => part(&["start", "end", "time"], start, 11, 16),
+        1 => part(&["start", "end", "time"], midnight, 11, 19),
         1 => column(&["ts", "time"], rows, move |row, _| (start + step * row as i64).to_string()),
     ]
     .boxed()
@@ -188,12 +213,16 @@ fn table() -> impl Strategy<Value = String> {
             let start = 1_767_225_600 + after;
             let kinds = prop_oneof![
                 times(rows, start, step),
+                close(rows, start),
                 quantities(rows, scale),
                 names(rows, different),
             ]
             .boxed();
             let trace = (
-                instants(&["start", "started_at"], rows, start, step),
+                prop_oneof![
+                    instants(&["start", "started_at"], rows, start, step),
+                    close(rows, after),
+                ],
                 prop_oneof![
                     column(&["duration"], rows, |_, n| format!("{n}s")),
                     instants(&["end", "finished_at"], rows, start + step, step),

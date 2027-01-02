@@ -1,5 +1,6 @@
 //! Units in column names: `took_ms` holds milliseconds, and `created_unix`
-//! seconds since 1970.
+//! seconds since 1970. For names such as `ts_ms` and `start_ms`, the size of
+//! the numbers says which of the two they are.
 
 use std::collections::HashSet;
 
@@ -8,13 +9,14 @@ use serde_json::Value;
 
 use super::datetime::{set_datetimes, unix_cell};
 use super::number::number_cell;
+use super::placeholder::is_placeholder;
 use super::{Kind, TypedColumn, spelled};
 use crate::kit::table::Column;
 use crate::plan::Zone;
-use crate::plan::names::words;
+use crate::plan::names::{besides_start_or_end, is_end, is_length, is_start, words};
 use crate::plan::units::Scale;
 
-/// What a column's name says its numbers are.
+/// What a column's name says its numbers are, or for some names, their size.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Named {
     pub(crate) unit: Scale,
@@ -26,6 +28,19 @@ pub(crate) struct Named {
     pub(crate) title: Option<String>,
     /// What a name with this ending may mean instead: `a minimum`.
     may_be: Option<&'static str>,
+    since: Since,
+}
+
+/// What says whether a column's numbers count from 1970.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Since {
+    /// Its name, whatever they are: `created_unix_ms` and `took_ms`.
+    Name,
+    /// Their size, or its name if that doesn't settle it: `ts_ms` and
+    /// `start_ms`.
+    SizeOrName,
+    /// Their size, which isn't what its name says.
+    Size,
 }
 
 /// A unit read from a name whose numbers may be something else, such as
@@ -115,15 +130,28 @@ const RATES: [&str; 12] = [
     "per", "d", "week", "b", "mm", "cm", "m", "km", "ft", "mi", "ml", "l",
 ];
 
+/// What gave a column its kind when its name didn't.
+const BY_SIZE: &str = "from the size of its numbers";
+
 /// 1,000 million seconds, in nanoseconds: as a Unix time, September 2001,
 /// and as a duration, over 30 years.
 const LONG: f64 = 1e18;
 
+/// The Unix times from September 2001 to 2286, in nanoseconds: those with 10
+/// digits in seconds.
+const UNIX_TIMES: std::ops::Range<f64> = LONG..1e19;
+
 impl Named {
     /// The unit a column's name gives its numbers, if it gives one.
     pub(crate) fn of(name: &str) -> Option<Named> {
-        let Some(unit) = unix_time(name) else {
-            return Named::quantity(name);
+        let length = is_length(name);
+        let Some((unit, sure)) = unix_time(name) else {
+            let mut named = Named::quantity(name)?;
+            let moment = !length && (is_start(name) || is_end(name));
+            if moment && unix_type(named.unit).is_some() {
+                named.since = Since::SizeOrName;
+            }
+            return Some(named);
         };
         // In a longer unit, they're numbers: `ts_hour` is more often an hour
         // of the day than hours since 1970.
@@ -133,7 +161,58 @@ impl Named {
             unix,
             title: None,
             may_be: None,
+            since: if sure || length {
+                Since::Name
+            } else {
+                Since::SizeOrName
+            },
         })
+    }
+
+    /// The same, but with the size of a column's numbers saying whether they
+    /// count from 1970, if its name leaves that to them.
+    ///
+    /// Most of the numbers decide: Unix times if they're the size of recent
+    /// ones, or durations if they're closer to 0. Any that could stand for a
+    /// missing date don't count.
+    pub(super) fn sized(self, name: &str, cells: &[Value]) -> Named {
+        if self.since != Since::SizeOrName {
+            return self;
+        }
+        let (mut numbers, mut times, mut durations) = (0, 0, 0);
+        for cell in cells {
+            let Some(nanos) = in_unit(cell, self.unit) else {
+                continue;
+            };
+            if is_placeholder(cell, Some(self.unit)) {
+                continue;
+            }
+            numbers += 1;
+            times += usize::from(UNIX_TIMES.contains(&nanos));
+            durations += usize::from(nanos.abs() < UNIX_TIMES.start);
+        }
+        if times * 2 > numbers {
+            self.counting(name, true)
+        } else if durations * 2 > numbers {
+            self.counting(name, false)
+        } else {
+            self
+        }
+    }
+
+    /// The same, but counting from 1970 or not as `unix` says.
+    pub(super) fn counting(self, name: &str, unix: bool) -> Named {
+        if unix == self.unix.is_some() {
+            return self;
+        }
+        Named {
+            unix: unix.then(|| unix_type(self.unit)).flatten(),
+            title: Named::quantity(name)
+                .filter(|_| !unix)
+                .and_then(|named| named.title),
+            since: Since::Size,
+            ..self
+        }
     }
 
     /// The unit of durations or sizes.
@@ -165,6 +244,7 @@ impl Named {
             unix: None,
             title,
             may_be: may_be(written),
+            since: Since::Name,
         })
     }
 
@@ -180,11 +260,32 @@ impl Named {
         self.unix.unwrap_or(self.unit.name)
     }
 
+    /// The unit its numbers are Unix times in, if they are.
+    pub(super) fn unix_times(&self) -> Option<Scale> {
+        self.unix.map(|_| self.unit)
+    }
+
+    /// Whether the name leaves it to the numbers to say if they're Unix
+    /// times, and they didn't.
+    pub(super) fn is_open(&self) -> bool {
+        self.since == Since::SizeOrName
+    }
+
+    /// How `--explain` says what the numbers are and what says so: `ms since
+    /// 1970, from its name`.
+    pub(super) fn given(&self, source: &str) -> String {
+        let from = self.unix.map_or("", |_| " since 1970");
+        format!("{}{from}, {source}", self.unit.name)
+    }
+
     /// Reads the numbers of a column with this name.
     pub(super) fn read(&self, typed: &mut TypedColumn, cells: &[Value], zone: &Zone) {
         let unit = self.unit;
-        let from = self.unix.map_or("", |_| " since 1970");
-        typed.given = Some(format!("{}{from}, from its name", unit.name));
+        let source = match self.since {
+            Since::Size => BY_SIZE,
+            Since::Name | Since::SizeOrName => "from its name",
+        };
+        typed.given = Some(self.given(source));
         typed.integers = false;
         if self.unix.is_some() {
             typed.kind = Kind::Datetime;
@@ -192,20 +293,19 @@ impl Named {
             set_datetimes(typed, parsed, zone);
         } else {
             typed.kind = unit.kind;
-            let read = |cell: &Value| {
-                number_cell(cell)?;
-                match cell {
-                    Value::String(s) => unit.of(s.trim()),
-                    _ => unit.of(&cell.to_string()),
-                }
-            };
-            typed.values = cells.iter().map(read).collect();
+            typed.values = cells.iter().map(|c| in_unit(c, unit)).collect();
+        }
+        if self.since == Since::Size {
+            typed.caveats.doubt = self.doubt_size();
+            return;
         }
         let is_long = |v: &&f64| **v >= LONG;
         let long = typed.values.iter().flatten().filter(is_long).count();
         let other = match unix_type(unit) {
             Some(unix) if typed.kind == Kind::Duration && long > typed.present / 2 => {
-                Some(("a Unix time", unix))
+                // `start_s` may hold milliseconds.
+                let likelier = unix_unit(cells.iter().filter_map(number_cell).collect());
+                Some(("a Unix time", likelier.map_or(unix, |(_, unix)| unix)))
             }
             _ => self.may_be.map(|may_be| (may_be, "number")),
         };
@@ -216,6 +316,20 @@ impl Named {
             other: other.to_owned(),
             source: None,
         });
+    }
+
+    /// What a column may be when the size of its numbers isn't what its name
+    /// says.
+    fn doubt_size(&self) -> Option<Doubt> {
+        let durations = ("durations", self.unit.name);
+        let times = ("Unix times", unix_type(self.unit)?);
+        let (read_as, other) = match self.unix {
+            Some(_) => (times, durations),
+            None => (durations, times),
+        };
+        Some(Doubt::value(
+            read_as.0, BY_SIZE, other.0, read_as.1, other.1,
+        ))
     }
 
     /// If more of a Unix time's numbers are out of a datetime's range than
@@ -231,6 +345,15 @@ impl Named {
         let outside: Vec<f64> = outside.filter_map(|(c, _)| number_cell(c)).collect();
         let inside = values.iter().flatten().count();
         (outside.len() > inside).then(|| unix_unit(outside).unwrap_or(("plain numbers", "number")))
+    }
+}
+
+/// A cell that's a number in `unit`, in nanoseconds or bytes.
+fn in_unit(cell: &Value, unit: Scale) -> Option<f64> {
+    number_cell(cell)?;
+    match cell {
+        Value::String(s) => unit.of(s.trim()),
+        _ => unit.of(&cell.to_string()),
     }
 }
 
@@ -251,17 +374,6 @@ pub(super) fn units(columns: &[Column]) -> Vec<Option<Named>> {
 }
 
 impl TypedColumn {
-    /// The type that reads the column's numbers as Unix times, for a role
-    /// that takes datetimes: `unix`, or `unix-ms` if that's its name's unit.
-    /// None if the unit has no such type, as in `ts_hour`.
-    pub(crate) fn unix_type(&self) -> Option<&'static str> {
-        match (&self.named, self.kind) {
-            (Some(named), Kind::Duration) => unix_type(named.unit),
-            (_, Kind::Number) => unix_time(&self.name).map_or(Some("unix"), unix_type),
-            _ => None,
-        }
-    }
-
     /// The type that reads a column of plain numbers as Unix times, if most
     /// are the size of one, for a hint.
     pub(crate) fn unix_by_size(&self) -> Option<&'static str> {
@@ -269,11 +381,64 @@ impl TypedColumn {
         let (_, name) = unix_unit(numbers?.collect())?;
         Some(name)
     }
+
+    /// Whether the size of its numbers says if they're Unix times.
+    pub(crate) fn sized_by_numbers(&self) -> bool {
+        let since = self.named.as_ref().map(|named| named.since);
+        matches!(since, Some(Since::SizeOrName | Since::Size))
+    }
+
+    /// The type that reads its numbers as Unix times, if it's their size that
+    /// says whether they are: `unix-ms`.
+    pub(crate) fn unix_if_sized(&self) -> Option<&'static str> {
+        let unit = self.named.as_ref()?.unit;
+        unix_type(unit).filter(|_| self.sized_by_numbers())
+    }
+
+    /// The name without the unit at its end, if it has both: `took`.
+    pub(crate) fn name_without_unit(&self) -> &str {
+        let title = self.named.as_ref().and_then(|named| named.title.as_deref());
+        title.unwrap_or(&self.name)
+    }
+
+    /// The unit to suggest for a column of plain numbers that may be
+    /// durations: its name's, as in `ts_hour`, or milliseconds.
+    pub(crate) fn likely_unit(&self) -> &'static str {
+        let unit = stamp(&self.name).and_then(|(_, unit)| unit);
+        unit.map_or("ms", |unit| unit.name)
+    }
+}
+
+/// Whether a start and an end have the same name but for the words that say
+/// so, and their units: `fwd_start_ns` and `fwd_end_ns`, but not
+/// `cold_start_ms` and `end_to_end_ms`.
+pub(crate) fn go_together(start: &str, end: &str) -> bool {
+    let rest = |name: &str| {
+        let without_unit = Named::quantity(name).and_then(|named| named.title);
+        besides_start_or_end(without_unit.as_deref().unwrap_or(name))
+    };
+    rest(start) == rest(end)
+}
+
+/// Named like a time that's counted in a unit, such as `ts_ms`, `timestamp`
+/// or `epoch`. Durations in it count from when something started.
+pub(crate) fn is_stamp(name: &str) -> bool {
+    stamp(name).is_some()
 }
 
 /// The unit of a name that says its numbers count from 1970: seconds, or the
-/// one at its end.
-fn unix_time(name: &str) -> Option<Scale> {
+/// one at its end. And whether the name is sure of it, as one with `unix` or
+/// `epoch` is, but `ts_ms` isn't.
+fn unix_time(name: &str) -> Option<(Scale, bool)> {
+    match stamp(name)? {
+        ("unix", unit) => Some((unit.or_else(|| Scale::named("s"))?, true)),
+        (word, unit) => Some((unit?, word == "epoch")),
+    }
+}
+
+/// The word that says a name is a time's, and the unit after it, if there's
+/// one.
+fn stamp(name: &str) -> Option<(&'static str, Option<Scale>)> {
     let named = |word: &str| match word.to_ascii_lowercase().as_str() {
         "nano" => Scale::named("ns"),
         _ => Scale::named(word).filter(|unit| unit.kind == Kind::Duration),
@@ -283,13 +448,13 @@ fn unix_time(name: &str) -> Option<Scale> {
     let (before, unit) = end.map_or((name, None), |(before, unit)| (before, Some(unit)));
     let before = words(before);
     let before: Vec<&str> = before.iter().map(String::as_str).collect();
-    match before.as_slice() {
-        [.., "unix"] | [.., "unix", "time" | "ts" | "timestamp" | "epoch"] => {
-            unit.or_else(|| Scale::named("s"))
-        }
-        [.., "epoch" | "ts" | "timestamp" | "date" | "at"] => unit,
-        _ => None,
-    }
+    let word = match before.as_slice() {
+        [.., "unix"] | [.., "unix", "time" | "ts" | "timestamp" | "epoch"] => "unix",
+        [.., "epoch"] => "epoch",
+        [.., "ts" | "timestamp" | "date" | "at"] => "ts",
+        _ => return None,
+    };
+    Some((word, unit))
 }
 
 /// The type `--type` takes for Unix times in a unit, if there's one.

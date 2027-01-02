@@ -14,7 +14,7 @@ use crate::plan::units::Scale;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Written {
     /// Microseconds since 1970-01-01, as if in UTC.
-    micros: i64,
+    pub(super) micros: i64,
     /// The offset from UTC it's written with, in seconds.
     offset: Option<i32>,
 }
@@ -22,7 +22,7 @@ pub(super) struct Written {
 impl Written {
     /// Microseconds since 1970-01-01 in UTC, or as written if there's no
     /// offset.
-    fn instant(self) -> i64 {
+    pub(super) fn instant(self) -> i64 {
         self.micros - i64::from(self.offset.unwrap_or(0)) * 1_000_000
     }
 }
@@ -160,6 +160,12 @@ pub(super) fn doubt(typed: &TypedColumn, cells: &[Value]) -> Option<Doubt> {
         "datetime",
         other,
     ))
+}
+
+/// Whether its times of day all have seconds, as in `10:30:00`.
+pub(super) fn have_seconds(cells: &[Value]) -> bool {
+    let mut clocks = cells.iter().filter(|c| clock_cell(c).is_some());
+    clocks.all(|c| c.as_str().is_some_and(|s| s.matches(':').count() == 2))
 }
 
 /// A time without its `AM` or `PM`, and whether that was `PM`.

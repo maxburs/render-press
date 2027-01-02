@@ -4532,14 +4532,14 @@ exit: 0
 exit: 1
 --- stdout
 --- stderr
-render timeline: --end note is an empty column, not a datetime
+render timeline: --end note is an empty column, not a datetime or a duration
 help: columns: at (datetime), took_ms (duration), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)
 
 --- render timeline --explain --end note
 exit: 1
 --- stdout
 --- stderr
-render timeline: --end note is an empty column, not a datetime
+render timeline: --end note is an empty column, not a datetime or a duration
 help: columns: at (datetime), took_ms (duration), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)
 
 === --duration: a mix of kinds

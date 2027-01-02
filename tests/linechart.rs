@@ -265,6 +265,41 @@ fn x_can_be_a_duration_or_unix_time_by_its_name() {
 }
 
 #[test]
+fn a_duration_x_far_from_0_counts_from_the_lowest() {
+    let counts = |csv: &str, request: Request| {
+        let explained = explain(&plan_csv(csv, request).unwrap());
+        (
+            explained["units"].clone(),
+            explained.get("counts_from").cloned(),
+        )
+    };
+    let x = || linechart(Some("x_s"), &[], &[]);
+    let far = "x_s,v\n8135,1\n8134,2\n8140,3\n";
+    assert_eq!(
+        counts(far, x()),
+        (json!("x_s: s"), Some(json!("2h 15m 34s")))
+    );
+    // Not if the axis reaches most of the way to 0, or has no length.
+    assert_eq!(
+        counts("x_s,v\n100,1\n101,2\n", x()),
+        (json!("x_s: s"), None)
+    );
+    assert_eq!(
+        counts("x_s,v\n7200,1\n7200,2\n", x()),
+        (json!("x_s: h"), None)
+    );
+    // A row with no value isn't drawn.
+    let gap = "x_s,v\n0,\n8134,2\n8140,3\n";
+    assert_eq!(counts(gap, x()).1, Some(json!("2h 15m 34s")));
+    let log = Request::Linechart(linechart::Flags {
+        x: Some("x_s".to_owned()),
+        x_log: true,
+        ..Default::default()
+    });
+    assert_eq!(counts(far, log).1, None);
+}
+
+#[test]
 fn by_skips_columns_that_dont_split_the_lines_further() {
     let plan = auto(
         "date,host,region,unit,v\n\

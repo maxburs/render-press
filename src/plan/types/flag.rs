@@ -1,14 +1,17 @@
 //! `--type`, which says how to read a column.
 
+use std::borrow::Cow;
+
 use serde_json::Value;
 
 use super::datetime::{self, datetime_cell, read_datetimes, set_datetimes, unix_cell};
 use super::misfit::{Misfits, Missing};
 use super::names::{Named, units, unix_unit};
 use super::number::{has_text_after, number_cell, parse_number, read_numbers};
-use super::{Kind, TypedColumn, bool_cell, columns_help, declared_kind, detect, is_empty, label};
-use crate::kit::table::{Column, Places, Table};
-use crate::plan::Options;
+use super::{
+    Context, Kind, TypedColumn, bool_cell, columns_help, declared_kind, detect, is_empty, label,
+};
+use crate::kit::table::Column;
 use crate::plan::units::{Quantity, Scale};
 
 /// The types, as an error lists them.
@@ -97,15 +100,14 @@ pub(crate) fn spelled_flag(flag: &str, value: &str) -> String {
 }
 
 /// Each column's type from the flags given, in the table's order.
-pub(super) fn given(table: &Table, options: &Options) -> Result<Vec<Option<Given>>, Mistake> {
-    let mut columns: Vec<Option<Given>> = vec![None; table.columns.len()];
-    let is_column = |name: &str| table.columns.iter().any(|c| c.name == name);
-    for flag in &options.types {
+pub(super) fn given(table: &[Column], context: Context) -> Result<Vec<Option<Given>>, Mistake> {
+    let mut columns: Vec<Option<Given>> = vec![None; table.len()];
+    let is_column = |name: &str| table.iter().any(|c| c.name == name);
+    for flag in &context.options.types {
         for given in parse(flag, is_column)? {
             if !is_column(&given.column) {
-                let columns = table.columns.iter().cloned();
-                let columns: Vec<TypedColumn> = (columns.zip(units(&table.columns)))
-                    .map(|(c, unit)| detect(c, unit, &table.places, options))
+                let columns: Vec<TypedColumn> = (table.iter().cloned().zip(units(table)))
+                    .map(|(c, unit)| detect(c, unit, context))
                     .collect();
                 return Err((
                     format!("{}: no column named '{}'", given.spelled(), given.column),
@@ -113,7 +115,7 @@ pub(super) fn given(table: &Table, options: &Options) -> Result<Vec<Option<Given
                 ));
             }
             // All of them, as a CSV header can repeat a name.
-            let named = columns.iter_mut().zip(&table.columns);
+            let named = columns.iter_mut().zip(table);
             for (column, _) in named.filter(|(_, c)| c.name == given.column) {
                 if let Some(other) = column
                     && other.reading != given.reading
@@ -269,26 +271,41 @@ impl Given {
 
     /// Reads the column as the flag says. Fails if none of its values fit,
     /// or if Nushell typed it as something else to convert.
-    pub(super) fn read(
-        &self,
-        column: Column,
-        places: &Places,
-        options: &Options,
-    ) -> Result<TypedColumn, Mistake> {
+    pub(super) fn read(&self, column: Column, context: Context) -> Result<TypedColumn, Mistake> {
+        let Context {
+            places, options, ..
+        } = context;
         let declared = column.declared.as_deref().and_then(declared_kind);
         if let Some(declared) = declared
             && self.is_already(&column, declared)?
         {
-            let mut typed = detect(column, None, places, options);
+            let mut typed = detect(column, None, context);
             typed.asked = true;
             return Ok(typed);
         }
-        let mut cells = column.cells;
-        let mut typed = TypedColumn::unread(column.name, &cells);
+        let mut original = column.cells;
+        let mut typed = TypedColumn::unread(column.name, &original);
         typed.asked = true;
         if typed.present == 0 {
-            return Ok(typed.with_cells(cells));
+            return Ok(typed.with_cells(original));
         }
+        if self.reading == Reading::String {
+            typed.kind = Kind::String;
+            typed.given = Some(self.explained());
+            for cell in original.iter_mut().filter(|c| !is_empty(c)) {
+                *cell = Value::String(label(cell));
+            }
+            return Ok(typed.with_cells(original));
+        }
+        let cells = match self.reading {
+            Reading::Datetime => {
+                typed.set_placeholders(context.placeholders(&original, None), &original)
+            }
+            Reading::Unix(unit) => {
+                typed.set_placeholders(context.placeholders(&original, Some(unit)), &original)
+            }
+            _ => Cow::from(&original),
+        };
         let kind = self.reading.kind();
         typed.kind = kind;
         typed.given = Some(self.explained());
@@ -320,12 +337,7 @@ impl Given {
                 set_datetimes(&mut typed, parsed, &options.zone);
             }
             Reading::Bool => typed.values = cells.iter().map(read_bool).collect(),
-            Reading::String => {
-                for cell in cells.iter_mut().filter(|c| !is_empty(c)) {
-                    *cell = Value::String(label(cell));
-                }
-                return Ok(typed.with_cells(cells));
-            }
+            Reading::String => {}
         }
         if typed.values.iter().any(Option::is_some) {
             let lacks = datetime::lacks(&typed, &cells);
@@ -334,12 +346,14 @@ impl Given {
                 misfits.set_lacks(lacks);
             }
             typed.caveats.missing = Missing::of(&cells);
-            return Ok(typed.with_cells(cells));
+            drop(cells);
+            return Ok(typed.with_cells(original));
         }
         // Words for missing values too, so that the message has every value.
         let present = (0..cells.len()).filter(|&r| !is_empty(&cells[r]));
         let Some(misfits) = Misfits::in_rows(present, &cells, places) else {
-            return Ok(typed.with_cells(cells));
+            drop(cells);
+            return Ok(typed.with_cells(original));
         };
         let kind = kind.name();
         let none = if misfits.count == 1 {

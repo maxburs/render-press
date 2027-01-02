@@ -3,7 +3,7 @@
 //! lanes with it, and flame charts their spans; each bar shows its label
 //! inside when the label fits.
 
-use super::axes::{self, XAxis};
+use super::axes::{self, Scale, XAxis};
 use super::layout::{Area, LABEL_SHARE, Label};
 use super::legend::Legend;
 use super::theme::{self, Colors};
@@ -13,9 +13,11 @@ use super::{Height, Style};
 use crate::kit::color::Rgb;
 use crate::kit::scene::font;
 use crate::kit::scene::{self as canvas, Anchor, Canvas, Scene};
-use crate::plan::times::Calendar;
+use crate::plan::spans::Times;
 use std::collections::HashMap;
 
+/// Nanoseconds in a millisecond, the unit of a plan's times.
+const MS: f64 = 1e6;
 /// Text size in CSS pixels.
 const FONT: f64 = 12.0;
 /// The size of labels inside bars.
@@ -45,13 +47,10 @@ pub(crate) struct Bars<'a> {
     pub(crate) bars: Vec<Bar<'a>>,
     /// The first and last time in milliseconds, where open bars end.
     pub(crate) domain: (f64, f64),
-    /// The strftime format of the tick labels.
-    pub(crate) format: &'a str,
-    /// How times are shown.
-    pub(crate) calendar: &'a Calendar,
+    pub(crate) times: &'a Times,
     /// The chart's title, at the top.
     pub(crate) title: Option<&'a str>,
-    /// The axis's title, before its zone, or `None` to leave it out.
+    /// The axis's title, before its zone or unit, or `None` to leave it out.
     pub(crate) axis_title: Option<String>,
     pub(crate) legend_title: Option<&'a str>,
     pub(crate) legend: Vec<(String, Rgb)>,
@@ -93,6 +92,48 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
     layout.paint(chart, &theme::colors(style.theme))
 }
 
+/// The first and last time on the axis, with room around a lone time: an hour,
+/// or for offsets, two of the axis's unit.
+fn time_domain(chart: &Bars) -> (f64, f64) {
+    let (low, high) = chart.domain;
+    let pad = match chart.times {
+        _ if high > low => 0.0,
+        Times::Datetimes { .. } => 1_800_000.0,
+        Times::Offsets { counting, .. } => axes::around(low, counting.unit.size() / MS),
+    };
+    (low - pad, high + pad)
+}
+
+/// The axis's title with its zone or unit, and for offsets, what its `ticks`
+/// count from.
+fn time_title(chart: &Bars, (low, high): (f64, f64), ticks: &[(f64, String)]) -> String {
+    let title = chart.axis_title.as_deref();
+    match chart.times {
+        Times::Datetimes { calendar, .. } => {
+            title.map_or_else(String::new, |title| calendar.title(title, low, high))
+        }
+        Times::Offsets { counting, .. } => counting.title(title, axes::step(ticks), MS),
+    }
+}
+
+/// As many ticks along `x` as fit, with offsets wider than `room` in
+/// scientific notation.
+fn fit_times(x: &Scale, chart: &Bars, room: f64) -> Vec<(f64, String)> {
+    match chart.times {
+        Times::Datetimes { calendar, format } => axes::fit_times(x, format, calendar),
+        Times::Offsets { counting, .. } => {
+            let times = chart.bars.iter().flat_map(|bar| [bar.start, bar.end]);
+            let (from, size) = (counting.from.unwrap_or(0.0), counting.unit.size() / MS);
+            let mut ticks = axes::fit_numbers(x, (from, size), times, room);
+            // Bars start at the image's edge, which `0.0` wouldn't fit beside.
+            for (_, label) in ticks.iter_mut().filter(|(t, _)| *t == from) {
+                *label = "0".to_owned();
+            }
+            ticks
+        }
+    }
+}
+
 /// Where everything goes: the image's size, the legend, the rows, the
 /// groups' labels and the axis.
 struct Layout {
@@ -128,17 +169,9 @@ impl Layout {
         let names = chart.legend.iter().map(|(name, _)| name.as_str());
         let legend = Legend::new(heading.height, title, names, SWATCH, width);
         let warnings = Warnings::new(chart.warnings, width);
-        let (low, mut high) = chart.domain;
-        let low = if high > low {
-            low
-        } else {
-            high += 1_800_000.0;
-            low - 1_800_000.0
-        };
-        let axis_title = chart.axis_title.as_deref().map_or(String::new(), |title| {
-            chart.calendar.title(title, low, high)
-        });
-        let axis_h = XAxis::height(&axis_title);
+        let domain = time_domain(chart);
+        let axis_title = |ticks: &[(f64, String)]| time_title(chart, domain, ticks);
+        let axis_h = XAxis::height(&axis_title(&[]));
         let top = PAD / 2.0 + heading.height + legend.height + PAD;
         let chrome = top + gaps + axis_h;
         let natural = ((width * 0.4 - chrome) / rows as f64).clamp(ROOMY_ROW, MAX_ROW);
@@ -197,12 +230,12 @@ impl Layout {
             0.0
         };
         let axis = XAxis::new(
-            ((low, high), false),
+            (domain, false),
             (left, bottom),
             width,
             fade,
-            &axis_title,
-            |x| axes::fit_times(x, chart.format, chart.calendar),
+            axis_title,
+            |x| fit_times(x, chart, (width * LABEL_SHARE).floor()),
         );
         let x = axis.x;
 

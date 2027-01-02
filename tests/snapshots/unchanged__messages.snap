@@ -58,6 +58,9 @@ render linechart: warning: left out 5 series (20 lines): Lower Spokane St, South
 --- no terminal, exit: 1
 render linechart: warning: left out 5 series (20 lines): Lower Spokane St, South Park, Ballard, Montlake, 1st Ave South
 render: didn't draw a linechart (x=opendatetime, y=entityid,minutesopen,latitude,longitude, by=entityname, 1479 rows): output isn't a terminal. Use --out chart.png or --out chart.md to write a file, or --explain.
+=== timeline seattle/drawbridges.csv
+--- no terminal, exit: 1
+render: didn't draw a timeline (start=opendatetime, end=closedatetime, by=entityname, 1479 rows): output isn't a terminal. Use --out chart.png or --out chart.md to write a file, or --explain.
 === linechart seattle/fremont-bridge.csv
 --- no terminal, exit: 1
 render: didn't draw a linechart (x=date, y=fremont_bridge,fremont_bridge_nb,fremont_bridge_sb, 1464 rows): output isn't a terminal. Use --out chart.png or --out chart.md to write a file, or --explain.

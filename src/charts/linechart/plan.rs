@@ -7,6 +7,7 @@ use crate::charts::Report;
 use crate::charts::common::ChartOptions;
 use crate::plan::Error;
 use crate::plan::axes::{Axes, ends_in_own_units, ends_in_unit};
+use crate::plan::counting::Counting;
 use crate::plan::pick::NOT_NEEDED;
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::times::{Calendar, DAY_MS};
@@ -205,7 +206,11 @@ impl Report for LinePlan {
             .iter()
             .filter_map(|m| Some(format!("{}: {}", m.column, m.unit?.name())));
         let x_unit = match &self.x {
-            X::Duration { column, unit, .. }
+            X::Duration {
+                column,
+                counting: Counting { unit, .. },
+                ..
+            }
             | X::Number {
                 column,
                 unit: Some(unit),
@@ -216,6 +221,11 @@ impl Report for LinePlan {
             "units".into(),
             json!(join(x_unit.into_iter().chain(units).collect())),
         );
+        if let X::Duration { counting, .. } = &self.x
+            && let Some(from) = counting.origin(0.0, counting.unit.size())
+        {
+            out.insert("counts_from".into(), json!(from));
+        }
         report::explain_columns(&mut out, &self.columns);
         let panels: Vec<String> = self
             .panels

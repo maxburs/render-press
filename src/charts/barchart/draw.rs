@@ -785,7 +785,7 @@ fn columns(
         (left, bottom),
         width,
         0.0,
-        &title,
+        |_| title.clone(),
         |scale| {
             if let Some((lo, hi, step, local)) = time_grid.filter(|(_, _, step, _)| *step < DAY_MS)
             {

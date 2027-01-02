@@ -1304,7 +1304,7 @@ fn a_min_beside_a_max_is_a_minimum() {
 
 #[test]
 fn durations_of_over_30_years_may_be_unix_times() {
-    let name = "process_start_time_seconds";
+    let name = "last_reload_seconds";
     let warnings = |cells: [i64; 3]| {
         let text = csv(&cells.map(|n| json!(n))).replace("value", name);
         drawn(&text, "x", name, Options::default())
@@ -1320,6 +1320,106 @@ fn durations_of_over_30_years_may_be_unix_times() {
     );
     // One may be a mistake.
     assert!(warnings([1_767_348_000, 60, 0]).is_empty());
+}
+
+#[test]
+fn the_size_of_numbers_says_whether_they_count_from_1970() {
+    const SAMPLE: i64 = 1_767_225_600_000;
+    for (name, numbers, expected, warns) in [
+        // The size bears out the name.
+        (
+            "ts_ms",
+            vec![SAMPLE, SAMPLE + 60_000],
+            "datetime (ms since 1970, from its name)",
+            false,
+        ),
+        (
+            "start_ms",
+            vec![0, 420],
+            "duration (ms, from its name)",
+            false,
+        ),
+        // Or overrules it.
+        (
+            "ts_ms",
+            vec![4932, 3932],
+            "duration (ms, from the size of its numbers)",
+            true,
+        ),
+        (
+            "start_ms",
+            vec![SAMPLE, SAMPLE + 60_000],
+            "datetime (ms since 1970, from the size of its numbers)",
+            true,
+        ),
+        // More than half decide, leaving out what may stand for no date.
+        (
+            "ts_ms",
+            vec![SAMPLE, 5],
+            "datetime (ms since 1970, from its name)",
+            false,
+        ),
+        (
+            "ts_ms",
+            vec![SAMPLE, 5, 6],
+            "duration (ms, from the size of its numbers)",
+            true,
+        ),
+        (
+            "start_ms",
+            vec![0, -1, SAMPLE],
+            "datetime (ms since 1970, from the size of its numbers)",
+            true,
+        ),
+        (
+            "ts_ms",
+            vec![0, -1],
+            "datetime (ms since 1970, from its name)",
+            false,
+        ),
+        // Some names are sure.
+        (
+            "epoch_ms",
+            vec![5, 6],
+            "datetime (ms since 1970, from its name)",
+            false,
+        ),
+        (
+            "uptime_ms",
+            vec![SAMPLE, SAMPLE + 1],
+            "duration (ms, from its name)",
+            true,
+        ),
+    ] {
+        let cells: Vec<Value> = numbers.iter().map(|n| json!(n)).collect();
+        let text = csv(&cells).replace("value", name);
+        let plan = drawn(&text, name, "x", typed(&[])).unwrap();
+        let explained = plan.explain();
+        let types = explained["types"].as_str().unwrap();
+        assert!(
+            types.contains(&format!("{name}: {expected}")),
+            "{numbers:?}: {types}"
+        );
+        let warnings = plan.warnings();
+        assert_eq!(warnings.len(), usize::from(warns), "{name}: {warnings:?}");
+        let Some(warning) = warnings.first() else {
+            continue;
+        };
+        // The first flag keeps what it was read as, and the other changes it.
+        let was = expected.split(' ').next().unwrap();
+        let other = if was == "duration" {
+            "datetime"
+        } else {
+            "duration"
+        };
+        let flags = flags_in(warning);
+        assert_eq!(flags.len(), 2, "{warning}");
+        for (flag, kind) in flags.iter().zip([was, other]) {
+            let plan = drawn(&text, name, "x", typed(&[flag])).unwrap();
+            assert_eq!(plan.explain()["x_kind"], kind, "{flag}");
+            assert!(plan.warnings().is_empty(), "{flag}");
+        }
+    }
 }
 
 #[test]

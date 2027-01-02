@@ -45,6 +45,10 @@ impl DerefMut for DrawWarnings {
 
 /// A chart, implemented by its flags.
 pub(crate) trait Chart: clap::Args + Default {
+    /// Whether it draws spans, whose starts and ends may be dates that stand
+    /// for missing ones, such as 0001-01-01.
+    const SPANS: bool = false;
+
     /// What it draws from: no pixels or colors, and it round-trips through
     /// JSON.
     type Plan: Serialize + DeserializeOwned + Report;
@@ -206,7 +210,10 @@ macro_rules! charts {
                     help: None,
                 });
             }
-            let table = types::type_table(table, request.chart(), &options)?;
+            let spans = match request {
+                $(Request::$chart(_) => <$flags as Chart>::SPANS,)*
+            };
+            let table = types::type_table(table, request.chart(), spans, &options)?;
             match request {
                 $(Request::$chart(flags) => Chart::plan(flags, table).map(Plan::$chart),)*
             }

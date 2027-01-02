@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::times::Calendar;
-use super::types::{Caveats, Kind, LeavesOut, TypedColumn, left_out, spelled};
+use super::types::{Caveats, Kind, LeavesOut, TypedColumn, left_out};
 
 /// How a chart used a column, from its own list of roles.
 pub(crate) trait Role: Clone + PartialEq {
@@ -18,10 +18,6 @@ pub(crate) trait Role: Clone + PartialEq {
     fn is_time(&self) -> bool;
     /// What's left out for a value that doesn't fit the column's type.
     fn leaves_out(&self) -> LeavesOut;
-    /// The flag that draws a column of clocks as durations, if any.
-    fn as_durations(column: &str) -> Option<String> {
-        Some(spelled(column, "duration"))
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -124,14 +120,13 @@ pub(crate) fn column_warnings<R: Role>(
         if c.role.is_time() {
             warnings.extend(calendar.local_warning(&c.column, c.caveats.local));
             warnings.extend(c.caveats.midnight_warning(&c.column));
+            let placeholders = c.caveats.placeholders.as_ref();
+            warnings.extend(placeholders.map(|p| p.placeholders_warning(&c.column)));
         }
         let leaves_out = c.role.leaves_out();
         if leaves_out != LeavesOut::Nothing {
             let row = leaves_out == LeavesOut::Row;
-            // A chart that can't draw durations has no use for the flag that
-            // reads times as them.
-            let doubt = (c.caveats.doubt.as_ref())
-                .filter(|_| c.kind != Kind::Datetime || R::as_durations(&c.column).is_some());
+            let doubt = c.caveats.doubt.as_ref();
             warnings.extend(doubt.map(|d| d.warning(&c.column)));
             let misfits = c.caveats.misfits.as_ref();
             warnings.extend(misfits.map(|m| m.warning(&c.column, c.kind, row)));
@@ -139,7 +134,7 @@ pub(crate) fn column_warnings<R: Role>(
             warnings.extend(missing.map(|m| m.warning(&c.column)));
         }
         if c.skipped {
-            warnings.extend(left_out(&c.column, c.kind, &c.caveats, R::as_durations));
+            warnings.extend(left_out(&c.column, c.kind, &c.caveats));
         }
     }
     warnings

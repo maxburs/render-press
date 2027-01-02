@@ -52,11 +52,7 @@ pub(crate) fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> S
         let color = states.color(Meaning::Other);
         legend.push((format!("{others} others"), color));
     }
-    let axis = plan.options.x_title(|| match &plan.end {
-        End::Column { column } => format!("{} → {column}", plan.start),
-        End::Duration { column } => format!("{} + {column}", plan.start),
-        End::Changes => plan.start.clone(),
-    });
+    let axis = (plan.options).x_title(|| plan.times.axis_title(&plan.start, &plan.end));
     if !plan.options.legend() {
         legend.clear();
     }
@@ -65,8 +61,7 @@ pub(crate) fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> S
             groups,
             bars,
             domain: (plan.domain[0], plan.domain[1]),
-            format: &plan.format,
-            calendar: &plan.calendar,
+            times: &plan.times,
             title: plan.options.title(),
             axis_title: axis,
             legend_title: plan.color.as_deref(),

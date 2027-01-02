@@ -88,14 +88,14 @@ impl XAxis {
     /// An axis over `domain`, on a log scale if `log`, for a chart `width`
     /// wide, whose plots start at `left` and end `bottom`. The scale ends
     /// `fade` short of the plots. `ticks` gives the ticks along a scale, with
-    /// empty text for one to leave blank. An empty `title` leaves the title
-    /// out.
+    /// empty text for one to leave blank, and `title` the title for them. An
+    /// empty one leaves the title out.
     pub(crate) fn new(
         (domain, log): ((f64, f64), bool),
         (left, bottom): (f64, f64),
         width: f64,
         fade: f64,
-        title: &str,
+        title: impl Fn(&[(f64, String)]) -> String,
         ticks: impl Fn(&Scale) -> Vec<(f64, String)>,
     ) -> XAxis {
         let mut right = width - PAD;
@@ -120,9 +120,11 @@ impl XAxis {
             }
             right = (right - overflow).floor();
         }
+        let title = title(&labels);
         // Labels outside the image are left out, then any that would still
         // touch the one before, which the fewest ticks can leave.
         let mut ticks: Vec<(f64, Label)> = Vec::new();
+        let mut cut_off = None;
         for (v, text) in labels {
             let at = x.map(v);
             let label = Label::new(&text, (at, bottom + TICK), Anchor::Top, FONT, f64::INFINITY);
@@ -131,15 +133,28 @@ impl XAxis {
                 || last.is_none_or(|(_, last)| apart(at - last.at.0, last.width, label.width));
             if label.inside(width) && fits {
                 ticks.push((v, label));
+            } else if ticks.is_empty() && cut_off.is_none() {
+                cut_off = Some((v, label));
+            }
+        }
+        // One label doesn't give a scale, so the first moves inside.
+        let mut shown = ticks.iter().filter(|(_, label)| !label.text.is_empty());
+        if let (Some((_, next)), None, Some((v, mut label))) = (shown.next(), shown.next(), cut_off)
+        {
+            label.move_inside(width, EDGE);
+            if apart(next.at.0 - label.at.0, label.width, next.width) {
+                ticks.insert(0, (v, label));
             }
         }
         let center = ((left + right) / 2.0, bottom + TICK + ROW);
         let title = (!title.is_empty()).then(|| {
-            let mut label = Label::new(title, center, Anchor::Top, FONT, f64::INFINITY);
+            let mut label = Label::new(&title, center, Anchor::Top, FONT, f64::INFINITY);
             if !label.inside(width) {
                 // Off center, and shortened if need be, so it's inside the
                 // image's sides.
-                label = Label::new(title, center, Anchor::Top, FONT, width - 2.0 * PAD);
+                let room = width - 2.0 * PAD;
+                let title = shorten_title(&title, room);
+                label = Label::new(&title, center, Anchor::Top, FONT, room);
                 label.move_inside(width, PAD);
             }
             label
@@ -169,6 +184,16 @@ impl XAxis {
     }
 }
 
+/// An axis's title at most `room` wide, with its name shortened rather than
+/// the unit or zone after it: `a_long…name (ms from 2h 15m 34.299s)`.
+fn shorten_title(title: &str, room: f64) -> String {
+    let unit = title.rfind(" (").filter(|_| title.ends_with(')'));
+    let (name, unit) = title.split_at(unit.unwrap_or(title.len()));
+    let room = room - font::width(unit, FONT);
+    let name = Label::new(name, (0.0, 0.0), Anchor::Top, FONT, room);
+    format!("{}{unit}", name.text)
+}
+
 /// As many ticks along `x` as fit without their labels at `size` touching,
 /// starting from enough for labels about `sample` wide. `make` gives about
 /// `count` ticks.
@@ -190,6 +215,62 @@ pub(crate) fn fit_ticks(
             return ticks;
         }
         count -= 1;
+    }
+}
+
+/// As many round-number ticks along `x` as fit, counted from `from` in units
+/// of `size`, both in the scale's own unit. If every one of `values` is a whole
+/// number of them, the ticks are too, and numbers wider than `room` are in
+/// scientific notation.
+pub(crate) fn fit_numbers(
+    x: &Scale,
+    (from, size): (f64, f64),
+    mut values: impl Iterator<Item = f64>,
+    room: f64,
+) -> Vec<(f64, String)> {
+    let count_of = |v: f64| (v - from) / size;
+    let (low, high) = (count_of(x.domain.0), count_of(x.domain.1));
+    // Dividing by the unit can leave one a hair off.
+    let hair = (high - low) * 1e-6;
+    let whole = values.all(|v| (count_of(v) - count_of(v).round()).abs() <= hair);
+    let make = |count: usize| -> Vec<(f64, String)> {
+        let mut step = nice_step(high - low, count);
+        if whole {
+            step = step.max(1.0);
+        }
+        let mut ticks = number_ticks(low, high, step);
+        if ticks.is_empty() {
+            // The step is wider than the axis, so it can miss it.
+            step = finer(step);
+            ticks = number_ticks(low, high, step);
+        }
+        let labels = number_labels(&ticks, step, room, FONT);
+        ticks
+            .into_iter()
+            .map(|v| from + v * size)
+            .zip(labels)
+            .collect()
+    };
+    let sample = font::width(&number_labels(&[high], 1.0, room, FONT)[0], FONT);
+    fit_ticks(x, sample, FONT, make)
+}
+
+/// How far apart ticks are, or 0 with fewer than two.
+pub(crate) fn step(ticks: &[(f64, String)]) -> f64 {
+    match ticks {
+        [(first, _), (second, _), ..] => second - first,
+        _ => 0.0,
+    }
+}
+
+/// How far an axis around the lone value `v` reaches either side of it: one
+/// `unit`, or a tenth of a value so large that adding one can leave it as it
+/// was.
+pub(crate) fn around(v: f64, unit: f64) -> f64 {
+    if v.abs() > 1e15 * unit {
+        v.abs() / 10.0
+    } else {
+        unit
     }
 }
 
@@ -234,7 +315,7 @@ pub(crate) fn fit_times(x: &Scale, format: &str, calendar: &Calendar) -> Vec<(f6
         let t = ticks[i].0;
         match zone.starts_day(t) {
             true => (i, label(t, "%b %d")),
-            false => (i, label(t, &format!("%b %d {format}"))),
+            false => (i, format!("{} {}", label(t, "%b %d"), ticks[i].1)),
         }
     });
     let times = ticks.iter().map(|(_, text)| text.clone()).enumerate();
@@ -662,6 +743,17 @@ impl Every {
             Every::Months(n) => f64::from(n) * 30.44 * DAY as f64,
         }
     }
+
+    /// What labels add to their format, for spacings below a second: as many
+    /// decimals as the spacing has.
+    fn decimals(self) -> &'static str {
+        match self {
+            Every::Real(..10) => "%.3f",
+            Every::Real(..100) => "%.2f",
+            Every::Real(..SECOND) => "%.1f",
+            _ => "",
+        }
+    }
 }
 
 /// The tick spacings that suit each label format, finest first.
@@ -673,6 +765,7 @@ fn spacings(format: &str) -> Vec<Every> {
     let years = [1, 2, 5, 10, 20, 50, 100].map(|n| Every::Months(n * 12));
     match format {
         "%H:%M:%S" => [
+            real(&[1, 2, 5, 10, 20, 50, 100, 200, 500], 1),
             real(&[1, 2, 5, 10, 15, 30], SECOND),
             real(&[1, 2, 5], MINUTE),
         ]
@@ -695,7 +788,7 @@ fn spacings(format: &str) -> Vec<Every> {
 
 /// Ticks at calendar boundaries in `zone` between two times in
 /// milliseconds, about `count` of them if the format allows, labeled with
-/// `format`.
+/// `format`, and decimals if they're less than a second apart.
 fn time_ticks(low: f64, high: f64, format: &str, count: usize, zone: &Zone) -> Vec<(f64, String)> {
     let off_by = |every: &Every| {
         let ticks = (high - low) / every.approx_ms();
@@ -705,9 +798,14 @@ fn time_ticks(low: f64, high: f64, format: &str, count: usize, zone: &Zone) -> V
         .into_iter()
         .min_by(|a, b| off_by(a).total_cmp(&off_by(b)))
         .expect("every format has spacings");
-    tick_times(low as i64, high as i64, every, zone)
+    let format = format!("{format}{}", every.decimals());
+    // Ticks are whole milliseconds, which can be before `low`. On a short axis
+    // that's visibly outside it.
+    let first = low - (high - low) * 1e-3;
+    tick_times(low.floor() as i64, high.floor() as i64, every, zone)
         .into_iter()
-        .map(|t| (t as f64, zone.label(t, format)))
+        .filter(|t| *t as f64 >= first)
+        .map(|t| (t as f64, zone.label(t, &format)))
         .collect()
 }
 
@@ -827,17 +925,70 @@ mod tests {
     #[test]
     fn x_labels_that_would_touch_are_left_out_after_those_outside_the_image() {
         let kept = |at: &'static [f64]| -> Vec<f64> {
-            let axis = XAxis::new(((0.0, 100.0), false), (8.0, 100.0), 400.0, 0.0, "", |_| {
-                at.iter()
-                    .map(|&v| (v, "1,000,000,000".to_owned()))
-                    .collect()
-            });
+            let axis = XAxis::new(
+                ((0.0, 100.0), false),
+                (8.0, 100.0),
+                400.0,
+                0.0,
+                |_| String::new(),
+                |_| {
+                    at.iter()
+                        .map(|&v| (v, "1,000,000,000".to_owned()))
+                        .collect()
+                },
+            );
             axis.ticks.iter().map(|(v, _)| *v).collect()
         };
         assert_eq!(kept(&[40.0, 45.0, 70.0]), [40.0, 70.0]);
         // The first hangs off the image, so the one that would touch it
         // stays.
         assert_eq!(kept(&[0.0, 10.0, 50.0]), [10.0, 50.0]);
+    }
+
+    #[test]
+    fn an_axis_with_two_labels_keeps_the_first() {
+        let drawn = |text: &str| -> Vec<(String, f64)> {
+            let axis = XAxis::new(
+                ((0.0, 100.0), false),
+                (8.0, 100.0),
+                240.0,
+                0.0,
+                |_| String::new(),
+                |_| vec![(0.0, text.to_owned()), (100.0, text.to_owned())],
+            );
+            let labels = axis.ticks.into_iter().map(|(_, l)| (l.text, l.at.0));
+            labels.collect()
+        };
+        let labels = drawn("10,000");
+        assert_eq!(labels.len(), 2);
+        // Beside its tick, at the image's edge.
+        let half = font::width("10,000", FONT) / 2.0;
+        assert!((labels[0].1 - half - EDGE).abs() < 1e-9);
+        // With no room for both, only the last stays.
+        assert_eq!(drawn("1,000,000,000,000,000").len(), 1);
+    }
+
+    #[test]
+    fn long_titles_keep_their_unit_whole() {
+        let drawn = |title: &str| {
+            let axis = XAxis::new(
+                ((0.0, 1.0), false),
+                (8.0, 100.0),
+                240.0,
+                0.0,
+                |_| title.to_owned(),
+                |_| Vec::new(),
+            );
+            axis.title.unwrap().text
+        };
+        for name in ["operation_start → operation_end", "Ünïcode ÀVAWATo"] {
+            for unit in [" (ms from 2h 15m 34.299s)", " (America/Los_Angeles)"] {
+                let title = drawn(&format!("{}{unit}", name.repeat(3)));
+                let name = title.strip_suffix(unit);
+                assert!(name.is_some_and(|name| name.contains('…')), "{title}");
+                assert!(font::width(&title, FONT) <= 240.0 - 2.0 * PAD, "{title}");
+            }
+        }
     }
 
     #[test]
@@ -1023,6 +1174,58 @@ mod tests {
     }
 
     #[test]
+    fn time_ticks_below_a_second_have_the_decimals_they_need() {
+        let ticks = |low: &str, high: &str, count| {
+            let day = |time: &str| ms(&format!("2026-10-01T{time}Z"));
+            let ticks = time_ticks(day(low), day(high), "%H:%M:%S", count, &Zone::utc());
+            labels(&ticks).join(" ")
+        };
+        assert_eq!(
+            ticks("10:30:02.4", "10:30:04.1", 4),
+            "10:30:02.5 10:30:03.0 10:30:03.5 10:30:04.0"
+        );
+        assert_eq!(
+            ticks("10:30:02.985", "10:30:03.03", 2),
+            "10:30:03.00 10:30:03.02"
+        );
+        assert_eq!(
+            ticks("10:30:02.998", "10:30:03.002", 5),
+            "10:30:02.998 10:30:02.999 10:30:03.000 10:30:03.001 10:30:03.002"
+        );
+        assert_eq!(
+            ticks("10:30:01.5", "10:30:04.5", 3),
+            "10:30:02 10:30:03 10:30:04"
+        );
+        // No tick is after the end, before 1970 either.
+        let ticks = time_ticks(-20.5, -10.5, "%H:%M:%S", 5, &Zone::utc());
+        assert_eq!(labels(&ticks).last(), Some(&"23:59:59.988"));
+    }
+
+    #[test]
+    fn number_ticks_count_from_where_they_say() {
+        let x = Scale {
+            domain: (8_134_299.0, 8_134_305.0),
+            range: (0.0, 300.0),
+            log: false,
+        };
+        let ticks = fit_numbers(&x, (8_134_299.0, 1.0), [8_134_305.0].into_iter(), 1e3);
+        assert_eq!(ticks[0], (8_134_299.0, "0".to_owned()));
+        let (at, label) = ticks.last().unwrap();
+        assert_eq!(*at - 8_134_299.0, label.parse::<f64>().unwrap());
+        // Whole numbers get no ticks between them, but others do.
+        let x = Scale {
+            domain: (0.0, 2.0),
+            ..x
+        };
+        let labels_of = |values: [f64; 2]| {
+            let ticks = fit_numbers(&x, (0.0, 1.0), values.into_iter(), 1e3);
+            labels(&ticks).join(" ")
+        };
+        assert_eq!(labels_of([0.0, 2.0]), "0 1 2");
+        assert!(labels_of([0.5, 2.0]).starts_with("0.0 0."));
+    }
+
+    #[test]
     fn time_ticks_follow_local_time_across_daylight_saving_changes() {
         let la = Zone::named("America/Los_Angeles").unwrap();
         let days = time_ticks(
@@ -1149,7 +1352,7 @@ mod tests {
             (188.0, 100.0),
             240.0,
             0.0,
-            "",
+            |_| String::new(),
             |x| fit_times(x, "%H:%M", &Calendar::Written),
         );
         let drawn: Vec<&str> = axis.ticks.iter().map(|(_, l)| l.text.as_str()).collect();

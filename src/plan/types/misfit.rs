@@ -74,7 +74,7 @@ pub(crate) enum LeavesOut {
 }
 
 /// The words for missing values that a column of another kind can hold,
-/// which are gaps in it.
+/// which are gaps in it, or the dates that stand for them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Missing {
     pub(crate) count: usize,
@@ -87,8 +87,16 @@ pub(crate) struct Missing {
 
 impl Missing {
     pub(super) fn of(cells: &[Value]) -> Option<Missing> {
-        let rows = (0..cells.len()).filter(|&r| is_missing(&cells[r]));
-        let common = Common::of(rows, |r| trimmed(cells[r].as_str().unwrap_or_default()))?;
+        Missing::in_rows((0..cells.len()).filter(|&r| is_missing(&cells[r])), cells)
+    }
+
+    /// The cells in these rows, all of which stand for missing ones.
+    pub(super) fn in_rows(rows: impl Iterator<Item = usize>, cells: &[Value]) -> Option<Missing> {
+        let text = |r: usize| match &cells[r] {
+            Value::String(s) => trimmed(s).to_owned(),
+            cell => label(cell),
+        };
+        let common = Common::of(rows, text)?;
         Some(Missing {
             count: common.count,
             listed: common.listed,
@@ -101,6 +109,16 @@ impl Missing {
         let s = if self.count == 1 { "" } else { "s" };
         let listed = list(&self.listed, self.more);
         format!("{column} has {} missing value{s}: {listed}", self.count)
+    }
+
+    /// `finished_at has 3 placeholder dates, read as empty: 0001-01-01`.
+    pub(crate) fn placeholders_warning(&self, column: &str) -> String {
+        let s = if self.count == 1 { "" } else { "s" };
+        let listed = list(&self.listed, self.more);
+        format!(
+            "{column} has {} placeholder date{s}, read as empty: {listed}",
+            self.count
+        )
     }
 }
 
@@ -232,12 +250,7 @@ impl Misfits {
 /// Why a chart left out a column it would have picked, and on a second line
 /// how to draw it: `day was left out: 1 value isn't a datetime, on line 4:
 /// 2026-13-45.` and `To draw the rest: --type day=datetime`.
-pub(crate) fn left_out(
-    column: &str,
-    kind: Kind,
-    caveats: &Caveats,
-    as_durations: fn(&str) -> Option<String>,
-) -> Option<String> {
+pub(crate) fn left_out(column: &str, kind: Kind, caveats: &Caveats) -> Option<String> {
     if caveats.mix {
         let update = nu_update(column, "into string", caveats.sparse, false);
         let flag = spelled(column, "ms");
@@ -248,12 +261,10 @@ pub(crate) fn left_out(
     }
     if let Some(clock) = &caveats.time_of_day {
         let times = spelled(column, "datetime");
-        let durations = as_durations(column)
-            .map(|flag| format!("; if durations, {flag}"))
-            .unwrap_or_default();
+        let durations = spelled(column, "duration");
         return Some(format!(
             "{column} was left out: it has times with no date, as in {clock}.\n\
-             If they're times of day, add {times}{durations}"
+             If they're times of day, add {times}; if durations, {durations}"
         ));
     }
     let misfits = caveats.misfits.as_ref()?;

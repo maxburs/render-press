@@ -1306,6 +1306,77 @@ fn a_state_under_a_later_bar_isnt_written() {
 }
 
 #[test]
+fn a_timeline_of_offsets_from_the_start_of_a_run() {
+    let plan = timeline_bytes(
+        b"task,start_ms,end_ms,status
+compile,0,2140,succeeded
+compile,2300,2950,succeeded
+unit tests,2140,4480,succeeded
+lint,180,1320,failed
+integration tests,2980,,running
+package,4480,5260,succeeded
+",
+    );
+    assert_picture(
+        "a_timeline_of_offsets_from_the_start_of_a_run",
+        &plan,
+        &Style::saved(),
+    );
+}
+
+#[test]
+fn a_timeline_of_clocks_from_the_start_of_a_recording() {
+    let plan = timeline_bytes(
+        b"start,end,speaker,topic
+00:00:00,00:01:35,Host,intro
+00:01:35,00:09:20,Guest,background
+00:08:50,00:12:10,Host,background
+00:12:10,00:31:45,Guest,demo
+00:31:45,00:38:00,Host,questions
+00:33:10,00:41:30,Guest,questions
+",
+    );
+    assert_picture(
+        "a_timeline_of_clocks_from_the_start_of_a_recording",
+        &plan,
+        &Style::saved(),
+    );
+}
+
+#[test]
+fn a_flame_chart_far_from_0_counts_from_its_first_start() {
+    let plan = flamechart_bytes(
+        b"id,parent_id,name,ts_us,dur_us
+1,,frame,8134299000,16400
+2,1,script,8134299300,7100
+3,2,update,8134299900,4200
+4,1,layout,8134306600,3900
+5,1,paint,8134310700,4300
+",
+        None,
+    );
+    assert_picture(
+        "a_flame_chart_far_from_0_counts_from_its_first_start",
+        &plan,
+        &Style::saved(),
+    );
+}
+
+#[test]
+fn times_less_than_a_second_apart() {
+    let plan = timeline_bytes(
+        b"service,started_at,finished_at,status
+gateway,2026-01-05T10:30:02.980Z,2026-01-05T10:30:03.210Z,200
+auth,2026-01-05T10:30:02.991Z,2026-01-05T10:30:03.034Z,200
+orders,2026-01-05T10:30:03.041Z,2026-01-05T10:30:03.198Z,500
+database,2026-01-05T10:30:03.052Z,2026-01-05T10:30:03.187Z,200
+auth,2026-01-05T10:30:03.199Z,2026-01-05T10:30:03.207Z,200
+",
+    );
+    assert_picture("times_less_than_a_second_apart", &plan, &Style::saved());
+}
+
+#[test]
 fn folded_stacks_colored_by_name() {
     let plan = flamechart_bytes(FOLDED, None);
     assert_picture("folded_stacks_colored_by_name", &plan, &dark(26 * 16));

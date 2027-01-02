@@ -626,6 +626,42 @@ fn starts_ends_and_lengths_are_read_by_their_names() {
 }
 
 #[test]
+fn starts_and_ends_can_count_from_the_start_of_a_trace() {
+    // As a browser's trace has them, in microseconds since it was launched.
+    let trace = "id,parent_id,name,ts_us,dur_us\n\
+                 1,,load,8134299000,6000\n\
+                 2,1,parse,8134300000,2000\n\
+                 3,1,paint,8134303000,1500\n";
+    let plan = auto(trace);
+    assert_eq!(
+        plan.summary(),
+        "start=ts_us, duration=dur_us, name=name, id=id, parent=parent_id, 3 rows"
+    );
+    assert_eq!(rows(&plan), ["load", "parse paint"]);
+    let explained = plan.explain();
+    assert_eq!(explained["x_kind"], "duration");
+    assert_eq!(explained["units"], "ts_us: ms");
+    assert_eq!(explained["counts_from"], "2h 15m 34.299s");
+    assert_eq!(explained.get("time_zone"), None);
+    let times = |plan: &Plan| -> Vec<(f64, f64)> {
+        let time = |span: &Value, key: &str| span[key].as_f64().unwrap();
+        let spans = full(plan)["spans"].as_array().unwrap().clone();
+        let times = spans.iter().map(|s| (time(s, "start"), time(s, "end")));
+        times.collect()
+    };
+    let (from, to) = (8_134_299.0, 8_134_305.0);
+    assert_eq!(times(&plan)[0], (from, to));
+
+    let ends = trace
+        .replace("dur_us", "end_us")
+        .replace(",6000", ",8134305000")
+        .replace(",2000", ",8134302000")
+        .replace(",1500", ",8134304500")
+        .replace("ts_us", "start_us");
+    assert_eq!(times(&auto(&ends)), times(&plan));
+}
+
+#[test]
 fn without_a_state_column_spans_are_colored_by_name() {
     let plan = auto(&spans(
         "1 - run 0 9; 2 1 build 0 2; 3 1 test 2 4; 4 1 build 4 6",

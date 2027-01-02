@@ -2,14 +2,20 @@
 
 use std::cmp::Reverse;
 
+use crate::kit::table::Places;
 use crate::plan::pick::{Flag, LABELS, Picker, Rule};
 use crate::plan::spans::{self, Ends};
 use crate::plan::types::{Kind, TypedColumn};
-use crate::plan::{Error, names};
+use crate::plan::{Error, Zone, names};
 
 use super::{Flags, Nesting, Role, Roles};
 
-pub(super) fn choose(cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Error> {
+pub(super) fn choose(
+    cols: &mut [TypedColumn],
+    flags: &Flags,
+    zone: &Zone,
+    places: &Places,
+) -> Result<Roles, Error> {
     let mut given = spans::time_flags(flags.start, flags.end, flags.duration);
     given.extend([
         Flag::new(Role::Name, "name", flags.name)
@@ -30,14 +36,16 @@ pub(super) fn choose(cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Error
             .takes(&[Kind::String, Kind::Nested, Kind::Mixed], "a list or text")
             .as_written(),
     ]);
+    let settled = spans::settle("flamechart", cols, &given, zone, places)?;
+    let cols = &*cols;
     let mut pick = Picker::new("flamechart", cols, &given)?;
     if flags.path.is_some() && (flags.id.is_some() || flags.parent.is_some()) {
         return Err(pick.fail("give --path, or --id and --parent, not both".to_owned()));
     }
-    let (start, end) =
-        spans::pick_times(&mut pick, cols, |c| !c.text_quantity() || !is_path(&c.name))?;
+    let is_length = |c: &TypedColumn| !c.text_quantity() || !is_path(&c.name);
+    let (start, end) = spans::pick_times(&mut pick, cols, &settled, is_length)?;
     let Some(start) = start else {
-        return Err(spans::no_start(&pick, cols));
+        return Err(spans::no_start(&pick));
     };
     // Spans aren't state changes.
     if matches!(end, Ends::Changes) {

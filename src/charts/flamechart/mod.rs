@@ -20,8 +20,11 @@ How it picks columns, unless flags name them:
   --id      parent_span_id), and the id it points into (id, span_id)
   --path    without those, a column named like a path (path, stack, frames):
             a list, or text split on ; or /
-  --start   a datetime named like a start, else the first datetime
-  --end     a datetime named like an end, else a duration, such as took_ms
+  --start   a datetime named like a start; else a duration named like a start
+            (start_ms, ts_ms), if there's a duration named like an end too, or
+            no datetime; else the first datetime
+  --end     one named like an end, of the same type as the start, else the
+            start plus a length, such as took_ms
   --name    a text column named like a name (name, task, step, operation),
             else the text column with the most values
   --color   a column named like a state (result, status), else the name
@@ -34,10 +37,10 @@ Examples:
 #[derive(Debug, Clone, PartialEq, Default, clap::Args)]
 #[command(after_long_help = HELP)]
 pub struct Flags {
-    /// Column for when each span starts
+    /// Column for when each span starts: a datetime, or a duration from when the run started
     #[arg(long)]
     pub start: Option<String>,
-    /// Column for when each span ends
+    /// Column for when each span ends, of the same type as the start
     #[arg(long, conflicts_with = "duration")]
     pub end: Option<String>,
     /// Column for how long each span lasts, instead of --end
@@ -63,6 +66,8 @@ pub struct Flags {
 }
 
 impl Chart for Flags {
+    const SPANS: bool = true;
+
     type Plan = FlamePlan;
 
     fn plan(&self, table: TypedTable) -> Result<FlamePlan, Error> {

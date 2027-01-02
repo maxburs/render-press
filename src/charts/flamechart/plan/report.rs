@@ -57,8 +57,7 @@ impl Report for FlamePlan {
         }
         let color = self.color.as_deref().unwrap_or("the span's name");
         out.insert("color".into(), json!(color));
-        out.insert("time_zone".into(), json!(self.calendar.zone_name()));
-        out.insert("time_labels".into(), json!(self.format));
+        self.times.explain(&self.start, &mut out);
         report::explain_columns(&mut out, &self.columns);
         out.insert("spans".into(), json!(self.spans.len()));
         let added = self.spans.iter().filter(|s| s.added).count();
@@ -167,7 +166,7 @@ impl Report for FlamePlan {
 
     fn warnings(&self) -> Vec<String> {
         let mut warnings =
-            report::column_warnings(&self.input_warnings, &self.calendar, &self.columns);
+            report::column_warnings(&self.input_warnings, self.times.calendar(), &self.columns);
         let n = &self.notes;
         let (id, parent, path) = match &self.nest {
             Nest::Ids { id, parent } => (id.as_str(), parent.as_str(), ""),
@@ -188,7 +187,7 @@ impl Report for FlamePlan {
         let l = &n.ending_before_start;
         let ends = one(l, "ends before it starts", "end before they start");
         let first = n.first_ending_before_start.as_deref();
-        let place = self.end.early_place(l.count, first, &self.calendar);
+        let place = self.end.early_place(l.count, first, self.times.calendar());
         warn(l, format!("left out {} that {ends}{place}", spans(l)));
         let l = &n.without_path;
         warn(l, format!("left out {} with no {path}", spans(l)));

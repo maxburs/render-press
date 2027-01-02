@@ -7,7 +7,7 @@ use crate::draw::Style;
 use crate::draw::bars::{self, Bar, Bars, Group, Shade};
 use crate::draw::theme;
 use crate::kit::scene::Scene;
-use crate::plan::{End, Meaning};
+use crate::plan::Meaning;
 
 pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Scene {
     let meaning = |key: Option<usize>| key.map_or(Meaning::Unknown, |k| plan.keys[k].meaning);
@@ -76,11 +76,7 @@ pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Scen
     } else {
         Vec::new()
     };
-    let axis = plan.options.x_title(|| match &plan.end {
-        End::Column { column } => format!("{} → {column}", plan.start),
-        End::Duration { column } => format!("{} + {column}", plan.start),
-        End::Changes => plan.start.clone(),
-    });
+    let axis = (plan.options).x_title(|| plan.times.axis_title(&plan.start, &plan.end));
     if !plan.options.legend() {
         legend.clear();
     }
@@ -89,8 +85,7 @@ pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Scen
             groups,
             bars,
             domain: (plan.domain[0], plan.domain[1]),
-            format: &plan.format,
-            calendar: &plan.calendar,
+            times: &plan.times,
             title: plan.options.title(),
             axis_title: axis,
             legend_title: plan.color.as_deref(),

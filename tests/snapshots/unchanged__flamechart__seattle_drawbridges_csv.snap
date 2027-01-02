@@ -5,11 +5,11 @@ expression: out
 exit: 1
 --- stdout
 --- stderr
-render flamechart: nothing to draw: no end or duration column; use --end or --duration
+render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline
 help: columns: entitytype (string), entityname (string), entityid (number), opendatetime (datetime), closedatetime (datetime), minutesopen (number), latitude (number), longitude (number)
 === --explain
 exit: 1
 --- stdout
 --- stderr
-render flamechart: nothing to draw: no end or duration column; use --end or --duration
+render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline
 help: columns: entitytype (string), entityname (string), entityid (number), opendatetime (datetime), closedatetime (datetime), minutesopen (number), latitude (number), longitude (number)

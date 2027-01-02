@@ -10,14 +10,14 @@ use serde_json::{Map, Value, json};
 
 use crate::charts::Report;
 use crate::charts::common::ChartOptions;
+use crate::kit::table::Places;
 use crate::plan::pick::{Flag, LABELS, Picked, Picker, Rule};
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::spans::{
-    self, End, Ends, Key, LISTED_COLORS, Meaning, PALETTE, SpanRole, natural_cmp,
+    self, End, Ends, Key, LISTED_COLORS, Meaning, PALETTE, SpanRole, Times, natural_cmp,
 };
-use crate::plan::times::Calendar;
 use crate::plan::types::{self, Kind, LeavesOut, TypedColumn, TypedTable, columns_help, label};
-use crate::plan::{Error, names};
+use crate::plan::{Error, Zone, names};
 
 /// The most rows drawn, counting the extra rows of lanes whose spans
 /// overlap, so the chart stays readable in a terminal 30 rows tall.
@@ -33,11 +33,8 @@ pub struct TimelinePlan {
     pub(crate) by: Vec<String>,
     pub(crate) color: Option<String>,
     pub(crate) columns: Vec<ColumnUse<Role>>,
-    /// How times, in milliseconds since 1970, are shown.
-    #[serde(rename = "zone", default)]
-    pub(crate) calendar: Calendar,
-    /// The strftime format of the tick labels.
-    pub(crate) format: String,
+    #[serde(flatten)]
+    pub(crate) times: Times,
     /// The first start and the end of the data: the last start or end.
     pub(crate) domain: [f64; 2],
     /// Sorted by name.
@@ -116,12 +113,6 @@ impl report::Role for Role {
             Role::By | Role::Color | Role::Ignored(_) => LeavesOut::Nothing,
         }
     }
-
-    /// Clocks in a start or end are times of day far more often, and
-    /// --duration can clash with --end.
-    fn as_durations(_: &str) -> Option<String> {
-        None
-    }
 }
 
 impl SpanRole for Role {
@@ -140,7 +131,7 @@ struct Raw {
 
 pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Error> {
     let mut cols = table.columns;
-    let roles = choose(table.rows, &cols, flags)?;
+    let roles = choose(table.rows, &mut cols, flags, &table.zone, &table.places)?;
     let calendar = roles.end.calendar(&mut cols, roles.start, &table.zone);
     let calendar = calendar.map_err(|message| Error {
         chart: "timeline",
@@ -148,7 +139,6 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
         help: Some(columns_help(&cols)),
     })?;
     let end = roles.end.end(&cols);
-    let ms = |i: usize, r: usize| cols[i].values[r].map(|v| v / 1000.0);
 
     let mut values: Vec<String> = Vec::new();
     let mut value_index: HashMap<String, usize> = HashMap::new();
@@ -163,16 +153,16 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
             misfits = true;
             continue;
         }
-        let Some(start) = ms(roles.start, r) else {
+        let Some(start) = spans::time(&cols[roles.start], r) else {
             rows_without_start += 1;
             continue;
         };
-        if roles.end.early(&cols, r, start) {
+        if roles.end.early(&cols, r, roles.start) {
             rows_ending_before_start += 1;
             first_ending_before_start.get_or_insert_with(|| table.places.of(r));
             continue;
         }
-        let end = roles.end.at(&cols, r, start);
+        let end = roles.end.at(&cols, r, roles.start);
         let value = roles.color.map(|i| {
             let value = label(&cols[i].cells[r]);
             let next = values.len();
@@ -208,14 +198,20 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
                 message: spans::nothing_fits(rows_ending_before_start > 0),
                 help: Some(columns_help(&cols)),
             }
-        } else {
+        } else if rows_ending_before_start > 0 {
+            let dates = end.add_dates(&calendar);
             Error {
                 chart: "timeline",
-                message: format!(
-                    "nothing to draw: every row ends before it starts{}",
-                    end.add_dates(&calendar)
-                ),
+                message: format!("nothing to draw: every row ends before it starts{dates}"),
                 help: None,
+            }
+        } else {
+            let start = &cols[roles.start];
+            let placeholders = start.caveats.placeholders.as_ref();
+            Error {
+                chart: "timeline",
+                message: format!("nothing to draw: no row has a {}", start.name),
+                help: placeholders.map(|p| p.placeholders_warning(&start.name)),
             }
         });
     }
@@ -276,8 +272,13 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
         by: roles.by.iter().map(|&i| cols[i].name.clone()).collect(),
         color: roles.color.map(|i| cols[i].name.clone()),
         columns,
-        format: calendar.format(last - first, dates_only).to_owned(),
-        calendar,
+        times: Times::new(
+            &cols,
+            (roles.start, roles.end),
+            calendar,
+            (first, last),
+            dates_only,
+        ),
         domain: [first, last],
         lanes: kept,
         keys,
@@ -406,7 +407,13 @@ struct Roles {
     picked: Picked<Role>,
 }
 
-fn choose(rows: usize, cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Error> {
+fn choose(
+    rows: usize,
+    cols: &mut [TypedColumn],
+    flags: &Flags,
+    zone: &Zone,
+    places: &Places,
+) -> Result<Roles, Error> {
     let mut given = spans::time_flags(flags.start, flags.end, flags.duration);
     given.extend([
         Flag::new(Role::By, "by", flags.by)
@@ -416,10 +423,12 @@ fn choose(rows: usize, cols: &[TypedColumn], flags: &Flags) -> Result<Roles, Err
             .takes(LABELS, "a label")
             .as_written(),
     ]);
+    let settled = spans::settle("timeline", cols, &given, zone, places)?;
+    let cols = &*cols;
     let mut pick = Picker::new("timeline", cols, &given)?;
-    let (start, end) = spans::pick_times(&mut pick, cols, |_| true)?;
+    let (start, end) = spans::pick_times(&mut pick, cols, &settled, |_| true)?;
     let Some(start) = start else {
-        return Err(spans::no_start(&pick, cols));
+        return Err(spans::no_start(&pick));
     };
     let changes = matches!(end, Ends::Changes);
 
@@ -540,8 +549,7 @@ impl Report for TimelinePlan {
             "color".into(),
             json!(self.color.clone().unwrap_or_default()),
         );
-        out.insert("time_zone".into(), json!(self.calendar.zone_name()));
-        out.insert("time_labels".into(), json!(self.format));
+        self.times.explain(&self.start, &mut out);
         report::explain_columns(&mut out, &self.columns);
         let lanes: Vec<Value> = self
             .lanes
@@ -626,7 +634,7 @@ impl Report for TimelinePlan {
 
     fn warnings(&self) -> Vec<String> {
         let mut notes =
-            report::column_warnings(&self.input_warnings, &self.calendar, &self.columns);
+            report::column_warnings(&self.input_warnings, self.times.calendar(), &self.columns);
         if !self.left_out.is_empty() {
             let mut names: Vec<&str> = self.left_out.iter().take(5).map(String::as_str).collect();
             if self.left_out.len() > 5 {
@@ -668,7 +676,7 @@ impl Report for TimelinePlan {
                 ("s", "end", "they start")
             };
             let first = self.first_ending_before_start.as_deref();
-            let place = self.end.early_place(n, first, &self.calendar);
+            let place = self.end.early_place(n, first, self.times.calendar());
             notes.push(format!(
                 "left out {n} row{s} that {ends} before {they}{place}"
             ));

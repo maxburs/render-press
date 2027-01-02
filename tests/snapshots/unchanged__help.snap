@@ -46,14 +46,18 @@ fit, and the --type that draws the others.
 
 Numbers in a column whose name ends in a unit, such as took_ms, size_mb or
 Duration (s), are durations or file sizes. A rate, such as read_mb_s, stays a
-number. In a column named like ts_ms, created_at_ms or start_unix, numbers are
-Unix times, counted from 1970. --no-detect-types ignores units in names, and
-keeps text as text.
+number. In a column named like ts_ms, created_at_ms or start_ms, numbers are
+Unix times, counted from 1970, if most are large enough for dates after 2001,
+and durations if not. In one named like start_unix, they're always Unix times.
+--no-detect-types ignores units in names, and keeps text as text.
 
 10:30 or 10:30:00 in a column named like a time, such as time, start_time,
 start or end, is a time of day, and the axis shows no date. In other columns,
 such as at, give --type at=datetime. For durations, such as race times, give
 --type time=duration. If times pass midnight or cover several days, add dates.
+In a timeline or flame chart, if the table's first start has seconds and is
+under 01:00:00, such as 00:01:30, starts and ends are durations from the start
+of a recording, and render warns.
 
 If render reads a column wrongly, or as text, say what it holds with --type, as
 in --type took=ms,day=datetime. The types are:
@@ -74,7 +78,8 @@ in --type took=ms,day=datetime. The types are:
 
 A value that doesn't fit leaves a gap, except in an x, a start, an end or a
 length, where its row is left out. A warning says where the first one is. If no
-value in the column fits, that's an error.
+value in the column fits, that's an error. In a start or an end, values that
+stand for a missing date, such as 0001-01-01 or infinity, count as empty.
 
 Times with a date and an offset, such as Z or -07:00, are drawn in the local
 time zone: the one TZ names, else the system's. The axis shows the zone, such
@@ -286,10 +291,10 @@ Arguments:
 
 Options:
       --start <START>
-          Column for when each span starts
+          Column for when each span starts: a datetime, or a duration from when the run started
 
       --end <END>
-          Column for when each span ends
+          Column for when each span ends, of the same type as the start
 
       --duration <DURATION>
           Column for how long each span lasts, instead of --end
@@ -339,10 +344,14 @@ duration, such as numbers named took_ms or given --type took=ms. Otherwise
 they're state changes, as in Home Assistant history: each state lasts until its
 lane's next change, and the last one runs to the end of the data.
 
+Starts and ends can also be durations from when a run started, such as start_ms
+and end_ms, or 00:01:30 in a recording. Then the axis is durations too.
+
 How it picks columns, unless flags name them:
   --start  a datetime named like a start (started_at, created_at), or for
-           state changes, like a change (last_changed); else the first
-           datetime
+           state changes, like a change (last_changed); else a duration
+           named like a start (start_ms, ts_ms), if there's a duration named
+           like an end too, or no datetime; else the first datetime
   --by     a text column whose values repeat and that isn't named like a
            state, such as entity_id or stage: one lane for each value. A
            column of numbers with a few words is used if it's named like an ID
@@ -369,8 +378,8 @@ Arguments:
   [FILE]  A CSV, JSON or JSON Lines file; without one, reads stdin
 
 Options:
-      --start <START>        Column for when each span starts
-      --end <END>            Column for when each span ends
+      --start <START>        Column for when each span starts: a datetime, or a duration from when the run started
+      --end <END>            Column for when each span ends, of the same type as the start
       --duration <DURATION>  Column for how long each span lasts, instead of --end
       --by <BY>              Columns that split the spans into one lane per value, separated by commas
       --color <COLOR>        Column that colors the spans, such as a state or result
@@ -400,10 +409,10 @@ Arguments:
 
 Options:
       --start <START>
-          Column for when each span starts
+          Column for when each span starts: a datetime, or a duration from when the run started
 
       --end <END>
-          Column for when each span ends
+          Column for when each span ends, of the same type as the start
 
       --duration <DURATION>
           Column for how long each span lasts, instead of --end
@@ -465,8 +474,11 @@ How it picks columns, unless flags name them:
   --id      parent_span_id), and the id it points into (id, span_id)
   --path    without those, a column named like a path (path, stack, frames):
             a list, or text split on ; or /
-  --start   a datetime named like a start, else the first datetime
-  --end     a datetime named like an end, else a duration, such as took_ms
+  --start   a datetime named like a start; else a duration named like a start
+            (start_ms, ts_ms), if there's a duration named like an end too, or
+            no datetime; else the first datetime
+  --end     one named like an end, of the same type as the start, else the
+            start plus a length, such as took_ms
   --name    a text column named like a name (name, task, step, operation),
             else the text column with the most values
   --color   a column named like a state (result, status), else the name
@@ -487,8 +499,8 @@ Arguments:
   [FILE]  A CSV, JSON or JSON Lines file; without one, reads stdin
 
 Options:
-      --start <START>        Column for when each span starts
-      --end <END>            Column for when each span ends
+      --start <START>        Column for when each span starts: a datetime, or a duration from when the run started
+      --end <END>            Column for when each span ends, of the same type as the start
       --duration <DURATION>  Column for how long each span lasts, instead of --end
       --name <NAME>          Column that names the spans
       --color <COLOR>        Column that colors the spans [default: a state such as result, else the name]

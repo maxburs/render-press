@@ -224,8 +224,8 @@ pub(crate) fn layout(
     let names = key.entries.iter().map(|e| e.label.as_str());
     let legend = Legend::new(heading.height, key.title.as_deref(), names, swatch, width);
     let domain = x_domain(plan);
-    let x_title = x_title(plan, domain);
-    let axis_h = XAxis::height(&x_title);
+    let x_title = |ticks: &[(f64, String)]| x_title(plan, domain, ticks);
+    let axis_h = XAxis::height(&x_title(&[]));
 
     let titles: Vec<Option<String>> = plan
         .panels
@@ -343,7 +343,7 @@ pub(crate) fn layout(
         .fold(0.0, f64::max);
     let left = (PAD + label_w + TICK).ceil();
     let x_log = plan.axes.x_log;
-    let axis = XAxis::new((domain, x_log), (left, bottom), width, 0.0, &x_title, |x| {
+    let axis = XAxis::new((domain, x_log), (left, bottom), width, 0.0, x_title, |x| {
         fit_ticks(plan, *x, label_room)
     });
     for panel in &mut panels {
@@ -407,19 +407,23 @@ fn panel_title(plan: &Xy, members: &[usize], legend_names: bool) -> Option<Strin
 
 /// The x axis's title: `--x-title` or the column's name, with its unit or
 /// zone, or empty to leave the title out. A log axis's labels have their own
-/// units.
-fn x_title(plan: &Xy, (low, high): (f64, f64)) -> String {
+/// units, and one that counts from its lowest value always says so.
+fn x_title(plan: &Xy, (low, high): (f64, f64), ticks: &[(f64, String)]) -> String {
+    if let X::Duration { counting, .. } = plan.x
+        && !plan.axes.x_log
+    {
+        let title = plan.x_title.as_deref();
+        return counting.title(title, axes::step(ticks), counting.unit.size());
+    }
     let Some(title) = plan.x_title.clone() else {
         return String::new();
     };
     match plan.x {
-        X::Duration { .. } if plan.axes.x_log => title,
-        X::Duration { unit, .. } => format!("{title} ({})", unit.name()),
         X::Number {
             unit: Some(unit), ..
         } => format!("{title} ({})", unit.name()),
         X::Datetime { calendar, .. } => calendar.title(&title, low, high),
-        X::Row | X::Number { .. } => title,
+        X::Row | X::Number { .. } | X::Duration { .. } => title,
     }
 }
 
@@ -445,9 +449,7 @@ fn x_domain(plan: &Xy) -> (f64, f64) {
     }
     let pad = match plan.x {
         X::Datetime { calendar, .. } => calendar.around_one() / 2.0,
-        // Adding 1 to a number this large can leave it as it was.
-        _ if low.abs() > 1e15 => low.abs() / 10.0,
-        _ => 1.0,
+        _ => axes::around(low, 1.0),
     };
     if low > high {
         (0.0, 2.0 * pad)
@@ -484,21 +486,9 @@ fn fit_ticks(plan: &Xy, x: Scale, room: f64) -> Vec<(f64, String)> {
             .fold(0.0, f64::max);
         return axes::fit_ticks(&x, sample, FONT, make);
     }
-    let whole = plan.xs().all(|x| x.fract() == 0.0);
-    let make = |count: usize| -> Vec<(f64, String)> {
-        let mut step = axes::nice_step(high - low, count);
-        if whole {
-            step = step.max(1.0);
-        }
-        let mut ticks = axes::number_ticks(low, high, step);
-        if ticks.is_empty() {
-            // The step is wider than the axis, so it can miss it.
-            step = axes::finer(step);
-            ticks = axes::number_ticks(low, high, step);
-        }
-        let labels = axes::number_labels(&ticks, step, room, FONT);
-        ticks.into_iter().zip(labels).collect()
+    let from = match plan.x {
+        X::Duration { counting, .. } => counting.from.unwrap_or(0.0),
+        _ => 0.0,
     };
-    let sample = font::width(&axes::number_labels(&[high], 1.0, room, FONT)[0], FONT);
-    axes::fit_ticks(&x, sample, FONT, make)
+    axes::fit_numbers(&x, (from, 1.0), plan.xs(), room)
 }

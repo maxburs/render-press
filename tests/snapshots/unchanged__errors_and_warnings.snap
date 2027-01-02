@@ -464,7 +464,7 @@ help: columns: id (number), parent_id (number), type (string), name (string), st
 exit: 1
 --- stdout
 --- stderr
-render timeline: --start name is a string column, not a datetime
+render timeline: --start name is a string column, not a datetime or a duration
 help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)
 
 === render timeline --duration name synthetic/run-steps.json
@@ -515,7 +515,7 @@ render timeline: nothing to draw: every row ends before it starts
 exit: 1
 --- stdout
 --- stderr
-render timeline: nothing to draw: no datetime column for the start; use --start
+render timeline: nothing to draw: no datetime for the start, and no duration named like one; use --start
 help: columns: name (string)
 
 === render timeline --explain < "t\n2026-01-01T00:00:00Z\n"
@@ -761,7 +761,7 @@ help: columns: path (string), start (datetime)
 exit: 1
 --- stdout
 --- stderr
-render flamechart: nothing to draw: no datetime column for the start; use --start
+render flamechart: nothing to draw: no datetime for the start, and no duration named like one; use --start
 help: columns: path (string), n (number)
 
 === render flamechart --verbose --out chart.svg synthetic/run-steps.json

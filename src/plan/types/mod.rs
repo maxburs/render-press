@@ -9,6 +9,8 @@ mod misfit;
 mod names;
 mod number;
 mod percent;
+mod placeholder;
+mod settle;
 mod size;
 
 use std::borrow::Cow;
@@ -19,8 +21,9 @@ use serde_json::Value;
 
 use super::{Error, Options, Zone};
 use crate::kit::table::{Column, Places, Table};
-use crate::plan::names::{has_times_of_day, is_length, is_size};
+use crate::plan::names::{has_times_of_day, is_end, is_length, is_size, is_start};
 use crate::plan::times::Calendar;
+use crate::plan::units::Scale;
 use datetime::{clock_cell, datetime_cell, read_datetimes, set_datetimes};
 use duration::Duration;
 pub(crate) use duration::parse as duration_text;
@@ -28,10 +31,11 @@ pub(crate) use flag::{spelled, spelled_flag};
 use misfit::{Instead, Misfits, Missing};
 pub(crate) use misfit::{LeavesOut, left_out};
 use names::Doubt;
-pub(crate) use names::Named;
+pub(crate) use names::{Named, go_together, is_stamp};
 pub(crate) use number::{Decimal, parse_number};
 use number::{is_integer, number_cell};
 pub(crate) use percent::parse as percent_text;
+use placeholder::{is_old, is_placeholder, starts_1970, without};
 use size::Size;
 pub(crate) use size::parse as size_text;
 
@@ -99,6 +103,13 @@ pub(crate) struct TypedColumn {
     pub(crate) caveats: Caveats,
     /// The cells as read, for labels, ids and lists.
     pub(crate) cells: Vec<Value>,
+    /// The rows with dates that stand for missing ones, in order. Their
+    /// values are `None`, as an empty cell's is.
+    placeholders: Vec<usize>,
+    /// Its values don't say whether they're datetimes or durations, so its
+    /// kind is a guess until [`TypedColumn::settle`]: every one could stand
+    /// for a missing date, or they're clocks in a start or an end.
+    pub(crate) undecided: bool,
 }
 
 impl TypedColumn {
@@ -118,6 +129,8 @@ impl TypedColumn {
             present: cells.iter().filter(|c| !is_empty(c)).count(),
             caveats: Caveats::default(),
             cells: Vec::new(),
+            placeholders: Vec::new(),
+            undecided: false,
         }
     }
 
@@ -135,10 +148,13 @@ impl TypedColumn {
         self
     }
 
-    /// Row `r`'s cell isn't empty or missing, but has no value of the
-    /// column's kind.
+    /// Row `r`'s cell isn't empty, missing or a placeholder, but has no value
+    /// of the column's kind.
     pub(crate) fn misfit(&self, r: usize) -> bool {
-        self.caveats.misfits.is_some() && self.values[r].is_none() && !is_gap(&self.cells[r])
+        self.caveats.misfits.is_some()
+            && self.values[r].is_none()
+            && !is_gap(&self.cells[r])
+            && self.placeholders.binary_search(&r).is_err()
     }
 
     /// Whether a chart can draw the column without being asked to leave
@@ -169,9 +185,24 @@ impl TypedColumn {
         self.distinct == self.present
     }
 
+    /// The first of its clocks, such as `00:01:30`, if they're read as
+    /// durations but nothing says they aren't times of day.
+    pub(crate) fn unclear_clock(&self) -> Option<&str> {
+        let clock = self.caveats.time_of_day.as_deref();
+        clock.filter(|_| !self.asked)
+    }
+
     /// Whether it holds times of day with no date.
     pub(crate) fn is_undated(&self) -> bool {
         !self.calendar.has_dates()
+    }
+
+    /// How many different days it has, if it holds only dates.
+    pub(crate) fn days(&self) -> Option<usize> {
+        let times: HashSet<i64> = self.values.iter().flatten().map(|&t| t as i64).collect();
+        let starts_day = |t: &i64| self.calendar.starts_day(*t as f64 / 1000.0);
+        let dates = self.kind == Kind::Datetime && self.calendar.has_dates();
+        (dates && !times.is_empty() && times.iter().all(starts_day)).then_some(times.len())
     }
 
     pub(crate) fn text_quantity(&self) -> bool {
@@ -232,6 +263,9 @@ pub(crate) struct Caveats {
     pub(crate) misfits: Option<Misfits>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) missing: Option<Missing>,
+    /// Dates that stand for missing ones, such as 0001-01-01.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) placeholders: Option<Missing>,
     /// The values or name could mean something other than their inferred kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) doubt: Option<Doubt>,
@@ -366,11 +400,40 @@ pub(crate) struct TypedTable {
     pub(crate) columns: Vec<TypedColumn>,
 }
 
+/// What columns are read by, besides their own names and values.
+#[derive(Clone, Copy)]
+struct Context<'a> {
+    options: &'a Options,
+    /// Where each row is in the input.
+    places: &'a Places,
+    /// The chart draws spans, whose starts and ends may be placeholders for
+    /// missing dates.
+    spans: bool,
+    /// The start of 1970 is as real as the table's other dates.
+    old: bool,
+}
+
+impl Context<'_> {
+    /// The rows whose cells are placeholders for missing dates, where numbers
+    /// are Unix times in `unit`, if it's given.
+    fn placeholders(&self, cells: &[Value], unit: Option<Scale>) -> Vec<usize> {
+        if !self.spans || !self.options.detect_types {
+            return Vec::new();
+        }
+        (0..cells.len())
+            .filter(|&r| is_placeholder(&cells[r], unit))
+            .filter(|&r| !(self.old && starts_1970(&cells[r])))
+            .collect()
+    }
+}
+
 /// Finds the type of each of the table's columns, from `--type` or else by
-/// looking at its values, keeping their cells.
+/// looking at its values, keeping their cells. In a chart of `spans`, some
+/// dates stand for missing ones.
 pub(crate) fn type_table(
     table: Table,
     chart: &'static str,
+    spans: bool,
     options: &Options,
 ) -> Result<TypedTable, Error> {
     let fail = |(message, help)| Error {
@@ -378,13 +441,19 @@ pub(crate) fn type_table(
         message,
         help,
     };
-    let given = flag::given(&table, options).map_err(fail)?;
+    let context = Context {
+        options,
+        places: &table.places,
+        spans,
+        old: spans && is_old(&table.columns),
+    };
+    let given = flag::given(&table.columns, context).map_err(fail)?;
     let units = names::units(&table.columns);
     let columns = table.columns.into_iter().zip(units).zip(given);
     let columns = columns
         .map(|((column, unit), given)| match given {
-            Some(given) => given.read(column, &table.places, options),
-            None => Ok(detect(column, unit, &table.places, options)),
+            Some(given) => given.read(column, context),
+            None => Ok(detect(column, unit, context)),
         })
         .collect::<Result<_, _>>()
         .map_err(fail)?;
@@ -399,7 +468,10 @@ pub(crate) fn type_table(
 
 /// Reads a column as its declared type, or else as the kind most of its
 /// values are, with numbers in the unit its name gives.
-fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Options) -> TypedColumn {
+fn detect(column: Column, unit: Option<Named>, context: Context) -> TypedColumn {
+    let Context {
+        options, places, ..
+    } = context;
     let Column {
         name,
         declared,
@@ -410,6 +482,9 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
         return typed.with_cells(cells);
     }
     let mut has_size_text = false;
+    let original = cells;
+    let placeholders = context.placeholders(&original, None);
+    let mut cells = Cow::from(&original);
     match declared.as_deref().and_then(declared_kind) {
         Some(kind) => {
             typed.kind = kind;
@@ -418,6 +493,9 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
             // Durations and sizes are JSON numbers, so text among them has
             // no unit, even `150`.
             let fits = |c: &Value| kind == Kind::Number || c.is_number();
+            if kind == Kind::Datetime {
+                cells = typed.set_placeholders(placeholders, &original);
+            }
             read(&mut typed, &cells, fits, &options.zone);
         }
         None => {
@@ -432,7 +510,23 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
                 .any(|(c, size)| size.is_some() && number_cell(c).is_none());
             // Clocks are times of day if the column is named like a time.
             let clocks = options.detect_types && has_times_of_day(&typed.name);
-            typed.kind = infer(&cells, options, sizes.iter().flatten().count(), clocks);
+            let infer = |cells| infer(cells, options, sizes.iter().flatten().count(), clocks);
+            typed.kind = infer(&original);
+            // Placeholders don't say if the others are datetimes.
+            if !placeholders.is_empty() {
+                let others = without(&original, &placeholders);
+                typed.undecided = others.iter().all(is_gap);
+                let kind = infer(&others);
+                // Nor if they're numbers that a name gives a unit.
+                let numbers = kind == Kind::Number && unit.is_some();
+                let datetimes = [kind, typed.kind].contains(&Kind::Datetime);
+                if !typed.undecided && (numbers || datetimes) {
+                    typed.kind = kind;
+                }
+            }
+            if typed.kind == Kind::Datetime {
+                cells = typed.set_placeholders(placeholders, &original);
+            }
             match typed.kind {
                 Kind::Duration => {
                     let values: Vec<_> = cells.iter().map(Duration::cell).collect();
@@ -462,6 +556,10 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
                 Kind::Datetime => {
                     read_datetimes(&mut typed, &cells, clocks, places, &options.zone);
                     typed.caveats.doubt = datetime::doubt(&typed, &cells);
+                    typed.undecided |= context.spans
+                        && (is_start(&typed.name) || is_end(&typed.name))
+                        && typed.caveats.doubt.is_some()
+                        && datetime::have_seconds(&cells);
                 }
                 _ => read(&mut typed, &cells, |_| true, &options.zone),
             }
@@ -486,6 +584,14 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
         if unit_text {
             misfit_unit = Some(named.type_name());
         } else {
+            let named = named.sized(&typed.name, &original);
+            let missing = context.placeholders(&original, Some(named.unit));
+            typed.undecided = named.is_open()
+                && !missing.is_empty()
+                && without(&original, &missing).iter().all(is_gap);
+            if named.unix_times().is_some() {
+                cells = typed.set_placeholders(missing, &original);
+            }
             named.read(&mut typed, &cells, &options.zone);
             typed.named = Some(named);
         }
@@ -516,7 +622,8 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
         }
         typed.caveats.missing = Missing::of(&cells);
     }
-    typed.with_cells(cells)
+    drop(cells);
+    typed.with_cells(original)
 }
 
 /// Sets a column's values to the cells of its kind that `fits` allows.

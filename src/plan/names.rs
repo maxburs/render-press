@@ -138,8 +138,37 @@ pub(crate) fn is_size(name: &str) -> bool {
     )
 }
 
+/// The words for when something starts.
+const STARTS: [&str; 14] = [
+    "start", "starts", "started", "starting", "begin", "began", "begins", "from", "since",
+    "created", "open", "opens", "opened", "opening",
+];
+/// The words for when something ends.
+const ENDS: [&str; 18] = [
+    "end",
+    "ends",
+    "ended",
+    "ending",
+    "finish",
+    "finished",
+    "stop",
+    "stopped",
+    "until",
+    "complete",
+    "completed",
+    "completion",
+    "done",
+    "close",
+    "closes",
+    "closed",
+    "closing",
+    "resolved",
+];
+
 /// The lowercase words of a name, split at `_`, `-`, `.`, spaces and
 /// camelCase humps: `finishedAt` and `finished_at` are both `finished`, `at`.
+/// A start or end run together with its `time`, `date` or `datetime` is two
+/// words: `enddate` is `end`, `date`.
 pub(crate) fn words(name: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut word = String::new();
@@ -157,50 +186,48 @@ pub(crate) fn words(name: &str) -> Vec<String> {
         word.extend(c.to_lowercase());
     }
     out.extend((!word.is_empty()).then_some(word));
-    out
+    out.into_iter().flat_map(split_time).collect()
+}
+
+fn split_time(mut word: String) -> Vec<String> {
+    // The longest first, as `datetime` ends in `time`.
+    for time in ["datetime", "date", "time"] {
+        if let Some(before) = word.strip_suffix(time)
+            && (STARTS.contains(&before) || ENDS.contains(&before))
+        {
+            let time = word.split_off(before.len());
+            return vec![word, time];
+        }
+    }
+    vec![word]
 }
 
 pub(crate) fn has_word(name: &str, any: &[&str]) -> bool {
     words(name).iter().any(|w| any.contains(&w.as_str()))
 }
 
-/// Named like when something ends: `end`, `ended_at`, `finishedAt`,
-/// `stop_time`, `until`, `completed_at`, `closing_time` or `resolved_at`.
+/// Named like when something ends: `end`, `ended_at`, `enddate`,
+/// `finishedAt`, `stop_time`, `until`, `completionTime`, `closing_time` or
+/// `resolved_at`.
 pub(crate) fn is_end(name: &str) -> bool {
-    has_word(
-        name,
-        &[
-            "end",
-            "ends",
-            "ended",
-            "ending",
-            "finish",
-            "finished",
-            "stop",
-            "stopped",
-            "until",
-            "complete",
-            "completed",
-            "done",
-            "close",
-            "closes",
-            "closed",
-            "closing",
-            "resolved",
-        ],
-    )
+    has_word(name, &ENDS)
 }
 
-/// Named like when something starts: `start`, `started_at`, `beginTime`,
-/// `since`, `created_at` or `opening_time`.
+/// Named like when something starts: `start`, `started_at`, `starttime`,
+/// `beginTime`, `since`, `created_at` or `opening_time`.
 pub(crate) fn is_start(name: &str) -> bool {
-    has_word(
-        name,
-        &[
-            "start", "starts", "started", "starting", "begin", "began", "begins", "from", "since",
-            "created", "open", "opens", "opened", "opening",
-        ],
-    )
+    has_word(name, &STARTS)
+}
+
+/// What a name says besides that it's a start, an end or a time: `fwd` for
+/// both `fwd_start` and `fwd_ended_at`.
+pub(crate) fn besides_start_or_end(name: &str) -> Vec<String> {
+    const TIMES: [&str; 7] = ["at", "time", "date", "datetime", "ts", "timestamp", "stamp"];
+    let says = |word: &String| {
+        let word = word.as_str();
+        !(STARTS.contains(&word) || ENDS.contains(&word) || TIMES.contains(&word))
+    };
+    words(name).into_iter().filter(says).collect()
 }
 
 /// Named like when a state changed: `last_changed` or `changedAt`.
@@ -233,17 +260,34 @@ mod tests {
         assert_eq!(words("finishedAt"), ["finished", "at"]);
         assert_eq!(words("last_changed"), ["last", "changed"]);
         assert_eq!(words("run2Id"), ["run2", "id"]);
+        assert_eq!(words("startdate"), ["start", "date"]);
+        assert_eq!(words("CLOSEDATETIME"), ["close", "datetime"]);
+        assert_eq!(words("update_runtime"), ["update", "runtime"]);
     }
 
     #[test]
     fn end_start_and_state_names() {
-        for name in ["end", "finished_at", "endTime", "stopped", "closed_at"] {
+        for name in [
+            "end",
+            "finished_at",
+            "endTime",
+            "endtime",
+            "stopped",
+            "closed_at",
+            "completionTime",
+        ] {
             assert!(is_end(name), "{name}");
         }
         for name in ["backend", "last_updated", "last_changed", "sender"] {
             assert!(!is_end(name), "{name}");
         }
-        for name in ["started_at", "startTime", "created_at", "since"] {
+        for name in [
+            "started_at",
+            "startTime",
+            "starttime",
+            "created_at",
+            "since",
+        ] {
             assert!(is_start(name), "{name}");
         }
         for name in ["state", "build_status", "jobResult", "conclusion"] {
@@ -295,6 +339,7 @@ mod tests {
             "End",
             "start_time",
             "Start Time",
+            "opentime",
             "createdAt",
             "timeStamp",
         ] {

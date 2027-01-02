@@ -12,6 +12,7 @@
 
 pub(crate) mod axes;
 pub(crate) mod categories;
+pub(crate) mod counting;
 pub(crate) mod names;
 pub(crate) mod pick;
 pub(crate) mod report;

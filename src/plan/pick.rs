@@ -76,6 +76,19 @@ impl<R> Flag<R> {
         self.shared = true;
         self
     }
+
+    /// Whether it names `column` for `role`.
+    pub(crate) fn gives(&self, role: &R, column: &str) -> bool
+    where
+        R: PartialEq,
+    {
+        self.role == *role && self.columns.iter().any(|c| c == column)
+    }
+
+    /// Whether it keeps `column` from other roles.
+    pub(crate) fn reserves(&self, column: &str) -> bool {
+        !self.shared && self.columns.iter().any(|c| c == column)
+    }
 }
 
 #[derive(Clone)]
@@ -202,10 +215,15 @@ impl<'a, R: Role> Picker<'a, R> {
                 reads(kinds, flag.as_written, c)
                     || (flag.as_written && kinds.contains(&Kind::String) && c.can_be_read_as_text())
             };
-            if let Some(c) = columns.iter().map(|&i| &cols[i]).find(|c| !takes(c)) {
+            let clock = |c: &'a TypedColumn| {
+                c.unclear_clock()
+                    .filter(|_| !flag.as_written && kinds.contains(&Kind::Datetime))
+            };
+            let mut named = columns.iter().map(|&i| &cols[i]);
+            if let Some(c) = named.find(|c| !takes(c) || clock(c).is_some()) {
                 let mut message =
                     format!("--{} {} is {}, not {what}", flag.name, c.name, a_kind(c));
-                if let Some(unix) = c.unix_type()
+                if let Some(unix) = c.unix_by_size()
                     && kinds.contains(&Kind::Datetime)
                 {
                     let fix = spelled(&c.name, unix);
@@ -215,20 +233,22 @@ impl<'a, R: Role> Picker<'a, R> {
                     } else {
                         message.push_str(&format!("; for Unix times, add {fix}"));
                     }
-                } else if let Some(clock) = &c.caveats.time_of_day
-                    && kinds.contains(&Kind::Datetime)
-                {
+                } else if let Some(clock) = clock(c) {
                     let (name, fix) = (flag.name, spelled(&c.name, "datetime"));
                     message = format!(
                         "--{name} {} has times with no date, as in {clock}; \
                          if they're times of day, add {fix}",
                         c.name
                     );
+                    if kinds.contains(&Kind::Duration) {
+                        let fix = spelled(&c.name, "duration");
+                        message.push_str(&format!("; if durations, {fix}"));
+                    }
                 } else if c.is_undated() && kinds.contains(&Kind::Duration) {
                     let fix = spelled(&c.name, "duration");
                     message.push_str(&format!("; if its values are durations, add {fix}"));
-                } else if c.kind == Kind::Number && kinds == [Kind::Duration] {
-                    let flag = spelled(&c.name, "ms");
+                } else if c.kind == Kind::Number && kinds.contains(&Kind::Duration) {
+                    let flag = spelled(&c.name, c.likely_unit());
                     message.push_str(&format!("; give its unit, as in {flag}"));
                 }
                 return Err(pick.fail(message));
@@ -334,6 +354,11 @@ impl<'a, R: Role> Picker<'a, R> {
         matches
     }
 
+    /// Warns that a column was left out for its values, if nothing takes it.
+    pub(crate) fn skip(&mut self, column: usize) {
+        self.skipped[column] = self.free(column);
+    }
+
     /// The free columns a rule matches, for a chart to choose among. Those
     /// left out for their values get no warning, so a rule for these should
     /// read cells as written.
@@ -341,6 +366,15 @@ impl<'a, R: Role> Picker<'a, R> {
         (0..self.cols.len())
             .filter(|&i| self.matches(rule, i))
             .collect()
+    }
+
+    /// The columns of `kind` that a flag could still name, whatever they've
+    /// been picked for.
+    pub(crate) fn of_kind(&self, kind: Kind) -> impl Iterator<Item = &TypedColumn> {
+        let named =
+            |i: usize| (self.given.iter()).any(|(_, cols, shared)| !shared && cols.contains(&i));
+        let free = move |&(i, c): &(usize, &TypedColumn)| c.kind == kind && c.fits() && !named(i);
+        self.cols.iter().enumerate().filter(free).map(|(_, c)| c)
     }
 
     /// Whether a column's values kept a rule from picking it.
@@ -372,18 +406,14 @@ impl<'a, R: Role> Picker<'a, R> {
         for (i, c) in self.cols.iter().enumerate() {
             if self.skipped[i]
                 && self.free(i)
-                && let Some(why) = left_out(&c.name, c.kind, &c.caveats, R::as_durations)
+                && let Some(why) = left_out(&c.name, c.kind, &c.caveats)
             {
                 help.push('\n');
                 help.push_str(&why);
             }
             let asked_for = self.given.iter().any(|(_, given, _)| given.contains(&i));
-            if c.is_undated()
-                && c.caveats.doubt.is_some()
-                && !asked_for
-                && self.free(i)
-                && let Some(fix) = R::as_durations(&c.name)
-            {
+            if c.is_undated() && c.caveats.doubt.is_some() && !asked_for && self.free(i) {
+                let fix = spelled(&c.name, "duration");
                 help.push_str(&format!(
                     "\nIf {}'s values are durations, add {fix}",
                     c.name
@@ -411,7 +441,8 @@ impl<'a, R: Role> Picker<'a, R> {
         }
     }
 
-    fn free(&self, column: usize) -> bool {
+    /// Whether no flag or rule has taken a column.
+    pub(crate) fn free(&self, column: usize) -> bool {
         self.taken[column].is_none()
     }
 
@@ -574,7 +605,7 @@ mod tests {
 
     fn columns(table: &str) -> Vec<TypedColumn> {
         let table = input::read(table.as_bytes()).unwrap();
-        let table = type_table(table, "chart", &Options::default()).unwrap();
+        let table = type_table(table, "chart", false, &Options::default()).unwrap();
         table.columns
     }
 

@@ -682,6 +682,7 @@ mod tests {
         type_table(
             input::read(data.as_bytes()).unwrap(),
             chart.chart(),
+            false,
             &Options::default(),
         )
         .unwrap()

@@ -37,14 +37,18 @@ fit, and the --type that draws the others.
 
 Numbers in a column whose name ends in a unit, such as took_ms, size_mb or
 Duration (s), are durations or file sizes. A rate, such as read_mb_s, stays a
-number. In a column named like ts_ms, created_at_ms or start_unix, numbers are
-Unix times, counted from 1970. --no-detect-types ignores units in names, and
-keeps text as text.
+number. In a column named like ts_ms, created_at_ms or start_ms, numbers are
+Unix times, counted from 1970, if most are large enough for dates after 2001,
+and durations if not. In one named like start_unix, they're always Unix times.
+--no-detect-types ignores units in names, and keeps text as text.
 
 10:30 or 10:30:00 in a column named like a time, such as time, start_time,
 start or end, is a time of day, and the axis shows no date. In other columns,
 such as at, give --type at=datetime. For durations, such as race times, give
 --type time=duration. If times pass midnight or cover several days, add dates.
+In a timeline or flame chart, if the table's first start has seconds and is
+under 01:00:00, such as 00:01:30, starts and ends are durations from the start
+of a recording, and render warns.
 
 If render reads a column wrongly, or as text, say what it holds with --type, as
 in --type took=ms,day=datetime. The types are:
@@ -65,7 +69,8 @@ in --type took=ms,day=datetime. The types are:
 
 A value that doesn't fit leaves a gap, except in an x, a start, an end or a
 length, where its row is left out. A warning says where the first one is. If no
-value in the column fits, that's an error.
+value in the column fits, that's an error. In a start or an end, values that
+stand for a missing date, such as 0001-01-01 or infinity, count as empty.
 
 Times with a date and an offset, such as Z or -07:00, are drawn in the local
 time zone: the one TZ names, else the system's. The axis shows the zone, such

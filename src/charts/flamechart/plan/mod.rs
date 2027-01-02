@@ -17,8 +17,7 @@ use crate::charts::common::ChartOptions;
 use crate::plan::Error;
 use crate::plan::pick::Picked;
 use crate::plan::report::ColumnUse;
-use crate::plan::spans::{End, Ends, Key, SpanRole, dates_warning, nothing_fits};
-use crate::plan::times::Calendar;
+use crate::plan::spans::{End, Ends, Key, SpanRole, Times, dates_warning, nothing_fits, time};
 use crate::plan::types::{self, LeavesOut, TypedTable, columns_help, label};
 
 use columns::choose;
@@ -46,11 +45,8 @@ pub struct FlamePlan {
     /// The column of states, or `None` to color spans by name.
     pub(crate) color: Option<String>,
     pub(crate) columns: Vec<ColumnUse<Role>>,
-    /// How times, in milliseconds since 1970, are shown.
-    #[serde(rename = "zone", default)]
-    pub(crate) calendar: Calendar,
-    /// The strftime format of the tick labels.
-    pub(crate) format: String,
+    #[serde(flatten)]
+    pub(crate) times: Times,
     /// The first start and the end of the data: the last start or end.
     pub(crate) domain: [f64; 2],
     /// Each parent before its children, and siblings by start.
@@ -157,12 +153,6 @@ impl crate::plan::report::Role for Role {
                 LeavesOut::Nothing
             }
         }
-    }
-
-    /// Clocks in a start or end are times of day far more often, and
-    /// --duration can clash with --end.
-    fn as_durations(_: &str) -> Option<String> {
-        None
     }
 }
 
@@ -300,7 +290,7 @@ struct Node {
 
 pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error> {
     let mut cols = table.columns;
-    let roles = choose(&cols, flags)?;
+    let roles = choose(&mut cols, flags, &table.zone, &table.places)?;
     let calendar = roles.end.calendar(&mut cols, roles.start, &table.zone);
     let calendar = calendar.map_err(|message| Error {
         chart: "flamechart",
@@ -317,8 +307,11 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
     let mut value_index: HashMap<String, usize> = HashMap::new();
     let mut nodes: Vec<Node> = (0..table.rows)
         .map(|r| {
-            let start = cols[roles.start].values[r].map(|v| v / 1000.0);
-            let end = start.and_then(|start| roles.end.at(&cols, r, start));
+            let start = time(&cols[roles.start], r);
+            let end = roles
+                .end
+                .at(&cols, r, roles.start)
+                .filter(|_| start.is_some());
             let value = roles.color.map(|i| {
                 let value = label(&cols[i].cells[r]);
                 let next = values.len();
@@ -361,7 +354,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
         } else if node.start.is_none() {
             notes.without_start.add(&node.name);
             node.whole = false;
-        } else if (node.start).is_some_and(|start| roles.end.early(&cols, r, start)) {
+        } else if roles.end.early(&cols, r, roles.start) {
             notes.ending_before_start.add(&node.name);
             (notes.first_ending_before_start).get_or_insert_with(|| table.places.of(r));
             node.whole = false;
@@ -508,8 +501,13 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
         nest,
         color: roles.color.map(|i| cols[i].name.clone()),
         columns,
-        format: calendar.format(last - first, dates_only).to_owned(),
-        calendar,
+        times: Times::new(
+            &cols,
+            (roles.start, roles.end),
+            calendar,
+            (first, last),
+            dates_only,
+        ),
         domain: [first, last],
         spans,
         chart_rows,

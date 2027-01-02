@@ -236,18 +236,12 @@ fn numbers_named_as_unix_times_are_starts_and_ends() {
         "start=created_at_ms, end=finished_unix, by=job, 2 rows"
     );
     assert_eq!(spans(&plan), ["x: 0-2 3-4"]);
-    // Named as a duration, but asked to be a start.
-    let error = plan_text("start_ms,took_ms\n1767225600000,5\n", "--start start_ms").unwrap_err();
-    assert_eq!(
-        error.message,
-        "--start start_ms is a duration column, not a datetime; for Unix times, add \
-         --type start_ms=unix-ms"
-    );
-    // No type reads hours since 1970, and `unix` would read seconds.
+    // No type reads hours since 1970.
     let error = plan_text("ts_hour,took_ms\n9,5\n", "--start ts_hour").unwrap_err();
     assert_eq!(
         error.message,
-        "--start ts_hour is a number column, not a datetime"
+        "--start ts_hour is a number column, not a datetime or a duration; give its unit, \
+         as in --type ts_hour=h"
     );
 }
 
@@ -265,7 +259,8 @@ fn clocks_with_no_date_say_why_they_arent_a_start_or_end() {
     assert_eq!(
         error.message,
         "--start began has times with no date, as in 10:30:00; \
-         if they're times of day, add --type began=datetime"
+         if they're times of day, add --type began=datetime; if durations, \
+         --type began=duration"
     );
     let plan = plan_text(text, "--type began=datetime,finish=datetime").unwrap();
     assert!(plan.warnings().is_empty());
@@ -308,6 +303,109 @@ fn starts_and_ends_can_be_times_of_day() {
 }
 
 #[test]
+fn clocks_from_the_first_hour_count_from_the_start_of_a_recording() {
+    let either = "start was read as durations, as in 00:01:30, but may be times of day.\n\
+                  If they're durations, add --type start=duration; if not, \
+                  --type start=datetime.";
+    let chapters = "chapter,start,end\na,00:00:00,00:01:30\nb,00:01:30,01:12:00\n";
+    // Each warns unless a type was given, or a duration says what they are.
+    for (text, flags, kind, warns) in [
+        (chapters, "", "duration", true),
+        (chapters, "--start start --end end", "duration", true),
+        (
+            "chapter,start,duration\na,00:00:00,00:01:30\nb,00:01:30,00:12:00\n",
+            "",
+            "duration",
+            true,
+        ),
+        // A flag for either settles both.
+        (chapters, "--type start=duration", "duration", false),
+        (chapters, "--type end=duration", "duration", false),
+        (chapters, "--type start=datetime", "datetime", false),
+        (chapters, "--type end=datetime", "datetime", false),
+        // Past 24 hours, clocks are durations.
+        (
+            "day,start,end\na,22:30:00,23:00:00\nb,23:30:00,25:10:00\n",
+            "",
+            "duration",
+            false,
+        ),
+        // A date in a column that isn't a start or an end says nothing.
+        (
+            "chapter,start,end,created_at\n\
+             a,00:00:00,00:01:30,2026-01-01T10:00Z\n\
+             b,00:01:30,00:12:00,2026-01-01T10:00Z\n",
+            "",
+            "duration",
+            true,
+        ),
+    ] {
+        let plan = plan_text(text, flags).unwrap();
+        let explained = explain(&plan);
+        let types = explained["types"].as_str().unwrap();
+        assert!(
+            types.contains(&format!("start: {kind}")),
+            "{text}{flags}: {types}"
+        );
+        let warnings: &[&str] = if warns { &[either] } else { &[] };
+        assert_eq!(plan.warnings(), warnings, "{text}{flags}");
+    }
+    let plan = auto("start,end\n00:00:00.5,00:00:02.25\n00:00:03.75,00:00:04\n");
+    assert_eq!(full(&plan)["domain"], json!([500.0, 4000.0]));
+}
+
+#[test]
+fn clocks_from_later_are_times_of_day() {
+    for text in [
+        "task,start,end\na,09:00:00,09:15:00\nb,13:30:00,14:00:00\n",
+        // Written with no seconds, they may be minutes and seconds.
+        "task,start,end\na,00:00,01:30\nb,01:30,12:00\n",
+        // The first row says, as a shift may start at midnight.
+        "shift,start,end\na,16:00:00,23:30:00\nb,00:00:00,08:00:00\n",
+        // No unit of another column's name overrules them.
+        "task,cold_start_ms,start,end\na,90,09:00:00,09:15:00\nb,80,13:30:00,14:00:00\n",
+        // Nor do clocks the chart doesn't use.
+        "task,start,backup_start,end\na,09:00:00,00:01:00,09:15:00\nb,13:30:00,00:02:00,14:00:00\n",
+        // An end with a date can't end them.
+        "task,enddatetime,start,end\na,2026-01-01T09:15Z,09:00:00,09:15:00\n\
+         b,2026-01-01T14:00Z,13:30:00,14:00:00\n",
+    ] {
+        let plan = auto(text);
+        assert_eq!(plan.summary(), "start=start, end=end, 2 rows", "{text}");
+        assert_eq!(
+            explain(&plan)["time_zone"],
+            "none, shown as written with no date",
+            "{text}"
+        );
+        let doubts = plan.warnings();
+        assert!(
+            !doubts.iter().any(|w| w.contains("durations")),
+            "{doubts:?}"
+        );
+    }
+
+    let text = "task,start,end_ms,took_ms\na,09:00:00,1500,600000\n";
+    let plan = plan_text(text, "--duration took_ms").unwrap();
+    assert_eq!(
+        explain(&plan)["time_zone"],
+        "none, shown as written with no date"
+    );
+}
+
+#[test]
+fn ends_the_chart_cant_use_dont_say_what_starts_are() {
+    // With a length given, no end is used.
+    let text = "task,start_ms,finished_at,took_ms\na,10,2026-01-01T10:00Z,20\n";
+    let plan = plan_text(text, "--duration took_ms").unwrap();
+    assert_eq!(plan.summary(), "start=start_ms, duration=took_ms, 1 row");
+
+    // The start with no date is left out, so it doesn't pick the end.
+    let text = "task,timestamp,end,finish_time,start\na,2026-01-01,2026-01-02,09:30,09:00\n\
+                b,2026-01-02,2026-01-03,09:30,bad\n";
+    assert_eq!(auto(text).summary(), "start=timestamp, end=end, 2 rows");
+}
+
+#[test]
 fn dates_the_chart_leaves_out_get_a_warning() {
     let text = "room,date,start,end\n\
                 A,2026-01-05,09:00,10:00\nB,2026-01-05,11:00,12:00\n\
@@ -323,6 +421,35 @@ fn dates_the_chart_leaves_out_get_a_warning() {
     assert!(by_date.warnings().is_empty());
     let one_day = auto(&text.replace("01-06", "01-05"));
     assert!(one_day.warnings().is_empty());
+
+    // Clocks from the first hour may be times of day.
+    let nights = "date,start,end\n2026-01-05,00:23:10,07:41:00\n2026-01-06,00:10:00,06:50:00\n";
+    let over_one_day = "if start has times of day, date's 2 dates are drawn over one day: \
+                        combine the two columns to keep them apart";
+    assert!(auto(nights).warnings().contains(&over_one_day.to_owned()));
+    let durations = plan_text(nights, "--type start=duration").unwrap();
+    assert!(durations.warnings().is_empty());
+}
+
+#[test]
+fn times_the_chart_leaves_out_of_its_dates_get_a_warning() {
+    let text = "task,startdate,starttime,enddate,endtime\n\
+                a,2026-01-05,09:00:00,2026-01-05,10:30:00\n\
+                b,2026-01-06,10:00:00,2026-01-06,11:00:00\n";
+    assert_eq!(
+        auto(text).warnings(),
+        [
+            "starttime's times aren't drawn, as startdate has only dates: \
+             combine the two columns to draw them"
+        ]
+    );
+    // An end's times go with its dates, not the start's.
+    let end_first = "task,startdate,enddate,endtime,starttime\n\
+                     a,2026-01-05,2026-01-05,10:30:00,09:00:00\n";
+    assert!(auto(end_first).warnings()[0].starts_with("starttime's times"));
+    // Dates with times of their own need no others.
+    let dated = text.replace("-05,", "-05T09:00,");
+    assert!(auto(&dated).warnings().is_empty());
 }
 
 #[test]
@@ -346,7 +473,8 @@ fn an_end_with_no_date_isnt_a_start() {
     for text in ["job,end,took\na,10:00,20min\n", "job,end_time\na,10:00\n"] {
         assert_eq!(
             plan_text(text, "").unwrap_err().message,
-            "nothing to draw: no datetime column for the start; use --start"
+            "nothing to draw: no datetime for the start, and no duration named like one; \
+             use --start"
         );
     }
 }
@@ -383,23 +511,431 @@ fn a_start_and_end_that_dont_match_are_an_error() {
 
 #[test]
 fn a_duration_named_like_a_start_or_end_isnt_a_length() {
-    let offsets = "job,ts_ms,start_ms,end_ms,took_ms\nx,1767225600000,0,7200000,3600000\n";
-    let plan = auto(offsets);
-    assert_eq!(plan.summary(), "start=ts_ms, duration=took_ms, 1 row");
-    let given = plan_text(offsets, "--duration end_ms").unwrap();
-    assert_eq!(given.summary(), "start=ts_ms, duration=end_ms, 1 row");
+    let text = "job,at,end_ms,took_ms\nx,2026-01-01T00:00Z,7200000,3600000\n";
+    assert_eq!(auto(text).summary(), "start=at, duration=took_ms, 1 row");
+    let given = plan_text(text, "--duration end_ms").unwrap();
+    assert_eq!(given.summary(), "start=at, duration=end_ms, 1 row");
     // A name with an end in it can still say a length.
     let plan = auto("start,time_to_complete\n2026-01-01T10:00:00Z,00:01:10\n");
     assert_eq!(
         plan.summary(),
         "start=start, duration=time_to_complete, 1 row"
     );
-    // They may be Unix times, which the help says how to read.
-    let error = plan_text("job,end_ms,start_ms\nx,1767232800000,1767225600000\n", "");
-    let message = error.unwrap_err().message;
-    assert!(
-        message.ends_with("as in --type start_ms=unix-ms"),
-        "{message}"
+}
+
+#[test]
+fn starts_and_ends_can_count_from_the_start_of_a_run() {
+    for (text, expected) in [
+        (
+            "task,start_ms,end_ms\na,0,420\nb,430,900\n",
+            "start=start_ms, end=end_ms, 2 rows",
+        ),
+        (
+            "job,start_s,duration_ms\na,-5,90\n",
+            "start=start_s, duration=duration_ms, 1 row",
+        ),
+        (
+            "start_s,state\n0,on\n5,off\n",
+            "start=start_s, color=state, 2 rows",
+        ),
+        // A time's name will do if nothing else is a time.
+        (
+            "ts_ms,state\n3932,on\n4932,off\n",
+            "start=ts_ms, color=state, 2 rows",
+        ),
+        // A start and an end beat a datetime that's named like neither, and
+        // a datetime named like a start beats both.
+        (
+            "ts,start_ms,end_ms,took_ms\n2026-01-01T00:00Z,0,90,80\n",
+            "start=start_ms, end=end_ms, 1 row",
+        ),
+        (
+            "started,start_ms,end_ms,took_ms\n2026-01-01T00:00Z,0,90,80\n",
+            "start=started, duration=took_ms, 1 row",
+        ),
+        // A start alone may be a length, so it beats no datetime.
+        (
+            "timestamp,cold_start_ms,state\n2026-01-01T00:00Z,90,on\n",
+            "start=timestamp, color=state, 1 row",
+        ),
+        // `time_to_start_ms` is always a length, and so never a start.
+        (
+            "start_ms,time_to_start_ms\n0,90\n",
+            "start=start_ms, duration=time_to_start_ms, 1 row",
+        ),
+    ] {
+        assert_eq!(auto(text).summary(), expected, "{text}");
+    }
+
+    let plan = auto("job,start_min,end_min\na,0,60\na,-30,0\na,60,\n");
+    assert_eq!(spans(&plan), ["a: 0-0.5 0.5-1.5 1.5-1.5+"]);
+    let explained = explain(&plan);
+    assert_eq!(explained["x_kind"], "duration");
+    assert_eq!(explained["units"], "start_min: min");
+    assert!(explained.get("time_zone").is_none());
+    let json = serde_json::to_string(&plan).unwrap();
+    assert_eq!(serde_json::from_str::<Plan>(&json).unwrap(), plan);
+}
+
+#[test]
+fn a_start_and_an_end_that_go_together_are_drawn() {
+    let recording = "start,end,created_at\n00:00:00,00:01:30,2026-01-01T10:00Z\n";
+    let both = "start,end,started_at,ended_at\n\
+                00:00:01,00:01:00,2026-01-01T10:00,2026-01-01T10:01\n";
+    for (text, flags, expected) in [
+        (
+            "cold_start_ms,start,end\n2,00:00:10,00:00:11\n3,00:00:13,00:00:16\n",
+            "",
+            "start=start, end=end, 2 rows",
+        ),
+        (
+            "ts_ms,start_ms,end_ms\n0,5,10\n1,11,15\n",
+            "",
+            "start=start_ms, end=end_ms, 2 rows",
+        ),
+        // A type given settles clocks, whatever else has dates.
+        (
+            recording,
+            "--type start=duration",
+            "start=start, end=end, 1 row",
+        ),
+        (
+            recording,
+            "--type end=datetime",
+            "start=start, end=end, 1 row",
+        ),
+        // Clocks from the first hour may be durations, but dates are sure.
+        (both, "", "start=started_at, end=ended_at, 1 row"),
+        (both, "--type start=duration", "start=start, end=end, 1 row"),
+        (both, "--type end=datetime", "start=start, end=end, 1 row"),
+        (
+            "start,scheduled_end,end\n00:00:01,01:01:00,00:01:00\n",
+            "--type end=duration",
+            "start=start, end=end, 1 row",
+        ),
+        // A start with no values goes with no end.
+        (
+            "planned_start,started_ms,ended_ms\ninfinity,5,10\ninfinity,11,15\n",
+            "",
+            "start=started_ms, end=ended_ms, 2 rows",
+        ),
+        // Lanes can be clocks.
+        (
+            "window,start,end\n00:01:30,2026-01-01,2026-01-02\n",
+            "--by window",
+            "start=start, end=end, by=window, 1 row",
+        ),
+        (
+            "batch_start_ms,finished_at_s,status\n5,1104537600,ok\n10,1104537700,ok\n",
+            "--by batch_start_ms",
+            "start=finished_at_s, by=batch_start_ms, color=status, 2 rows",
+        ),
+    ] {
+        let plan = plan_text(text, flags).unwrap();
+        assert_eq!(plan.summary(), expected, "{text}{flags}");
+    }
+}
+
+#[test]
+fn offsets_beside_a_datetime_need_names_that_go_together() {
+    let measured = "timestamp,cold_start_ms,end_to_end_ms,took_ms\n2026-01-01T00:00Z,120,480,300\n";
+    for (text, flags, expected) in [
+        (measured, "", "start=timestamp, duration=took_ms, 1 row"),
+        (
+            measured,
+            "--start cold_start_ms",
+            "start=cold_start_ms, end=end_to_end_ms, 1 row",
+        ),
+        (
+            "cold_start_ms,end_to_end_ms\n120,480\n",
+            "",
+            "start=cold_start_ms, end=end_to_end_ms, 1 row",
+        ),
+        (
+            "timestamp,cold_start_ms,fwdStartTimeNs,fwd_completed_ns\n2026-01-01T00:00Z,9,120,480\n",
+            "",
+            "start=fwdStartTimeNs, end=fwd_completed_ns, 1 row",
+        ),
+        (
+            "timestamp,runStartTimestampMs,runEndTimeStampMs\n2026-01-01T00:00Z,12,34\n",
+            "",
+            "start=runStartTimestampMs, end=runEndTimeStampMs, 1 row",
+        ),
+    ] {
+        let plan = plan_text(text, flags).unwrap();
+        assert_eq!(plan.summary(), expected, "{text}{flags}");
+    }
+}
+
+#[test]
+fn an_end_with_no_start_to_go_with_is_a_length() {
+    for (text, flags, expected) in [
+        (
+            "started_at,completion_time_s\n2026-01-01T00:00Z,42\n",
+            "",
+            "start=started_at, duration=completion_time_s, 1 row",
+        ),
+        (
+            "started_at,start_to_end_ms\n2026-01-01T00:00Z,42\n",
+            "",
+            "start=started_at, duration=start_to_end_ms, 1 row",
+        ),
+        // A flag's column doesn't end the spans.
+        (
+            "started_at,completion_time_s,batch_end_at\n2026-01-01T00:00Z,42,2026-01-02T00:00Z\n",
+            "--by batch_end_at",
+            "start=started_at, duration=completion_time_s, by=batch_end_at, 1 row",
+        ),
+        // Seconds after a time of day, not from the start of a recording.
+        (
+            "start,completion_time_s\n09:00:00,42\n",
+            "",
+            "start=start, duration=completion_time_s, 1 row",
+        ),
+        (
+            "start,end_s\n00:00:10,42\n",
+            "",
+            "start=start, end=end_s, 1 row",
+        ),
+        // An offset, whose start is another.
+        (
+            "started_at,start_ms,end_ms,status\n2026-01-01T00:00Z,5,42,ok\n",
+            "",
+            "start=started_at, color=status, 1 row",
+        ),
+        // A malformed end may still be the one to draw.
+        (
+            "started_at,ended_at,completion_time_s,status\n\
+             2026-01-01,2026-01-02,42,ok\n2026-01-01,2026-01-02,42,ok\n2026-01-02,bad,42,ok\n",
+            "",
+            "start=started_at, color=status, 3 rows",
+        ),
+    ] {
+        let plan = plan_text(text, flags).unwrap();
+        assert_eq!(plan.summary(), expected, "{text}{flags}");
+    }
+}
+
+#[test]
+fn a_start_and_an_end_are_the_same_kind() {
+    let mixed = "a start and an end are both datetimes or both durations";
+    for (text, flags, expected) in [
+        (
+            "job,start_ms,finished\na,5,2026-01-01T00:00Z\n",
+            "--start start_ms --end finished",
+            format!("--start start_ms has durations and --end finished has datetimes: {mixed}"),
+        ),
+        (
+            "job,started,end_ms\na,2026-01-01T00:00Z,5\n",
+            "--start started --end end_ms",
+            format!("--start started has datetimes and --end end_ms has durations: {mixed}"),
+        ),
+        (
+            "chapter,start,end\na,00:00,01:30\n",
+            "--type start=duration",
+            format!(
+                "nothing to draw: start has durations and end has datetimes: {mixed}; \
+                 if end has durations, add --type end=duration"
+            ),
+        ),
+        // In 2000 and 2005, either side of where Unix times get 10 digits.
+        (
+            "started_at_s,finished_at_s\n946684800,1104537600\n",
+            "",
+            format!(
+                "nothing to draw: started_at_s has durations and finished_at_s has datetimes: \
+                 {mixed}; if started_at_s has Unix times, add --type started_at_s=unix"
+            ),
+        ),
+    ] {
+        assert_eq!(plan_text(text, flags).unwrap_err().message, expected);
+    }
+    // One given says what the other is.
+    let text = "started,start_ms,end_ms,ended\n2026-01-01T00:00Z,0,90,2026-01-01T01:00Z\n";
+    for (flags, expected) in [
+        ("--start start_ms", "start=start_ms, end=end_ms, 1 row"),
+        ("--end end_ms", "start=start_ms, end=end_ms, 1 row"),
+        ("--end ended", "start=started, end=ended, 1 row"),
+    ] {
+        assert_eq!(plan_text(text, flags).unwrap().summary(), expected);
+    }
+}
+
+#[test]
+fn a_column_left_out_doesnt_say_what_starts_and_ends_are() {
+    let plan = auto("started,start_ms,end_ms\n2026-01-01,0,5\n2026-01-02,3,9\nbad,4,12\n");
+    assert_eq!(plan.summary(), "start=start_ms, end=end_ms, 3 rows");
+    assert_eq!(
+        plan.warnings(),
+        [
+            "started was left out: 1 value isn't a datetime, on line 4: bad.\n\
+             To draw the rest: --type started=datetime"
+        ]
+    );
+}
+
+#[test]
+fn numbers_with_no_unit_say_which_flags_draw_them() {
+    for (text, flags, summary) in [
+        (
+            "task,start,end\na,0,420\nb,430,900\n",
+            "--type start=ms,end=ms",
+            "start=start, end=end, 2 rows",
+        ),
+        (
+            "ts,dur,ph\n1000,300,X\n1300,700,X\n",
+            "--type ts=ms,dur=ms",
+            "start=ts, duration=dur, by=ph, 2 rows",
+        ),
+        (
+            "time,took\n5,9\n",
+            "--start time --type time=ms,took=ms",
+            "start=time, duration=took, 1 row",
+        ),
+        (
+            "task,start,end\na,1767225600,1767225900\n",
+            "--type start=unix,end=unix",
+            "start=start, end=end, 1 row",
+        ),
+        ("time_ms,took_ms\n5,9\n", "--start time_ms", ""),
+    ] {
+        let message = plan_text(text, "").unwrap_err().message;
+        assert!(message.ends_with(&format!(" {flags}")), "{text}{message}");
+        if !summary.is_empty() {
+            assert_eq!(plan_text(text, flags).unwrap().summary(), summary);
+        }
+    }
+}
+
+#[test]
+fn offsets_far_from_0_count_from_the_first() {
+    for (text, from) in [
+        (
+            "start_ms,end_ms\n8134299,8134301\n8134301,8134305\n",
+            "2h 15m 34.299s",
+        ),
+        // Exactly 100 times as far from 0 as they're long isn't far.
+        ("start_ms,end_ms\n600,606\n", ""),
+        ("start_ms,end_ms\n601,607\n", "601ms"),
+        ("start_ms,end_ms\n-8134305,-8134299\n", "−2h 15m 34.305s"),
+        // One time has no length to compare.
+        ("start_ms,end_ms\n8134299,8134299\n", ""),
+    ] {
+        let explained = explain(&auto(text));
+        let counts_from = explained
+            .get("counts_from")
+            .map_or("", |v| v.as_str().unwrap());
+        assert_eq!(counts_from, from, "{text}");
+    }
+}
+
+#[test]
+fn placeholder_dates_are_empty() {
+    const DAY: &str = "2026-01-01T";
+    let placeholder =
+        |column: &str, s: &str| format!("{column} has 1 placeholder date, read as empty: {s}");
+    for end in [
+        "0001-01-01T00:00:00Z",
+        "0001-01-01T05:53:28+05:53",
+        "9999-12-31",
+        "9999-12-31T23:59:59.9999999Z",
+        "1970-01-01T00:00:00Z",
+        "1969-12-31T16:00:00-08:00",
+        "infinity",
+    ] {
+        let rows = format!("a,{DAY}00:00Z,{DAY}02:00Z\na,{DAY}02:00Z,{end}\n");
+        let plan = auto(&format!("job,start,end\n{rows}"));
+        assert_eq!(spans(&plan), ["a: 0-2 2-2+"], "{end}");
+        assert_eq!(plan.warnings(), [placeholder("end", end)]);
+        // A row with no start is left out.
+        let rows = format!("a,{DAY}00:00Z,{DAY}02:00Z\na,{end},{DAY}02:00Z\n");
+        let plan = auto(&format!("job,start,end\n{rows}"));
+        assert_eq!(spans(&plan), ["a: 0-2"], "{end}");
+        assert_eq!(
+            plan.warnings(),
+            [
+                placeholder("start", end),
+                "left out 1 row with no start".to_owned()
+            ]
+        );
+    }
+    // Dates close to them are real.
+    let plan = auto("start,end\n1969-12-31T23:00Z,1970-01-01T01:00Z\n");
+    assert_eq!(spans(&plan), [": 0-2"]);
+    assert!(plan.warnings().is_empty());
+    // Unix times can have words for a missing one.
+    let plan = auto("start_unix,end_unix\n1767225600,1767232800\n1767232800,infinity\n");
+    assert_eq!(spans(&plan), [": 0-2 2-2+"]);
+    assert_eq!(plan.warnings(), [placeholder("end_unix", "infinity")]);
+    let plan = auto("start_unix,end_unix\n1767225600,1767232800\n1767232800,9999-12-31\n");
+    assert_eq!(spans(&plan), [": 0-2 2-2+"]);
+}
+
+#[test]
+fn the_start_of_1970_is_real_among_dates_as_old() {
+    for (text, expected) in [
+        // Offsets, as tools that only draw dates are given them.
+        (
+            "job,start,end\na,1970-01-01 00:00:00,1970-01-01 02:00:00\n\
+             a,1970-01-01 02:00:00,1970-01-01 03:00:00\n",
+            "a: 0-2 2-3",
+        ),
+        (
+            "job,start,end\na,1969-12-31,1970-01-01\na,1970-01-01,1970-01-02\n",
+            "a: 0-24 24-48",
+        ),
+    ] {
+        let plan = auto(text);
+        assert_eq!(spans(&plan), [expected], "{text}");
+        assert!(plan.warnings().is_empty(), "{text}");
+    }
+    // Clocks say nothing of how old the dates are.
+    let text = "start,end,break,lunch\n2026-01-01T00:00,1970-01-01,10:00,12:00\n";
+    assert_eq!(spans(&auto(text)), [": 0-0+"]);
+    // Unix times do.
+    let text = "start_unix,end,born\n1767225600,2026-01-01T02:00Z,1985-01-01\n\
+                1767232800,1970-01-01T00:00Z,1985-01-02\n";
+    assert_eq!(spans(&auto(text)), [": 0-2 2-2+"]);
+
+    let error = plan_text("start,end\n1970-01-01,2026-01-01T02:00Z\n", "").unwrap_err();
+    assert_eq!(error.message, "nothing to draw: no row has a start");
+    assert_eq!(
+        error.help.unwrap(),
+        "start has 1 placeholder date, read as empty: 1970-01-01"
+    );
+}
+
+#[test]
+fn a_column_of_only_placeholders_is_what_the_other_is() {
+    for (text, expected) in [
+        // Every span is still going.
+        (
+            "start,end\n2026-01-01T00:00Z,infinity\n2026-01-01T02:00Z,infinity\n",
+            ": 0-2+ 2-2+",
+        ),
+        (
+            "start_unix,end_s\n1767225600,0\n1767232800,0\n",
+            ": 0-2+ 2-2+",
+        ),
+        (
+            "start,end_ms\n2026-01-01T00:00Z,0\n2026-01-01T02:00Z,0\n\
+             2026-01-01T02:00Z,infinity\n",
+            ": 0-2+ 2-2+ 2-2+",
+        ),
+        // 0 is a real offset.
+        ("ts_ms,end_ms\n0,18000000\n", ": 0-5"),
+        ("start_hour,end_hour\n0,0\n", ": 0-0"),
+        ("start_hour,duration_hour\n0,5\n-1,1\n", ": 0-1 1-6"),
+        // So is midnight in times with no date.
+        ("start,end\n00:00,05:00\n", ": 0-5"),
+    ] {
+        let plan = auto(text);
+        assert_eq!(spans(&plan)[0], expected, "{text}");
+    }
+    let plan = auto("start,end_ms\n2026-01-01T00:00Z,0\n");
+    assert_eq!(
+        explain(&plan)["types"],
+        "start: datetime, end_ms: datetime (ms since 1970, like start)"
     );
 }
 
@@ -709,19 +1245,20 @@ fn without_a_datetime_theres_nothing_to_draw() {
     let err = plan_text("host,took_s,n,seen\na,5,7,1797840000000\n", "").unwrap_err();
     assert_eq!(
         err.to_string(),
-        "render timeline: nothing to draw: no datetime column for the start; use --start, \
-         or for Unix times, --type, as in --type seen=unix-ms\n\
+        "render timeline: nothing to draw: no datetime for the start, and no duration named \
+         like one; use --start, or for Unix times, --type, as in --type seen=unix-ms\n\
          help: columns: host (string), took_s (duration), n (number), seen (number)"
     );
     let unix = plan_text("host,at\na,1797840000\n", "--start at").unwrap_err();
     assert_eq!(
         unix.message,
-        "--start at is a number column, not a datetime; for Unix times, add --type at=unix"
+        "--start at is a number column, not a datetime or a duration; for Unix times, \
+         add --type at=unix"
     );
     let not_a_time = plan_text("host,at\na,2026-01-01\n", "--start host").unwrap_err();
     assert_eq!(
         not_a_time.message,
-        "--start host is a string column, not a datetime"
+        "--start host is a string column, not a datetime or a duration"
     );
 }
 
