@@ -74,6 +74,23 @@ fn warnings_are_printed_when_inline_drawing_is_unavailable() {
 }
 
 #[test]
+fn a_saved_plan_doesnt_repeat_its_warnings_when_inline_drawing_is_unavailable() {
+    let file = fixture("synthetic/ci-runs.json");
+    let planned = render(&["linechart", &file, "--plan"], None);
+    let planned: serde_json::Value = serde_json::from_slice(&planned.stdout).unwrap();
+    let warning = planned["warnings"][0].as_str().unwrap();
+    assert!(warning.contains("left out 23 lines"), "{warning}");
+    let plan = planned["plan"].as_str().unwrap().as_bytes();
+    let out = render(&["draw"], Some(plan));
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = text(&out.stderr);
+    assert!(
+        stderr.starts_with("render: didn't draw a linechart"),
+        "{stderr}"
+    );
+}
+
+#[test]
 fn out_png_writes_a_png_and_says_what_it_drew() {
     let dir = tempfile::tempdir().unwrap();
     let png = dir.path().join("chart.png");

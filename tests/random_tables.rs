@@ -1,30 +1,39 @@
-//! Draws random tables, each as every kind of chart that can draw it.
-//! Development builds check each chart as they draw it, so this asserts only
-//! what takes two drawings: that a saved plan draws the same chart.
+//! Draws random tables as each kind of chart, half of them with options. The
+//! options come from the program, so new options are tested too. Development
+//! builds check each chart as they draw it, so this checks only the rest: a
+//! saved plan draws the same chart, no chart is slow, and enough tables and
+//! options are drawn.
 //!
-//! The tables are the same on every run, so a failure comes from the change
-//! being tested. To try more, and new ones each time, use a release build for
-//! speed, with the checks turned back on:
+//! By default, the tables are the same on every run, so a failure comes from
+//! the change being tested. To hunt for bugs in a change, set how many to draw,
+//! which also makes them new ones. A million takes about 10 minutes for a kind
+//! of chart:
 //!
 //! ```sh
-//! PROPTEST_CASES=20000 cargo test --release \
-//!   --config profile.release.debug-assertions=true --test random_tables
+//! PROPTEST_CASES=1000000 nix develop -c cargo test --test random_tables barchart
 //! ```
 //!
-//! Proptest prints a small table that fails. Turn it into a test of its own.
+//! If a table fails, proptest prints a small one that fails too. Make that a
+//! test of its own.
 
-use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
+use std::time::Duration;
 
+use clap::{FromArgMatches, Subcommand};
 use proptest::prelude::*;
-use proptest::sample::select;
+use proptest::sample::{Index, select};
 use proptest::test_runner::{Config, RngSeed, TestRunner};
-use render_press::charts::{self, Plan, Request};
+use render_press::charts::{self, Command, Common, Plan};
 use render_press::draw::{Height, Style, TerminalColors, Theme};
 use render_press::input;
 use render_press::plan::Options;
+use rustix::time::{ClockId, clock_gettime};
 
-const TABLES: u32 = 200;
+const TABLES: u32 = 4000;
+
+/// About ten times what the slowest of these charts takes.
+const SLOW: Duration = Duration::from_secs(2);
 
 /// Solarized Light: its bright colors are mostly grays, so two colors of a
 /// chart are likelier to come out alike.
@@ -126,6 +135,12 @@ fn quantities(rows: usize, scale: f64) -> BoxedStrategy<Column> {
     .boxed()
 }
 
+/// A path of one to three names, so that some rows are the parents of others.
+fn path(n: usize) -> String {
+    let path = ["main", &(n % 2).to_string(), &(n % 3).to_string()].join(";");
+    path[..[4, 6, 8][n / 6 % 3]].to_owned()
+}
+
 fn names(rows: usize, different: usize) -> BoxedStrategy<Column> {
     const NAMES: &[&str] = &["name", "service", "stack", "parent", "job", "id", "région"];
     const STATES: &[&str] = &["status", "state", "result", "conclusion"];
@@ -157,7 +172,7 @@ fn names(rows: usize, different: usize) -> BoxedStrategy<Column> {
         column(NAMES, rows, |row, _| format!("shard-{row}")),
         column(NAMES, rows, move |_, n| format!("name-{}", n % different)),
         column(NAMES, rows, move |_, n| format!("{long}-{}", n % different)),
-        column(NAMES, rows, |_, n| format!("main;{};{}", n % 2, n % 3)),
+        column(NAMES, rows, |_, n| path(n)),
         column(NAMES, rows, |_, n| ODD[n % ODD.len()].to_owned()),
     ]
     .boxed()
@@ -167,7 +182,7 @@ fn names(rows: usize, different: usize) -> BoxedStrategy<Column> {
 fn table() -> impl Strategy<Value = String> {
     let scales = select(&[1.0, 1000.0, 1e-7, 1e9, 1e15, 1e60, 1e300][..]);
     let steps = select(&[0i64, 1, 60, 3600, 86_400, 2_592_000, 31_536_000][..]);
-    let rows = select(&[1usize, 2, 3, 5, 12, 40][..]);
+    let rows = select(&[1usize, 2, 3, 5, 12, 40, 1000][..]);
     (rows, scales, steps, 0..40_000_000i64, 1..12usize)
         .prop_flat_map(|(rows, scale, step, after, different)| {
             let start = 1_767_225_600 + after;
@@ -179,21 +194,24 @@ fn table() -> impl Strategy<Value = String> {
             .boxed();
             let trace = (
                 instants(&["start", "started_at"], rows, start, step),
-                column(&["duration"], rows, |_, n| format!("{n}s")),
+                prop_oneof![
+                    column(&["duration"], rows, |_, n| format!("{n}s")),
+                    instants(&["end", "finished_at"], rows, start + step, step),
+                ],
                 column(&["id"], rows, |row, _| row.to_string()),
                 // Some of a later span, or of no span at all.
                 column(&["parent_id"], rows, move |_, n| {
                     (n % (rows + 1)).to_string()
                 }),
-                column(&["stack"], rows, |_, n| format!("main;{};{}", n % 2, n % 3)),
+                column(&["stack"], rows, |_, n| path(n)),
                 any::<bool>(),
                 prop::collection::vec(kinds.clone(), 0..=2),
             );
-            let trace = trace.prop_map(|(start, duration, id, parent, stack, by_id, others)| {
+            let trace = trace.prop_map(|(start, end, id, parent, stack, by_id, others)| {
                 let nesting = if by_id { vec![id, parent] } else { vec![stack] };
-                [vec![start, duration], nesting, others].concat()
+                [vec![start, end], nesting, others].concat()
             });
-            prop_oneof![3 => prop::collection::vec(kinds, 1..=5), 1 => trace]
+            prop_oneof![2 => prop::collection::vec(kinds, 1..=5), 1 => trace]
         })
         .prop_map(|columns| {
             let head: Vec<String> = (columns.iter().enumerate())
@@ -210,13 +228,67 @@ fn table() -> impl Strategy<Value = String> {
         })
 }
 
-#[test]
-fn random_tables_keep_the_rules_and_redraw_the_same() {
+/// The options only `chart` takes.
+fn options_of(chart: &str) -> Vec<clap::Arg> {
+    let shared = <Common as clap::Args>::augment_args(clap::Command::new(""));
+    let render = Command::augment_subcommands(clap::Command::new("render"));
+    let chart = render.find_subcommand(chart).unwrap();
+    let own = |arg: &&clap::Arg| shared.get_arguments().all(|a| a.get_id() != arg.get_id());
+    chart.get_arguments().filter(own).cloned().collect()
+}
+
+/// A table, with options half the time. An option that takes a column can get
+/// any of the table's, so `render` refuses many.
+fn table_and_options(chart: &str) -> impl Strategy<Value = (String, Vec<String>)> {
+    const NUMBERS: [&str; 7] = ["0", "-5", "1000", "1e-9", "20ms", "50%", "300MB"];
+    const TITLES: [&str; 2] = [
+        "",
+        "A title that's far too long for a narrow chart, so some of it is left out",
+    ];
+    let all = options_of(chart);
+    let some = prop::collection::vec(any::<(Index, Index)>(), 1..=3);
+    let options = prop_oneof![Just(Vec::new()), some];
+    (table(), options).prop_map(move |(csv, options)| {
+        let columns: Vec<&str> = csv.lines().next().unwrap().split(',').collect();
+        let typed = |(option, value): &(Index, Index)| {
+            let option = option.get(&all);
+            let name = option.get_long().unwrap();
+            if !option.get_action().takes_values() {
+                return format!("--{name}");
+            }
+            let listed = option.get_possible_values();
+            let listed: Vec<&str> = listed.iter().map(|v| v.get_name()).collect();
+            let values = match option.get_value_names().unwrap()[0].as_str() {
+                _ if !listed.is_empty() => &listed[..],
+                "VALUE" => &NUMBERS,
+                "TEXT" => &TITLES,
+                _ => &columns,
+            };
+            format!("--{name}={}", value.get(values))
+        };
+        let options = options.iter().map(typed).collect();
+        (csv, options)
+    })
+}
+
+/// How long this thread has run for, leaving out when other programs had its
+/// core.
+fn cpu_time() -> Duration {
+    let time = clock_gettime(ClockId::ThreadCPUTime);
+    Duration::try_from(time).unwrap()
+}
+
+/// Draws random tables as `chart`. Without `PROPTEST_CASES`, every option must
+/// be used at least once, and at least `least` tables must draw. Keep `least` a
+/// bit under how many draw now, so that this fails if many stop.
+fn check(chart: &str, least: u32) {
+    let fixed = std::env::var_os("PROPTEST_CASES").is_none();
     let mut config = Config {
         failure_persistence: None,
+        max_shrink_time: 60_000,
         ..Config::default()
     };
-    if std::env::var_os("PROPTEST_CASES").is_none() {
+    if fixed {
         config.cases = TABLES;
         config.rng_seed = RngSeed::Fixed(1);
     }
@@ -225,40 +297,74 @@ fn random_tables_keep_the_rules_and_redraw_the_same() {
         select(&[Height::Auto, Height::AtMost(200), Height::Fill(300)][..]),
         select(&[Theme::Light, Theme::Dark, Theme::Terminal(SOLARIZED)][..]),
     );
-    let charts = [
-        Request::Linechart(Default::default()),
-        Request::Timeline(Default::default()),
-        Request::Flamechart(Default::default()),
-        Request::Barchart(Default::default()),
-        Request::Columnchart(Default::default()),
-    ];
-    let drawn = RefCell::new(BTreeMap::new());
-    let result = TestRunner::new(config).run(&(table(), sizes), |(csv, (width, height, theme))| {
+    let render = Command::augment_subcommands(clap::Command::new("render").no_binary_name(true));
+    let drawn = Cell::new(0);
+    let unused = options_of(chart)
+        .into_iter()
+        .map(|o| format!("--{}", o.get_long().unwrap()));
+    let unused = RefCell::new(unused.collect::<BTreeSet<String>>());
+    let draw = |((csv, options), (width, height, theme)): ((String, Vec<String>), _)| {
         let style = Style {
             theme,
             width,
             height,
         };
-        for request in &charts {
-            let table = input::read(csv.as_bytes()).unwrap();
-            // Most charts need a column that not every table has.
-            let Ok(plan) = charts::plan(table, request, Options::default()) else {
-                continue;
-            };
-            let scene = plan.scene(&style);
-            let saved = serde_json::to_string(&plan).unwrap();
-            let again: Plan = serde_json::from_str(&saved).unwrap();
-            prop_assert_eq!(&again.scene(&style), &scene, "{}", request.chart());
-            *drawn.borrow_mut().entry(request.chart()).or_insert(0) += 1;
-        }
+        // `render` refuses an option with the wrong kind of value, and most
+        // charts need a column that not every table has.
+        let typed = [chart]
+            .into_iter()
+            .chain(options.iter().map(String::as_str));
+        let Ok(matches) = render.clone().try_get_matches_from(typed) else {
+            return Ok(());
+        };
+        let (request, _) = Command::from_arg_matches(&matches).unwrap().split();
+        let table = input::read(csv.as_bytes()).unwrap();
+        let start = cpu_time();
+        let Ok(plan) = charts::plan(table, &request, Options::default()) else {
+            return Ok(());
+        };
+        let scene = plan.scene(&style);
+        let took = cpu_time() - start;
+        prop_assert!(took < SLOW, "took {took:?}");
+        let saved = serde_json::to_string(&plan).unwrap();
+        let again: Plan = serde_json::from_str(&saved).unwrap();
+        prop_assert_eq!(again.scene(&style), scene);
+        drawn.set(drawn.get() + 1);
+        let used = |name: &String| options.iter().any(|o| o.split('=').next() == Some(name));
+        unused.borrow_mut().retain(|name| !used(name));
         Ok(())
-    });
-    if let Err(e) = result {
+    };
+    if let Err(e) = TestRunner::new(config).run(&(table_and_options(chart), sizes), draw) {
         panic!("{e}");
     }
-    let drawn = drawn.into_inner();
-    assert!(
-        drawn.len() == charts.len() && drawn.values().all(|&n| n >= TABLES / 20),
-        "too few tables can be drawn to check much: {drawn:?}"
-    );
+    if fixed {
+        let (drawn, unused) = (drawn.get(), unused.into_inner());
+        assert!(drawn >= least, "only {drawn} of {TABLES} tables drew");
+        assert!(unused.is_empty(), "no table drew with {unused:?}");
+    }
+}
+
+#[test]
+fn linechart() {
+    check("linechart", 1500);
+}
+
+#[test]
+fn timeline() {
+    check("timeline", 1000);
+}
+
+#[test]
+fn flamechart() {
+    check("flamechart", 450);
+}
+
+#[test]
+fn barchart() {
+    check("barchart", 600);
+}
+
+#[test]
+fn columnchart() {
+    check("columnchart", 600);
 }

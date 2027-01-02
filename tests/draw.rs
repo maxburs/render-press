@@ -5,6 +5,8 @@
 
 mod pictures;
 
+use std::time::{Duration, Instant};
+
 use render_press::charts::linechart::Quantity;
 use render_press::charts::{
     self, ChartOptions, LegendPlace, Plan, Request, barchart, flamechart, linechart, timeline,
@@ -1355,6 +1357,39 @@ fn long_warnings_wrap_onto_two_lines_and_end_in_an_ellipsis() {
     assert!(text[at + 2].ends_with('…'), "{}", text[at + 2]);
     assert_eq!(text.len(), at + 3);
     assert_picture("a_long_warning_in_a_narrow_chart", &plan, &narrow);
+}
+
+/// These took 25 s or more when a long warning was measured again for each
+/// letter cut from it.
+#[test]
+fn a_very_long_warning_is_quick_to_draw() {
+    let mut users = String::from("team,user,count\n");
+    for user in 0..1600 {
+        users += &format!("team-{},user-{user},5\n", user % 4);
+    }
+    let by_user = Request::Barchart(barchart::BarFlags {
+        fields: barchart::Flags {
+            x: Some("team".to_owned()),
+            by: vec!["user".to_owned()],
+            ..Default::default()
+        },
+    });
+    let mut names = String::from("day,name,count\n");
+    for name in 0..30 {
+        let long = "x".repeat(5000);
+        names += &format!("2026-01-01,{long}-{name},5\n2026-01-02,{long}-{name},6\n");
+    }
+    for (csv, request) in [
+        (users, by_user),
+        (names, Request::Linechart(linechart::Flags::default())),
+    ] {
+        let start = Instant::now();
+        let plan = plan_request(csv.as_bytes(), &request);
+        let svg = plan.svg(&Style::saved());
+        let took = start.elapsed();
+        assert!(svg.contains("left out"), "{}", plan.chart());
+        assert!(took < Duration::from_secs(5), "took {took:?}");
+    }
 }
 
 #[test]
