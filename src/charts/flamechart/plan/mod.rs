@@ -17,7 +17,9 @@ use crate::charts::common::ChartOptions;
 use crate::plan::Error;
 use crate::plan::pick::Picked;
 use crate::plan::report::ColumnUse;
-use crate::plan::spans::{End, Ends, Key, SpanRole, Times, dates_warning, nothing_fits, time};
+use crate::plan::spans::{
+    End, Ends, Key, LeftOut, SpanRole, Times, dates_warning, nothing_to_draw, time,
+};
 use crate::plan::types::{self, LeavesOut, TypedTable, columns_help, label};
 
 use columns::choose;
@@ -362,12 +364,26 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
             notes.without_path.add(&node.name);
         }
     }
-    if notes.misfits > 0 && !nodes.iter().take(table.rows).any(|n| n.whole) {
-        return Err(Error {
-            chart: "flamechart",
-            message: nothing_fits(!notes.ending_before_start.is_empty()),
-            help: Some(columns_help(&cols)),
-        });
+    if !nodes.iter().take(table.rows).any(|n| n.whole) {
+        let start = (!notes.without_start.is_empty()).then_some(roles.start);
+        let path = match roles.nest {
+            Nesting::Path(path) if !notes.without_path.is_empty() => Some(path),
+            _ => None,
+        };
+        return Err(nothing_to_draw(
+            "flamechart",
+            &cols,
+            roles.start,
+            &roles.end.end(&cols),
+            &calendar,
+            &LeftOut {
+                misfits: notes.misfits > 0,
+                early: !notes.ending_before_start.is_empty(),
+                without: (start.into_iter().chain(path))
+                    .map(|i| cols[i].name.as_str())
+                    .collect(),
+            },
+        ));
     }
     break_loops(&mut nodes, &mut notes);
 

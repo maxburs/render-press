@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use crate::kit::table::Places;
 use crate::plan::pick::{Flag, LABELS, Picker, Rule};
 use crate::plan::spans::{self, Ends};
-use crate::plan::types::{Kind, TypedColumn};
+use crate::plan::types::{Kind, Named, TypedColumn};
 use crate::plan::{Error, Zone, names};
 
 use super::{Flags, Nesting, Role, Roles};
@@ -42,7 +42,7 @@ pub(super) fn choose(
     if flags.path.is_some() && (flags.id.is_some() || flags.parent.is_some()) {
         return Err(pick.fail("give --path, or --id and --parent, not both".to_owned()));
     }
-    let is_length = |c: &TypedColumn| !c.text_quantity() || !is_path(&c.name);
+    let is_length = |c: &TypedColumn| !c.text_quantity() || !is_for_words(&c.name);
     let (start, end) = spans::pick_times(&mut pick, cols, &settled, is_length)?;
     let Some(start) = start else {
         return Err(spans::no_start(&pick));
@@ -67,18 +67,41 @@ pub(super) fn choose(
 }
 
 /// The columns that nest the spans: an id and its parent's, whose names
-/// match, or else a path.
+/// match, or else a path. Of each, columns of quantities such as `5m` come
+/// last, as most are measurements.
 fn choose_nesting(pick: &mut Picker<Role>, cols: &[TypedColumn]) -> Result<Nesting, Error> {
     let name_of = |i: usize| cols[i].name.as_str();
     let kinds = &[Kind::Empty, Kind::Number, Kind::String, Kind::Mixed];
-    let ids = pick.matching(&Rule::of(kinds, "an ID").as_written());
-    let id_for = |parent: usize| {
+    let id = Rule::of(kinds, "an ID").as_written().that(|c| !measures(c));
+    let any = pick.matching(&id);
+    let likely: Vec<usize> = (any.iter().copied())
+        .filter(|&i| !cols[i].only_text_quantities())
+        .collect();
+    let id_in = |ids: &[usize], parent: usize| {
         let ids = || ids.iter().copied().filter(|&i| i != parent);
         ids()
             .find(|&i| is_parent_of(name_of(parent), name_of(i)))
             .or_else(|| ids().find(|&i| names::words(name_of(i)) == ["id"]))
     };
-    let parents = || ids.iter().copied().filter(|&i| is_parent(name_of(i)));
+    let id_for = |parent: usize| id_in(&likely, parent).or_else(|| id_in(&any, parent));
+    let parents = |ids: &[usize]| -> Vec<usize> {
+        (ids.iter().copied())
+            .filter(|&i| is_parent(name_of(i)))
+            .collect()
+    };
+    let parent_for = |ids: &[usize], id: usize| {
+        let parents = parents(ids);
+        (parents.iter().copied())
+            .find(|&i| is_parent_of(name_of(i), name_of(id)))
+            .or_else(|| parents.first().copied())
+    };
+    let pair_in = |ids: &[usize]| {
+        (parents(ids).into_iter()).find_map(|parent| Some((id_in(ids, parent)?, parent)))
+    };
+    let path = Rule::of(&[Kind::String, Kind::Nested], "a column")
+        .named(is_path, "a path")
+        .as_written();
+    let words = path.clone().that(|c| !c.only_text_quantities());
     let given = |role| pick.given(role).first().copied();
     let (id_given, parent_given) = (given(Role::Id), given(Role::Parent));
     let (id, parent) = if let Some(path) = given(Role::Path) {
@@ -92,9 +115,8 @@ fn choose_nesting(pick: &mut Picker<Role>, cols: &[TypedColumn]) -> Result<Nesti
         })?;
         (id, parent)
     } else if let Some(id) = id_given {
-        let parent = parents()
-            .find(|&i| is_parent_of(name_of(i), name_of(id)))
-            .or_else(|| parents().next())
+        let parent = parent_for(&likely, id)
+            .or_else(|| parent_for(&any, id))
             .ok_or_else(|| {
                 pick.fail(format!(
                     "no parent column for --id {}; use --parent",
@@ -102,22 +124,17 @@ fn choose_nesting(pick: &mut Picker<Role>, cols: &[TypedColumn]) -> Result<Nesti
                 ))
             })?;
         (id, parent)
-    } else if let Some(pair) = parents().find_map(|parent| Some((id_for(parent)?, parent))) {
+    } else if let Some(pair) = pair_in(&likely) {
+        pair
+    } else if let Some(path) = pick.first(Role::Path, &[words, path]) {
+        return Ok(Nesting::Path(path));
+    } else if let Some(pair) = pair_in(&any) {
         pair
     } else {
-        let path = Rule::of(
-            &[Kind::String, Kind::Nested, Kind::Duration, Kind::Filesize],
-            "a column",
-        )
-        .named(is_path, "a path")
-        .that(|c| matches!(c.kind, Kind::String | Kind::Nested) || !c.fits() || c.text_quantity())
-        .as_written();
-        return pick.first(Role::Path, &[path]).map(Nesting::Path).ok_or_else(|| {
-            pick.fail(
-                "nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline"
-                    .to_owned(),
-            )
-        });
+        return Err(pick.fail(
+            "nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline"
+                .to_owned(),
+        ));
     };
     if id_given.is_none() {
         let why = if is_parent_of(name_of(parent), name_of(id)) {
@@ -140,7 +157,8 @@ fn choose_nesting(pick: &mut Picker<Role>, cols: &[TypedColumn]) -> Result<Nesti
 /// The column of the spans' names. One named like a name, the plainest name
 /// first, then the one with the most values, as `service_name` names fewer
 /// spans than `operation_name`; else the label with the most values that
-/// isn't a category, such as `type`.
+/// isn't a category, such as `type`. Names such as `5m` count if no other text
+/// is named like a name.
 fn choose_name(pick: &mut Picker<Role>, cols: &[TypedColumn]) -> Option<usize> {
     if let Some(&i) = pick.given(Role::Name).first() {
         return Some(i);
@@ -148,12 +166,18 @@ fn choose_name(pick: &mut Picker<Role>, cols: &[TypedColumn]) -> Option<usize> {
     let name_of = |i: usize| cols[i].name.as_str();
     let label = Rule::of(&[Kind::String], "a label")
         .unless_named(names::is_state)
-        .unless_named(names::is_id);
+        .unless_named(names::is_id)
+        .unless_named(is_parent);
     let labels = pick.matching(&label);
     let labels = || labels.iter().copied();
-    let named = pick.matching(&label.as_written()).into_iter();
-    let named = named.filter(|&i| is_name(name_of(i))).max_by_key(|&i| {
+    let named = pick.matching(
+        &label
+            .as_written()
+            .that(|c| is_name(&c.name) && !measures(c)),
+    );
+    let named = named.into_iter().max_by_key(|&i| {
         (
+            !cols[i].only_text_quantities(),
             names::words(name_of(i)).len() == 1,
             cols[i].distinct,
             Reverse(i),
@@ -204,6 +228,28 @@ fn is_name(name: &str) -> bool {
                 "stage",
             ],
         )
+}
+
+/// Whether a column holds only quantities, such as `5m`, and its name doesn't
+/// say that they're names or IDs.
+fn measures(c: &TypedColumn) -> bool {
+    c.only_text_quantities() && !is_for_words(&c.name)
+}
+
+/// Named like an ID, a path or a name, so quantities in it are words: `id`,
+/// `parent`, `step` or `span_name`, but not `parent_cost`, `step_time` or
+/// `span_in_seconds`, nor `bytes_per_frame`, where the noun comes first.
+fn is_for_words(name: &str) -> bool {
+    let joins = [
+        "per", "of", "for", "to", "in", "by", "at", "since", "until", "before", "after", "between",
+    ];
+    let words = names::words(name);
+    let noun = (words.iter().map(String::as_str))
+        .take_while(|word| !joins.contains(word))
+        .last();
+    let names_a_span = || noun.is_some_and(|word| is_name(word) || is_parent(word));
+    let measured = names::is_length(name) || Named::of(name).is_some();
+    !measured && (names::is_id(name) || is_path(name) || names_a_span())
 }
 
 /// Named like a category: `type`, `kind`, `category`, `class`, `level`,
@@ -280,6 +326,20 @@ mod tests {
         ] {
             assert!(is_parent(parent), "{parent}");
             assert!(is_parent_of(parent, id), "{parent} → {id}");
+        }
+        for name in ["id", "parent", "span_id", "step", "name_of_step", "path"] {
+            assert!(is_for_words(name), "{name}");
+        }
+        for name in [
+            "parent_cost",
+            "step_time",
+            "time_to_first_frame",
+            "time_per_step",
+            "percent_of_parent",
+            "wait_for_parent",
+            "span_in_seconds",
+        ] {
+            assert!(!is_for_words(name), "{name}");
         }
         assert!(!is_parent("apparent"));
         assert!(!is_parent_of("parent_span_id", "id"));

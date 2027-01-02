@@ -386,6 +386,36 @@ fn spans_with_a_time_that_doesnt_fit_are_left_out() {
 }
 
 #[test]
+fn leaving_out_every_span_is_an_error_that_says_why() {
+    let error = |table: &str| plan_text(table, "").unwrap_err();
+    assert_eq!(
+        error(&spans("1 - run 9 0; 2 1 build 4 2")).message,
+        "nothing to draw: every row ends before it starts"
+    );
+    let placeholders = error(
+        "id,parent_id,start,end\n\
+         1,,0001-01-01T00:00:00Z,2026-01-01T00:01:00Z\n\
+         2,1,0001-01-01T00:00:00Z,2026-01-01T00:02:00Z\n",
+    );
+    assert_eq!(placeholders.message, "nothing to draw: no row has a start");
+    assert_eq!(
+        placeholders.help.unwrap(),
+        "start has 2 placeholder dates, read as empty: 0001-01-01T00:00:00Z"
+    );
+    let no_path = r#"[{"path": [], "start": "2026-01-01T00:00", "end": "2026-01-01T00:01"}]"#;
+    assert_eq!(error(no_path).message, "nothing to draw: no row has a path");
+    let each_for_its_own = plan_text(
+        "path,start,end\n,0s,1s\nbuild,,1s\ntest,2s,1s\nlint,3s,soon\n",
+        "--type end=duration",
+    );
+    assert_eq!(
+        each_for_its_own.unwrap_err().message,
+        "nothing to draw: every row has a start or end that can't be read, has no start, \
+         has no path, or ends before it starts"
+    );
+}
+
+#[test]
 fn a_parent_id_on_no_row_makes_a_root() {
     let plan = auto(&spans("1 - run 0 9; 2 7 stray 0 2; 3 1 job 1 3"));
     assert_eq!(rows(&plan), ["run", "job", "stray"]);
@@ -529,6 +559,76 @@ fn paths_and_names_that_are_mostly_numbers_are_read_as_text() {
     }
     let plan = auto(&spans("1 - 7 0 9; 2 1 101 0 4; 3 1 102 4 5; 4 1 push 5 6"));
     assert_eq!(rows(&plan), ["7", "101 102 push"]);
+}
+
+#[test]
+fn names_ids_and_paths_that_look_like_quantities_are_read_as_text() {
+    let table = spans("1d - 10m 0 9; 2d 1d 5m 0 4; 3d 1d 1m 4 5");
+    assert_eq!(rows(&auto(&table)), ["10m", "5m 1m"]);
+    assert_eq!(rows(&auto(&paths("50% 0 1,75% 1 2"))), ["50% 75%"]);
+
+    // Nor are they how long the spans took.
+    let lengths = "id,parent,name,start,took_ms\n\
+                   1d,,10m,2026-01-01T00:00,9\n\
+                   2d,1d,5m,2026-01-01T00:00,4\n";
+    assert_eq!(
+        auto(lengths).summary(),
+        "start=start, duration=took_ms, name=name, id=id, parent=parent, 2 rows"
+    );
+}
+
+#[test]
+fn quantities_arent_ids_or_paths_if_other_columns_nest_the_spans() {
+    for other in ["parent_duration", "parent_name", "parent_cost"] {
+        let table =
+            format!("id,duration,{other},parent_id,start,end\n1,2s,,,0s,2s\n2,1s,2s,1,0s,1s\n");
+        let plan = auto(&table);
+        assert_eq!(plan.explain()["parent"], "parent_id", "{other}");
+        // A parent's name isn't the span's.
+        assert_eq!(plan.explain()["name"], "the id", "{other}");
+    }
+    let named = "id,name,parent_name,parent_id,start,end\n\
+                 1,5m,,,0s,9s\n2,5m,,,1s,5s\n3,fetch,5m,1,2s,8s\n";
+    assert_eq!(auto(named).explain()["parent"], "parent_id");
+    let trace = "spanID,name,parentName,parentSpanID,start,end\n\
+                 a,5m,,,0s,10s\nb,5m,,,1s,5s\nc,fetch,5m,a,2s,8s\n";
+    assert_eq!(auto(trace).explain()["parent"], "parentSpanID");
+    let share = "id,path,start,end,percent_of_parent\n\
+                 1,build,0s,9s,\n2,build/test,0s,5s,50%\n3,build/package,5s,9s,50%\n";
+    assert_eq!(rows(&auto(share)), ["build", "test package"]);
+    let usage = "stack,path,start,end\n60%,main,0s,9s\n75%,main/read,1s,4s\n";
+    assert_eq!(auto(usage).explain()["path"], "path");
+    let mixed = "id,parent_span_id,start,end\n1d,,0s,9s\nchild,1d,0s,6s\nleft,child,0s,2s\n";
+    assert_eq!(auto(mixed).explain()["levels"], 3);
+    let error = plan_text("id,parent_duration,start,end\n1,,0s,2s\n2,2s,0s,1s\n", "");
+    assert!(
+        error
+            .unwrap_err()
+            .message
+            .starts_with("nothing to nest the spans by")
+    );
+}
+
+#[test]
+fn quantities_are_names_only_if_no_text_is_and_their_column_is_named_like_one() {
+    let table = "id,parent_id,task,pool,step_time,start,end\n\
+                 1,,50%,a,9h,2026-01-01T00:00,2026-01-01T09:00\n\
+                 2,1,75%,b,4h,2026-01-01T00:00,2026-01-01T04:00\n";
+    assert_eq!(auto(table).explain()["name"], "task");
+    let other = table.replace("pool", "operation_name");
+    assert_eq!(auto(&other).explain()["name"], "operation_name");
+    let only_time = table.replace("task", "progress");
+    assert_eq!(auto(&only_time).explain()["name"], "pool");
+    for other in ["group_name", "bytes_per_frame"] {
+        let table = format!("path,{other},start,end\nbuild,5m,0s,4s\nbuild/fetch,5m,0s,2s\n");
+        assert_eq!(rows(&auto(&table)), ["build", "fetch"], "{other}");
+    }
+    for length in ["time_to_first_frame", "time_per_step", "span_in_seconds"] {
+        let plan = auto(&format!("path,start,{length}\nrender,0s,2s\n"));
+        assert_eq!(plan.explain()["end"], format!("start + {length}"));
+    }
+    let some = "id,parent_id,task_description,start,end\n1,,build,0s,9s\n2,1,5m,0s,5s\n";
+    assert_eq!(auto(some).explain()["name"], "task_description");
 }
 
 #[test]

@@ -15,7 +15,7 @@ use crate::plan::axes::text;
 use crate::plan::pick::{Flag, LABELS, Picked, Picker, Rule};
 use crate::plan::report::{self, ColumnUse};
 use crate::plan::spans::{
-    self, End, Ends, Key, LISTED_COLORS, Meaning, PALETTE, SpanRole, Times, natural_cmp,
+    self, End, Ends, Key, LISTED_COLORS, LeftOut, Meaning, PALETTE, SpanRole, Times, natural_cmp,
 };
 use crate::plan::types::{
     self, Kind, LeavesOut, TypedColumn, TypedTable, columns_help, label, spelled_flag,
@@ -215,28 +215,21 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
     let first = times().fold(f64::INFINITY, f64::min);
     let last = times().fold(f64::NEG_INFINITY, f64::max);
     if first > last {
-        return Err(if misfits {
-            Error {
-                chart: "timeline",
-                message: spans::nothing_fits(rows_ending_before_start > 0),
-                help: Some(columns_help(&cols)),
-            }
-        } else if rows_ending_before_start > 0 {
-            let dates = end.add_dates(&calendar);
-            Error {
-                chart: "timeline",
-                message: format!("nothing to draw: every row ends before it starts{dates}"),
-                help: None,
-            }
-        } else {
-            let start = &cols[roles.start];
-            let placeholders = start.caveats.placeholders.as_ref();
-            Error {
-                chart: "timeline",
-                message: format!("nothing to draw: no row has a {}", start.name),
-                help: placeholders.map(|p| p.placeholders_warning(&start.name)),
-            }
-        });
+        return Err(spans::nothing_to_draw(
+            "timeline",
+            &cols,
+            roles.start,
+            &end,
+            &calendar,
+            &LeftOut {
+                misfits,
+                early: rows_ending_before_start > 0,
+                without: (rows_without_start > 0)
+                    .then_some(cols[roles.start].name.as_str())
+                    .into_iter()
+                    .collect(),
+            },
+        ));
     }
 
     let newest_first = newest_first(&cols[roles.start].values);
@@ -491,13 +484,9 @@ fn choose(
     // a column named like a state colors the spans even if no value repeats,
     // as in a short history where each change is to a new state.
     // IDs that are mostly numbers, such as 1, 2 and A, are text too.
-    let text = Rule::of(
-        &[Kind::String, Kind::Percent, Kind::Duration, Kind::Filesize],
-        "text whose values repeat",
-    )
-    .as_written()
-    .that(|c| c.kind == Kind::String || !c.fits() || c.text_quantity())
-    .that(|c| !c.unique() && (c.fits() || names::is_id(&c.name)));
+    let text = Rule::of(&[Kind::String], "text whose values repeat")
+        .as_written()
+        .that(|c| !c.unique() && (c.fits() || names::is_id(&c.name)));
     let lane = text.clone().unless_named(names::is_state);
     let mut color = pick.first(Role::Color, &[spans::state()]);
     let by_given = !pick.given(Role::By).is_empty();

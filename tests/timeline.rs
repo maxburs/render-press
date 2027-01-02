@@ -1580,4 +1580,8 @@ fn states_are_drawn_as_written() {
     let plan = plan_text(csv, "").unwrap();
     assert_eq!(plan.explain()["color"], "status");
     assert_eq!(plan.explain()["lanes"].as_array().unwrap().len(), 2);
+
+    // Sizes aren't states, even beside a value that isn't one.
+    let csv = "start,result_bytes,result\n0s,0,ok\n1s,0,fail\n2s,error,fail\n";
+    assert_eq!(plan_text(csv, "").unwrap().explain()["color"], "result");
 }

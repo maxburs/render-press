@@ -212,6 +212,12 @@ impl TypedColumn {
             && matches!(self.kind, Kind::Duration | Kind::Filesize | Kind::Percent)
     }
 
+    /// Whether all its values are quantities parsed from text. For
+    /// [`TypedColumn::text_quantity`] most are enough, as in `build`, `5m`, `1m`.
+    pub(crate) fn only_text_quantities(&self) -> bool {
+        self.fits() && self.text_quantity()
+    }
+
     /// Whether its cells can be used as text instead of the kind inferred
     /// from them: values that don't fit, or quantities and grouped numbers
     /// that were parsed from text.

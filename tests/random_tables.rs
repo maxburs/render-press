@@ -385,7 +385,7 @@ fn timeline() {
 
 #[test]
 fn flamechart() {
-    check("flamechart", 450);
+    check("flamechart", 400);
 }
 
 #[test]

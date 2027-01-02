@@ -63,7 +63,8 @@ impl<R> Flag<R> {
     }
 
     /// Reads the column's cells as they're written, so one with values that
-    /// don't fit its kind is as good as text.
+    /// don't fit its kind is as good as text, as is text that was read as
+    /// durations, sizes or percents, such as `5m`.
     #[expect(clippy::wrong_self_convention, reason = "it's a builder's step")]
     pub(crate) fn as_written(mut self) -> Self {
         self.as_written = true;
@@ -142,7 +143,8 @@ impl<R> Rule<R> {
     }
 
     /// Reads the column's cells as they're written, so one with values that
-    /// don't fit its kind is as good as text.
+    /// don't fit its kind is as good as text, as is text that was read as
+    /// durations, sizes or percents, such as `5m`.
     #[expect(clippy::wrong_self_convention, reason = "it's a builder's step")]
     pub(crate) fn as_written(mut self) -> Self {
         self.as_written = true;
@@ -531,7 +533,8 @@ impl<R: Role> Picked<R> {
 /// Whether a column is one of these kinds, or if its cells are read as
 /// written, is as good as text.
 fn reads(kinds: &[Kind], as_written: bool, c: &TypedColumn) -> bool {
-    kinds.contains(&c.kind) || (as_written && !c.fits() && kinds.contains(&Kind::String))
+    let text = || kinds.contains(&Kind::String) && (!c.fits() || c.text_quantity());
+    kinds.contains(&c.kind) || (as_written && text())
 }
 
 /// `a datetime column`, `an empty column`: what a column holds, for errors.

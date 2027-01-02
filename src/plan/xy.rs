@@ -946,7 +946,10 @@ pub(crate) fn choose(
     let written = Rule::of(&[Kind::String], "text whose values repeat")
         .as_written()
         .that(|c| c.distinct > 1 && !c.unique());
-    let repeats = (written.clone()).that(|c| c.fits() || names::is_id(&c.name));
+    // Quantities read from text come later.
+    let repeats = (written.clone())
+        .that(|c| c.fits() || names::is_id(&c.name))
+        .that(|c| !c.only_text_quantities());
     let mut by = pick.given(Role::By).to_vec();
     let mut quantity_by = None;
     if !by_given {

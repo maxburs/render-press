@@ -381,15 +381,56 @@ impl Times {
     }
 }
 
-/// Why there's nothing to draw when every row was left out, some of them for
-/// a start or end that doesn't fit its column's type.
-pub(crate) fn nothing_fits(some_end_early: bool) -> String {
-    let early = if some_end_early {
-        ", or ends before it starts"
-    } else {
-        ""
+/// Why every row was left out, so there's nothing to draw.
+#[derive(Debug, Default)]
+pub(crate) struct LeftOut<'a> {
+    /// Some have a start or end that doesn't fit its column's type.
+    pub(crate) misfits: bool,
+    /// Some end before they start.
+    pub(crate) early: bool,
+    /// The columns that some have nothing in.
+    pub(crate) without: Vec<&'a str>,
+}
+
+/// The error when every row was left out.
+pub(crate) fn nothing_to_draw(
+    chart: &'static str,
+    cols: &[TypedColumn],
+    start: usize,
+    end: &End,
+    calendar: &Calendar,
+    rows: &LeftOut,
+) -> Error {
+    let start = &cols[start];
+    let why = match &rows.without[..] {
+        [one] if !rows.misfits && !rows.early => format!("no row has a {one}"),
+        without if !rows.misfits && !rows.early => {
+            format!("no row has both a {}", without.join(" and a "))
+        }
+        without => {
+            let misfits = "has a start or end that can't be read".to_owned();
+            let early = format!("ends before it starts{}", end.add_dates(calendar));
+            let mut why: Vec<String> = (rows.misfits.then_some(misfits).into_iter())
+                .chain(without.iter().map(|name| format!("has no {name}")))
+                .chain(rows.early.then_some(early))
+                .collect();
+            if let [_, .., last] = &mut why[..] {
+                last.insert_str(0, "or ");
+            }
+            format!("every row {}", why.join(", "))
+        }
     };
-    format!("nothing to draw: every row has a start or end that can't be read{early}")
+    let placeholders = start.caveats.placeholders.as_ref();
+    Error {
+        chart,
+        message: format!("nothing to draw: {why}"),
+        help: if rows.misfits {
+            Some(columns_help(cols))
+        } else {
+            (placeholders.filter(|_| rows.without.contains(&start.name.as_str())))
+                .map(|p| p.placeholders_warning(&start.name))
+        },
+    }
 }
 
 /// The kinds a start or an end can be. Durations are offsets, which count from
@@ -945,17 +986,11 @@ pub(crate) fn dates_warning<R: Role>(
 /// A column named like a state, whose values color the spans.
 pub(crate) fn state<R>() -> Rule<R> {
     Rule::of(
-        &[
-            Kind::String,
-            Kind::Number,
-            Kind::Bool,
-            Kind::Duration,
-            Kind::Filesize,
-            Kind::Percent,
-        ],
+        &[Kind::String, Kind::Number, Kind::Bool, Kind::Percent],
         "a column",
     )
     .named(names::is_state, "a state")
+    // `result_bytes` is a measurement, even if some of its values aren't.
     .that(|c| !matches!(c.kind, Kind::Duration | Kind::Filesize) || c.text_quantity())
     .unless_named(names::is_id)
     .as_written()
