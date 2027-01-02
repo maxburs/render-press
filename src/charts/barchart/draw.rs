@@ -2,7 +2,7 @@ use super::names;
 use super::plan::BarPlan;
 use crate::charts::DrawWarnings;
 use crate::draw::axes::{self, Scale, XAxis};
-use crate::draw::layout::{Area, LABEL_SHARE, Label};
+use crate::draw::layout::{Area, FONT, LABEL_SHARE, Label, SMALL_FONT};
 use crate::draw::legend::Legend;
 use crate::draw::theme::{self, Colors};
 use crate::draw::title::Title;
@@ -20,9 +20,10 @@ use crate::plan::{Meaning, Zone};
 
 pub(super) const PAD: f64 = 8.0;
 pub(super) const TICK: f64 = 6.0;
-pub(super) const FONT: f64 = 12.0;
-const VALUE_FONT: f64 = 11.0;
 const ROW: f64 = 20.0;
+/// How wide a bar's value may be before it's shortened, and the most room kept
+/// for it past the longest bar.
+const VALUE_ROOM: f64 = 5.5 * SMALL_FONT;
 const SWATCH: f64 = 10.0;
 const PANEL_GAP: f64 = 12.0;
 /// The least height of a column chart's plots.
@@ -443,7 +444,7 @@ fn value_axis(
         }
 
         let pane = range.1 - range.0;
-        let gutter = (pane * 0.22).min(60.0);
+        let gutter = (pane * 0.22).min(VALUE_ROOM);
         let zero_inset = ticks
             .iter()
             .find_map(|(tick, text)| (*tick == 0.0).then(|| font::width(text, FONT) / 2.0 + 4.0))
@@ -1027,7 +1028,7 @@ impl Plot {
                             }
                         }
                         if horizontal
-                            && pitch >= VALUE_FONT + 1.0
+                            && pitch >= SMALL_FONT
                             && (panel.scale.domain.0..=panel.scale.domain.1).contains(&v)
                         {
                             let step = if v.fract() == 0.0 {
@@ -1040,12 +1041,11 @@ impl Plot {
                                     Kind::Duration | Kind::Filesize => {
                                         log_value_label(v, plan.y[m].kind)
                                     }
-                                    _ => {
-                                        axes::number_labels(&[v], step, 60.0, VALUE_FONT).remove(0)
-                                    }
+                                    _ => axes::number_labels(&[v], step, VALUE_ROOM, SMALL_FONT)
+                                        .remove(0),
                                 }
                             } else {
-                                axes::number_labels(&[v], step, 60.0, VALUE_FONT).remove(0)
+                                axes::number_labels(&[v], step, VALUE_ROOM, SMALL_FONT).remove(0)
                             };
                             let text = trim_value_label(&text);
                             let right = end >= baseline;
@@ -1055,12 +1055,12 @@ impl Plot {
                             } else {
                                 at - area.left
                             };
-                            if font::width(&text, VALUE_FONT) <= room {
+                            if font::width(&text, SMALL_FONT) <= room {
                                 Label::new(
                                     &text,
                                     (at, center),
                                     if right { Anchor::Left } else { Anchor::Right },
-                                    VALUE_FONT,
+                                    SMALL_FONT,
                                     room,
                                 )
                                 .paint(c, colors.text);

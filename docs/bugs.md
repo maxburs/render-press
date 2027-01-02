@@ -135,7 +135,7 @@ These come up in ordinary data. Most important first.
   shortened to the same text.
 - A long legend squashes the plot in a narrow chart. With 10 lines named like
   `test · feature/export · succeeded · pull_request`, a chart 420 CSS pixels
-  wide has a legend about 160 high and a plot 60 high.
+  wide has a legend about 180 high and a plot 60 high.
 - In 8 of [1,327 terminal themes](./research/2026-12-27-more-colors-from-the-palette/README.md),
   a chart can use a color that isn't the hue it should be. If a normal color has
   under 3:1 contrast, `pick` takes the bright one, but some themes keep other

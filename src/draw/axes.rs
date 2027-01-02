@@ -4,7 +4,7 @@
 use jiff::civil::{Date, Weekday};
 use jiff::tz::AmbiguousOffset;
 
-use super::layout::{EDGE, Label};
+use super::layout::{EDGE, FONT, Label};
 use super::theme::Colors;
 use crate::kit::scene::font;
 use crate::kit::scene::{Anchor, Canvas};
@@ -58,13 +58,12 @@ fn ln_ratio(b: f64, a: f64) -> f64 {
     }
 }
 
-/// Text size in CSS pixels.
-const FONT: f64 = 12.0;
 /// The height of a line of text.
 const ROW: f64 = 18.0;
 const PAD: f64 = 8.0;
-/// Space between tick labels and the plot.
-const TICK: f64 = 5.0;
+/// Space between tick labels and the plot, enough that the first is clear of
+/// the y axis's lowest.
+const TICK: f64 = 6.0;
 
 /// The x axis under a chart's plots: its scale, its ticks, and its title.
 pub(crate) struct XAxis {
@@ -207,15 +206,19 @@ pub(crate) fn fit_ticks(
     let mut count = ((length / (sample + 40.0)) as usize).max(2);
     loop {
         let ticks = make(count);
-        let fits = ticks.windows(2).all(|w| {
-            let room = x.map(w[1].0) - x.map(w[0].0);
-            apart(room, font::width(&w[0].1, size), font::width(&w[1].1, size))
-        });
-        if fits || count <= 2 {
+        if count <= 2 || all_apart(x, size, &ticks) {
             return ticks;
         }
         count -= 1;
     }
+}
+
+/// Whether the labels of `ticks` at `size` leave space between them.
+fn all_apart(x: &Scale, size: f64, ticks: &[(f64, String)]) -> bool {
+    ticks.windows(2).all(|w| {
+        let room = x.map(w[1].0) - x.map(w[0].0);
+        apart(room, font::width(&w[0].1, size), font::width(&w[1].1, size))
+    })
 }
 
 /// As many round-number ticks along `x` as fit, counted from `from` in units
@@ -280,7 +283,9 @@ pub(crate) fn around(v: f64, unit: f64) -> f64 {
 /// where the day starts, as in `Dec 21`, or else before the time, as in
 /// `Dec 20 18:00`. A time that would touch a date leaves its tick blank. Of
 /// dates that would touch, the latest stays, as the times after it would seem
-/// to be the day before's without it.
+/// to be the day before's without it. Where dates alone are too far apart for
+/// two on the axis, as months can be over a few weeks, they're every nth of a
+/// finer spacing instead, such as every second week.
 pub(crate) fn fit_times(x: &Scale, format: &str, calendar: &Calendar) -> Vec<(f64, String)> {
     let (low, high) = x.domain;
     let zone = calendar.zone();
@@ -289,7 +294,7 @@ pub(crate) fn fit_times(x: &Scale, format: &str, calendar: &Calendar) -> Vec<(f6
     let dated = calendar.has_dates() && format.starts_with("%H") && day(low) != day(high);
 
     let sample = font::width(&label(low, format), FONT);
-    let ticks = fit_ticks(x, sample, FONT, |count| {
+    let make = |count: usize| {
         let mut ticks = time_ticks(low, high, format, count, zone);
         let mut before = None;
         for (t, text) in ticks.iter_mut().filter(|_| dated) {
@@ -300,9 +305,18 @@ pub(crate) fn fit_times(x: &Scale, format: &str, calendar: &Calendar) -> Vec<(f6
             before = today;
         }
         ticks
-    });
+    };
+    let ticks = fit_ticks(x, sample, FONT, make);
     if !dated {
-        return ticks;
+        if ticks.len() >= 2 && all_apart(x, FONT, &ticks) {
+            return ticks;
+        }
+        let every_nth = |finer: Vec<(f64, String)>| {
+            (1..finer.len())
+                .map(|n| finer.iter().step_by(n).cloned().collect::<Vec<_>>())
+                .find(|thinned| all_apart(x, FONT, thinned))
+        };
+        return (3..=12).map(make).find_map(every_nth).unwrap_or(ticks);
     }
 
     // The first tick of each day with room at the image's left edge.
@@ -1311,12 +1325,42 @@ mod tests {
         let la = Zone::named("America/Los_Angeles").unwrap();
         let day = ["2026-12-20T20:00Z", "2026-12-21T04:00Z"];
         assert_eq!(
-            time_labels(day, (50.0, 300.0), &la),
+            time_labels(day, (50.0, 330.0), &la),
             ["12:00", "14:00", "16:00", "18:00", "20:00"]
         );
         assert_eq!(
-            time_labels(day, (50.0, 300.0), &utc),
+            time_labels(day, (50.0, 330.0), &utc),
             ["Dec 20 20:00", "22:00", "Dec 21", "02:00", "04:00"]
+        );
+    }
+
+    #[test]
+    fn a_short_axis_of_dates_has_every_nth_week_where_months_are_too_coarse() {
+        let dates = |from: &str, to: &str, width: f64| {
+            let x = Scale {
+                domain: (ms(from), ms(to)),
+                range: (40.0, 40.0 + width),
+                log: false,
+            };
+            let ticks = fit_times(&x, "%b %d", &Calendar::Zone(Zone::utc()));
+            ticks.into_iter().map(|(_, l)| l).collect::<Vec<_>>()
+        };
+        // No month starts here, and only November does below.
+        let january = ("2026-01-01T12:00Z", "2026-01-31T12:00Z");
+        assert_eq!(
+            dates(january.0, january.1, 300.0),
+            ["Jan 05", "Jan 12", "Jan 19", "Jan 26"]
+        );
+        assert_eq!(dates(january.0, january.1, 200.0), ["Jan 05", "Jan 19"]);
+        assert_eq!(dates(january.0, january.1, 100.0), ["Jan 05", "Jan 26"]);
+        assert_eq!(
+            dates("2026-10-02T00:00Z", "2026-11-30T00:00Z", 300.0),
+            ["Oct 05", "Oct 19", "Nov 02", "Nov 16", "Nov 30"]
+        );
+        // Two months start here, too close together for both their dates.
+        assert_eq!(
+            dates("2026-01-15T12:00Z", "2026-03-20T12:00Z", 110.0),
+            ["Jan 19", "Feb 23"]
         );
     }
 

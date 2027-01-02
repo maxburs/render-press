@@ -1,10 +1,9 @@
 //! The legend across the top of a chart: its title, then each entry's
 //! swatch and name, in rows that wrap to the chart's width.
 
-use super::layout::{EDGE, Label};
+use super::layout::{EDGE, FONT, Label};
 use crate::kit::scene::Anchor;
 
-const FONT: f64 = 12.0;
 /// The height of a row.
 const ROW: f64 = 18.0;
 const PAD: f64 = 8.0;

@@ -2,12 +2,11 @@
 //! warning sign, so a saved or pasted chart still says where it differs from
 //! its data. Every chart kind draws them the same way.
 
-use super::layout::{Label, longest};
+use super::layout::{Label, SMALL_FONT as FONT, longest};
 use super::theme::Colors;
 use crate::kit::scene::font;
 use crate::kit::scene::{Anchor, Canvas};
 
-const FONT: f64 = 11.0;
 /// The height of a line of warning text.
 const LINE: f64 = 15.0;
 const PAD: f64 = 8.0;

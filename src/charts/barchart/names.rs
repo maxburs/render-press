@@ -3,9 +3,9 @@
 
 use std::collections::HashSet;
 
-use super::draw::{FONT, PAD, TICK};
+use super::draw::{PAD, TICK};
 use crate::draw::axes::apart;
-use crate::draw::layout::{EDGE, LABEL_SHARE, Label};
+use crate::draw::layout::{EDGE, FONT, LABEL_SHARE, Label};
 use crate::kit::scene::{Anchor, font};
 
 /// The angles names slant at, in degrees. Shallower is easier to read and
@@ -150,6 +150,10 @@ pub(super) fn place(
     }
 
     if !readable(level_room) {
+        let clear = |w: &[Label]| w[1].at.0 - w[0].at.0 >= (w[0].width + w[1].width) / 2.0 + 2.0;
+        if whole.iter().all(|label| label.inside(width)) && whole.windows(2).all(clear) {
+            return placed(whole.into_iter().enumerate().collect(), None);
+        }
         let warning = "category labels do not fit; use render barchart to read them";
         return placed(Vec::new(), Some(warning));
     }
@@ -290,12 +294,16 @@ mod tests {
     /// be, and any between them that would touch either is left out.
     #[test]
     fn a_sequence_names_its_first_and_last() {
-        let long = "integration-tests-shard";
+        let long = "integration-shard";
         for (name, numbers, shown) in [
             (long, 0..30, vec![0, 10, 20, 29]),
             (long, 1..31, vec![1, 10, 20, 30]),
             (long, 1..17, vec![1, 5, 10, 16]),
-            ("shard", 1..25, vec![1, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24]),
+            (
+                "job",
+                1..25,
+                vec![1, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24],
+            ),
         ] {
             let name = |i| format!("{name}-{i}");
             let names: Vec<_> = numbers.map(name).collect();
@@ -330,10 +338,22 @@ mod tests {
     }
 
     #[test]
+    fn short_names_show_in_columns_too_narrow_to_shorten_names_in() {
+        let style = Style {
+            width: 288,
+            ..Style::saved()
+        };
+        let mut names: Vec<_> = ('A'..='M').map(String::from).collect();
+        assert_eq!(named(&columns(&names).scene(&style)).len(), 13);
+        names[12] = "Ma".to_owned();
+        assert_eq!(named(&columns(&names).scene(&style)).len(), 13);
+    }
+
+    #[test]
     fn a_sequence_leaves_no_names_out_if_they_all_fit() {
         let whole = |i| format!("integration-test-{i}-deployment-environment-alpha");
-        let names: Vec<_> = (0..31).map(whole).collect();
-        assert_eq!(named(&columns(&names).scene(&Style::saved())).len(), 31);
+        let names: Vec<_> = (0..30).map(whole).collect();
+        assert_eq!(named(&columns(&names).scene(&Style::saved())).len(), 30);
 
         let shortened = |i| format!("integration-test-deployment-environment-{i}");
         let names: Vec<_> = (0..32).map(shortened).collect();

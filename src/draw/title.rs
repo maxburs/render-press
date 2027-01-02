@@ -5,7 +5,7 @@ use super::layout::{EDGE, Label};
 use crate::kit::color::Rgb;
 use crate::kit::scene::{Anchor, Canvas};
 
-const FONT: f64 = 14.0;
+const FONT: f64 = 15.0;
 /// The height of its line.
 const ROW: f64 = 20.0;
 const PAD: f64 = 8.0;
