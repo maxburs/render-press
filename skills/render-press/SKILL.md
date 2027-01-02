@@ -35,10 +35,9 @@ differ by chart, with examples.
    units and Unix times from names such as `took_ms`, `size_mb` and
    `created_at_ms`; don't convert them. If a reading is wrong, use `--type`,
    as in `--type at=unix,ping=duration,took=ms`.
-   `render --help` lists the types. Timelines and flame charts can't draw
-   offsets from the start of a run yet, so if `start_ms` holds those, add them
-   to the run's start time. If it holds Unix times, give
-   `--type start_ms=unix-ms`.
+   `render --help` lists the types. Timelines and flame charts also draw times
+   counted from the start of a run, such as `start_ms` and `end_ms`, on an axis
+   of durations, so don't add them to a date.
 2. To give the user a chart, always write a file with `--out`, in a scratch
    folder such as `/tmp` unless the user asks to keep it. You can't see the
    terminal, so don't draw inline. To read stdin, leave out the file name; `-`
@@ -81,7 +80,9 @@ differ by chart, with examples.
 - Only these five charts. For a pie, scatter or histogram chart, use
   another tool if you have one, or say that `render` can't draw it.
 - Times can be ISO 8601 text, such as `2026-01-02T10:00:00Z` or `2026-01-02`,
-  Nushell datetimes, or Unix times named like `ts_ms`. For Unix times with
+  Nushell datetimes, or Unix times named like `ts_ms`. If most of the
+  numbers are too small for dates after 2001, they're durations, with a warning.
+  For Unix times with
   other names, give `--type at=unix` for seconds or `at=unix-ms` for
   milliseconds. A month alone, such as `2026-01`, is read as text, with no
   warning. That's fine as a category in input order; add a day (`2026-01-01`)
@@ -91,8 +92,12 @@ differ by chart, with examples.
   left out. If another column has the date, combine the two into one column
   first, as in `2026-01-02T10:30`. In a column not named like a time, such as
   `at`, `10:30` is text unless you give `--type at=datetime`. For durations,
-  give `--type time=duration`. A timeline can't start at a duration, so offsets
-  into a recording in `start` are drawn as times of day, with no warning.
+  give `--type time=duration`. In a timeline or flame chart, if the table's
+  first `start` has seconds and is under `01:00:00`, as in `00:01:30`, `start`
+  and `end` are durations from the start of a recording, with a warning that
+  gives a `--type` for either reading. An `end` of `24:00:00` or later makes them
+  durations too, with no warning. Otherwise, as in `01:30` or `09:00:00`, they're
+  times of day; for durations, give `--type start=duration,end=duration`.
 - Times without an offset are drawn as written, so spans across a daylight
   saving change come out wrong. Keep offsets such as `Z` or `-07:00`: `render`
   draws those in the local time zone, the one `TZ` names or else the system's,

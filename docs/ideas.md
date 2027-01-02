@@ -48,6 +48,9 @@ them once they move to the backlog, are built or are no longer wanted.
   `date`, with a line for each time of day if they repeat. Of 98 public CSVs
   that draw a timeline from times of day in `start` and `end`, 30 had several
   dates in another column.
+- Clocks with a comma, as subtitles write them (`00:00:00,440`), and clocks with
+  decimals but no hours (`00:01.2`). Of 38 public CSVs of recordings, 1 has the
+  first kind and 3 have the second, and a timeline of any of the 4 fails.
 - Flags for the readings that `--type`, in the
   [data types RFC](rfc/2026-12-21-data-types/README.md#saying-what-a-column-holds),
   can't settle, so that a script reads and warns the same way whichever rows

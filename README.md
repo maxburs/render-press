@@ -115,8 +115,13 @@ If no date, text, bool or ID column can be the category, a column such as
 don't fit. Plain numbers need `--x`.
 
 Numbers in columns named like `took_ms` or `size_mb` are durations or file
-sizes, and those named like `ts_ms` are Unix times. `--type` says what a column
-holds when its name doesn't, as in `--type took=ms`, or when its name misleads.
+sizes. Numbers in columns named like `ts_ms` or `start_ms` are Unix times if most
+are large enough for dates after 2001, and durations if not. `--type` says what a
+column holds when its name doesn't, as in `--type took=ms`, or when its name
+misleads.
+
+Timelines and flame charts draw spans from datetimes, or from durations since a
+run began, such as `start_ms` and `end_ms`.
 
 `render --help` and `render <chart> --help` say how it reads tables and picks
 columns, what each flag does, what it does when it can't draw inline, and when

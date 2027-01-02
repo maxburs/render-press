@@ -772,6 +772,9 @@ and
 [speedscope](https://github.com/jlfwong/speedscope/blob/main/src/lib/file-format-spec.ts)
 show them. They can be Nushell durations, text
 durations, or numbers named with a unit, as in `start_ms` and `end_ms`.
+Clocks such as `00:01:30` are offsets too if they have seconds and the table's
+first start is under `01:00:00`, and are otherwise
+[times of day](#settled-while-building-offsets-and-ticks).
 `--start` and `--end` take any of them, such as `offset_ms`. Start and end
 words, which match anywhere in a name, as today, matter only when picking.
 `started_at_ms` is a Unix time, so it's a datetime. (The [Outcome](#outcome)
@@ -791,14 +794,17 @@ starts and which dates are read as empty, and adds start and end words.)
     datetimes, as today.
   - Otherwise, a duration named like a start and one named like an end,
     such as `start_ms` and `end_ms`, make them offsets, ahead of other
-    datetimes, such as `logged_at`.
+    datetimes, such as `logged_at`. Beside a datetime, their names must
+    [match](#settled-while-building-offsets-and-ticks).
   - With no datetimes, a duration named like a start makes them offsets
     too. Its end is another duration, the span's length; or else, in a
     timeline, as today, the next change of state.
   - Otherwise the times are datetimes, as today, so `cold_start_ms` beside
     a `timestamp` doesn't make them offsets.
-  - A duration named like a start or an end is never picked as a span's
-    length, though `--duration` can still give one.
+  - A duration named like a start or an end isn't picked as a span's
+    length, though `--duration` can still give one. The
+    [exception](#settled-while-building-offsets-and-ticks) is an end, if no
+    column named like an end has datetimes and no offset start goes with it.
 - **The x axis is a duration axis,** like a line chart's when its x is a
   duration, from the earliest start to the latest end, labeled in a unit
   picked from its largest value, as a line chart's is. Its title has no
@@ -1594,15 +1600,24 @@ changes:
   With this change, a span with no end is still going, and one with no start is
   left out, as with empty cells.
 
+  Midnight on 1970-01-01 is a real date, though, if more of the table's other
+  dates are before 2001-09-09 than after, the date that tells Unix times from
+  durations above. That keeps historical dates, and offsets written as dates from
+  1970-01-01 for tools that only draw dates. Of 15 public scripts that give
+  Plotly's timelines that date, about 10 use it as time zero.
+
   A start or an end whose values could all be placeholders is read as the other
   one is. So if every end is `infinity`, every span is still going, and a `ts_ms`
   of 0 beside an `end_ms` of 500 is an offset. If the other one can't settle it
   either, the name does. In offsets and in times with no date, 0, −1 and `00:00`
   are real times.
-- **`starttime` is a start word, and `completion` and `endtime` are end words,**
-  as in Kubernetes's `completionTime`. A `completion_time_ms` that's really a
-  length would be taken as an end, until `--duration` says otherwise. None turned
-  up in the research.
+- **`completion` is an end word,** as in Kubernetes's `completionTime`, and a
+  start or end word can
+  [run into `time`, `date` or `datetime`](#settled-while-building-offsets-and-ticks),
+  as in `starttime`. A `completion_time_ms` that's really a length is read as
+  [one](#settled-while-building-offsets-and-ticks) beside datetimes, but as an
+  end beside an offset start such as `start_ms`, unless `--duration` names it.
+  The research found no such column.
 
 The unit still never comes from the size of the numbers, as the architecture
 RFC says. The research's
@@ -1786,16 +1801,16 @@ The body doesn't say these:
   `00:00:13.590` (1 of 19). Without this rule, 87 of the 104 were errors and
   the other 17 drew something else; with it, 98 draw from `start`.
 
-  Of the 38 recordings, 31 draw too, but their offsets look like times of day,
-  with no warning. That's in [bugs.md](../../bugs.md#can-mislead). Times with a
-  fraction still count, though most are offsets, because a timeline can't start
-  a span at a duration yet, so the alternative is an error.
+  Most of the 38 recordings are read as durations, by a rule
+  [settled later](#settled-while-building-offsets-and-ticks).
 
   These are the only two names added: `shift_start`, `stop` and `finish` don't
   count. Times with no date in an `end` or `end_time` are never picked as the
   start.
-- **Timelines and flame charts don't warn that times may be durations,** as
-  they can't draw a duration as a start.
+- **Timelines and flame charts don't warn that times of day may be durations.**
+  Of the 108 CSVs above whose clocks they read as times of day, 103 hold times of
+  day. They do warn about clocks they read as
+  [durations](#settled-while-building-offsets-and-ticks).
 - **A timeline or flame chart warns if it leaves out dates,** as in "date's 2
   dates are drawn over one day, as start has no date". Of the 98 tables, 30
   had several dates in another column, and 22 of their charts said nothing
@@ -1828,3 +1843,76 @@ The body doesn't say these:
   count as a start and an end.**
 - **Bar charts show the zone or offset in their categories' title,** as column
   charts did, so `10:30Z` isn't mistaken for a local time.
+
+### Settled while building offsets and ticks
+
+- **Clocks in a start and an end can count from the start of a recording,**
+  decided 2027-01-01. If they have seconds, as in `00:01:30`, and the table's first
+  start is under `01:00:00`, they're durations, with a warning
+  that gives a `--type` for either reading. If the first start is later, they're
+  times of day, with no warning. So are all clocks with no seconds, such as
+  `09:30`.
+
+  This is from the same 142 public CSVs as
+  [above](#settled-while-building-times-with-no-date):
+
+  | | First start in the first hour | Later |
+  |---|---|---|
+  | With seconds | 33 recordings, 1 schedule | 13 schedules |
+  | `09:30` | 4 recordings, 3 schedules | 1 recording, 87 schedules |
+
+  The first start decides, not the lowest, as one of the schedules is sorted by
+  date and has a later shift that starts at `00:00:00`. The one schedule with
+  seconds that starts in the first hour counts traffic from `00:00:00` to
+  `24:00:00`. Its last end makes it durations whatever the first start, and it was
+  an error before.
+
+  A start with no end follows the same rule. If clocks would be durations by it,
+  but another start and end have dates, the chart draws the two with dates,
+  unless `--type` says what the clocks are.
+
+  If the clocks have seconds, a type given for the start or the end settles both.
+  An end of `24:00:00` or later makes both durations, with no warning.
+  Clocks in a `time` or `timestamp` column stay times of day, as logs often start
+  at midnight. `began` and `finish` aren't names that `render` is sure of, so
+  their clocks are read only if each is given a type.
+- **Any start or end word can run into `time`, `date` or `datetime`,** decided
+  2027-01-01, as in `startdate`, `enddatetime` and `opentime`, rather than only
+  `starttime` and `endtime`, as first accepted. Before, a table of `startdate` and `enddate`
+  drew state changes, with no warning about the end. GitHub's code search finds
+  about 11,000 CSVs with both.
+- **Beside a datetime, the names of a start and end that are offsets must
+  match,** decided 2027-01-01: they're the same apart from the start or end word,
+  words such as `time`, and the unit, as in `fwd_start_ns` and `fwd_end_ns`.
+  Without this rule, a table of `timestamp`, `cold_start_ms`, `end_to_end_ms`
+  and `duration_ms` would be drawn from `cold_start_ms` to `end_to_end_ms`, with
+  no warning. With it, each span starts at `timestamp` and lasts `duration_ms`.
+  With no datetime, or with `--start` or `--end`, any start and end that are
+  durations are used. Clocks such as `00:00:10` needn't match, as counting them
+  from a start always gives a warning.
+- **A duration named like an end is a length if nothing else ends the spans,**
+  decided 2027-01-01. So `started_at` and `completion_time_s` draw spans of that
+  many seconds. Without this rule, a table with a `status` would draw each one
+  until the next row, with no warning. A column that's a length by its own name,
+  such as `duration_ms`, is picked first. An end isn't a length if another end
+  has datetimes, or if it goes with a start that's an offset, as `end_ms` does
+  with `start_ms`. Starts can be times of day too, such as `09:00:00`.
+- **A column with a value that doesn't fit doesn't decide what the starts are,**
+  if other columns can. If `started` has dates and one `bad`, and `start_ms` and
+  `end_ms` all fit, the chart draws the offsets, with a warning that `started`
+  was left out.
+- **A stamp such as `ts_ms` can be a start of offsets** if there are no
+  datetimes, but `time_ms` needs `--start time_ms`, as it may be a length.
+  A name that says a length, such as `time_to_start_ms`, is never a start.
+- **An end is picked to match the starts:** one with no date if they have none,
+  and otherwise one with dates. So `enddatetime` beside `start` and `end` clocks
+  isn't picked. If a `start` and an `end` show that times are offsets, the chart
+  draws those two, even if `cold_start_ms` comes first.
+- **Dates and times in separate columns get a warning.** If `startdate` has only
+  dates, it says that `starttime`'s times aren't drawn. If `start` has clocks read
+  as durations without a `--type`, it says that `date`'s dates are drawn over one
+  day if the clocks are times of day. None of the 33 recordings above get that
+  one.
+- **A bare 0 among ISO dates doesn't fit,** nor does `infinity` among durations
+  written as text. A 0 counts as empty only among Unix times, and `infinity` only
+  among dates or Unix times.
