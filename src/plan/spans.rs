@@ -119,13 +119,14 @@ pub(crate) fn order_keys(
 }
 
 /// Compares names with their runs of digits as numbers, so `switch_2`
-/// comes before `switch_10`.
-pub(crate) fn natural_cmp(a: &str, b: &str) -> Ordering {
-    let (mut a, mut b) = (a, b);
+/// comes before `switch_10`. Only the same name is equal, as names kept in a
+/// hash map come in a different order each run.
+pub(crate) fn natural_cmp(left: &str, right: &str) -> Ordering {
+    let (mut a, mut b) = (left, right);
     loop {
         let digits = |s: &str| s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
         match (a.chars().next(), b.chars().next()) {
-            (None, None) => return Ordering::Equal,
+            (None, None) => return left.cmp(right),
             (None, _) => return Ordering::Less,
             (_, None) => return Ordering::Greater,
             (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
@@ -1044,11 +1045,10 @@ mod tests {
 
     #[test]
     fn names_sort_with_numbers_in_order() {
-        let mut names = vec!["switch_10", "switch_2", "light", "switch_1", "switch_02x"];
+        let sorted = ["light", "switch_1", "switch_02", "switch_2", "switch_10"];
+        let mut names = sorted;
+        names.reverse();
         names.sort_by(|a, b| natural_cmp(a, b));
-        assert_eq!(
-            names,
-            ["light", "switch_1", "switch_2", "switch_02x", "switch_10"]
-        );
+        assert_eq!(names, sorted);
     }
 }
