@@ -1,6 +1,6 @@
 # render-press
 
-A command like Kusto's `render`, for Nushell and bash: pipe a table into
+A command like Kusto's `render`, for Nushell, bash and zsh: pipe a table into
 `render linechart` and see a real chart, drawn as an image, inline in the
 terminal. It picks the columns to plot by itself; options only refine its
 choices.
@@ -20,8 +20,8 @@ choices.
 - **Units read from values,** such as `1.5s`, `12 MB` and `45%`, and from column
   names, such as `took_ms`.
 - **Warnings under the chart** when data is left out or could mislead.
-- **Line, bar and column charts, timelines and flame charts,** from Nushell or
-  bash, inline or saved as PNG, SVG or Markdown.
+- **Line, bar and column charts, timelines and flame charts,** inline or saved
+  as PNG, SVG or Markdown.
 
 **Status:** v0.1 works, but isn't published yet. What's next is in the
 [backlog](docs/backlog.md), what else might be built is in the
@@ -78,12 +78,12 @@ v0.1 isn't published yet. Install it from this repo with Nix 2.30 or later:
 nix profile add github:maxburs/render-press
 ```
 
-Or, from a checkout, `nix develop -c cargo install --path .`.
+Or, from a checkout, `nix develop -c cargo install --path .`. In bash and zsh,
+that's all.
 
-For Nushell, save the `render` module each time Nushell starts, so it always
-matches the program, and load it from Nushell's autoload folder. The module is
-tested with Nushell 0.117. Add this to `config.nu` (open it with `config nu`),
-after anything that puts `render` on `PATH`, then start a new Nushell:
+Nushell also needs the `render` module, tested with Nushell 0.117. Add this to
+`config.nu` (open it with `config nu`), after anything that puts `render` on
+`PATH`, then start a new Nushell:
 
 ```nu
 mkdir ($nu.default-config-dir | path join scripts render)
@@ -92,12 +92,10 @@ mkdir ($nu.data-dir | path join vendor autoload)
 'use render *' | save -f ($nu.data-dir | path join vendor autoload render.nu)
 ```
 
-Nushell loads the autoload folder after `config.nu`, so the module works from
-the first start. The `scripts` folder is where `use` looks by default, so your
-own modules and scripts can `use render *` too, even when run with
-`nu script.nu`, which doesn't autoload. Without the module, `render` in Nushell
-runs the program, and Nushell pipes tables to it drawn as text, which it can't
-read.
+It saves the module each time Nushell starts, so the module always matches the
+program. Your own modules, and scripts run with `nu script.nu`, need
+`use render *` at the top. Without the module, Nushell pipes tables to `render`
+drawn as text, which it can't read.
 
 For coding agents, the [render-press skill](skills/render-press/SKILL.md) says
 when to draw a chart and how; `render <chart> --help` has the details. Install
@@ -110,76 +108,41 @@ npx skills add maxburs/render-press -g
 ## Use
 
 `render` draws inline in iTerm2, kitty and VS Code's terminal. VS Code needs its
-`terminal.integrated.enableImages` setting on. The examples below use fixtures
-from this repo: `daily-users.csv`, `ci-runs.json` and `run-steps.json`
-from [tests/fixtures/synthetic/](tests/fixtures/synthetic/README.md), and
-`history.json` from [tests/fixtures/home-assistant/](tests/fixtures/home-assistant/README.md).
+`terminal.integrated.enableImages` setting on. In other terminals, add
+`--out chart.png` to save the chart instead.
 
 In Nushell, a chart is a value: it's drawn when it reaches the prompt, and it
 can be kept and saved.
 
-```nu
-open daily-users.csv | render linechart
-open daily-users.csv | render linechart --y [active_users] --by [platform]
-open daily-users.csv | render linechart --explain  # the columns it picked, and why
-open daily-users.csv | render linechart --title 'Daily users' --legend none
-open ci-runs.json | select pipeline result | uniq --count | flatten | render barchart
-open history.json | flatten | where entity_id =~ '^switch' | render timeline
-open run-steps.json | render flamechart            # one run's stages, jobs and tasks
-let chart = open daily-users.csv | render linechart
-$chart | save users.png                            # or users.svg
-$chart | render show                               # draw it from a script
+```nushell
+let data = 'https://raw.githubusercontent.com/maxburs/render-press/main/tests/fixtures/synthetic'
+let users = http get $'($data)/daily-users.csv'
+$users | render linechart
+$users | render linechart --explain          # the columns it picked, and why
+let chart = $users | render linechart --y active_users --title 'Daily users'
+$chart | save users.png                      # or users.svg
+$chart | render show                         # draw it from a script
+http get $'($data)/ci-runs.json' | render timeline
 ```
 
-From bash, or a coding agent, it reads CSV, JSON or JSON lines from a file or
-stdin. Flags take a comma-separated list, such as `--y a,b`:
+In bash and zsh, or from a coding agent, `render` reads CSV, JSON or JSON Lines
+from a file or stdin:
 
-```sh
+```bash
+data=https://raw.githubusercontent.com/maxburs/render-press/main/tests/fixtures/synthetic
+curl -sO $data/daily-users.csv
 render linechart daily-users.csv
-render linechart --y active_users --out users.png < daily-users.csv
-# wrote users.png (linechart: x=date, y=active_users, by=platform, 355 rows)
-render columnchart daily-counts.csv
-render timeline ci-runs.json
-render flamechart run-steps.json
+render linechart --y active_users --out users.png daily-users.csv
+curl -s $data/ci-runs.json | render timeline
 ```
 
-`--out` writes a `.png`, a `.svg`, or a `.md` with a `.png` beside it.
-Every chart takes `--title`, `--x-title` to rename the x axis, and
-`--legend none` to leave the legend out. Line, bar and column charts take `--y-title`, and
-`--y-min` and `--y-max` for the y axis's range. These take one value each, not
-a list, and are repeated for each kind of measure, such as
-`--y-max 100 --y-max 50% --y-max 2sec`; in Nushell, they take a list.
-`--y-log` and `--x-log` draw an axis on a log scale; only line charts take
-`--x-log`.
-In a bar or column chart, `--x` always names the categories, even when
-they run down the left. Summarize raw events first: use one row per category,
-or per category and series when you have series. If the table isn't
-summarized, the error shows how to fix it in Nushell or jq.
-If no date, text, bool or ID column can be the category, a column such as
-`10ms`, `100ms`, `+Inf` is read as text, with a warning about values that
-don't fit. Plain numbers need `--x`.
+To give a flag several columns, write `--y [p50 p99]` in Nushell, or
+`--y p50,p99` in bash and zsh.
 
-Numbers in columns named like `took_ms` or `size_mb` are durations or file
-sizes. Numbers in columns named like `ts_ms` or `start_ms` are Unix times if most
-are large enough for dates after 2001, and durations if not. `--type` says what a
-column holds when its name doesn't, as in `--type took=ms`, or when its name
-misleads.
-
-Timelines and flame charts draw spans from datetimes, or from durations since a
-run began, such as `start_ms` and `end_ms`.
-
-`render --help` and `render <chart> --help` say how it reads tables and picks
-columns, what each flag does, what it does when it can't draw inline, and when
-it warns.
-
-## Where to look
-
-- [docs/](docs/README.md): proposals and decisions (RFCs), and research, newest
-  first.
-- [docs/architecture.md](docs/architecture.md): a diagram of how a table
-  becomes a chart.
-- [tools/](tools/README.md): tools for checking how output renders in VS Code
-  and iTerm2.
+`render --help` says how `render` reads tables, including units, dates and time
+zones. `render <chart> --help` says how that chart picks its columns, and what
+each flag does. In Nushell, start that one with `^`, as in
+`^render linechart --help`.
 
 ## Development
 
@@ -193,12 +156,13 @@ nix develop -c nu
 `nix build` builds `render` into `./result/bin/render`. The flake supports
 macOS on Apple Silicon and Linux on x86-64 and ARM.
 
-`nix develop -c nu tools/check.nu` runs the checks: `cargo fmt --check`,
-`typos` for spelling, `cargo clippy --all-targets -- -D warnings`,
-`cargo test`, the Nushell tests in [tests/nushell.nu](tests/nushell.nu) and
-`pnpm check`, which type-checks the TypeScript with the root `tsconfig.json`.
-[CI](.github/workflows/ci.yml) runs it and `nix build` on macOS and Linux for
-every push and pull request that changes files outside `docs/`.
+`nix develop -c nu tools/check.nu` runs the checks: formatting, spelling, lints,
+types and tests. [CI](.github/workflows/ci.yml) runs it and `nix build` on macOS
+and Linux for every push and pull request that changes files outside `docs/`.
+
+[docs/architecture.md](docs/architecture.md) is a diagram of how a table becomes
+a chart, and [tools/](tools/README.md) has tools for checking how charts look in
+VS Code and iTerm2.
 
 Conventions, for people and coding agents, are in [AGENTS.md](AGENTS.md).
 
