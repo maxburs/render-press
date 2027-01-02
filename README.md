@@ -10,17 +10,6 @@ choices.
   <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/terminal-dark.png">
   <img src="docs/pictures/terminal-light.png" alt="A terminal window. Under the command `http get https://api.npmjs.org/downloads/range/2026-10-01:2026-12-15/esbuild,vite,webpack | values | flatten | flatten | render linechart` is a line chart of daily npm downloads of esbuild, vite and webpack, from October to mid-December 2026. Each line dips every weekend. On weekdays, esbuild rises from about 60 to 80 million, vite from 40 to 54 million, and webpack from 12 to 14 million.">
 </picture>
-
-<details>
-<summary>The Nushell command, to copy</summary>
-
-```nushell
-http get https://api.npmjs.org/downloads/range/2026-10-01:2026-12-15/esbuild,vite,webpack
-| values | flatten | flatten
-| render linechart
-```
-
-</details>
 <!-- /example -->
 
 - **Charts in the terminal:** real images, drawn inline in iTerm2, kitty and
@@ -42,7 +31,7 @@ http get https://api.npmjs.org/downloads/range/2026-10-01:2026-12-15/esbuild,vit
 
 ## Examples
 
-Paste these into Nushell, once `render` is [set up](#install). Durations in
+Once `render` is [set up](#install), paste this into Nushell. Durations in
 different units share one axis:
 
 <!-- example: barchart -->
@@ -60,17 +49,19 @@ different units share one axis:
 </picture>
 <!-- /example -->
 
-A flame chart shows where the time went in nested steps, such as a release's:
+In bash or zsh, `render` reads CSV or JSON. A flame chart shows where the time
+went in nested steps, such as a release's:
 
 <!-- example: flamechart -->
-```nushell
-[[path start end result];
-  [release 0sec 56sec failed]
-  [release/build 0sec 21sec ok]
-  [release/test 21sec 44sec ok]
-  [release/test/browser 30sec 43sec ok]
-  [release/deploy 44sec 56sec failed]
-] | render flamechart
+```bash
+render flamechart <<END
+path,start,end,result
+release,0s,56s,failed
+release/build,0s,21s,ok
+release/test,21s,44s,ok
+release/test/browser,30s,43s,ok
+release/deploy,44s,56s,failed
+END
 ```
 
 <picture>

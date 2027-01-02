@@ -18,6 +18,7 @@ const PICTURES = "docs/pictures"
 const END = "<!-- /example -->"
 
 # `alt` says what the chart shows. A photo's alt text also gives the command.
+# Commands are for Nushell, unless `shell` says bash.
 const EXAMPLES = [
   {
     name: terminal
@@ -38,13 +39,15 @@ const EXAMPLES = [
   }
   {
     name: flamechart
-    command: "[[path start end result];
-  [release 0sec 56sec failed]
-  [release/build 0sec 21sec ok]
-  [release/test 21sec 44sec ok]
-  [release/test/browser 30sec 43sec ok]
-  [release/deploy 44sec 56sec failed]
-] | render flamechart"
+    shell: bash
+    command: "render flamechart <<END
+path,start,end,result
+release,0s,56s,failed
+release/build,0s,21s,ok
+release/test,21s,44s,ok
+release/test/browser,30s,43s,ok
+release/deploy,44s,56s,failed
+END"
     alt: "A flame chart of a 56-second release. Under the release's bar are build, test and deploy, one after another, and under test is browser. Release and deploy are red, for failed, and the rest are green, for ok."
   }
 ]
@@ -73,10 +76,13 @@ const COLORS = {
 def draw [example: record]: nothing -> string {
   let file = $PICTURES | path join $example.name
   let photo = "window" in $example
+  let shell = $example.shell? | default "nushell"
   for theme in [light dark] {
     let png = $"($file)-($theme).png"
     if $photo {
       photograph $example $theme $png
+    } else if $shell == "bash" {
+      ^bash -c $"render\(\) { command render \"$@\" --theme ($theme) --out ($png); }\n($example.command)"
     } else {
       ^$nu.current-exe -n -c $"use ./render *; ($example.command) --theme ($theme) | save -f ($png)"
     }
@@ -84,16 +90,11 @@ def draw [example: record]: nothing -> string {
   let command = $example.command | str replace --all "\n" " "
   let alt = if $photo { $"A terminal window. Under the command `($command)` is ($example.alt)" } else { $example.alt }
   let alt = $alt | str replace --all "&" "&amp;" | str replace --all '"' "&quot;"
-  let code = $"```nushell\n($example.command)\n```"
   let picture = $"<picture>
   <source media=\"\(prefers-color-scheme: dark\)\" srcset=\"($file)-dark.png\">
   <img src=\"($file)-light.png\" alt=\"($alt)\">
 </picture>"
-  if $photo {
-    $"($picture)\n\n<details>\n<summary>The Nushell command, to copy</summary>\n\n($code)\n\n</details>"
-  } else {
-    $"($code)\n\n($picture)"
-  }
+  if $photo { $picture } else { $"```($shell)\n($example.command)\n```\n\n($picture)" }
 }
 
 def photograph [example: record, theme: string, png: string] {
