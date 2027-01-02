@@ -121,6 +121,17 @@ unless the user asks you to.
   later), as Markdown images such as `![alt](/tmp/shot.png)`, not `<img>`. If
   `gh pr edit` says its token lacks `read:org`, put `env -u GITHUB_TOKEN` before
   it.
+- **Add a test that fails without your change** if it changes what `render`
+  does or how fast it is. Put it in the `tests/` file whose opening comment
+  covers it, or beside the code if it tests one function. For a speed-up, draw
+  the table that was slow, with a limit well above the new time and well below
+  the old. Add new kinds of chart and value formats to
+  [random_tables.rs](tests/random_tables.rs) too; it finds new options itself.
+- **Before a change to how charts are planned or drawn reaches main, hunt for
+  bugs in it.** Draw a million random tables as each kind of chart it affects,
+  which takes about 10 minutes each, with the command at the top of
+  random_tables.rs. If you change a module that has its own `proptest`, such as
+  `size`, run that the same way: `cargo test --lib size`.
 - **Put what must be true of every chart in the program,** not in one test.
   Development builds check it, so every test does too; releases don't. Each step
   checks what it hands to the next: a parsed value or a plan with
