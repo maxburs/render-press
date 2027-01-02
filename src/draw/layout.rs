@@ -177,7 +177,7 @@ impl Label {
 /// ends of names like `binary_sensor.problem_1` stay.
 fn shorten(text: &str, room: f64, size: f64) -> String {
     let chars: Vec<char> = text.chars().collect();
-    let short = |keep: usize| -> String {
+    longest(chars.len(), room, size, |keep| {
         let tail = keep / 2;
         let head = keep - tail;
         chars[..head]
@@ -185,17 +185,27 @@ fn shorten(text: &str, room: f64, size: f64) -> String {
             .chain(&['…'])
             .chain(&chars[chars.len() - tail..])
             .collect()
-    };
-    // The most characters to keep that fit. Each one more makes the text
-    // wider, so a binary search finds it in a few measurements.
-    let (mut fits, mut wider) = (0, chars.len());
+    })
+}
+
+/// The longest `keeping(n)` that fits in `room`, with `n` below `all`, or
+/// `keeping(0)` if none fits. A binary search keeps measurements few, however
+/// long the text. Rare accents make longer text narrower, so it may keep a
+/// letter or two fewer than would fit.
+pub(super) fn longest(
+    all: usize,
+    room: f64,
+    size: f64,
+    keeping: impl Fn(usize) -> String,
+) -> String {
+    let (mut fits, mut wider) = (0, all);
     while wider - fits > 1 {
         let keep = (fits + wider) / 2;
-        if font::width(&short(keep), size) <= room {
+        if font::width(&keeping(keep), size) <= room {
             fits = keep;
         } else {
             wider = keep;
         }
     }
-    short(fits)
+    keeping(fits)
 }

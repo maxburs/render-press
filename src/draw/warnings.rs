@@ -2,7 +2,7 @@
 //! warning sign, so a saved or pasted chart still says where it differs from
 //! its data. Every chart kind draws them the same way.
 
-use super::layout::Label;
+use super::layout::{Label, longest};
 use super::theme::Colors;
 use crate::kit::scene::font;
 use crate::kit::scene::{Anchor, Canvas};
@@ -93,7 +93,7 @@ fn wrap(text: &str, room: f64) -> Vec<String> {
         let mut line = word.to_owned();
         while let Some(next) = words.peek() {
             let longer = format!("{line} {next}");
-            if font::width(&longer, FONT) > room && lines.len() + 1 < MAX_LINES {
+            if lines.len() + 1 < MAX_LINES && font::width(&longer, FONT) > room {
                 break;
             }
             line = longer;
@@ -111,14 +111,10 @@ fn cut(text: &str, room: f64) -> String {
         return text.to_owned();
     }
     let chars: Vec<char> = text.chars().collect();
-    for keep in (0..chars.len()).rev() {
+    longest(chars.len(), room, FONT, |keep| {
         let kept: String = chars[..keep].iter().collect();
-        let short = kept.trim_end_matches([' ', ',', '·', ';', ':']).to_owned() + "…";
-        if font::width(&short, FONT) <= room {
-            return short;
-        }
-    }
-    "…".to_owned()
+        kept.trim_end_matches([' ', ',', '·', ';', ':']).to_owned() + "…"
+    })
 }
 
 #[cfg(test)]
@@ -127,7 +123,8 @@ mod tests {
 
     #[test]
     fn a_warnings_second_line_is_never_cut_for_its_first() {
-        let long = "a long reason ".repeat(20);
+        // Long enough that measuring it once per letter would take minutes.
+        let long = "a long reason ".repeat(2000);
         let warnings = Warnings::new(&[format!("{long}\nTo draw it: --type a=b")], 300.0);
         let lines: Vec<&str> = warnings.lines.iter().map(|(_, l)| l.as_str()).collect();
         assert_eq!(lines.len(), 3);

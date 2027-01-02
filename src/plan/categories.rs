@@ -461,9 +461,13 @@ pub(crate) fn plan(
         Direction::Vertical => MAX_COLUMNS / bars,
     };
     if !left.is_empty() {
+        let names = left[..left.len().min(5)].join(", ");
+        let more = match left.len().saturating_sub(5) {
+            0 => String::new(),
+            n => format!(" and {n} more"),
+        };
         warnings.push(format!(
-            "left out {} to draw at most {MAX_BARS} bars per category",
-            left.join(", ")
+            "left out {names}{more} to draw at most {MAX_BARS} bars per category"
         ));
     }
     let category_cap = if first_rows.len() > cap {
@@ -1039,6 +1043,18 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(err.contains("not a category"), "{err}");
+    }
+
+    #[test]
+    fn a_warning_names_only_the_first_few_series_left_out() {
+        let rows: String = (0..40).map(|i| format!("a,s{i},3\n")).collect();
+        let direction = Direction::Horizontal;
+        let table = read(&format!("team,user,runs\n{rows}"), direction);
+        let p = plan(direction, &table, Some("team"), &[], &["user".to_owned()]).unwrap();
+        assert_eq!(
+            p.warnings[0],
+            "left out s10, s11, s12, s13, s14 and 25 more to draw at most 10 bars per category"
+        );
     }
 
     #[test]
