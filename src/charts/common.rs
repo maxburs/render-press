@@ -84,8 +84,8 @@ impl ChartOptions {
 pub struct Common {
     /// A CSV, JSON or JSON Lines file; without one, reads stdin
     pub file: Option<PathBuf>,
-    /// Print the chosen columns as JSON instead of drawing
-    #[arg(long, conflicts_with = "out")]
+    /// Print its choices, reasons and warnings as JSON; with --out, also write the file
+    #[arg(long)]
     pub explain: bool,
     /// Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
     #[arg(long)]

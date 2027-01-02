@@ -1,6 +1,6 @@
 use super::names;
 use super::plan::BarPlan;
-use crate::charts::DrawWarnings;
+use crate::charts::Drawn;
 use crate::draw::axes::{self, Scale, XAxis};
 use crate::draw::layout::{Area, LABEL_SHARE, Label};
 use crate::draw::legend::Legend;
@@ -9,8 +9,8 @@ use crate::draw::title::Title;
 use crate::draw::warnings::Warnings;
 use crate::draw::{Height, Style};
 use crate::kit::color::Rgb;
-use crate::kit::scene::{self, Anchor, Canvas, Scene, font};
-use crate::plan::categories::{Category, Direction, cap_warning};
+use crate::kit::scene::{self, Anchor, Canvas, font};
+use crate::plan::categories::{Category, Direction};
 use crate::plan::spans::meaning_of;
 use crate::plan::times::{Calendar, DAY_MS, grid_step};
 use crate::plan::types::Kind;
@@ -34,7 +34,15 @@ const CLOCK_STEPS: [f64; 20] = [
     7200.0, 10_800.0, 14_400.0, 21_600.0, 28_800.0, 43_200.0,
 ];
 
-pub(super) fn draw(plan: &BarPlan, warnings: &[String], style: &Style) -> (Scene, DrawWarnings) {
+/// What a layout had no room for.
+#[derive(Default)]
+pub(super) struct NoRoom {
+    /// How many categories it left out.
+    pub(super) categories: usize,
+    pub(super) warnings: Vec<String>,
+}
+
+pub(super) fn draw(plan: &BarPlan, warnings: &[String], style: &Style) -> Drawn {
     let colors = theme::colors(style.theme);
     let key = Key::new(plan, style);
     let width = f64::from(style.width.max(240));
@@ -46,17 +54,17 @@ pub(super) fn draw(plan: &BarPlan, warnings: &[String], style: &Style) -> (Scene
         SWATCH,
         width,
     );
-    let mut notes = DrawWarnings::default();
+    let mut no_room = NoRoom::default();
     let top = PAD + title.height + legend.height;
     let plot = match plan.direction {
         Direction::Horizontal => horizontal(plan, width, top, style.height, warnings),
-        Direction::Vertical => vertical(plan, width, top, style.height, warnings, &mut notes),
+        Direction::Vertical => vertical(plan, width, top, style.height, warnings, &mut no_room),
     };
-    let all_notes = plan.warnings_for_draw(warnings, &notes);
-    let warnings = Warnings::new(&all_notes, width);
+    let all_warnings = plan.warnings_for_draw(warnings, &no_room);
+    let warnings = Warnings::new(&all_warnings, width);
     // Adding up fractions can end a hair past a whole number.
     let height = (plot.bottom + warnings.height() + PAD - 1e-6).ceil();
-    let result = scene::scene(width as u32, height as u32, |c| {
+    let scene = scene::scene(width as u32, height as u32, |c| {
         if let Some(bg) = colors.background {
             c.rect((0.0, 0.0), (width, height), bg);
         }
@@ -71,7 +79,10 @@ pub(super) fn draw(plan: &BarPlan, warnings: &[String], style: &Style) -> (Scene
         plot.paint(c, plan, &key, &colors);
         warnings.place(plot.bottom).paint(c, &colors);
     });
-    (result, notes)
+    Drawn {
+        scene,
+        warnings: all_warnings,
+    }
 }
 
 /// The first of `colors` used least: one not used yet, unless the background
@@ -511,11 +522,8 @@ fn horizontal(
     let count = plan.groups.len() as f64;
     let bars = plan.panels.iter().map(|p| p.len()).max().unwrap_or(1) * plan.series.len();
     let title_height = if cat_title.is_empty() { 0.0 } else { ROW + 2.0 };
-    let warning_height = Warnings::new(
-        &plan.warnings_for_draw(warnings, &DrawWarnings::default()),
-        width,
-    )
-    .height();
+    let warning_height =
+        Warnings::new(&plan.warnings_for_draw(warnings, &NoRoom::default()), width).height();
     let chrome = top + title_height + TICK + 2.0 * ROW + PAD;
     let natural =
         (width * 0.4).max((chrome + count * 16.0 * bars as f64 + warning_height).min(width * 0.65));
@@ -618,15 +626,15 @@ fn vertical(
     top: f64,
     height: Height,
     warnings: &[String],
-    notes: &mut DrawWarnings,
+    no_room: &mut NoRoom,
 ) -> Plot {
     // The heights of the names, past a level line, and of the warnings come
     // from the layout, and the plots get what they leave of a set height.
     // Shorter plots have fewer ticks, so this settles in a few passes.
     let mut lay_out = |taken, spare| {
-        *notes = DrawWarnings::default();
-        let (plot, names) = columns(plan, width, top, height, taken, spare, notes);
-        let all = plan.warnings_for_draw(warnings, notes);
+        *no_room = NoRoom::default();
+        let (plot, names) = columns(plan, width, top, height, taken, spare, no_room);
+        let all = plan.warnings_for_draw(warnings, no_room);
         (plot, (names, Warnings::new(&all, width).height()))
     };
     let mut taken: (f64, f64) = (0.0, 0.0);
@@ -657,7 +665,7 @@ fn columns(
     height: Height,
     taken: (f64, f64),
     spare: f64,
-    notes: &mut DrawWarnings,
+    no_room: &mut NoRoom,
 ) -> (Plot, f64) {
     let cat_title = plan.options.x_title.as_deref().unwrap_or(&plan.x);
     let axis_h = XAxis::height(cat_title);
@@ -735,9 +743,7 @@ fn columns(
         .filter(|(_, c)| c.first < capacity)
         .collect();
     if categories.len() < plan.groups.len() {
-        let count = plan.groups.len() - categories.len();
-        notes.categories_left_out = count;
-        notes.push(cap_warning(count, plan.dates()));
+        no_room.categories = plan.groups.len() - categories.len();
         for panel in &mut panels {
             (panel.scale, panel.ticks) = value_axis(
                 plan,
@@ -829,7 +835,7 @@ fn columns(
     if let Some(names) = names {
         let tick = |(i, label)| (i as f64 + 0.5, label);
         axis.ticks = names.labels.into_iter().map(tick).collect();
-        notes.extend(names.warning.map(str::to_owned));
+        no_room.warnings.extend(names.warning.map(str::to_owned));
         extra = names.extra;
         if let Some(title) = &mut axis.title {
             title.at.1 += extra;

@@ -6,60 +6,83 @@ expression: "snapshot(&fixture(\"derived/ha-states.json\"))"
   "summary": "start=last_changed, by=entity_id, color=state, 270 rows",
   "explain": {
     "chart": "timeline",
+    "wrote": [],
+    "warnings": [],
+    "info": [],
+    "columns": [
+      {
+        "name": "entity_id",
+        "type": "string",
+        "use": {
+          "by": "text whose values repeat"
+        }
+      },
+      {
+        "name": "state",
+        "type": "string",
+        "use": {
+          "color": "a column named like a state"
+        }
+      },
+      {
+        "name": "attributes",
+        "type": "nested",
+        "use": {},
+        "unused": "nested"
+      },
+      {
+        "name": "last_changed",
+        "type": "datetime",
+        "use": {
+          "start": "a datetime named like a change"
+        }
+      },
+      {
+        "name": "last_updated",
+        "type": "datetime",
+        "use": {},
+        "unused": "another datetime"
+      }
+    ],
     "rows": 270,
-    "drawn_as": "state changes",
-    "start": "last_changed",
-    "end": "the lane's next change",
-    "by": "entity_id",
-    "color": "state",
     "time_zone": "UTC",
-    "time_labels": "%b %d",
-    "types": "entity_id: string, state: string, attributes: nested, last_changed: datetime, last_updated: datetime",
-    "converted": "last_changed, last_updated",
-    "picked": "entity_id (text whose values repeat), state (a column named like a state), last_changed (a datetime named like a change)",
-    "ignored": "attributes (nested), last_updated (another datetime)",
+    "end": "the lane's next change",
+    "drawn_as": "state changes",
     "lanes": [
       {
-        "lane": "binary_sensor.battery_1",
-        "rows": 1,
+        "name": "binary_sensor.battery_1",
         "spans": 3,
-        "open": 1
+        "still_going": 1
       },
       {
-        "lane": "binary_sensor.problem_1",
-        "rows": 1,
+        "name": "binary_sensor.problem_1",
         "spans": 172,
-        "open": 1
+        "still_going": 1
       },
       {
-        "lane": "light.light_1",
-        "rows": 1,
+        "name": "light.light_1",
         "spans": 42,
-        "open": 1
+        "still_going": 1
       },
       {
-        "lane": "light.light_2",
-        "rows": 1,
+        "name": "light.light_2",
         "spans": 1,
-        "open": 1
+        "still_going": 1
       },
       {
-        "lane": "switch.switch_1",
-        "rows": 1,
+        "name": "switch.switch_1",
         "spans": 15,
-        "open": 1
+        "still_going": 1
       },
       {
-        "lane": "switch.switch_2",
-        "rows": 1,
+        "name": "switch.switch_2",
         "spans": 11,
-        "open": 1
+        "still_going": 1
       },
       {
-        "lane": "switch.switch_3",
-        "rows": 1,
+        "name": "switch.switch_3",
         "spans": 9,
-        "open": 1
+        "still_going": 1
       }
     ],
     "colors": [
@@ -78,15 +101,6 @@ expression: "snapshot(&fixture(\"derived/ha-states.json\"))"
         "meaning": "good",
         "spans": 106
       }
-    ],
-    "colors_not_listed": 0,
-    "open": 7,
-    "rows_without_start": 0,
-    "rows_ending_before_start": 0,
-    "left_out": "",
-    "warnings": [],
-    "info": [
-      "ignored: attributes, last_updated"
     ]
   }
 }

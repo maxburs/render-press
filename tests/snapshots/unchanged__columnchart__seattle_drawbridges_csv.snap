@@ -12,6 +12,13 @@ help: columns: entitytype (string), entityname (string), entityid (number), open
 === --explain
 exit: 1
 --- stdout
+{
+  "chart": "columnchart",
+  "wrote": [],
+  "warnings": [],
+  "error": "the 1479 rows look like events: entityname repeats, and the table has unbinned times or unique IDs (opendatetime, closedatetime). Count them first:\n  select entityname | uniq --count | flatten\n  jq 'group_by(.entityname) | map({\"entityname\": .[0].entityname, count: length})'",
+  "help": "columns: entitytype (string), entityname (string), entityid (number), opendatetime (datetime), closedatetime (datetime), minutesopen (number), latitude (number), longitude (number)"
+}
 --- stderr
 render columnchart: the 1479 rows look like events: entityname repeats, and the table has unbinned times or unique IDs (opendatetime, closedatetime). Count them first:
   select entityname | uniq --count | flatten

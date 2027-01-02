@@ -8708,152 +8708,131 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 1331,
-  "drawn_as": "state changes",
-  "start": "last_changed",
-  "end": "the lane's next change",
-  "by": "entity_id",
-  "color": "state",
-  "time_zone": "America/Los_Angeles",
-  "time_labels": "%b %d",
-  "types": "entity_id: string, state: number, state_class: string, unit_of_measurement: string, device_class: string, friendly_name: string, last_changed: datetime, last_updated: datetime",
-  "converted": "last_changed, last_updated",
-  "picked": "entity_id (text whose values repeat), state (a column named like a state), last_changed (a datetime named like a change)",
-  "ignored": "state_class (one value), unit_of_measurement (not needed), device_class (not needed), friendly_name (not needed), last_updated (another datetime)",
-  "lanes": [
-    {
-      "lane": "sensor.battery_1",
-      "rows": 1,
-      "spans": 19,
-      "open": 1
-    },
-    {
-      "lane": "sensor.humidity_1",
-      "rows": 1,
-      "spans": 651,
-      "open": 1
-    },
-    {
-      "lane": "sensor.power_1",
-      "rows": 1,
-      "spans": 7,
-      "open": 1
-    },
-    {
-      "lane": "sensor.temperature_1",
-      "rows": 1,
-      "spans": 520,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "(none)",
-      "meaning": "unknown",
-      "spans": 7
-    },
-    {
-      "value": "45.0",
-      "meaning": "palette",
-      "spans": 10
-    },
-    {
-      "value": "42.0",
-      "meaning": "palette",
-      "spans": 9
-    },
-    {
-      "value": "65.84",
-      "meaning": "palette",
-      "spans": 10
-    },
-    {
-      "value": "77.0",
-      "meaning": "palette",
-      "spans": 19
-    },
-    {
-      "value": "79.16",
-      "meaning": "palette",
-      "spans": 11
-    },
-    {
-      "value": "78.44",
-      "meaning": "palette",
-      "spans": 15
-    },
-    {
-      "value": "66.2",
-      "meaning": "palette",
-      "spans": 11
-    },
-    {
-      "value": "75.2",
-      "meaning": "other",
-      "spans": 9
-    },
-    {
-      "value": "78.98",
-      "meaning": "other",
-      "spans": 12
-    },
-    {
-      "value": "78.8",
-      "meaning": "other",
-      "spans": 16
-    },
-    {
-      "value": "78.26",
-      "meaning": "other",
-      "spans": 11
-    },
-    {
-      "value": "66.38",
-      "meaning": "other",
-      "spans": 10
-    },
-    {
-      "value": "78.62",
-      "meaning": "other",
-      "spans": 11
-    },
-    {
-      "value": "75.56",
-      "meaning": "other",
-      "spans": 9
-    },
-    {
-      "value": "76.64",
-      "meaning": "other",
-      "spans": 12
-    },
-    {
-      "value": "76.82",
-      "meaning": "other",
-      "spans": 11
-    },
-    {
-      "value": "77.54",
-      "meaning": "other",
-      "spans": 13
-    },
-    {
-      "value": "79.34",
-      "meaning": "other",
-      "spans": 7
-    },
-    {
-      "value": "78.08",
-      "meaning": "other",
-      "spans": 12
-    }
-  ],
-  "colors_not_listed": 624,
-  "open": 4,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": ["state has 644 values; the 636 after the 7 longest share one color"],
-  "info": ["ignored: state_class, unit_of_measurement, device_class, friendly_name, last_updated","most state values are numbers: try render linechart"]
+  "info": ["most state values are numbers: try render linechart"],
+  "columns": [
+    {"name":"entity_id","type":"string","use":{"by":"text whose values repeat"}},
+    {"name":"state","type":"number","use":{"color":"a column named like a state"}},
+    {"name":"state_class","type":"string","use":{},"unused":"one value"},
+    {"name":"unit_of_measurement","type":"string","use":{},"unused":"not needed"},
+    {"name":"device_class","type":"string","use":{},"unused":"not needed"},
+    {"name":"friendly_name","type":"string","use":{},"unused":"not needed"},
+    {"name":"last_changed","type":"datetime","use":{"start":"a datetime named like a change"}},
+    {"name":"last_updated","type":"datetime","use":{},"unused":"another datetime"}
+  ],
+  "rows": 1331,
+  "time_zone": "America/Los_Angeles",
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [
+    {"name":"sensor.battery_1","spans":19,"still_going":1},
+    {"name":"sensor.humidity_1","spans":651,"still_going":1},
+    {"name":"sensor.power_1","spans":7,"still_going":1},
+    {"name":"sensor.temperature_1","spans":520,"still_going":1}
+  ],
+  "colors_not_listed": 544,
+  "colors": [
+    {"value":"(none)","meaning":"unknown","spans":7},
+    {"value":"45.0","spans":10},
+    {"value":"42.0","spans":9},
+    {"value":"65.84","spans":10},
+    {"value":"77.0","spans":19},
+    {"value":"79.16","spans":11},
+    {"value":"78.44","spans":15},
+    {"value":"66.2","spans":11},
+    {"value":"75.2","meaning":"other","spans":9},
+    {"value":"78.98","meaning":"other","spans":12},
+    {"value":"78.8","meaning":"other","spans":16},
+    {"value":"78.26","meaning":"other","spans":11},
+    {"value":"66.38","meaning":"other","spans":10},
+    {"value":"78.62","meaning":"other","spans":11},
+    {"value":"75.56","meaning":"other","spans":9},
+    {"value":"76.64","meaning":"other","spans":12},
+    {"value":"76.82","meaning":"other","spans":11},
+    {"value":"77.54","meaning":"other","spans":13},
+    {"value":"79.34","meaning":"other","spans":7},
+    {"value":"78.08","meaning":"other","spans":12},
+    {"value":"76.46","meaning":"other","spans":11},
+    {"value":"77.9","meaning":"other","spans":11},
+    {"value":"77.72","meaning":"other","spans":11},
+    {"value":"77.18","meaning":"other","spans":10},
+    {"value":"76.1","meaning":"other","spans":10},
+    {"value":"66.02","meaning":"other","spans":8},
+    {"value":"75.92","meaning":"other","spans":8},
+    {"value":"75.02","meaning":"other","spans":7},
+    {"value":"75.38","meaning":"other","spans":8},
+    {"value":"77.36","meaning":"other","spans":8},
+    {"value":"68.0","meaning":"other","spans":9},
+    {"value":"64.94","meaning":"other","spans":6},
+    {"value":"75.74","meaning":"other","spans":7},
+    {"value":"79.88","meaning":"other","spans":6},
+    {"value":"65.48","meaning":"other","spans":8},
+    {"value":"74.66","meaning":"other","spans":7},
+    {"value":"68.36","meaning":"other","spans":5},
+    {"value":"65.12","meaning":"other","spans":6},
+    {"value":"76.28","meaning":"other","spans":6},
+    {"value":"73.4","meaning":"other","spans":6},
+    {"value":"80.06","meaning":"other","spans":5},
+    {"value":"74.3","meaning":"other","spans":5},
+    {"value":"68.54","meaning":"other","spans":6},
+    {"value":"69.62","meaning":"other","spans":7},
+    {"value":"65.66","meaning":"other","spans":7},
+    {"value":"74.12","meaning":"other","spans":6},
+    {"value":"67.82","meaning":"other","spans":5},
+    {"value":"65.3","meaning":"other","spans":6},
+    {"value":"67.28","meaning":"other","spans":5},
+    {"value":"69.08","meaning":"other","spans":5},
+    {"value":"79.52","meaning":"other","spans":4},
+    {"value":"66.74","meaning":"other","spans":3},
+    {"value":"79.7","meaning":"other","spans":5},
+    {"value":"70.34","meaning":"other","spans":3},
+    {"value":"68.9","meaning":"other","spans":4},
+    {"value":"71.96","meaning":"other","spans":5},
+    {"value":"67.46","meaning":"other","spans":5},
+    {"value":"66.92","meaning":"other","spans":4},
+    {"value":"69.8","meaning":"other","spans":4},
+    {"value":"69.26","meaning":"other","spans":4},
+    {"value":"67.1","meaning":"other","spans":4},
+    {"value":"71.24","meaning":"other","spans":3},
+    {"value":"70.52","meaning":"other","spans":3},
+    {"value":"69.98","meaning":"other","spans":3},
+    {"value":"74.48","meaning":"other","spans":3},
+    {"value":"69.44","meaning":"other","spans":3},
+    {"value":"66.56","meaning":"other","spans":3},
+    {"value":"74.84","meaning":"other","spans":2},
+    {"value":"67.64","meaning":"other","spans":4},
+    {"value":"70.7","meaning":"other","spans":3},
+    {"value":"73.76","meaning":"other","spans":3},
+    {"value":"72.68","meaning":"other","spans":3},
+    {"value":"68.18","meaning":"other","spans":3},
+    {"value":"36.03","meaning":"other","spans":3},
+    {"value":"40.74","meaning":"other","spans":3},
+    {"value":"36.39","meaning":"other","spans":3},
+    {"value":"38.17","meaning":"other","spans":3},
+    {"value":"41.03","meaning":"other","spans":3},
+    {"value":"44.48","meaning":"other","spans":3},
+    {"value":"49.37","meaning":"other","spans":3},
+    {"value":"30.0","meaning":"other","spans":3},
+    {"value":"68.72","meaning":"other","spans":3},
+    {"value":"64.76","meaning":"other","spans":2},
+    {"value":"71.78","meaning":"other","spans":2},
+    {"value":"70.88","meaning":"other","spans":2},
+    {"value":"31.02","meaning":"other","spans":1},
+    {"value":"40.71","meaning":"other","spans":2},
+    {"value":"72.32","meaning":"other","spans":2},
+    {"value":"39.4","meaning":"other","spans":2},
+    {"value":"37.57","meaning":"other","spans":2},
+    {"value":"45.32","meaning":"other","spans":2},
+    {"value":"37.27","meaning":"other","spans":2},
+    {"value":"36.88","meaning":"other","spans":2},
+    {"value":"70.16","meaning":"other","spans":2},
+    {"value":"33.26","meaning":"other","spans":2},
+    {"value":"30.12","meaning":"other","spans":2},
+    {"value":"33.79","meaning":"other","spans":2},
+    {"value":"29.93","meaning":"other","spans":2},
+    {"value":"36.0","meaning":"other","spans":2},
+    {"value":"42.15","meaning":"other","spans":2}
+  ]
 }
 --- stderr

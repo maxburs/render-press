@@ -13,13 +13,11 @@ use crate::charts::common::ChartOptions;
 use crate::kit::table::Places;
 use crate::plan::axes::text;
 use crate::plan::pick::{Flag, LABELS, Picked, Picker, Rule};
-use crate::plan::report::{self, ColumnUse};
+use crate::plan::report::{self, ColumnUse, Names};
 use crate::plan::spans::{
-    self, End, Ends, Key, LISTED_COLORS, LeftOut, Meaning, PALETTE, SpanRole, Times, natural_cmp,
+    self, End, Ends, Key, LeftOut, Meaning, PALETTE, SpanRole, Times, explain_colors, natural_cmp,
 };
-use crate::plan::types::{
-    self, Kind, LeavesOut, TypedColumn, TypedTable, columns_help, label, spelled_flag,
-};
+use crate::plan::types::{self, Kind, LeavesOut, TypedColumn, TypedTable, label, spelled_flag};
 use crate::plan::xy::{differs, sharing_x, split_groups};
 use crate::plan::{Error, Zone, names};
 
@@ -124,6 +122,17 @@ impl report::Role for Role {
         }
     }
 
+    fn flag(&self) -> Option<&'static str> {
+        match self {
+            Role::Start => Some("start"),
+            Role::End => Some("end"),
+            Role::Duration => Some("duration"),
+            Role::By => Some("by"),
+            Role::Color => Some("color"),
+            Role::Ignored(_) => None,
+        }
+    }
+
     fn is_time(&self) -> bool {
         matches!(self, Role::Start | Role::End)
     }
@@ -155,11 +164,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
     let mut cols = table.columns;
     let roles = choose(&mut cols, flags, &table.zone, &table.places)?;
     let calendar = roles.end.calendar(&mut cols, roles.start, &table.zone);
-    let calendar = calendar.map_err(|message| Error {
-        chart: "timeline",
-        message,
-        help: Some(columns_help(&cols)),
-    })?;
+    let calendar = calendar.map_err(|message| Error::about(&cols, "timeline", message))?;
     let end = roles.end.end(&cols);
 
     let mut values: Vec<String> = Vec::new();
@@ -464,10 +469,10 @@ fn choose(
 ) -> Result<Roles, Error> {
     let mut given = spans::time_flags(flags.start, flags.end, flags.duration);
     given.extend([
-        Flag::new(Role::By, "by", flags.by)
+        Flag::new(Role::By, flags.by)
             .takes(LABELS, "a label")
             .as_written(),
-        Flag::new(Role::Color, "color", flags.color)
+        Flag::new(Role::Color, flags.color)
             .takes(LABELS, "a label")
             .as_written(),
     ]);
@@ -633,73 +638,49 @@ impl Report for TimelinePlan {
         &self.options
     }
 
-    /// The plan without its spans, in plain strings and numbers.
-    fn explain(&self) -> Value {
-        let mut out = Map::new();
-        out.insert("chart".into(), json!("timeline"));
-        out.insert("rows".into(), json!(self.rows));
-        let drawn_as = match self.end {
-            End::Changes => "state changes",
-            _ => "intervals",
+    fn columns(&self) -> Value {
+        report::explain_columns(&self.columns)
+    }
+
+    fn rows(&self) -> usize {
+        self.rows
+    }
+
+    fn time_zone(&self) -> Option<String> {
+        let times = self.spans().flat_map(|s| [s.start, s.end]);
+        self.times.zone_name(times)
+    }
+
+    fn left_out(&self) -> Names {
+        Names::new(self.left_out.len(), self.left_out.iter().cloned())
+    }
+
+    fn explain(&self, out: &mut Map<String, Value>) {
+        let changes = self.end == End::Changes;
+        if changes {
+            out.insert("end".into(), json!("the lane's next change"));
+        }
+        let drawn_as = if changes {
+            "state changes"
+        } else {
+            "intervals"
         };
         out.insert("drawn_as".into(), json!(drawn_as));
-        out.insert("start".into(), json!(self.start));
-        let end = match &self.end {
-            End::Column { column } => column.clone(),
-            End::Duration { column } => format!("{} + {column}", self.start),
-            End::Changes => "the lane's next change".to_owned(),
-        };
-        out.insert("end".into(), json!(end));
-        out.insert("by".into(), json!(self.by.join(", ")));
-        out.insert(
-            "color".into(),
-            json!(self.color.clone().unwrap_or_default()),
-        );
-        self.times.explain(&self.start, &mut out);
-        report::explain_columns(&mut out, &self.columns);
-        let lanes: Vec<Value> = self
-            .lanes
-            .iter()
-            .map(|lane| {
-                let spans = || lane.rows.iter().flatten();
-                json!({
-                    "lane": lane.name,
-                    "rows": lane.rows.len(),
-                    "spans": spans().count(),
-                    "open": spans().filter(|s| s.open).count(),
-                })
-            })
-            .collect();
-        out.insert("lanes".into(), Value::Array(lanes));
-        let mut counts = vec![0; self.keys.len()];
-        for k in self.spans().filter_map(|s| s.key) {
-            counts[k] += 1;
-        }
-        let colors: Vec<Value> = self
-            .keys
-            .iter()
-            .zip(counts)
-            .take(LISTED_COLORS)
-            .map(|(key, spans)| {
-                json!({"value": key.value, "meaning": key.meaning.name(), "spans": spans})
-            })
-            .collect();
-        out.insert("colors".into(), Value::Array(colors));
-        out.insert(
-            "colors_not_listed".into(),
-            json!(self.keys.len().saturating_sub(LISTED_COLORS)),
-        );
-        out.insert(
-            "open".into(),
-            json!(self.spans().filter(|s| s.open).count()),
-        );
-        out.insert("rows_without_start".into(), json!(self.rows_without_start));
-        out.insert(
-            "rows_ending_before_start".into(),
-            json!(self.rows_ending_before_start),
-        );
-        out.insert("left_out".into(), json!(self.left_out.join(", ")));
-        Value::Object(out)
+        let lanes = self.lanes.iter().map(|lane| {
+            let spans = || lane.rows.iter().flatten();
+            let mut l = Map::new();
+            if let Some(name) = &lane.name {
+                l.insert("name".into(), json!(name));
+            }
+            l.insert("spans".into(), json!(spans().count()));
+            let still_going = spans().filter(|s| s.open).count();
+            if still_going > 0 {
+                l.insert("still_going".into(), json!(still_going));
+            }
+            Value::Object(l)
+        });
+        out.insert("lanes".into(), lanes.collect());
+        explain_colors(&self.keys, self.spans().map(|s| s.key), out);
     }
 
     fn summary(&self) -> String {
@@ -721,9 +702,6 @@ impl Report for TimelinePlan {
     }
 
     fn info(&self) -> Vec<String> {
-        let mut info: Vec<String> = report::ignored_info(&self.columns, &[])
-            .into_iter()
-            .collect();
         let numbers = self
             .keys
             .iter()
@@ -731,11 +709,16 @@ impl Report for TimelinePlan {
             .count();
         if self.others() > 0 && numbers * 2 > self.keys.len() {
             let color = self.color.as_deref().unwrap_or_default();
-            info.push(format!(
+            vec![format!(
                 "most {color} values are numbers: try render linechart"
-            ));
+            )]
+        } else {
+            Vec::new()
         }
-        info
+    }
+
+    fn ignored(&self) -> Option<String> {
+        report::ignored_info(&self.columns, &[])
     }
 
     fn warnings(&self) -> Vec<String> {

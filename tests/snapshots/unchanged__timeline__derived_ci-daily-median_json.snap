@@ -996,51 +996,18 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 225,
-  "drawn_as": "intervals",
-  "start": "day",
-  "end": "day + median_s",
-  "by": "pipeline",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "types": "day: datetime, pipeline: string, success_rate: number, median_s: duration (s, from its name)",
-  "converted": "day",
-  "picked": "day (a datetime), pipeline (text whose values repeat), median_s (a duration)",
-  "ignored": "success_rate (not needed)",
-  "lanes": [
-    {
-      "lane": "build",
-      "rows": 1,
-      "spans": 56,
-      "open": 0
-    },
-    {
-      "lane": "deploy",
-      "rows": 1,
-      "spans": 53,
-      "open": 0
-    },
-    {
-      "lane": "nightly",
-      "rows": 1,
-      "spans": 60,
-      "open": 0
-    },
-    {
-      "lane": "test",
-      "rows": 1,
-      "spans": 56,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: success_rate"]
+  "info": [],
+  "columns": [
+    {"name":"day","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"pipeline","type":"string","use":{"by":"text whose values repeat"}},
+    {"name":"success_rate","type":"number","use":{},"unused":"not needed"},
+    {"name":"median_s","type":"duration (s, from its name)","use":{"duration":"a duration"}}
+  ],
+  "rows": 225,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"build","spans":56},{"name":"deploy","spans":53},{"name":"nightly","spans":60},{"name":"test","spans":56}]
 }
 --- stderr

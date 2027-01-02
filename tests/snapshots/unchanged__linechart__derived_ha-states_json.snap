@@ -10,6 +10,13 @@ help: columns: entity_id (string), state (string), attributes (nested), last_cha
 === --explain
 exit: 1
 --- stdout
+{
+  "chart": "linechart",
+  "wrote": [],
+  "warnings": [],
+  "error": "nothing to plot: no number, percent, duration or file-size column; use --y",
+  "help": "columns: entity_id (string), state (string), attributes (nested), last_changed (datetime), last_updated (datetime)"
+}
 --- stderr
 render linechart: nothing to plot: no number, percent, duration or file-size column; use --y
 help: columns: entity_id (string), state (string), attributes (nested), last_changed (datetime), last_updated (datetime)

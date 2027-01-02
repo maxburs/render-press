@@ -1,6 +1,9 @@
 //! Timeline plans: what `render timeline` picks for each fixture, and the
 //! rules behind it on tiny tables.
 
+mod explained;
+
+use explained::{explain, types, unused, used};
 use render_press::charts::{self, Plan, Request, timeline};
 use render_press::input;
 use render_press::plan::{Error, Options, Zone};
@@ -58,10 +61,6 @@ fn auto(text: &str) -> Plan {
     plan_text(text, "").unwrap()
 }
 
-fn explain(plan: &Plan) -> Value {
-    plan.explain()
-}
-
 /// The plan as the Nushell module sees it, spans and all.
 fn full(plan: &Plan) -> Value {
     serde_json::to_value(plan).unwrap()
@@ -105,10 +104,17 @@ fn states(plan: &Plan) -> Vec<String> {
         .collect()
 }
 
+/// The names of the lanes, from the top.
+fn lanes(plan: &Plan) -> Vec<Value> {
+    let explained = explain(plan);
+    let lanes = explained["lanes"].as_array().unwrap().iter();
+    lanes.map(|lane| lane["name"].clone()).collect()
+}
+
 fn snapshot(plan: &Plan) -> Value {
     json!({
         "summary": plan.summary(),
-        "explain": plan.explain(),
+        "explain": explain(plan),
     })
 }
 
@@ -170,7 +176,7 @@ fn home_assistant_rows_are_state_changes_on_last_changed() {
     );
     assert_eq!(explain(&plan)["drawn_as"], "state changes");
     assert_eq!(
-        explain(&plan)["ignored"],
+        unused(&plan),
         "attributes (nested), last_updated (another datetime)"
     );
     assert_eq!(spans(&plan), ["light.a: 0-2 2-2+", "light.b: 1-2+"]);
@@ -265,7 +271,7 @@ fn numbers_named_as_unix_times_are_starts_and_ends() {
 #[test]
 fn clocks_with_no_date_say_why_they_arent_a_start_or_end() {
     let text = "job,began,finish\na,10:30:00,10:45:00\nb,10:40:00,11:05:00\n";
-    let help = plan_text(text, "").unwrap_err().help.unwrap();
+    let help = plan_text(text, "").unwrap_err().warnings.join("\n");
     let start = "began was left out: it has times with no date, as in 10:30:00.\n\
                  If they're times of day, add --type began=datetime";
     assert!(help.contains(start), "{help}");
@@ -358,8 +364,7 @@ fn clocks_from_the_first_hour_count_from_the_start_of_a_recording() {
         ),
     ] {
         let plan = plan_text(text, flags).unwrap();
-        let explained = explain(&plan);
-        let types = explained["types"].as_str().unwrap();
+        let types = types(&plan);
         assert!(
             types.contains(&format!("start: {kind}")),
             "{text}{flags}: {types}"
@@ -586,10 +591,8 @@ fn starts_and_ends_can_count_from_the_start_of_a_run() {
 
     let plan = auto("job,start_min,end_min\na,0,60\na,-30,0\na,60,\n");
     assert_eq!(spans(&plan), ["a: 0-0.5 0.5-1.5 1.5-1.5+"]);
-    let explained = explain(&plan);
-    assert_eq!(explained["x_kind"], "duration");
-    assert_eq!(explained["units"], "start_min: min");
-    assert!(explained.get("time_zone").is_none());
+    assert_eq!(full(&plan)["unit"], "min");
+    assert_eq!(explain(&plan).get("time_zone"), None);
     let json = serde_json::to_string(&plan).unwrap();
     assert_eq!(serde_json::from_str::<Plan>(&json).unwrap(), plan);
 }
@@ -829,20 +832,16 @@ fn offsets_far_from_0_count_from_the_first() {
     for (text, from) in [
         (
             "start_ms,end_ms\n8134299,8134301\n8134301,8134305\n",
-            "2h 15m 34.299s",
+            Some(8_134_299.0),
         ),
         // Exactly 100 times as far from 0 as they're long isn't far.
-        ("start_ms,end_ms\n600,606\n", ""),
-        ("start_ms,end_ms\n601,607\n", "601ms"),
-        ("start_ms,end_ms\n-8134305,-8134299\n", "−2h 15m 34.305s"),
+        ("start_ms,end_ms\n600,606\n", None),
+        ("start_ms,end_ms\n601,607\n", Some(601.0)),
+        ("start_ms,end_ms\n-8134305,-8134299\n", Some(-8_134_305.0)),
         // One time has no length to compare.
-        ("start_ms,end_ms\n8134299,8134299\n", ""),
+        ("start_ms,end_ms\n8134299,8134299\n", None),
     ] {
-        let explained = explain(&auto(text));
-        let counts_from = explained
-            .get("counts_from")
-            .map_or("", |v| v.as_str().unwrap());
-        assert_eq!(counts_from, from, "{text}");
+        assert_eq!(full(&auto(text))["from"].as_f64(), from, "{text}");
     }
 }
 
@@ -917,8 +916,8 @@ fn the_start_of_1970_is_real_among_dates_as_old() {
     let error = plan_text("start,end\n1970-01-01,2026-01-01T02:00Z\n", "").unwrap_err();
     assert_eq!(error.message, "nothing to draw: no row has a start");
     assert_eq!(
-        error.help.unwrap(),
-        "start has 1 placeholder date, read as empty: 1970-01-01"
+        error.warnings,
+        ["start has 1 placeholder date, read as empty: 1970-01-01"]
     );
 }
 
@@ -951,7 +950,7 @@ fn a_column_of_only_placeholders_is_what_the_other_is() {
     }
     let plan = auto("start,end_ms\n2026-01-01T00:00Z,0\n");
     assert_eq!(
-        explain(&plan)["types"],
+        types(&plan),
         "start: datetime, end_ms: datetime (ms since 1970, like start)"
     );
 }
@@ -999,9 +998,14 @@ fn spans_with_a_time_that_doesnt_fit_are_left_out() {
     );
     assert_eq!(
         none.help.unwrap(),
-        "columns: start (datetime), end (datetime)\n\
-         left out 1 value of start that isn't a datetime, on line 3: later\n\
-         left out 1 value of end that isn't a datetime, on line 2: soon"
+        "columns: start (datetime), end (datetime)"
+    );
+    assert_eq!(
+        none.warnings,
+        [
+            "left out 1 value of start that isn't a datetime, on line 3: later",
+            "left out 1 value of end that isn't a datetime, on line 2: soon"
+        ]
     );
 }
 
@@ -1071,7 +1075,7 @@ fn lanes_past_six_rows_overlap_and_say_so() {
         csv += &format!("a,2026-01-01T00:0{i},2026-01-01T01:00,ok\n");
     }
     let plan = auto(&csv);
-    assert_eq!(explain(&plan)["lanes"][0]["rows"], 6);
+    assert_eq!(full(&plan)["lanes"][0]["rows"].as_array().unwrap().len(), 6);
     assert_eq!(
         plan.warnings(),
         ["a has up to 8 spans at once, drawn on 6 rows, so some overlap"]
@@ -1084,13 +1088,7 @@ fn lanes_sort_by_name_with_numbers_in_order() {
         "entity,at,state\nsw_10,2026-01-01,on\nsw_2,2026-01-01,on\nlight,2026-01-01,on\n\
          sw_10,2026-01-02,off\nsw_2,2026-01-02,off\nlight,2026-01-02,off\n",
     );
-    let lanes: Vec<Value> = explain(&plan)["lanes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|l| l["lane"].clone())
-        .collect();
-    assert_eq!(lanes, ["light", "sw_2", "sw_10"]);
+    assert_eq!(lanes(&plan), ["light", "sw_2", "sw_10"]);
 }
 
 #[test]
@@ -1118,18 +1116,15 @@ fn common_states_have_fixed_colors() {
         .unwrap()
         .iter()
         .map(|c| {
-            format!(
-                "{} {}",
-                c["value"].as_str().unwrap(),
-                c["meaning"].as_str().unwrap()
-            )
+            let meaning = c.get("meaning").map_or("none", |m| m.as_str().unwrap());
+            format!("{} {meaning}", c["value"].as_str().unwrap())
         })
         .collect();
     assert_eq!(
         meanings,
         [
             "Passed good",
-            "building palette",
+            "building none",
             "off off",
             "offline bad",
             "unknown unknown",
@@ -1144,20 +1139,10 @@ fn empty_lanes_and_states_are_labeled_none_in_gray() {
         "host,at,state\na,2026-01-01T00:00,on\n,2026-01-01T01:00,on\n\
          a,2026-01-01T02:00,\na,2026-01-01T03:00,off\n",
     );
+    assert_eq!(lanes(&plan), ["(none)", "a"]);
     let explained = explain(&plan);
-    let lanes: Vec<&Value> = explained["lanes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|l| &l["lane"])
-        .collect();
-    assert_eq!(lanes, ["(none)", "a"]);
-    let none = explained["colors"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|c| c["value"] == "(none)")
-        .unwrap();
+    let mut colors = explained["colors"].as_array().unwrap().iter();
+    let none = colors.find(|c| c["value"] == "(none)").unwrap();
     assert_eq!(none["meaning"], "unknown");
 }
 
@@ -1186,7 +1171,7 @@ fn ids_are_lanes_when_they_repeat_but_unique_labels_are_not() {
     );
     assert_eq!(plan.summary(), "start=start, end=end, 3 rows");
     assert_eq!(
-        explain(&plan)["ignored"],
+        unused(&plan),
         "job_id (named like an ID), run (unique labels)"
     );
     // Only an ID says which lane a number is, whatever words are among them.
@@ -1238,10 +1223,13 @@ fn a_column_that_tells_apart_changes_at_the_same_time_names_the_lanes_too() {
         "start=time, by=room · device, color=state, 8 rows"
     );
     assert_eq!(plan.warnings(), Vec::<String>::new());
-    let picked = explain(&plan)["picked"].to_string();
-    assert!(
-        picked.contains("device (tells apart rows that share a lane and a time)"),
-        "{picked}"
+    assert_eq!(
+        explain(&plan)["columns"][2],
+        json!({
+            "name": "device",
+            "type": "number",
+            "use": {"by": "tells apart rows that share a lane and a time"}
+        })
     );
     // Each room can have numbers of its own, or names, which are better than
     // numbers. And it doesn't matter if the devices all agree.
@@ -1253,7 +1241,7 @@ fn a_column_that_tells_apart_changes_at_the_same_time_names_the_lanes_too() {
         .replace(",1,", ",1,door,")
         .replace(",2,", ",2,window,");
     for csv in [numbers, names, DEVICES.replace("off", "on")] {
-        assert_eq!(explain(&auto(&csv))["by"], "room, device", "{csv}");
+        assert_eq!(used(&auto(&csv), "by"), "room, device", "{csv}");
     }
     // Text could be the states if none is named like one, so it's numbers that
     // name the lanes.
@@ -1266,7 +1254,7 @@ fn a_column_that_tells_apart_changes_at_the_same_time_names_the_lanes_too() {
     );
     // --by is taken as given.
     let plan = plan_text(DEVICES, "--by room").unwrap();
-    assert_eq!(explain(&plan)["by"], "room");
+    assert_eq!(used(&plan, "by"), "room");
     assert!(plan.warnings()[0].ends_with("try --by room,device"));
     // Intervals at the same time get rows of their own in their lane.
     let intervals = DEVICES
@@ -1316,7 +1304,7 @@ fn numbers_that_describe_a_state_dont_name_the_lanes() {
         (all_different, ""),
     ] {
         let plan = auto(csv);
-        assert_eq!(explain(&plan)["by"], by, "{csv}");
+        assert_eq!(used(&plan, "by"), by, "{csv}");
         assert!(plan.warnings()[0].starts_with("left out "), "{csv}");
     }
     // Without rows at the same time, nothing says that IDs name things.
@@ -1427,7 +1415,7 @@ fn lanes_with_the_same_joined_name_stay_apart() {
          2026-03-02T10:00,A · B,D,on\n2026-03-02T10:00,A,D,on\n\
          2026-03-02T11:00,A · B,C,off\n2026-03-02T11:00,A,B · C,on\n",
     );
-    assert_eq!(explain(&plan)["by"], "room, unit");
+    assert_eq!(used(&plan, "by"), "room, unit");
     assert_eq!(states(&plan)[0], "A · B · C: on off");
     assert_eq!(states(&plan)[1], "A · B · C: off on");
 }
@@ -1498,7 +1486,7 @@ fn spans_keep_their_real_length_when_clocks_go_back() {
     };
     let plan = charts::plan(table, &timeline(""), options).unwrap();
     assert_eq!(spans(&plan), [": 0-3"]);
-    assert_eq!(plan.explain()["time_zone"], "America/Los_Angeles");
+    assert_eq!(explain(&plan)["time_zone"], "America/Los_Angeles");
     assert_eq!(
         plan.warnings(),
         ["end has 1 value with no offset, read as America/Los_Angeles time"]
@@ -1517,7 +1505,6 @@ fn a_negative_length_is_left_out_however_short() {
         {"at": "2026-01-01T00:50:00+00:00", "took": -3600000000000}
     ]}"#,
     );
-    assert_eq!(plan.explain()["rows_ending_before_start"], 2);
     assert_eq!(
         plan.warnings(),
         ["left out 2 rows that end before they start, first in row 1"]
@@ -1540,7 +1527,7 @@ fn an_end_with_a_malformed_value_is_left_out() {
     );
     // A word for a missing end is one that's still going.
     let running = auto(&csv.replace("never", "n/a"));
-    assert_eq!(running.explain()["open"], 1);
+    assert_eq!(explain(&running)["lanes"][0]["still_going"], 1);
     assert_eq!(running.warnings(), ["end has 1 missing value: n/a"]);
     let err = plan_text(
         "host,start,end\na,2026-01-01T00:00,2026-01-01T01:00\n\
@@ -1549,7 +1536,7 @@ fn an_end_with_a_malformed_value_is_left_out() {
     )
     .unwrap_err();
     assert_eq!(
-        err.help.unwrap().lines().last(),
+        err.warnings.join("\n").lines().last(),
         Some("To draw the rest: --type end=datetime")
     );
 }
@@ -1562,7 +1549,7 @@ fn states_are_drawn_as_written() {
     for flags in ["", "--color state", "--color entity --by state"] {
         let plan = plan_text(csv, flags).unwrap();
         assert!(plan.warnings().is_empty(), "{flags}");
-        let said = plan.explain().to_string();
+        let said = explain(&plan).to_string();
         assert!(
             said.contains(r#""error""#) && said.contains(r#""unavailable""#),
             "{flags}"
@@ -1571,17 +1558,17 @@ fn states_are_drawn_as_written() {
 
     let csv = "time,reading\n2026-01-01T00:00,45%\n2026-01-01T01:00,50%\n2026-01-01T02:00,45%\n";
     let plan = plan_text(csv, "").unwrap();
-    assert_eq!(plan.explain()["color"], "reading");
-    let said = plan.explain().to_string();
+    assert_eq!(used(&plan, "color"), "reading");
+    let said = explain(&plan).to_string();
     assert!(said.contains(r#""45%""#) && said.contains(r#""50%""#));
 
     let csv = "time,device,status\n2026-01-01T00:00,phone,4G\n2026-01-01T00:00,tablet,5G\n\
                2026-01-01T01:00,phone,5G\n2026-01-01T01:00,tablet,4G\n";
     let plan = plan_text(csv, "").unwrap();
-    assert_eq!(plan.explain()["color"], "status");
-    assert_eq!(plan.explain()["lanes"].as_array().unwrap().len(), 2);
+    assert_eq!(used(&plan, "color"), "status");
+    assert_eq!(explain(&plan)["lanes"].as_array().unwrap().len(), 2);
 
     // Sizes aren't states, even beside a value that isn't one.
     let csv = "start,result_bytes,result\n0s,0,ok\n1s,0,fail\n2s,error,fail\n";
-    assert_eq!(plan_text(csv, "").unwrap().explain()["color"], "result");
+    assert_eq!(used(&plan_text(csv, "").unwrap(), "color"), "result");
 }

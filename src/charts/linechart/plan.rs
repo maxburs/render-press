@@ -7,12 +7,13 @@ use crate::charts::Report;
 use crate::charts::common::ChartOptions;
 use crate::plan::Error;
 use crate::plan::axes::{Axes, ends_in_own_units, ends_in_unit};
-use crate::plan::counting::Counting;
 use crate::plan::pick::NOT_NEEDED;
-use crate::plan::report::{self, ColumnUse};
+use crate::plan::report::{self, ColumnUse, Names};
 use crate::plan::times::{Calendar, DAY_MS};
 use crate::plan::types::{Kind, TypedTable, spelled_flag};
-use crate::plan::xy::{Line, Measure, OVER_LIMIT, RepeatedX, Role, Rows, Spacing, X, choose};
+use crate::plan::xy::{
+    Line, Measure, OVER_LIMIT, RepeatedX, Role, Rows, Spacing, X, axis_unit, choose, explain_panels,
+};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LinePlan {
@@ -178,73 +179,54 @@ impl Report for LinePlan {
         out
     }
 
-    /// The plan without its points, in plain strings and numbers.
-    fn explain(&self) -> Value {
-        let join = |items: Vec<String>| items.join(", ");
-        let mut out = Map::new();
-        out.insert("chart".into(), json!("linechart"));
-        out.insert("rows".into(), json!(self.rows));
-        out.insert("x".into(), json!(self.x_name()));
-        out.insert("y".into(), json!(self.y_names(", ")));
-        out.insert("by".into(), json!(self.by.join(", ")));
-        let x_kind = match &self.x {
-            X::Row => "row number",
-            X::Number { .. } => "number",
-            X::Duration { .. } => "duration",
-            X::Datetime { .. } => "datetime",
-        };
-        out.insert("x_kind".into(), json!(x_kind));
-        if let X::Datetime {
-            calendar, format, ..
-        } = &self.x
-        {
-            out.insert("time_zone".into(), json!(calendar.zone_name()));
-            out.insert("time_labels".into(), json!(format));
-        }
-        let units = self
-            .y
-            .iter()
-            .filter_map(|m| Some(format!("{}: {}", m.column, m.unit?.name())));
-        let x_unit = match &self.x {
-            X::Duration {
-                column,
-                counting: Counting { unit, .. },
-                ..
+    fn columns(&self) -> Value {
+        report::explain_columns(&self.columns)
+    }
+
+    fn rows(&self) -> usize {
+        self.rows
+    }
+
+    fn time_zone(&self) -> Option<String> {
+        match &self.x {
+            X::Datetime { calendar, .. } => {
+                let times = self.lines.iter().flat_map(|line| line.points());
+                calendar.zone_name(times.map(|[x, _]| *x))
             }
-            | X::Number {
-                column,
-                unit: Some(unit),
-            } => Some(format!("{column}: {}", unit.name())),
             _ => None,
-        };
-        out.insert(
-            "units".into(),
-            json!(join(x_unit.into_iter().chain(units).collect())),
-        );
-        if let X::Duration { counting, .. } = &self.x
-            && let Some(from) = counting.origin(0.0, counting.unit.size())
-        {
-            out.insert("counts_from".into(), json!(from));
         }
-        report::explain_columns(&mut out, &self.columns);
-        let panels: Vec<String> = self
-            .panels
-            .iter()
-            .map(|p| join(p.iter().map(|&m| self.y[m].column.clone()).collect()))
-            .collect();
-        out.insert("panels".into(), json!(panels.join(" | ")));
+    }
+
+    fn left_out(&self) -> Names {
+        let (columns, series) = (&self.y_left_out, &self.left_out);
+        Names::new(
+            columns.len() + series.len(),
+            columns.iter().chain(series).cloned(),
+        )
+    }
+
+    fn explain(&self, out: &mut Map<String, Value>) {
+        let x_unit = match &self.x {
+            X::Duration { counting, .. } => Some(counting.unit),
+            X::Number { unit, .. } => *unit,
+            X::Row | X::Datetime { .. } => None,
+        };
+        if matches!(self.x, X::Row) {
+            out.insert("x".into(), json!("row number"));
+        } else if let Some(unit) = axis_unit(x_unit, self.axes.x_log) {
+            out.insert("x".into(), json!({ "unit": unit }));
+        }
+        let panels = explain_panels(&self.panels, &self.y, self.axes.y_log);
+        out.insert("panels".into(), panels);
         let spacing = match &self.spacing {
-            Spacing::Unchecked => "not checked".to_owned(),
-            Spacing::Few => "too few times to check".to_owned(),
-            Spacing::Regular { step, .. } => format!("every {}", duration_text(*step)),
-            Spacing::Irregular => "irregular".to_owned(),
+            Spacing::Unchecked => None,
+            Spacing::Few => Some("too few times to check".to_owned()),
+            Spacing::Regular { step } => Some(format!("every {}", duration_text(*step))),
+            Spacing::Irregular => Some("irregular".to_owned()),
         };
-        out.insert("spacing".into(), json!(spacing));
-        let gaps = match self.spacing {
-            Spacing::Regular { gaps, .. } => gaps,
-            _ => 0,
-        };
-        out.insert("gaps".into(), json!(gaps));
+        if let Some(spacing) = spacing {
+            out.insert("spacing".into(), json!(spacing));
+        }
         let joined = |l: &Line| l.segments.iter().any(|s| s.len() > 1);
         let drawn_as = match (self.lines.iter().any(joined), self.steps) {
             (false, _) => "dots",
@@ -252,26 +234,22 @@ impl Report for LinePlan {
             (true, false) => "lines",
         };
         out.insert("drawn_as".into(), json!(drawn_as));
-        out.insert("rows_without_x".into(), json!(self.rows_without_x));
-        let lines: Vec<Value> = self
-            .lines
-            .iter()
-            .map(|line| {
-                let mut l = Map::new();
-                if let Some(series) = &line.series {
-                    l.insert("series".into(), json!(series));
-                }
-                l.insert("y".into(), json!(self.y[line.measure].column));
-                l.insert("points".into(), json!(line.points().count()));
-                l.insert("segments".into(), json!(line.segments.len()));
-                l.insert("dots".into(), json!(line.dots.len()));
-                Value::Object(l)
-            })
-            .collect();
-        out.insert("lines".into(), Value::Array(lines));
-        out.insert("left_out".into(), json!(self.left_out.join(", ")));
-        out.insert("y_left_out".into(), json!(self.y_left_out.join(", ")));
-        Value::Object(out)
+        let lines = self.lines.iter().map(|line| {
+            let mut l = Map::new();
+            if let Some(series) = &line.series {
+                l.insert("name".into(), json!(series));
+            }
+            l.insert("y".into(), json!(self.y[line.measure].column));
+            l.insert("points".into(), json!(line.points().count()));
+            l.insert("gaps".into(), json!(line.gaps));
+            let alone = line.segments.iter().filter(|s| s.len() == 1).count();
+            let dots = alone + line.dots.len();
+            if dots > 0 {
+                l.insert("dots".into(), json!(dots));
+            }
+            Value::Object(l)
+        });
+        out.insert("lines".into(), lines.collect());
     }
 
     fn summary(&self) -> String {
@@ -288,11 +266,13 @@ impl Report for LinePlan {
     }
 
     fn info(&self) -> Vec<String> {
+        let mut info = self.axes.hints(&self.y);
+        info.extend(self.clipped());
+        info
+    }
+
+    fn ignored(&self) -> Option<String> {
         report::ignored_info(&self.columns, &[NOT_NEEDED, OVER_LIMIT])
-            .into_iter()
-            .chain(self.axes.hints(&self.y))
-            .chain(self.clipped())
-            .collect()
     }
 
     fn warnings(&self) -> Vec<String> {

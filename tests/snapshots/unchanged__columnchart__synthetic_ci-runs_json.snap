@@ -12,6 +12,13 @@ help: columns: run_id (number), pipeline (string), branch (string), started_at (
 === --explain
 exit: 1
 --- stdout
+{
+  "chart": "columnchart",
+  "wrote": [],
+  "warnings": [],
+  "error": "the 1363 rows look like events: pipeline repeats, and the table has unbinned times or unique IDs (run_id, started_at, finished_at). Count them first:\n  select pipeline result | uniq --count | flatten\n  jq 'group_by(.pipeline, .result) | map({\"pipeline\": .[0].pipeline, \"result\": .[0].result, count: length})'",
+  "help": "columns: run_id (number), pipeline (string), branch (string), started_at (datetime), finished_at (datetime), duration_s (duration), result (string), trigger (string)"
+}
 --- stderr
 render columnchart: the 1363 rows look like events: pipeline repeats, and the table has unbinned times or unique IDs (run_id, started_at, finished_at). Count them first:
   select pipeline result | uniq --count | flatten

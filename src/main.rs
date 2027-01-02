@@ -85,19 +85,25 @@ whether it shows images, and draws in dark colors if it gets no colors;
 stops it asking. --height sets its height in terminal rows, though timelines
 and flame charts stop short once their bars are as thick as they get.
 Elsewhere, or when stdout isn't a terminal, as in a script or a coding agent,
-it says why on stderr and exits with 1: use --out to write a file, or
---explain to see the columns it picked. It does the same when the terminal
-answers without saying it shows images, as VS Code's does until
+it says why on stderr and exits with 1: use --out to write a file, --explain
+to check its choices, or both. It does the same when the terminal answers
+without saying it shows images, as VS Code's does until
 terminal.integrated.enableImages is on. It warns on stderr and under the
 chart when it leaves data out, such as CSV fields past the header, or when
 the data could mislead, such as times with no offset read as local time, or a
 name such as temp_min, whose min may not be minutes.
 
+--explain prints JSON instead of drawing: the columns it picked and why, what
+the chart shows and leaves out, and its warnings, which then aren't on stderr
+too. With --out, it also writes the file. If it can't make the chart or write
+the file, the error is in the JSON and on stderr, and it exits with 1. Errors in
+the command itself, such as an unknown flag, are only on stderr.
+
 Examples:
   render linechart daily-users.csv
   render linechart --type started=unix,took=ms builds.csv
   render timeline --out runs.png < ci-runs.json
-  render flamechart --explain run-steps.json";
+  render flamechart --explain --out steps.png run-steps.json";
 
 const INIT_HELP: &str = "\
 For Nushell, save the module each time Nushell starts, so it always matches the

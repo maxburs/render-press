@@ -226,54 +226,18 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 225,
-  "drawn_as": "state changes",
-  "start": "day",
-  "end": "the lane's next change",
-  "by": "",
-  "color": "pipeline",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "types": "day: datetime, pipeline: string, success_rate: number",
-  "converted": "day",
-  "picked": "day (a datetime), pipeline (text that differs within a lane)",
-  "ignored": "success_rate (not needed)",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 26,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "deploy",
-      "meaning": "palette",
-      "spans": 11
-    },
-    {
-      "value": "nightly",
-      "meaning": "palette",
-      "spans": 9
-    },
-    {
-      "value": "build",
-      "meaning": "palette",
-      "spans": 3
-    },
-    {
-      "value": "test",
-      "meaning": "palette",
-      "spans": 3
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 1,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": ["left out 165 rows with the same day as another row in their lane, such as 2026-10-02"],
-  "info": ["ignored: success_rate"]
+  "info": [],
+  "columns": [
+    {"name":"day","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"pipeline","type":"string","use":{"color":"text that differs within a lane"}},
+    {"name":"success_rate","type":"number","use":{},"unused":"not needed"}
+  ],
+  "rows": 225,
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"spans":26,"still_going":1}],
+  "colors": [{"value":"deploy","spans":11},{"value":"nightly","spans":9},{"value":"build","spans":3},{"value":"test","spans":3}]
 }
 --- stderr

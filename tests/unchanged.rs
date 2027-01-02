@@ -112,17 +112,16 @@ fn transcript(args: &[&str], stdin: &[u8]) -> String {
     transcript_to(args, stdin, usize::MAX)
 }
 
-/// The same, with JSON `levels` deep on one line.
+/// The same, with a plan's JSON `levels` deep on one line.
 fn transcript_to(args: &[&str], stdin: &[u8], levels: usize) -> String {
     let (code, stdout, stderr) = render(args, stdin);
-    let stdout = match serde_json::from_str::<Value>(&stdout) {
-        Ok(mut value) => {
-            if let Some(plan) = value.get("plan").and_then(Value::as_str) {
-                value["plan"] = serde_json::from_str(plan).unwrap();
-            }
-            json(&value, levels) + "\n"
+    let made = serde_json::from_str::<Value>(&stdout).ok();
+    let stdout = match made.filter(|made| made.get("plan").is_some()) {
+        Some(mut made) => {
+            made["plan"] = serde_json::from_str(made["plan"].as_str().unwrap()).unwrap();
+            json(&made, levels) + "\n"
         }
-        Err(_) => stdout,
+        None => stdout,
     };
     format!("exit: {code}\n--- stdout\n{stdout}--- stderr\n{stderr}")
 }

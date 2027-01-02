@@ -113,33 +113,20 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 5,
-  "drawn_as": "intervals",
-  "start": "time",
-  "end": "time + elapsed",
-  "by": "",
-  "color": "",
-  "time_zone": "America/Los_Angeles",
-  "time_labels": "%H:%M",
-  "types": "time: datetime, requests: number, elapsed: duration, output: filesize, cpu: number (%), items: number",
-  "converted": "time, requests, elapsed, output, cpu, items",
-  "picked": "time (a datetime named like a time), elapsed (a duration)",
-  "ignored": "requests (not needed), output (not needed), cpu (not needed), items (not needed)",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 5,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: requests, output, cpu, items"]
+  "info": [],
+  "columns": [
+    {"name":"time","type":"datetime","use":{"start":"a datetime named like a time"}},
+    {"name":"requests","type":"number","use":{},"unused":"not needed"},
+    {"name":"elapsed","type":"duration","use":{"duration":"a duration"}},
+    {"name":"output","type":"filesize","use":{},"unused":"not needed"},
+    {"name":"cpu","type":"number (%)","use":{},"unused":"not needed"},
+    {"name":"items","type":"number","use":{},"unused":"not needed"}
+  ],
+  "rows": 5,
+  "time_zone": "America/Los_Angeles",
+  "drawn_as": "intervals",
+  "lanes": [{"spans":5}]
 }
 --- stderr

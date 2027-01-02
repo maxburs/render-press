@@ -10,6 +10,13 @@ help: columns: day (datetime), pipeline (string), success_rate (number)
 === --explain
 exit: 1
 --- stdout
+{
+  "chart": "flamechart",
+  "wrote": [],
+  "warnings": [],
+  "error": "nothing to draw: no end or duration column; use --end or --duration",
+  "help": "columns: day (datetime), pipeline (string), success_rate (number)"
+}
 --- stderr
 render flamechart: nothing to draw: no end or duration column; use --end or --duration
 help: columns: day (datetime), pipeline (string), success_rate (number)

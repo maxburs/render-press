@@ -53,19 +53,48 @@ impl Default for Options {
 }
 
 /// Why a chart can't be planned, such as a misspelled column, with help
-/// listing what the table does have.
+/// listing what the table does have, and warnings that may explain it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Error {
     pub chart: &'static str,
     pub message: String,
     pub help: Option<String>,
+    pub warnings: Vec<String>,
+}
+
+impl Error {
+    pub(crate) fn new(chart: &'static str, message: impl Into<String>) -> Self {
+        Error {
+            chart,
+            message: message.into(),
+            help: None,
+            warnings: Vec::new(),
+        }
+    }
+
+    /// An error about the table's columns, whose help lists them. It warns of
+    /// values that don't fit the types `--type` gave.
+    pub(crate) fn about(
+        cols: &[types::TypedColumn],
+        chart: &'static str,
+        message: impl Into<String>,
+    ) -> Self {
+        Error {
+            help: Some(types::columns_help(cols)),
+            warnings: types::asked_misfits(cols),
+            ..Error::new(chart, message)
+        }
+    }
 }
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "render {}: {}", self.chart, self.message)?;
-        if let Some(help) = &self.help {
-            write!(f, "\nhelp: {help}")?;
+        let more: Vec<&str> = (self.help.iter().chain(&self.warnings))
+            .map(String::as_str)
+            .collect();
+        if !more.is_empty() {
+            write!(f, "\nhelp: {}", more.join("\n"))?;
         }
         Ok(())
     }

@@ -13,6 +13,8 @@ pub(crate) trait Role: Clone + PartialEq {
     fn ignoring(why: String) -> Self;
     /// Why the column wasn't used, if it wasn't.
     fn ignored(&self) -> Option<&str>;
+    /// The flag that names columns for it, without its dashes, if it's used.
+    fn flag(&self) -> Option<&'static str>;
     /// The column holds the chart's times, so its times without an offset
     /// may have been read as local times.
     fn is_time(&self) -> bool;
@@ -35,6 +37,9 @@ pub(crate) struct ColumnUse<R> {
     /// Why it was picked for its role, unless a flag named it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) picked: Option<String>,
+    /// Another role a flag named it for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) also: Option<R>,
     /// It would have been picked if all its values fit its kind.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) skipped: bool,
@@ -51,18 +56,11 @@ impl<R> ColumnUse<R> {
             given: c.given.clone(),
             role,
             picked,
+            also: None,
             skipped: false,
             caveats: c.caveats.clone(),
         }
     }
-}
-
-/// Each column not used, and why.
-pub(crate) fn ignored<R: Role>(columns: &[ColumnUse<R>]) -> Vec<(&str, &str)> {
-    columns
-        .iter()
-        .filter_map(|c| Some((c.column.as_str(), c.role.ignored()?)))
-        .collect()
 }
 
 /// `ignored: a, b`, for `--verbose`, leaving out columns ignored for any of
@@ -75,32 +73,84 @@ pub(crate) fn ignored_info<R: Role>(columns: &[ColumnUse<R>], unless: &[&str]) -
     (!names.is_empty()).then(|| format!("ignored: {}", names.join(", ")))
 }
 
-/// Adds the columns' types, those converted from text, those picked without
-/// a flag, and those ignored, to `--explain`'s output.
-pub(crate) fn explain_columns<R: Role>(out: &mut Map<String, Value>, columns: &[ColumnUse<R>]) {
-    let join = |items: Vec<String>| items.join(", ");
-    let types = columns.iter().map(|c| {
-        let given = (c.given.as_ref()).map_or(String::new(), |how| format!(" ({how})"));
-        if c.kind == Kind::Percent {
-            let how = c.given.as_deref().unwrap_or("%");
-            format!("{}: number ({how})", c.column)
-        } else {
-            format!("{}: {}{given}", c.column, c.kind.name())
+/// Each column for `--explain`: its type, each flag it's used for and why,
+/// or why it isn't used.
+pub(crate) fn explain_columns<R: Role>(columns: &[ColumnUse<R>]) -> Value {
+    let explain = |c: &ColumnUse<R>| {
+        let given = c.given.as_deref();
+        let ty = match (c.kind, given) {
+            (Kind::Percent, _) => format!("number ({})", given.unwrap_or("%")),
+            (kind, Some(given)) => format!("{} ({given})", kind.name()),
+            (kind, None) => kind.name().to_owned(),
+        };
+        let from_flag = |flag: &str| format!("from --{flag}");
+        let mut uses = Map::new();
+        if let Some(flag) = c.role.flag() {
+            let why = c.picked.clone().unwrap_or_else(|| from_flag(flag));
+            uses.insert(flag.into(), json!(why));
         }
-    });
-    out.insert("types".into(), json!(join(types.collect())));
-    let converted = columns.iter().filter(|c| c.converted);
-    out.insert(
-        "converted".into(),
-        json!(join(converted.map(|c| c.column.clone()).collect())),
-    );
-    let reason = |(column, why): (&str, &str)| format!("{column} ({why})");
-    let picked = columns
-        .iter()
-        .filter_map(|c| Some((c.column.as_str(), c.picked.as_deref()?)));
-    out.insert("picked".into(), json!(join(picked.map(reason).collect())));
-    let ignored = ignored(columns).into_iter();
-    out.insert("ignored".into(), json!(join(ignored.map(reason).collect())));
+        if let Some(flag) = c.also.as_ref().and_then(Role::flag) {
+            uses.insert(flag.into(), json!(from_flag(flag)));
+        }
+        debug_assert!(
+            uses.is_empty() == c.role.ignored().is_some(),
+            "{} is neither used nor ignored, or both",
+            c.column
+        );
+        let mut column = json!({"name": c.column, "type": ty, "use": uses});
+        if let Some(why) = c.role.ignored() {
+            column["unused"] = json!(why);
+        }
+        column
+    };
+    columns.iter().map(explain).collect()
+}
+
+/// The most names `--explain` lists of what's left out, or of colors.
+pub(crate) const MOST_LISTED: usize = 100;
+
+/// The names of things left out or added: the first [`MOST_LISTED`], and how
+/// many more there are.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Names {
+    listed: Vec<String>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    more: usize,
+}
+
+impl Names {
+    /// The names of `count` things, making only those it lists.
+    pub(crate) fn new<S: Into<String>>(count: usize, names: impl Iterator<Item = S>) -> Self {
+        let listed: Vec<String> = names.take(MOST_LISTED).map(Into::into).collect();
+        let more = count - listed.len();
+        Names { listed, more }
+    }
+
+    /// These, then `count` more.
+    pub(crate) fn and<S: Into<String>>(self, count: usize, names: impl Iterator<Item = S>) -> Self {
+        let total = self.listed.len() + self.more + count;
+        let listed = self.listed.into_iter();
+        Names::new(total, listed.chain(names.map(Into::into)))
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.listed.is_empty()
+    }
+
+    /// Adds them to `--explain`'s output, if there are any, and how many it
+    /// doesn't list.
+    pub(crate) fn explain(&self, key: &str, out: &mut Map<String, Value>) {
+        if !self.is_empty() {
+            out.insert(key.into(), json!(self.listed));
+        }
+        if self.more > 0 {
+            out.insert(format!("{key}_not_listed"), json!(self.more));
+        }
+    }
+}
+
+pub(crate) fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 /// The warnings every chart starts with, in this order: what reading the

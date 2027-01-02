@@ -1542,7 +1542,8 @@ exit: 0
             [1746054000000.0,20.0]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 1
       },
       {
         "series": null,
@@ -3016,7 +3017,8 @@ exit: 0
             [1746054000000.0,12.0]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 1
       },
       {
         "series": null,
@@ -4490,15 +4492,15 @@ exit: 0
             [1746054000000.0,8.0]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 1
       }
     ],
     "left_out": [],
     "y_left_out": [],
     "spacing": {
       "spacing": "regular",
-      "step": 3600000.0,
-      "gaps": 0
+      "step": 3600000.0
     },
     "steps": false
   }
@@ -4509,46 +4511,24 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 1464,
-  "x": "date",
-  "y": "fremont_bridge, fremont_bridge_nb, fremont_bridge_sb",
-  "by": "",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "date: datetime, fremont_bridge: number, fremont_bridge_nb: number, fremont_bridge_sb: number",
-  "converted": "date, fremont_bridge, fremont_bridge_nb, fremont_bridge_sb",
-  "picked": "date (a datetime named like a time), fremont_bridge (a measure), fremont_bridge_nb (a measure), fremont_bridge_sb (a measure)",
-  "ignored": "",
-  "panels": "fremont_bridge, fremont_bridge_nb, fremont_bridge_sb",
-  "spacing": "every 1 h",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "fremont_bridge",
-      "points": 1463,
-      "segments": 2,
-      "dots": 0
-    },
-    {
-      "y": "fremont_bridge_nb",
-      "points": 1463,
-      "segments": 2,
-      "dots": 0
-    },
-    {
-      "y": "fremont_bridge_sb",
-      "points": 1463,
-      "segments": 2,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"date","type":"datetime","use":{"x":"a datetime named like a time"}},
+    {"name":"fremont_bridge","type":"number","use":{"y":"a measure"}},
+    {"name":"fremont_bridge_nb","type":"number","use":{"y":"a measure"}},
+    {"name":"fremont_bridge_sb","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 1464,
+  "time_zone": "none, shown as written",
+  "panels": [{"y":["fremont_bridge","fremont_bridge_nb","fremont_bridge_sb"]}],
+  "spacing": "every 1 h",
+  "drawn_as": "lines",
+  "lines": [
+    {"y":"fremont_bridge","points":1463,"gaps":1},
+    {"y":"fremont_bridge_nb","points":1463,"gaps":1},
+    {"y":"fremont_bridge_sb","points":1463,"gaps":1}
+  ]
 }
 --- stderr

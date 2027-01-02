@@ -148,22 +148,21 @@ exit: 0
 --- stdout
 {
   "chart": "columnchart",
-  "x": "time",
-  "x_kind": "datetime",
-  "y": "requests, elapsed, output, cpu, items",
-  "by": "",
-  "rows": 5,
-  "summarized": "x tells every row apart",
-  "categories": ["2026-01-02 01:00","2026-01-02 01:15","2026-01-02 01:30","2026-01-02 01:45","2026-01-02 02:00"],
-  "series": [],
-  "panels": "elapsed | output | items | cpu | requests",
-  "units": "elapsed: s, output: MB, cpu: %",
-  "time_zone": "America/Los_Angeles",
-  "types": "time: datetime, requests: number, elapsed: duration, output: filesize, cpu: number (%), items: number",
-  "converted": "time, requests, elapsed, output, cpu, items",
-  "picked": "time (a binned datetime), requests (a measure), elapsed (a measure), output (a measure), cpu (a measure), items (a measure)",
-  "ignored": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"time","type":"datetime","use":{"x":"a binned datetime"}},
+    {"name":"requests","type":"number","use":{"y":"a measure"}},
+    {"name":"elapsed","type":"duration","use":{"y":"a measure"}},
+    {"name":"output","type":"filesize","use":{"y":"a measure"}},
+    {"name":"cpu","type":"number (%)","use":{"y":"a measure"}},
+    {"name":"items","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 5,
+  "time_zone": "America/Los_Angeles",
+  "categories": ["2026-01-02 01:00","2026-01-02 01:15","2026-01-02 01:30","2026-01-02 01:45","2026-01-02 02:00"],
+  "panels": [{"y":["elapsed"],"unit":"s"},{"y":["output"],"unit":"MB"},{"y":["items"]},{"y":["cpu"],"unit":"%"},{"y":["requests"]}],
+  "summarized": "x tells every row apart"
 }
 --- stderr

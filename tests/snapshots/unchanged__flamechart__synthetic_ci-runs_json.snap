@@ -10,6 +10,13 @@ help: columns: run_id (number), pipeline (string), branch (string), started_at (
 === --explain
 exit: 1
 --- stdout
+{
+  "chart": "flamechart",
+  "wrote": [],
+  "warnings": [],
+  "error": "nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline",
+  "help": "columns: run_id (number), pipeline (string), branch (string), started_at (datetime), finished_at (datetime), duration_s (duration), result (string), trigger (string)"
+}
 --- stderr
 render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline
 help: columns: run_id (number), pipeline (string), branch (string), started_at (datetime), finished_at (datetime), duration_s (duration), result (string), trigger (string)

@@ -10,6 +10,13 @@ help: columns: id (number), parent_id (number), type (string), name (string), st
 === --explain
 exit: 1
 --- stdout
+{
+  "chart": "linechart",
+  "wrote": [],
+  "warnings": [],
+  "error": "nothing to plot: no number, percent, duration or file-size column; use --y",
+  "help": "columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)"
+}
 --- stderr
 render linechart: nothing to plot: no number, percent, duration or file-size column; use --y
 help: columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)

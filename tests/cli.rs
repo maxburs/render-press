@@ -295,7 +295,7 @@ fn explain_has_the_warnings_and_the_info() {
         explain["warnings"],
         serde_json::json!(["left out 3 spans with no started_at: Docs, build, publish"])
     );
-    assert_eq!(explain["info"], serde_json::json!(["ignored: type"]));
+    assert_eq!(explain["info"], serde_json::json!([]));
 }
 
 #[test]
@@ -310,8 +310,90 @@ fn explain_prints_the_choices_as_json() {
     );
     assert!(out.status.success());
     let explain: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_eq!(explain["x"], "date");
+    assert_eq!(
+        explain["columns"][0],
+        serde_json::json!({
+            "name": "date",
+            "type": "datetime",
+            "use": {"x": "a datetime named like a time"},
+        })
+    );
     assert_eq!(explain["lines"].as_array().unwrap().len(), 3);
+}
+
+#[test]
+fn explain_has_warnings_that_only_come_up_while_drawing() {
+    let mut csv = "step,runs\n".to_owned();
+    for i in 0..40 {
+        let same = "the-same-long-words-on-both-sides";
+        csv.push_str(&format!("{same}-{i}-{same},{i}\n"));
+    }
+    let warnings = |output: &str| {
+        let out = render(&["columnchart", output], Some(csv.as_bytes()));
+        assert!(out.status.success());
+        assert!(out.stderr.is_empty(), "{}", text(&out.stderr));
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap()["warnings"].clone()
+    };
+    assert_eq!(warnings("--plan"), serde_json::json!([]));
+    assert_eq!(
+        warnings("--explain"),
+        serde_json::json!([
+            "some category labels repeat after shortening; use render barchart to read them"
+        ])
+    );
+}
+
+#[test]
+fn explain_with_out_writes_the_same_files_and_prints_only_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
+    let read = |names: [&str; 2]| names.map(|name| std::fs::read(path(name)).unwrap());
+    let file = fixture("synthetic/ci-runs.json");
+    let (md, png) = (path("chart.md"), path("chart.png"));
+    let args = ["linechart", "--out", &md, "--height", "20", &file];
+    assert!(render(&args, None).status.success());
+    let written = read(["chart.md", "chart.png"]);
+    for name in [&md, &png] {
+        std::fs::remove_file(name).unwrap();
+    }
+
+    let out = render(&[&args[..], &["--explain", "--verbose"]].concat(), None);
+    assert!(out.status.success());
+    assert!(out.stderr.is_empty(), "{}", text(&out.stderr));
+    let explain: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(explain["wrote"], serde_json::json!([md, png]));
+    assert_eq!(explain["warnings"].as_array().unwrap().len(), 1);
+    assert!(read(["chart.md", "chart.png"]) == written);
+}
+
+#[test]
+fn explain_says_what_was_written_before_a_write_failed() {
+    let dir = tempfile::tempdir().unwrap();
+    let md = dir.path().join("chart.md");
+    std::fs::create_dir(&md).unwrap();
+    let out = render(
+        &[
+            "linechart",
+            "--explain",
+            "--out",
+            md.to_str().unwrap(),
+            &fixture("synthetic/ci-runs.json"),
+        ],
+        None,
+    );
+    assert_eq!(out.status.code(), Some(1));
+    let explain: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(
+        explain["wrote"],
+        serde_json::json!([dir.path().join("chart.png")])
+    );
+    let warning = explain["warnings"][0].as_str().unwrap();
+    let error = explain["error"].as_str().unwrap();
+    assert!(error.starts_with("can't write "), "{error}");
+    assert_eq!(
+        text(&out.stderr),
+        format!("render linechart: warning: {warning}\nrender: {error}\n")
+    );
 }
 
 #[test]
@@ -648,11 +730,20 @@ fn a_flat_table_says_how_to_nest_it() {
         Some(b"name,start,end\na,2026-01-01T00:00:00Z,2026-01-01T00:01:00Z\n"),
     );
     assert_eq!(out.status.code(), Some(1));
-    assert!(out.stdout.is_empty());
     assert_eq!(
         text(&out.stderr),
         "render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline\n\
          help: columns: name (string), start (datetime), end (datetime)\n"
+    );
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap(),
+        serde_json::json!({
+            "chart": "flamechart",
+            "wrote": [],
+            "warnings": [],
+            "error": "nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline",
+            "help": "columns: name (string), start (datetime), end (datetime)",
+        })
     );
 }
 

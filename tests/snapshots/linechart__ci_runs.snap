@@ -6,102 +6,165 @@ expression: "snapshot(&fixture(\"synthetic/ci-runs.json\"))"
   "summary": "x=started_at, y=duration_s, by=pipeline · branch · result · trigger, 1363 rows",
   "explain": {
     "chart": "linechart",
-    "rows": 1363,
-    "x": "started_at",
-    "y": "duration_s",
-    "by": "pipeline, branch, result, trigger",
-    "x_kind": "datetime",
-    "time_zone": "UTC",
-    "time_labels": "%b %d",
-    "units": "duration_s: min",
-    "types": "run_id: number, pipeline: string, branch: string, started_at: datetime, finished_at: datetime, duration_s: duration (s, from its name), result: string, trigger: string",
-    "converted": "started_at, finished_at",
-    "picked": "pipeline (text that splits the lines), branch (text that splits the lines), started_at (a datetime named like a time), duration_s (a measure), result (text that splits the lines), trigger (text that splits the lines)",
-    "ignored": "run_id (named like an ID), finished_at (another datetime)",
-    "panels": "duration_s",
-    "spacing": "irregular",
-    "gaps": 0,
-    "drawn_as": "steps",
-    "rows_without_x": 0,
-    "lines": [
-      {
-        "series": "nightly · main · succeeded · schedule",
-        "y": "duration_s",
-        "points": 41,
-        "segments": 1,
-        "dots": 0
-      },
-      {
-        "series": "build · feature/export · succeeded · pull_request",
-        "y": "duration_s",
-        "points": 58,
-        "segments": 1,
-        "dots": 0
-      },
-      {
-        "series": "test · feature/export · succeeded · pull_request",
-        "y": "duration_s",
-        "points": 53,
-        "segments": 1,
-        "dots": 0
-      },
-      {
-        "series": "test · fix/retry-timeouts · succeeded · pull_request",
-        "y": "duration_s",
-        "points": 41,
-        "segments": 1,
-        "dots": 0
-      },
-      {
-        "series": "test · feature/search · succeeded · pull_request",
-        "y": "duration_s",
-        "points": 38,
-        "segments": 1,
-        "dots": 0
-      },
-      {
-        "series": "test · main · succeeded · push",
-        "y": "duration_s",
-        "points": 299,
-        "segments": 1,
-        "dots": 0
-      },
-      {
-        "series": "build · main · succeeded · push",
-        "y": "duration_s",
-        "points": 317,
-        "segments": 1,
-        "dots": 0
-      },
-      {
-        "series": "deploy · main · succeeded · push",
-        "y": "duration_s",
-        "points": 279,
-        "segments": 1,
-        "dots": 0
-      },
-      {
-        "series": "nightly · main · failed · schedule",
-        "y": "duration_s",
-        "points": 19,
-        "segments": 1,
-        "dots": 0
-      },
-      {
-        "series": "test · main · failed · push",
-        "y": "duration_s",
-        "points": 31,
-        "segments": 1,
-        "dots": 0
-      }
-    ],
-    "left_out": "build · feature/search · succeeded · pull_request, build · fix/retry-timeouts · succeeded · pull_request, nightly · main · succeeded · manual, test · docs/readme · succeeded · pull_request, test · feature/search · failed · pull_request, test · feature/export · failed · pull_request, test · docs/readme · failed · pull_request, build · docs/readme · succeeded · pull_request, build · main · failed · push, test · feature/export · canceled · pull_request, test · fix/retry-timeouts · canceled · pull_request, test · fix/retry-timeouts · failed · pull_request, deploy · main · succeeded · manual, deploy · main · failed · push, test · feature/search · canceled · pull_request, build · feature/export · canceled · pull_request, test · main · canceled · push, build · main · canceled · push, build · fix/retry-timeouts · failed · pull_request, build · feature/search · canceled · pull_request, build · feature/export · failed · pull_request, build · fix/retry-timeouts · canceled · pull_request, deploy · main · (none) · push",
-    "y_left_out": "",
+    "wrote": [],
     "warnings": [
       "left out 23 lines: build · feature/search · succeeded · pull_request, build · fix/retry-timeouts · succeeded · pull_request, nightly · main · succeeded · manual, test · docs/readme · succeeded · pull_request, test · feature/search · failed · pull_request, …"
     ],
-    "info": [
-      "ignored: run_id, finished_at"
+    "info": [],
+    "columns": [
+      {
+        "name": "run_id",
+        "type": "number",
+        "use": {},
+        "unused": "named like an ID"
+      },
+      {
+        "name": "pipeline",
+        "type": "string",
+        "use": {
+          "by": "text that splits the lines"
+        }
+      },
+      {
+        "name": "branch",
+        "type": "string",
+        "use": {
+          "by": "text that splits the lines"
+        }
+      },
+      {
+        "name": "started_at",
+        "type": "datetime",
+        "use": {
+          "x": "a datetime named like a time"
+        }
+      },
+      {
+        "name": "finished_at",
+        "type": "datetime",
+        "use": {},
+        "unused": "another datetime"
+      },
+      {
+        "name": "duration_s",
+        "type": "duration (s, from its name)",
+        "use": {
+          "y": "a measure"
+        }
+      },
+      {
+        "name": "result",
+        "type": "string",
+        "use": {
+          "by": "text that splits the lines"
+        }
+      },
+      {
+        "name": "trigger",
+        "type": "string",
+        "use": {
+          "by": "text that splits the lines"
+        }
+      }
+    ],
+    "rows": 1363,
+    "time_zone": "UTC",
+    "left_out": [
+      "build · feature/search · succeeded · pull_request",
+      "build · fix/retry-timeouts · succeeded · pull_request",
+      "nightly · main · succeeded · manual",
+      "test · docs/readme · succeeded · pull_request",
+      "test · feature/search · failed · pull_request",
+      "test · feature/export · failed · pull_request",
+      "test · docs/readme · failed · pull_request",
+      "build · docs/readme · succeeded · pull_request",
+      "build · main · failed · push",
+      "test · feature/export · canceled · pull_request",
+      "test · fix/retry-timeouts · canceled · pull_request",
+      "test · fix/retry-timeouts · failed · pull_request",
+      "deploy · main · succeeded · manual",
+      "deploy · main · failed · push",
+      "test · feature/search · canceled · pull_request",
+      "build · feature/export · canceled · pull_request",
+      "test · main · canceled · push",
+      "build · main · canceled · push",
+      "build · fix/retry-timeouts · failed · pull_request",
+      "build · feature/search · canceled · pull_request",
+      "build · feature/export · failed · pull_request",
+      "build · fix/retry-timeouts · canceled · pull_request",
+      "deploy · main · (none) · push"
+    ],
+    "panels": [
+      {
+        "y": [
+          "duration_s"
+        ],
+        "unit": "min"
+      }
+    ],
+    "spacing": "irregular",
+    "drawn_as": "steps",
+    "lines": [
+      {
+        "name": "nightly · main · succeeded · schedule",
+        "y": "duration_s",
+        "points": 41,
+        "gaps": 0
+      },
+      {
+        "name": "build · feature/export · succeeded · pull_request",
+        "y": "duration_s",
+        "points": 58,
+        "gaps": 0
+      },
+      {
+        "name": "test · feature/export · succeeded · pull_request",
+        "y": "duration_s",
+        "points": 53,
+        "gaps": 0
+      },
+      {
+        "name": "test · fix/retry-timeouts · succeeded · pull_request",
+        "y": "duration_s",
+        "points": 41,
+        "gaps": 0
+      },
+      {
+        "name": "test · feature/search · succeeded · pull_request",
+        "y": "duration_s",
+        "points": 38,
+        "gaps": 0
+      },
+      {
+        "name": "test · main · succeeded · push",
+        "y": "duration_s",
+        "points": 299,
+        "gaps": 0
+      },
+      {
+        "name": "build · main · succeeded · push",
+        "y": "duration_s",
+        "points": 317,
+        "gaps": 0
+      },
+      {
+        "name": "deploy · main · succeeded · push",
+        "y": "duration_s",
+        "points": 279,
+        "gaps": 0
+      },
+      {
+        "name": "nightly · main · failed · schedule",
+        "y": "duration_s",
+        "points": 19,
+        "gaps": 0
+      },
+      {
+        "name": "test · main · failed · push",
+        "y": "duration_s",
+        "points": 31,
+        "gaps": 0
+      }
     ]
   }
 }

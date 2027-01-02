@@ -12,6 +12,13 @@ help: columns: entity_id (string), state (number), state_class (string), unit_of
 === --explain
 exit: 1
 --- stdout
+{
+  "chart": "barchart",
+  "wrote": [],
+  "warnings": [],
+  "error": "the 1331 rows look like events: entity_id repeats, and the table has unbinned times or unique IDs (last_changed, last_updated). Count them first:\n  select entity_id state | uniq --count | flatten\n  jq 'group_by(.entity_id, .state) | map({\"entity_id\": .[0].entity_id, \"state\": .[0].state, count: length})'",
+  "help": "columns: entity_id (string), state (number), state_class (string), unit_of_measurement (string), device_class (string), friendly_name (string), last_changed (datetime), last_updated (datetime)"
+}
 --- stderr
 render barchart: the 1331 rows look like events: entity_id repeats, and the table has unbinned times or unique IDs (last_changed, last_updated). Count them first:
   select entity_id state | uniq --count | flatten

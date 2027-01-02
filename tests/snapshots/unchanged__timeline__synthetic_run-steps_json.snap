@@ -302,62 +302,22 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 36,
-  "drawn_as": "intervals",
-  "start": "started_at",
-  "end": "finished_at",
-  "by": "type",
-  "color": "result",
-  "time_zone": "America/Los_Angeles",
-  "time_labels": "%H:%M",
-  "types": "id: number, parent_id: number, type: string, name: string, started_at: datetime, finished_at: datetime, result: string",
-  "converted": "started_at, finished_at",
-  "picked": "type (text whose values repeat), started_at (a datetime named like a start), finished_at (a datetime named like an end), result (a column named like a state)",
-  "ignored": "id (named like an ID), parent_id (named like an ID), name (not needed)",
-  "lanes": [
-    {
-      "lane": "job",
-      "rows": 3,
-      "spans": 6,
-      "open": 0
-    },
-    {
-      "lane": "run",
-      "rows": 1,
-      "spans": 1,
-      "open": 0
-    },
-    {
-      "lane": "stage",
-      "rows": 1,
-      "spans": 3,
-      "open": 0
-    },
-    {
-      "lane": "task",
-      "rows": 3,
-      "spans": 23,
-      "open": 0
-    }
-  ],
-  "colors": [
-    {
-      "value": "succeeded",
-      "meaning": "good",
-      "spans": 29
-    },
-    {
-      "value": "failed",
-      "meaning": "bad",
-      "spans": 4
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 3,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": ["left out 3 rows with no started_at"],
-  "info": ["ignored: id, parent_id, name"]
+  "info": [],
+  "columns": [
+    {"name":"id","type":"number","use":{},"unused":"named like an ID"},
+    {"name":"parent_id","type":"number","use":{},"unused":"named like an ID"},
+    {"name":"type","type":"string","use":{"by":"text whose values repeat"}},
+    {"name":"name","type":"string","use":{},"unused":"not needed"},
+    {"name":"started_at","type":"datetime","use":{"start":"a datetime named like a start"}},
+    {"name":"finished_at","type":"datetime","use":{"end":"a datetime named like an end"}},
+    {"name":"result","type":"string","use":{"color":"a column named like a state"}}
+  ],
+  "rows": 36,
+  "time_zone": "America/Los_Angeles",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"job","spans":6},{"name":"run","spans":1},{"name":"stage","spans":3},{"name":"task","spans":23}],
+  "colors": [{"value":"succeeded","meaning":"good","spans":29},{"value":"failed","meaning":"bad","spans":4}]
 }
 --- stderr

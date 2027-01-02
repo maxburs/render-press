@@ -1,62 +1,73 @@
 ---
 source: tests/linechart.rs
-assertion_line: 64
 expression: "snapshot(&fixture(\"derived/ci-daily.json\"))"
 ---
 {
   "summary": "x=day, y=success_rate, by=pipeline, 225 rows",
   "explain": {
     "chart": "linechart",
-    "rows": 225,
-    "x": "day",
-    "y": "success_rate",
-    "by": "pipeline",
-    "x_kind": "datetime",
-    "time_zone": "none, shown as written",
-    "time_labels": "%b %d",
-    "units": "",
-    "types": "day: datetime, pipeline: string, success_rate: number",
-    "converted": "day",
-    "picked": "day (a datetime), pipeline (text that splits the lines), success_rate (a measure)",
-    "ignored": "",
-    "panels": "success_rate",
-    "spacing": "every 1 day",
-    "gaps": 15,
-    "drawn_as": "lines",
-    "rows_without_x": 0,
-    "lines": [
+    "wrote": [],
+    "warnings": [],
+    "info": [],
+    "columns": [
       {
-        "series": "nightly",
-        "y": "success_rate",
-        "points": 60,
-        "segments": 1,
-        "dots": 0
+        "name": "day",
+        "type": "datetime",
+        "use": {
+          "x": "a datetime"
+        }
       },
       {
-        "series": "build",
-        "y": "success_rate",
-        "points": 56,
-        "segments": 5,
-        "dots": 0
+        "name": "pipeline",
+        "type": "string",
+        "use": {
+          "by": "text that splits the lines"
+        }
       },
       {
-        "series": "test",
-        "y": "success_rate",
-        "points": 56,
-        "segments": 5,
-        "dots": 0
-      },
-      {
-        "series": "deploy",
-        "y": "success_rate",
-        "points": 53,
-        "segments": 6,
-        "dots": 0
+        "name": "success_rate",
+        "type": "number",
+        "use": {
+          "y": "a measure"
+        }
       }
     ],
-    "left_out": "",
-    "y_left_out": "",
-    "warnings": [],
-    "info": []
+    "rows": 225,
+    "panels": [
+      {
+        "y": [
+          "success_rate"
+        ]
+      }
+    ],
+    "spacing": "every 1 day",
+    "drawn_as": "lines",
+    "lines": [
+      {
+        "name": "nightly",
+        "y": "success_rate",
+        "points": 60,
+        "gaps": 0
+      },
+      {
+        "name": "build",
+        "y": "success_rate",
+        "points": 56,
+        "gaps": 4
+      },
+      {
+        "name": "test",
+        "y": "success_rate",
+        "points": 56,
+        "gaps": 4
+      },
+      {
+        "name": "deploy",
+        "y": "success_rate",
+        "points": 53,
+        "gaps": 5,
+        "dots": 1
+      }
+    ]
   }
 }

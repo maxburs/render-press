@@ -49,6 +49,10 @@ flowchart TD
   would. The module is embedded in `render`, and `render init nu` prints it.
 - **Inline,** the chart is drawn to fit the terminal, in its colors unless
   `--theme` is given.
+- **`--explain`** lays out the chart as it would for a file, then prints JSON
+  made from the plan and the warnings from drawing it. With `--out`, it writes
+  the file too.
 - **At layout time,** a column chart can leave out categories that don't
-  fit at two pixels per bar. It warns under the chart and on stderr; the
-  saved plan can still draw those categories at a wider size.
+  fit at two pixels per bar. It warns under the chart and on stderr, or in the
+  JSON with `--explain`; the saved plan can still draw those categories at a
+  wider size.

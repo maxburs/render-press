@@ -1,39 +1,48 @@
 ---
 source: tests/linechart.rs
-expression: "json!({\n    \"explain\": plan.explain(), \"points\": full(&plan)[\"lines\"][0][\"segments\"],\n})"
+expression: "json!({\n    \"explain\": explain(&plan), \"points\": full(&plan)[\"lines\"][0][\"segments\"],\n})"
 ---
 {
   "explain": {
     "chart": "linechart",
+    "wrote": [],
+    "warnings": [],
+    "info": [],
+    "columns": [
+      {
+        "name": "at",
+        "type": "datetime",
+        "use": {
+          "x": "a datetime"
+        }
+      },
+      {
+        "name": "latency",
+        "type": "duration",
+        "use": {
+          "y": "a measure"
+        }
+      }
+    ],
     "rows": 3,
-    "x": "at",
-    "y": "latency",
-    "by": "",
-    "x_kind": "datetime",
     "time_zone": "UTC",
-    "time_labels": "%H:%M:%S",
-    "units": "latency: µs",
-    "types": "at: datetime, latency: duration",
-    "converted": "",
-    "picked": "at (a datetime), latency (a measure)",
-    "ignored": "",
-    "panels": "latency",
+    "panels": [
+      {
+        "y": [
+          "latency"
+        ],
+        "unit": "µs"
+      }
+    ],
     "spacing": "too few times to check",
-    "gaps": 0,
     "drawn_as": "lines",
-    "rows_without_x": 0,
     "lines": [
       {
         "y": "latency",
         "points": 3,
-        "segments": 1,
-        "dots": 0
+        "gaps": 0
       }
-    ],
-    "left_out": "",
-    "y_left_out": "",
-    "warnings": [],
-    "info": []
+    ]
   },
   "points": [
     [

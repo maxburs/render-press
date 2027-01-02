@@ -10,6 +10,13 @@ help: columns: date (datetime), web (number), mobile (number), desktop (number),
 === --explain
 exit: 1
 --- stdout
+{
+  "chart": "timeline",
+  "wrote": [],
+  "warnings": [],
+  "error": "nothing to draw: no column of states; use --color, or --end or --duration for intervals",
+  "help": "columns: date (datetime), web (number), mobile (number), desktop (number), tablet (number)"
+}
 --- stderr
 render timeline: nothing to draw: no column of states; use --color, or --end or --duration for intervals
 help: columns: date (datetime), web (number), mobile (number), desktop (number), tablet (number)

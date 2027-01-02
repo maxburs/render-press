@@ -10,6 +10,13 @@ help: columns: date (datetime), fremont_bridge (number), fremont_bridge_nb (numb
 === --explain
 exit: 1
 --- stdout
+{
+  "chart": "flamechart",
+  "wrote": [],
+  "warnings": [],
+  "error": "nothing to draw: no end or duration column; use --end or --duration",
+  "help": "columns: date (datetime), fremont_bridge (number), fremont_bridge_nb (number), fremont_bridge_sb (number)"
+}
 --- stderr
 render flamechart: nothing to draw: no end or duration column; use --end or --duration
 help: columns: date (datetime), fremont_bridge (number), fremont_bridge_nb (number), fremont_bridge_sb (number)

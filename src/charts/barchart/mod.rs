@@ -4,9 +4,8 @@ mod plan;
 
 pub use plan::BarPlan;
 
-use super::{Chart, ChartOptions, DrawWarnings};
+use super::{Chart, ChartOptions, Drawn};
 use crate::draw::Style;
-use crate::kit::scene::Scene;
 use crate::plan::Error;
 use crate::plan::categories::Direction;
 use crate::plan::types::TypedTable;
@@ -98,16 +97,8 @@ macro_rules! chart {
                 plan::plan($direction, &self.fields, table)
             }
 
-            fn draw(plan: &BarPlan, warnings: &[String], style: &Style) -> Scene {
-                draw::draw(plan, warnings, style).0
-            }
-
-            fn draw_with_warnings(
-                plan: &BarPlan,
-                warnings: &[String],
-                style: &Style,
-            ) -> (Scene, DrawWarnings) {
-                draw::draw(plan, warnings, style)
+            fn draw(plan: &BarPlan, warnings: Vec<String>, style: &Style) -> Drawn {
+                draw::draw(plan, &warnings, style)
             }
         }
     };

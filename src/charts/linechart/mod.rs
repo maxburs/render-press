@@ -4,10 +4,9 @@ pub(crate) mod plan;
 pub use crate::plan::units::Quantity;
 pub use plan::LinePlan;
 
-use super::Chart;
 use super::common::ChartOptions;
+use super::{Chart, Drawn};
 use crate::draw::Style;
-use crate::kit::scene::Scene;
 use crate::plan::Error;
 use crate::plan::axes::Axes;
 use crate::plan::types::TypedTable;
@@ -107,7 +106,10 @@ impl Chart for Flags {
         Ok(plan)
     }
 
-    fn draw(plan: &LinePlan, warnings: &[String], style: &Style) -> Scene {
-        draw::draw(plan, warnings, style)
+    fn draw(plan: &LinePlan, warnings: Vec<String>, style: &Style) -> Drawn {
+        Drawn {
+            scene: draw::draw(plan, &warnings, style),
+            warnings,
+        }
     }
 }

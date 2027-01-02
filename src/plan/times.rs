@@ -1,6 +1,5 @@
 //! How a chart shows its times, and whether they're evenly spaced.
 
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
@@ -121,15 +120,20 @@ impl Calendar {
         zone.map_or_else(|| title.to_owned(), |zone| format!("{title} ({zone})"))
     }
 
-    /// How `--explain` names the zone times are shown in.
-    pub(crate) fn zone_name(&self) -> Cow<'_, str> {
+    /// The zone `times` are shown in, for `--explain`. Dates written with no
+    /// zone have none.
+    pub(crate) fn zone_name(&self, mut times: impl Iterator<Item = f64>) -> Option<String> {
         match self {
-            Calendar::Zone(zone) => zone.name().into(),
-            Calendar::Undated(undated) => match undated.offset_name() {
-                Some(offset) => format!("{offset}, shown as written with no date").into(),
-                None => "none, shown as written with no date".into(),
-            },
-            Calendar::Written => "none, shown as written".into(),
+            Calendar::Zone(zone) => Some(zone.name().to_owned()),
+            Calendar::Undated(undated) => {
+                let offset = undated.offset_name();
+                let offset = offset.as_deref().unwrap_or("none");
+                Some(format!("{offset}, shown as written with no date"))
+            }
+            Calendar::Written => {
+                let dates = times.all(|t| self.starts_day(t));
+                (!dates).then(|| "none, shown as written".to_owned())
+            }
         }
     }
 

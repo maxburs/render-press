@@ -278,7 +278,8 @@ exit: 0
             [1795996800000.0,100.0]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 4
       },
       {
         "series": "build",
@@ -351,7 +352,8 @@ exit: 0
             [1795996800000.0,5.716666666666667]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 4
       },
       {
         "series": "test",
@@ -424,7 +426,8 @@ exit: 0
             [1795996800000.0,85.71428571428571]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 4
       },
       {
         "series": "test",
@@ -497,7 +500,8 @@ exit: 0
             [1795996800000.0,11.466666666666667]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 4
       },
       {
         "series": "deploy",
@@ -569,7 +573,8 @@ exit: 0
             [1795996800000.0,100.0]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 5
       },
       {
         "series": "deploy",
@@ -641,15 +646,15 @@ exit: 0
             [1795996800000.0,4.5]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 5
       }
     ],
     "left_out": [],
     "y_left_out": [],
     "spacing": {
       "spacing": "regular",
-      "step": 86400000.0,
-      "gaps": 15
+      "step": 86400000.0
     },
     "steps": false
   }
@@ -660,84 +665,28 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 225,
-  "x": "day",
-  "y": "success_rate, median_s",
-  "by": "pipeline",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "median_s: min",
-  "types": "day: datetime, pipeline: string, success_rate: number, median_s: duration (s, from its name)",
-  "converted": "day",
-  "picked": "day (a datetime), pipeline (text that splits the lines), success_rate (a measure), median_s (a measure)",
-  "ignored": "",
-  "panels": "median_s | success_rate",
-  "spacing": "every 1 day",
-  "gaps": 15,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "series": "nightly",
-      "y": "success_rate",
-      "points": 60,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "nightly",
-      "y": "median_s",
-      "points": 60,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "build",
-      "y": "success_rate",
-      "points": 56,
-      "segments": 5,
-      "dots": 0
-    },
-    {
-      "series": "build",
-      "y": "median_s",
-      "points": 56,
-      "segments": 5,
-      "dots": 0
-    },
-    {
-      "series": "test",
-      "y": "success_rate",
-      "points": 56,
-      "segments": 5,
-      "dots": 0
-    },
-    {
-      "series": "test",
-      "y": "median_s",
-      "points": 56,
-      "segments": 5,
-      "dots": 0
-    },
-    {
-      "series": "deploy",
-      "y": "success_rate",
-      "points": 53,
-      "segments": 6,
-      "dots": 0
-    },
-    {
-      "series": "deploy",
-      "y": "median_s",
-      "points": 53,
-      "segments": 6,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"day","type":"datetime","use":{"x":"a datetime"}},
+    {"name":"pipeline","type":"string","use":{"by":"text that splits the lines"}},
+    {"name":"success_rate","type":"number","use":{"y":"a measure"}},
+    {"name":"median_s","type":"duration (s, from its name)","use":{"y":"a measure"}}
+  ],
+  "rows": 225,
+  "panels": [{"y":["median_s"],"unit":"min"},{"y":["success_rate"]}],
+  "spacing": "every 1 day",
+  "drawn_as": "lines",
+  "lines": [
+    {"name":"nightly","y":"success_rate","points":60,"gaps":0},
+    {"name":"nightly","y":"median_s","points":60,"gaps":0},
+    {"name":"build","y":"success_rate","points":56,"gaps":4},
+    {"name":"build","y":"median_s","points":56,"gaps":4},
+    {"name":"test","y":"success_rate","points":56,"gaps":4},
+    {"name":"test","y":"median_s","points":56,"gaps":4},
+    {"name":"deploy","y":"success_rate","points":53,"gaps":5,"dots":1},
+    {"name":"deploy","y":"median_s","points":53,"gaps":5,"dots":1}
+  ]
 }
 --- stderr

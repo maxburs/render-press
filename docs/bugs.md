@@ -45,10 +45,6 @@ These come up in ordinary data. Most important first.
 
 ## Rare or minor
 
-- `--explain` misses warnings that only come up while drawing, as it doesn't
-  lay out the chart. A column chart of 70 steps with long names warns "some
-  category labels repeat after shortening" with `--out`, but not with
-  `--explain`.
 - **`24:00` isn't read as a time,** though timetables use it for an end at
   midnight. A timeline with one in `end` fails, unless another column has the
   lengths. With `--type end=datetime`, `render` leaves out that row. One

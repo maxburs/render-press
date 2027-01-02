@@ -9,5 +9,11 @@ render columnchart: expected a list of records, but item 0 is a list
 === --explain
 exit: 1
 --- stdout
+{
+  "chart": "columnchart",
+  "wrote": [],
+  "warnings": [],
+  "error": "expected a list of records, but item 0 is a list"
+}
 --- stderr
 render columnchart: expected a list of records, but item 0 is a list

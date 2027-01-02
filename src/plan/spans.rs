@@ -10,17 +10,15 @@ use serde_json::{Map, Value, json};
 use super::counting::Counting;
 use super::names;
 use super::pick::{Flag, Picker, Rule};
-use super::report::{ColumnUse, Role};
+use super::report::{ColumnUse, MOST_LISTED, Role};
 use super::times::Calendar;
-use super::types::{Kind, TypedColumn, columns_help, go_together, is_stamp, spelled, spelled_flag};
+use super::types::{Kind, TypedColumn, go_together, is_stamp, spelled, spelled_flag};
 use super::{Error, Zone};
 use crate::kit::table::Places;
 
 /// Values without a fixed meaning that get colors of their own, longest
 /// first; the rest share one color.
 pub(crate) const PALETTE: usize = 7;
-/// The most colors `--explain` lists.
-pub(crate) const LISTED_COLORS: usize = 20;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -55,14 +53,15 @@ pub(crate) enum Meaning {
 }
 
 impl Meaning {
-    pub(crate) fn name(self) -> &'static str {
+    /// What `--explain` calls it. A palette color only tells values apart.
+    fn name(self) -> Option<&'static str> {
         match self {
-            Meaning::Good => "good",
-            Meaning::Off => "off",
-            Meaning::Bad => "bad",
-            Meaning::Unknown => "unknown",
-            Meaning::Palette(_) => "palette",
-            Meaning::Other => "other",
+            Meaning::Good => Some("good"),
+            Meaning::Off => Some("off"),
+            Meaning::Bad => Some("bad"),
+            Meaning::Unknown => Some("unknown"),
+            Meaning::Palette(_) => None,
+            Meaning::Other => Some("other"),
         }
     }
 }
@@ -116,6 +115,35 @@ pub(crate) fn order_keys(
         .collect();
     let index = order.iter().enumerate().map(|(k, &v)| (v, k)).collect();
     (keys, index)
+}
+
+/// Adds the color values to `--explain`'s output, if there are any: what
+/// each one's color means, if anything, and how many spans have it. `spans`
+/// has an index into `keys` for each span.
+pub(crate) fn explain_colors(
+    keys: &[Key],
+    spans: impl Iterator<Item = Option<usize>>,
+    out: &mut Map<String, Value>,
+) {
+    let mut counts = vec![0; keys.len()];
+    spans.flatten().for_each(|key| counts[key] += 1);
+    let colors: Vec<Value> = (keys.iter().zip(counts).take(MOST_LISTED))
+        .map(|(key, spans)| {
+            let mut color = Map::new();
+            color.insert("value".into(), json!(key.value));
+            if let Some(meaning) = key.meaning.name() {
+                color.insert("meaning".into(), json!(meaning));
+            }
+            color.insert("spans".into(), json!(spans));
+            color.into()
+        })
+        .collect();
+    if keys.len() > colors.len() {
+        out.insert("colors_not_listed".into(), json!(keys.len() - colors.len()));
+    }
+    if !colors.is_empty() {
+        out.insert("colors".into(), colors.into());
+    }
 }
 
 /// Compares names with their runs of digits as numbers, so `switch_2`
@@ -363,21 +391,11 @@ impl Times {
         }
     }
 
-    /// Adds what `--explain` says about them, in the words line charts use.
-    pub(crate) fn explain(&self, start: &str, out: &mut Map<String, Value>) {
+    /// The zone `times` are shown in, unless they're offsets or dates.
+    pub(crate) fn zone_name(&self, times: impl Iterator<Item = f64>) -> Option<String> {
         match self {
-            Times::Datetimes { calendar, format } => {
-                out.insert("time_zone".into(), json!(calendar.zone_name()));
-                out.insert("time_labels".into(), json!(format));
-            }
-            Times::Offsets { counting, .. } => {
-                let units = format!("{start}: {}", counting.unit.name());
-                out.insert("x_kind".into(), json!("duration"));
-                out.insert("units".into(), json!(units));
-                if let Some(from) = counting.origin(0.0, 1e6) {
-                    out.insert("counts_from".into(), json!(from));
-                }
-            }
+            Times::Datetimes { calendar, .. } => calendar.zone_name(times),
+            Times::Offsets { .. } => None,
         }
     }
 }
@@ -421,16 +439,16 @@ pub(crate) fn nothing_to_draw(
             format!("every row {}", why.join(", "))
         }
     };
+    let message = format!("nothing to draw: {why}");
+    if rows.misfits {
+        return Error::about(cols, chart, message);
+    }
     let placeholders = start.caveats.placeholders.as_ref();
+    let warning = (placeholders.filter(|_| rows.without.contains(&start.name.as_str())))
+        .map(|p| p.placeholders_warning(&start.name));
     Error {
-        chart,
-        message: format!("nothing to draw: {why}"),
-        help: if rows.misfits {
-            Some(columns_help(cols))
-        } else {
-            (placeholders.filter(|_| rows.without.contains(&start.name.as_str())))
-                .map(|p| p.placeholders_warning(&start.name))
-        },
+        warnings: warning.into_iter().collect(),
+        ..Error::new(chart, message)
     }
 }
 
@@ -452,9 +470,9 @@ pub(crate) fn time_flags<R: SpanRole>(
     duration: Option<&str>,
 ) -> Vec<Flag<R>> {
     vec![
-        Flag::new(R::START, "start", start).takes(TIMES, "a datetime or a duration"),
-        Flag::new(R::END, "end", end).takes(TIMES, "a datetime or a duration"),
-        Flag::new(R::DURATION, "duration", duration).takes(&[Kind::Duration], "a duration"),
+        Flag::new(R::START, start).takes(TIMES, "a datetime or a duration"),
+        Flag::new(R::END, end).takes(TIMES, "a datetime or a duration"),
+        Flag::new(R::DURATION, duration).takes(&[Kind::Duration], "a duration"),
     ]
 }
 
@@ -542,11 +560,8 @@ pub(crate) fn settle<R: SpanRole>(
     if let (Some(from), Some(to)) = (from, to)
         && cols[from].kind != cols[to].kind
     {
-        return Err(Error {
-            chart,
-            message: mixed(("--start ", &cols[from]), ("--end ", &cols[to])),
-            help: Some(columns_help(cols)),
-        });
+        let message = mixed(("--start ", &cols[from]), ("--end ", &cols[to]));
+        return Err(Error::about(cols, chart, message));
     }
 
     // Those named like a start are likelier than stamps, such as `ts_ms`.

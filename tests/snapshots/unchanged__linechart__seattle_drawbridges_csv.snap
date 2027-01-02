@@ -3253,84 +3253,34 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 1479,
-  "x": "opendatetime",
-  "y": "entityid, minutesopen, latitude, longitude",
-  "by": "entityname",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "entitytype: string, entityname: string, entityid: number, opendatetime: datetime, closedatetime: datetime, minutesopen: number, latitude: number, longitude: number",
-  "converted": "entityid, opendatetime, closedatetime, minutesopen, latitude, longitude",
-  "picked": "entityname (text that splits the lines), entityid (a measure), opendatetime (a datetime), minutesopen (a measure), latitude (a measure), longitude (a measure)",
-  "ignored": "entitytype (one value), closedatetime (another datetime)",
-  "panels": "minutesopen, longitude | entityid, latitude",
-  "spacing": "irregular",
-  "gaps": 0,
-  "drawn_as": "steps",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "series": "University",
-      "y": "entityid",
-      "points": 284,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "University",
-      "y": "minutesopen",
-      "points": 284,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "University",
-      "y": "latitude",
-      "points": 284,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "University",
-      "y": "longitude",
-      "points": 284,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "Fremont",
-      "y": "entityid",
-      "points": 481,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "Fremont",
-      "y": "minutesopen",
-      "points": 481,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "Fremont",
-      "y": "latitude",
-      "points": 481,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "Fremont",
-      "y": "longitude",
-      "points": 481,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "Lower Spokane St, South Park, Ballard, Montlake, 1st Ave South",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": ["left out 5 series (20 lines): Lower Spokane St, South Park, Ballard, Montlake, 1st Ave South"],
-  "info": ["ignored: entitytype, closedatetime"]
+  "info": [],
+  "columns": [
+    {"name":"entitytype","type":"string","use":{},"unused":"one value"},
+    {"name":"entityname","type":"string","use":{"by":"text that splits the lines"}},
+    {"name":"entityid","type":"number","use":{"y":"a measure"}},
+    {"name":"opendatetime","type":"datetime","use":{"x":"a datetime"}},
+    {"name":"closedatetime","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"minutesopen","type":"number","use":{"y":"a measure"}},
+    {"name":"latitude","type":"number","use":{"y":"a measure"}},
+    {"name":"longitude","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 1479,
+  "time_zone": "none, shown as written",
+  "left_out": ["Lower Spokane St","South Park","Ballard","Montlake","1st Ave South"],
+  "panels": [{"y":["minutesopen","longitude"]},{"y":["entityid","latitude"]}],
+  "spacing": "irregular",
+  "drawn_as": "steps",
+  "lines": [
+    {"name":"University","y":"entityid","points":284,"gaps":0},
+    {"name":"University","y":"minutesopen","points":284,"gaps":0},
+    {"name":"University","y":"latitude","points":284,"gaps":0},
+    {"name":"University","y":"longitude","points":284,"gaps":0},
+    {"name":"Fremont","y":"entityid","points":481,"gaps":0},
+    {"name":"Fremont","y":"minutesopen","points":481,"gaps":0},
+    {"name":"Fremont","y":"latitude","points":481,"gaps":0},
+    {"name":"Fremont","y":"longitude","points":481,"gaps":0}
+  ]
 }
 --- stderr

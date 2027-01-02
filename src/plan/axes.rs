@@ -492,11 +492,7 @@ fn plural(kind: Kind) -> &'static str {
 }
 
 fn error(chart: &'static str, message: String) -> Error {
-    Error {
-        chart,
-        message,
-        help: None,
-    }
+    Error::new(chart, message)
 }
 
 #[cfg(test)]

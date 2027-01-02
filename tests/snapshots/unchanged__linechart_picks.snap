@@ -53,35 +53,19 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 2,
-  "x": "date",
-  "y": "v",
-  "by": "",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "seen: datetime, date: datetime, v: number",
-  "converted": "seen, date, v",
-  "picked": "date (a datetime named like a time), v (a measure)",
-  "ignored": "seen (another datetime)",
-  "panels": "v",
-  "spacing": "too few times to check",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "v",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: seen"]
+  "info": [],
+  "columns": [
+    {"name":"seen","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"date","type":"datetime","use":{"x":"a datetime named like a time"}},
+    {"name":"v","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 2,
+  "panels": [{"y":["v"]}],
+  "spacing": "too few times to check",
+  "drawn_as": "lines",
+  "lines": [{"y":"v","points":2,"gaps":0}]
 }
 --- stderr
 
@@ -136,35 +120,19 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 2,
-  "x": "seen",
-  "y": "v",
-  "by": "",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "v: number, seen: datetime, due: datetime",
-  "converted": "v, seen, due",
-  "picked": "v (a measure), seen (a datetime)",
-  "ignored": "due (another datetime)",
-  "panels": "v",
-  "spacing": "too few times to check",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "v",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: due"]
+  "info": [],
+  "columns": [
+    {"name":"v","type":"number","use":{"y":"a measure"}},
+    {"name":"seen","type":"datetime","use":{"x":"a datetime"}},
+    {"name":"due","type":"datetime","use":{},"unused":"another datetime"}
+  ],
+  "rows": 2,
+  "panels": [{"y":["v"]}],
+  "spacing": "too few times to check",
+  "drawn_as": "lines",
+  "lines": [{"y":"v","points":2,"gaps":0}]
 }
 --- stderr
 
@@ -221,41 +189,19 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 2,
-  "x": "seen",
-  "y": "step, v",
-  "by": "",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "step: number, v: number, seen: datetime",
-  "converted": "step, v, seen",
-  "picked": "step (a measure), v (a measure), seen (a datetime)",
-  "ignored": "",
-  "panels": "step, v",
-  "spacing": "too few times to check",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "step",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "v",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"step","type":"number","use":{"y":"a measure"}},
+    {"name":"v","type":"number","use":{"y":"a measure"}},
+    {"name":"seen","type":"datetime","use":{"x":"a datetime"}}
+  ],
+  "rows": 2,
+  "panels": [{"y":["step","v"]}],
+  "spacing": "too few times to check",
+  "drawn_as": "lines",
+  "lines": [{"y":"step","points":2,"gaps":0},{"y":"v","points":2,"gaps":0}]
 }
 --- stderr
 
@@ -311,39 +257,18 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "step",
-  "y": "load, v",
-  "by": "",
-  "x_kind": "number",
-  "units": "",
-  "types": "load: number, step: number, v: number",
-  "converted": "load, step, v",
-  "picked": "load (a measure), step (a sorted number or duration), v (a measure)",
-  "ignored": "",
-  "panels": "load, v",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "load",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "v",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"load","type":"number","use":{"y":"a measure"}},
+    {"name":"step","type":"number","use":{"x":"a sorted number or duration"}},
+    {"name":"v","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 3,
+  "panels": [{"y":["load","v"]}],
+  "drawn_as": "lines",
+  "lines": [{"y":"load","points":3,"gaps":0},{"y":"v","points":3,"gaps":0}]
 }
 --- stderr
 
@@ -397,33 +322,18 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "elapsed",
-  "y": "v",
-  "by": "",
-  "x_kind": "duration",
-  "units": "elapsed: s",
-  "types": "v: number, elapsed: duration",
-  "converted": "v",
-  "picked": "v (a measure), elapsed (a sorted number or duration)",
-  "ignored": "",
-  "panels": "v",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "v",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"v","type":"number","use":{"y":"a measure"}},
+    {"name":"elapsed","type":"duration","use":{"x":"a sorted number or duration"}}
+  ],
+  "rows": 3,
+  "x": {"unit":"s"},
+  "panels": [{"y":["v"]}],
+  "drawn_as": "lines",
+  "lines": [{"y":"v","points":3,"gaps":0}]
 }
 --- stderr
 
@@ -477,39 +387,18 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "row",
-  "y": "a, b",
-  "by": "",
-  "x_kind": "row number",
-  "units": "",
-  "types": "a: number, b: number",
-  "converted": "a, b",
-  "picked": "a (a measure), b (a measure)",
-  "ignored": "",
-  "panels": "a, b",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "a",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "b",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"a","type":"number","use":{"y":"a measure"}},
+    {"name":"b","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 3,
+  "x": "row number",
+  "panels": [{"y":["a","b"]}],
+  "drawn_as": "lines",
+  "lines": [{"y":"a","points":3,"gaps":0},{"y":"b","points":3,"gaps":0}]
 }
 --- stderr
 
@@ -564,39 +453,18 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "row",
-  "y": "size, v",
-  "by": "",
-  "x_kind": "row number",
-  "units": "size: kB",
-  "types": "size: filesize, v: number",
-  "converted": "v",
-  "picked": "size (a measure), v (a measure)",
-  "ignored": "",
-  "panels": "size | v",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "size",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "v",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"size","type":"filesize","use":{"y":"a measure"}},
+    {"name":"v","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 3,
+  "x": "row number",
+  "panels": [{"y":["size"],"unit":"kB"},{"y":["v"]}],
+  "drawn_as": "lines",
+  "lines": [{"y":"size","points":3,"gaps":0},{"y":"v","points":3,"gaps":0}]
 }
 --- stderr
 
@@ -647,33 +515,15 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "row",
-  "y": "step",
-  "by": "",
-  "x_kind": "row number",
-  "units": "",
-  "types": "step: number",
-  "converted": "step",
-  "picked": "step (a measure)",
-  "ignored": "",
-  "panels": "step",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "step",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [{"name":"step","type":"number","use":{"y":"a measure"}}],
+  "rows": 3,
+  "x": "row number",
+  "panels": [{"y":["step"]}],
+  "drawn_as": "lines",
+  "lines": [{"y":"step","points":3,"gaps":0}]
 }
 --- stderr
 
@@ -725,33 +575,18 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "row",
-  "y": "step",
-  "by": "",
-  "x_kind": "row number",
-  "units": "",
-  "types": "step: number, run_id: number",
-  "converted": "step, run_id",
-  "picked": "step (a measure)",
-  "ignored": "run_id (named like an ID)",
-  "panels": "step",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "step",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: run_id"]
+  "info": [],
+  "columns": [
+    {"name":"step","type":"number","use":{"y":"a measure"}},
+    {"name":"run_id","type":"number","use":{},"unused":"named like an ID"}
+  ],
+  "rows": 3,
+  "x": "row number",
+  "panels": [{"y":["step"]}],
+  "drawn_as": "lines",
+  "lines": [{"y":"step","points":3,"gaps":0}]
 }
 --- stderr
 
@@ -805,33 +640,18 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "step",
-  "y": "v",
-  "by": "",
-  "x_kind": "number",
-  "units": "",
-  "types": "run_id: number, step: number, v: number",
-  "converted": "run_id, step, v",
-  "picked": "step (a sorted number or duration), v (a measure)",
-  "ignored": "run_id (named like an ID)",
-  "panels": "v",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "v",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: run_id"]
+  "info": [],
+  "columns": [
+    {"name":"run_id","type":"number","use":{},"unused":"named like an ID"},
+    {"name":"step","type":"number","use":{"x":"a sorted number or duration"}},
+    {"name":"v","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 3,
+  "panels": [{"y":["v"]}],
+  "drawn_as": "lines",
+  "lines": [{"y":"v","points":3,"gaps":0}]
 }
 --- stderr
 
@@ -883,33 +703,18 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "row",
-  "y": "step",
-  "by": "",
-  "x_kind": "row number",
-  "units": "",
-  "types": "step: number, up: bool",
-  "converted": "step, up",
-  "picked": "step (a measure)",
-  "ignored": "up (a bool beside measures)",
-  "panels": "step",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "step",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: up"]
+  "info": [],
+  "columns": [
+    {"name":"step","type":"number","use":{"y":"a measure"}},
+    {"name":"up","type":"bool","use":{},"unused":"a bool beside measures"}
+  ],
+  "rows": 3,
+  "x": "row number",
+  "panels": [{"y":["step"]}],
+  "drawn_as": "lines",
+  "lines": [{"y":"step","points":3,"gaps":0}]
 }
 --- stderr
 
@@ -966,41 +771,19 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 2,
-  "x": "when_id",
-  "y": "up, ready_id",
-  "by": "",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "when_id: datetime, up: bool, ready_id: bool",
-  "converted": "when_id, up, ready_id",
-  "picked": "when_id (a datetime), up (a bool), ready_id (a bool)",
-  "ignored": "",
-  "panels": "up, ready_id",
-  "spacing": "too few times to check",
-  "gaps": 0,
-  "drawn_as": "steps",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "up",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "ready_id",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"when_id","type":"datetime","use":{"x":"a datetime"}},
+    {"name":"up","type":"bool","use":{"y":"a bool"}},
+    {"name":"ready_id","type":"bool","use":{"y":"a bool"}}
+  ],
+  "rows": 2,
+  "panels": [{"y":["up","ready_id"]}],
+  "spacing": "too few times to check",
+  "drawn_as": "steps",
+  "lines": [{"y":"up","points":2,"gaps":0},{"y":"ready_id","points":2,"gaps":0}]
 }
 --- stderr
 
@@ -1064,39 +847,23 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 4,
-  "x": "a",
-  "y": "b, t",
-  "by": "",
-  "x_kind": "number",
-  "units": "t: ns",
-  "types": "a: number, b: number, t: duration, key_id: string, env: string",
-  "converted": "a, b",
-  "picked": "a (a sorted number or duration), b (a measure), t (a measure)",
-  "ignored": "key_id (unique labels), env (one value)",
-  "panels": "b | t",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "dots",
-  "rows_without_x": 1,
-  "lines": [
-    {
-      "y": "b",
-      "points": 3,
-      "segments": 1,
-      "dots": 2
-    },
-    {
-      "y": "t",
-      "points": 3,
-      "segments": 1,
-      "dots": 2
-    }
+  "wrote": [],
+  "warnings": [
+    "left out 1 row with no a",
+    "2 rows have the same a as another in their line, such as 1, and are drawn as dots: combine them"
   ],
-  "left_out": "",
-  "y_left_out": "",
-  "warnings": ["left out 1 row with no a","2 rows have the same a as another in their line, such as 1, and are drawn as dots: combine them"],
-  "info": ["ignored: key_id, env"]
+  "info": [],
+  "columns": [
+    {"name":"a","type":"number","use":{"x":"a sorted number or duration"}},
+    {"name":"b","type":"number","use":{"y":"a measure"}},
+    {"name":"t","type":"duration","use":{"y":"a measure"}},
+    {"name":"key_id","type":"string","use":{},"unused":"unique labels"},
+    {"name":"env","type":"string","use":{},"unused":"one value"}
+  ],
+  "rows": 4,
+  "panels": [{"y":["b"]},{"y":["t"],"unit":"ns"}],
+  "drawn_as": "dots",
+  "lines": [{"y":"b","points":3,"gaps":0,"dots":3},{"y":"t","points":3,"gaps":0,"dots":3}]
 }
 --- stderr
 
@@ -1155,48 +922,24 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 4,
-  "x": "b",
-  "y": "t",
-  "by": "a",
-  "x_kind": "number",
-  "units": "t: ns",
-  "types": "a: number, b: number, t: duration, key_id: string, env: string",
-  "converted": "a, b",
-  "picked": "b (a sorted number or duration), t (a measure)",
-  "ignored": "key_id (unique labels), env (one value)",
-  "panels": "t",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "series": "1",
-      "y": "t",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "(none)",
-      "y": "t",
-      "points": 1,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "2",
-      "y": "t",
-      "points": 1,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: key_id, env"]
+  "info": [],
+  "columns": [
+    {"name":"a","type":"number","use":{"by":"from --by"}},
+    {"name":"b","type":"number","use":{"x":"a sorted number or duration"}},
+    {"name":"t","type":"duration","use":{"y":"a measure"}},
+    {"name":"key_id","type":"string","use":{},"unused":"unique labels"},
+    {"name":"env","type":"string","use":{},"unused":"one value"}
+  ],
+  "rows": 4,
+  "panels": [{"y":["t"],"unit":"ns"}],
+  "drawn_as": "lines",
+  "lines": [
+    {"name":"1","y":"t","points":2,"gaps":0},
+    {"name":"(none)","y":"t","points":1,"gaps":0,"dots":1},
+    {"name":"2","y":"t","points":1,"gaps":0,"dots":1}
+  ]
 }
 --- stderr
 
@@ -1254,41 +997,20 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 2,
-  "x": "date",
-  "y": "up, ready",
-  "by": "",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "date: datetime, run_id: number, up: bool, ready: bool",
-  "converted": "date, run_id, up, ready",
-  "picked": "date (a datetime named like a time), up (a bool), ready (a bool)",
-  "ignored": "run_id (named like an ID)",
-  "panels": "up, ready",
-  "spacing": "too few times to check",
-  "gaps": 0,
-  "drawn_as": "steps",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "up",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "ready",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: run_id"]
+  "info": [],
+  "columns": [
+    {"name":"date","type":"datetime","use":{"x":"a datetime named like a time"}},
+    {"name":"run_id","type":"number","use":{},"unused":"named like an ID"},
+    {"name":"up","type":"bool","use":{"y":"a bool"}},
+    {"name":"ready","type":"bool","use":{"y":"a bool"}}
+  ],
+  "rows": 2,
+  "panels": [{"y":["up","ready"]}],
+  "spacing": "too few times to check",
+  "drawn_as": "steps",
+  "lines": [{"y":"up","points":2,"gaps":0},{"y":"ready","points":2,"gaps":0}]
 }
 --- stderr
 
@@ -1338,33 +1060,15 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 2,
-  "x": "row",
-  "y": "up",
-  "by": "",
-  "x_kind": "row number",
-  "units": "",
-  "types": "up: bool",
-  "converted": "up",
-  "picked": "up (a bool)",
-  "ignored": "",
-  "panels": "up",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "steps",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "up",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [{"name":"up","type":"bool","use":{"y":"a bool"}}],
+  "rows": 2,
+  "x": "row number",
+  "panels": [{"y":["up"]}],
+  "drawn_as": "steps",
+  "lines": [{"y":"up","points":2,"gaps":0}]
 }
 --- stderr
 
@@ -1417,33 +1121,17 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "step",
-  "y": "up",
-  "by": "",
-  "x_kind": "number",
-  "units": "",
-  "types": "step: number, up: bool",
-  "converted": "step, up",
-  "picked": "up (a bool)",
-  "ignored": "",
-  "panels": "up",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "steps",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "up",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"step","type":"number","use":{"x":"from --x"}},
+    {"name":"up","type":"bool","use":{"y":"a bool"}}
+  ],
+  "rows": 3,
+  "panels": [{"y":["up"]}],
+  "drawn_as": "steps",
+  "lines": [{"y":"up","points":3,"gaps":0}]
 }
 --- stderr
 
@@ -1461,6 +1149,13 @@ help: columns: step (number)
 --- render linechart --explain --x step
 exit: 1
 --- stdout
+{
+  "chart": "linechart",
+  "wrote": [],
+  "warnings": [],
+  "error": "nothing to plot: no number, percent, duration or file-size column; use --y",
+  "help": "columns: step (number)"
+}
 --- stderr
 render linechart: nothing to plot: no number, percent, duration or file-size column; use --y
 help: columns: step (number)
@@ -1514,33 +1209,17 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "run_id",
-  "y": "v",
-  "by": "",
-  "x_kind": "number",
-  "units": "",
-  "types": "run_id: number, v: number",
-  "converted": "run_id, v",
-  "picked": "v (a measure)",
-  "ignored": "",
-  "panels": "v",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "v",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"run_id","type":"number","use":{"x":"from --x"}},
+    {"name":"v","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 3,
+  "panels": [{"y":["v"]}],
+  "drawn_as": "lines",
+  "lines": [{"y":"v","points":3,"gaps":0}]
 }
 --- stderr
 
@@ -1594,33 +1273,18 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "step",
-  "y": "v",
-  "by": "",
-  "x_kind": "number",
-  "units": "",
-  "types": "step: number, v: number, w: number",
-  "converted": "step, v, w",
-  "picked": "step (a sorted number or duration)",
-  "ignored": "w (not needed)",
-  "panels": "v",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "v",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"step","type":"number","use":{"x":"a sorted number or duration"}},
+    {"name":"v","type":"number","use":{"y":"from --y"}},
+    {"name":"w","type":"number","use":{},"unused":"not needed"}
+  ],
+  "rows": 3,
+  "panels": [{"y":["v"]}],
+  "drawn_as": "lines",
+  "lines": [{"y":"v","points":3,"gaps":0}]
 }
 --- stderr
 
@@ -1672,33 +1336,18 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "row",
-  "y": "step",
-  "by": "",
-  "x_kind": "row number",
-  "units": "",
-  "types": "step: number, v: number",
-  "converted": "step, v",
-  "picked": "",
-  "ignored": "v (not needed)",
-  "panels": "step",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "step",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"step","type":"number","use":{"y":"from --y"}},
+    {"name":"v","type":"number","use":{},"unused":"not needed"}
+  ],
+  "rows": 3,
+  "x": "row number",
+  "panels": [{"y":["step"]}],
+  "drawn_as": "lines",
+  "lines": [{"y":"step","points":3,"gaps":0}]
 }
 --- stderr
 
@@ -1751,33 +1400,17 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "v",
-  "y": "step",
-  "by": "",
-  "x_kind": "number",
-  "units": "",
-  "types": "step: number, v: number",
-  "converted": "step, v",
-  "picked": "v (a sorted number or duration)",
-  "ignored": "",
-  "panels": "step",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "step",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"step","type":"number","use":{"y":"from --y"}},
+    {"name":"v","type":"number","use":{"x":"a sorted number or duration"}}
+  ],
+  "rows": 3,
+  "panels": [{"y":["step"]}],
+  "drawn_as": "lines",
+  "lines": [{"y":"step","points":3,"gaps":0}]
 }
 --- stderr
 
@@ -1829,33 +1462,18 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "row",
-  "y": "run_id",
-  "by": "",
-  "x_kind": "row number",
-  "units": "",
-  "types": "step: number, run_id: number",
-  "converted": "step, run_id",
-  "picked": "",
-  "ignored": "step (not needed)",
-  "panels": "run_id",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "run_id",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"step","type":"number","use":{},"unused":"not needed"},
+    {"name":"run_id","type":"number","use":{"y":"from --y"}}
+  ],
+  "rows": 3,
+  "x": "row number",
+  "panels": [{"y":["run_id"]}],
+  "drawn_as": "lines",
+  "lines": [{"y":"run_id","points":3,"gaps":0}]
 }
 --- stderr
 
@@ -1909,33 +1527,18 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "step",
-  "y": "up",
-  "by": "",
-  "x_kind": "number",
-  "units": "",
-  "types": "step: number, v: number, up: bool",
-  "converted": "step, v, up",
-  "picked": "step (a sorted number or duration)",
-  "ignored": "v (not needed)",
-  "panels": "up",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "steps",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "up",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"step","type":"number","use":{"x":"a sorted number or duration"}},
+    {"name":"v","type":"number","use":{},"unused":"not needed"},
+    {"name":"up","type":"bool","use":{"y":"from --y"}}
+  ],
+  "rows": 3,
+  "panels": [{"y":["up"]}],
+  "drawn_as": "steps",
+  "lines": [{"y":"up","points":3,"gaps":0}]
 }
 --- stderr
 
@@ -1987,33 +1590,18 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "row",
-  "y": "up",
-  "by": "",
-  "x_kind": "row number",
-  "units": "",
-  "types": "step: number, up: bool",
-  "converted": "step, up",
-  "picked": "",
-  "ignored": "step (not needed)",
-  "panels": "up",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "steps",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "up",
-      "points": 3,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"step","type":"number","use":{},"unused":"not needed"},
+    {"name":"up","type":"bool","use":{"y":"from --y"}}
+  ],
+  "rows": 3,
+  "x": "row number",
+  "panels": [{"y":["up"]}],
+  "drawn_as": "steps",
+  "lines": [{"y":"up","points":3,"gaps":0}]
 }
 --- stderr
 
@@ -2070,39 +1658,20 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 1,
-  "x": "t",
-  "y": "b, n",
-  "by": "",
-  "x_kind": "duration",
-  "units": "t: s, n: kB",
-  "types": "date: datetime, t: duration, n: filesize, b: bool",
-  "converted": "date, b",
-  "picked": "",
-  "ignored": "date (another datetime)",
-  "panels": "n | b",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "dots",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "b",
-      "points": 1,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "n",
-      "points": 1,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: date"]
+  "info": [],
+  "columns": [
+    {"name":"date","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"t","type":"duration","use":{"x":"from --x"}},
+    {"name":"n","type":"filesize","use":{"y":"from --y"}},
+    {"name":"b","type":"bool","use":{"y":"from --y"}}
+  ],
+  "rows": 1,
+  "x": {"unit":"s"},
+  "panels": [{"y":["n"],"unit":"kB"},{"y":["b"]}],
+  "drawn_as": "dots",
+  "lines": [{"y":"b","points":1,"gaps":0,"dots":1},{"y":"n","points":1,"gaps":0,"dots":1}]
 }
 --- stderr
 
@@ -2160,41 +1729,20 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 1,
-  "x": "date",
-  "y": "n, t",
-  "by": "",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "n: kB, t: s",
-  "types": "date: datetime, t: duration, n: filesize, b: bool",
-  "converted": "date, b",
-  "picked": "date (a datetime named like a time)",
-  "ignored": "b (not needed)",
-  "panels": "t | n",
-  "spacing": "too few times to check",
-  "gaps": 0,
-  "drawn_as": "dots",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "n",
-      "points": 1,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "t",
-      "points": 1,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"date","type":"datetime","use":{"x":"a datetime named like a time"}},
+    {"name":"t","type":"duration","use":{"y":"from --y"}},
+    {"name":"n","type":"filesize","use":{"y":"from --y"}},
+    {"name":"b","type":"bool","use":{},"unused":"not needed"}
+  ],
+  "rows": 1,
+  "panels": [{"y":["t"],"unit":"s"},{"y":["n"],"unit":"kB"}],
+  "spacing": "too few times to check",
+  "drawn_as": "dots",
+  "lines": [{"y":"n","points":1,"gaps":0,"dots":1},{"y":"t","points":1,"gaps":0,"dots":1}]
 }
 --- stderr
 
@@ -2247,41 +1795,21 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "row",
-  "y": "step",
-  "by": "status",
-  "x_kind": "row number",
-  "units": "",
-  "types": "step: number, status: number",
-  "converted": "step, status",
-  "picked": "step (a measure)",
-  "ignored": "",
-  "panels": "step",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "series": "200",
-      "y": "step",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "500",
-      "y": "step",
-      "points": 1,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"step","type":"number","use":{"y":"a measure"}},
+    {"name":"status","type":"number","use":{"by":"from --by"}}
+  ],
+  "rows": 3,
+  "x": "row number",
+  "panels": [{"y":["step"]}],
+  "drawn_as": "lines",
+  "lines": [
+    {"name":"200","y":"step","points":2,"gaps":0},
+    {"name":"500","y":"step","points":1,"gaps":0,"dots":1}
+  ]
 }
 --- stderr
 
@@ -2336,41 +1864,18 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "step",
-  "y": "v",
-  "by": "status",
-  "x_kind": "number",
-  "units": "",
-  "types": "step: number, status: number, v: number",
-  "converted": "step, status, v",
-  "picked": "step (a sorted number or duration), v (a measure)",
-  "ignored": "",
-  "panels": "v",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "series": "200",
-      "y": "v",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "500",
-      "y": "v",
-      "points": 1,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"step","type":"number","use":{"x":"a sorted number or duration"}},
+    {"name":"status","type":"number","use":{"by":"from --by"}},
+    {"name":"v","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 3,
+  "panels": [{"y":["v"]}],
+  "drawn_as": "lines",
+  "lines": [{"name":"200","y":"v","points":2,"gaps":0},{"name":"500","y":"v","points":1,"gaps":0,"dots":1}]
 }
 --- stderr
 
@@ -2424,41 +1929,22 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "row",
-  "y": "step",
-  "by": "status",
-  "x_kind": "row number",
-  "units": "",
-  "types": "step: number, status: number, up: bool",
-  "converted": "step, status, up",
-  "picked": "step (a measure)",
-  "ignored": "up (a bool beside measures)",
-  "panels": "step",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "series": "200",
-      "y": "step",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "500",
-      "y": "step",
-      "points": 1,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: up"]
+  "info": [],
+  "columns": [
+    {"name":"step","type":"number","use":{"y":"a measure"}},
+    {"name":"status","type":"number","use":{"by":"from --by"}},
+    {"name":"up","type":"bool","use":{},"unused":"a bool beside measures"}
+  ],
+  "rows": 3,
+  "x": "row number",
+  "panels": [{"y":["step"]}],
+  "drawn_as": "lines",
+  "lines": [
+    {"name":"200","y":"step","points":2,"gaps":0},
+    {"name":"500","y":"step","points":1,"gaps":0,"dots":1}
+  ]
 }
 --- stderr
 
@@ -2512,41 +1998,19 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "row",
-  "y": "up",
-  "by": "status",
-  "x_kind": "row number",
-  "units": "",
-  "types": "step: number, status: number, up: bool",
-  "converted": "step, status, up",
-  "picked": "",
-  "ignored": "step (not needed)",
-  "panels": "up",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "steps",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "series": "200",
-      "y": "up",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "500",
-      "y": "up",
-      "points": 1,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"step","type":"number","use":{},"unused":"not needed"},
+    {"name":"status","type":"number","use":{"by":"from --by"}},
+    {"name":"up","type":"bool","use":{"y":"from --y"}}
+  ],
+  "rows": 3,
+  "x": "row number",
+  "panels": [{"y":["up"]}],
+  "drawn_as": "steps",
+  "lines": [{"name":"200","y":"up","points":2,"gaps":0},{"name":"500","y":"up","points":1,"gaps":0,"dots":1}]
 }
 --- stderr
 
@@ -2599,41 +2063,18 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "row",
-  "y": "step",
-  "by": "run_id",
-  "x_kind": "row number",
-  "units": "",
-  "types": "step: number, run_id: number",
-  "converted": "step, run_id",
-  "picked": "step (a measure)",
-  "ignored": "",
-  "panels": "step",
-  "spacing": "not checked",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "series": "7",
-      "y": "step",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "8",
-      "y": "step",
-      "points": 1,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"step","type":"number","use":{"y":"a measure"}},
+    {"name":"run_id","type":"number","use":{"by":"from --by"}}
+  ],
+  "rows": 3,
+  "x": "row number",
+  "panels": [{"y":["step"]}],
+  "drawn_as": "lines",
+  "lines": [{"name":"7","y":"step","points":2,"gaps":0},{"name":"8","y":"step","points":1,"gaps":0,"dots":1}]
 }
 --- stderr
 
@@ -2688,36 +2129,19 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 2,
-  "x": "seen",
-  "y": "v",
-  "by": "date",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "date: datetime, seen: datetime, v: number",
-  "converted": "date, seen, v",
-  "picked": "seen (a datetime), v (a measure)",
-  "ignored": "",
-  "panels": "v",
-  "spacing": "too few times to check",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "series": "2026-01-01",
-      "y": "v",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"date","type":"datetime","use":{"by":"from --by"}},
+    {"name":"seen","type":"datetime","use":{"x":"a datetime"}},
+    {"name":"v","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 2,
+  "panels": [{"y":["v"]}],
+  "spacing": "too few times to check",
+  "drawn_as": "lines",
+  "lines": [{"name":"2026-01-01","y":"v","points":2,"gaps":0}]
 }
 --- stderr
 
@@ -2778,43 +2202,22 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 4,
-  "x": "date",
-  "y": "v",
-  "by": "region",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "date: datetime, region: string, zone: string, host: string, env: string, v: number",
-  "converted": "date, v",
-  "picked": "date (a datetime named like a time), region (text that splits the lines), v (a measure)",
-  "ignored": "zone (doesn't split the lines further), host (unique labels), env (one value)",
-  "panels": "v",
-  "spacing": "too few times to check",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "series": "eu",
-      "y": "v",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "us",
-      "y": "v",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: zone, host, env"]
+  "info": [],
+  "columns": [
+    {"name":"date","type":"datetime","use":{"x":"a datetime named like a time"}},
+    {"name":"region","type":"string","use":{"by":"text that splits the lines"}},
+    {"name":"zone","type":"string","use":{},"unused":"doesn't split the lines further"},
+    {"name":"host","type":"string","use":{},"unused":"unique labels"},
+    {"name":"env","type":"string","use":{},"unused":"one value"},
+    {"name":"v","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 4,
+  "panels": [{"y":["v"]}],
+  "spacing": "too few times to check",
+  "drawn_as": "lines",
+  "lines": [{"name":"eu","y":"v","points":2,"gaps":0},{"name":"us","y":"v","points":2,"gaps":0}]
 }
 --- stderr
 
@@ -2871,43 +2274,19 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 3,
-  "x": "date",
-  "y": "v",
-  "by": "device_id",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "date: datetime, device_id: string, v: number",
-  "converted": "date, v",
-  "picked": "date (a datetime named like a time), device_id (text that splits the lines), v (a measure)",
-  "ignored": "",
-  "panels": "v",
-  "spacing": "too few times to check",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "series": "a",
-      "y": "v",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "b",
-      "y": "v",
-      "points": 1,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"date","type":"datetime","use":{"x":"a datetime named like a time"}},
+    {"name":"device_id","type":"string","use":{"by":"text that splits the lines"}},
+    {"name":"v","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 3,
+  "panels": [{"y":["v"]}],
+  "spacing": "too few times to check",
+  "drawn_as": "lines",
+  "lines": [{"name":"a","y":"v","points":2,"gaps":0},{"name":"b","y":"v","points":1,"gaps":0,"dots":1}]
 }
 --- stderr
 
@@ -2968,43 +2347,22 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 4,
-  "x": "date",
-  "y": "v",
-  "by": "zone",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "date: datetime, region: string, zone: string, host: string, env: string, v: number",
-  "converted": "date, v",
-  "picked": "date (a datetime named like a time), v (a measure)",
-  "ignored": "region (not needed), host (unique labels), env (one value)",
-  "panels": "v",
-  "spacing": "too few times to check",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "series": "a",
-      "y": "v",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "b",
-      "y": "v",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: host, env"]
+  "info": [],
+  "columns": [
+    {"name":"date","type":"datetime","use":{"x":"a datetime named like a time"}},
+    {"name":"region","type":"string","use":{},"unused":"not needed"},
+    {"name":"zone","type":"string","use":{"by":"from --by"}},
+    {"name":"host","type":"string","use":{},"unused":"unique labels"},
+    {"name":"env","type":"string","use":{},"unused":"one value"},
+    {"name":"v","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 4,
+  "panels": [{"y":["v"]}],
+  "spacing": "too few times to check",
+  "drawn_as": "lines",
+  "lines": [{"name":"a","y":"v","points":2,"gaps":0},{"name":"b","y":"v","points":2,"gaps":0}]
 }
 --- stderr
 
@@ -3065,43 +2423,25 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 4,
-  "x": "date",
-  "y": "v",
-  "by": "region, env",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "date: datetime, region: string, zone: string, host: string, env: string, v: number",
-  "converted": "date, v",
-  "picked": "date (a datetime named like a time), v (a measure)",
-  "ignored": "zone (not needed), host (unique labels)",
-  "panels": "v",
-  "spacing": "too few times to check",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "series": "eu · prod",
-      "y": "v",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "us · prod",
-      "y": "v",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: host"]
+  "info": [],
+  "columns": [
+    {"name":"date","type":"datetime","use":{"x":"a datetime named like a time"}},
+    {"name":"region","type":"string","use":{"by":"from --by"}},
+    {"name":"zone","type":"string","use":{},"unused":"not needed"},
+    {"name":"host","type":"string","use":{},"unused":"unique labels"},
+    {"name":"env","type":"string","use":{"by":"from --by"}},
+    {"name":"v","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 4,
+  "panels": [{"y":["v"]}],
+  "spacing": "too few times to check",
+  "drawn_as": "lines",
+  "lines": [
+    {"name":"eu · prod","y":"v","points":2,"gaps":0},
+    {"name":"us · prod","y":"v","points":2,"gaps":0}
+  ]
 }
 --- stderr
 
@@ -3162,43 +2502,22 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 4,
-  "x": "date",
-  "y": "v",
-  "by": "region",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "date: datetime, region: string, zone: string, host: string, env: string, v: number",
-  "converted": "date, v",
-  "picked": "date (a datetime named like a time), region (text that splits the lines)",
-  "ignored": "zone (doesn't split the lines further), host (unique labels), env (one value)",
-  "panels": "v",
-  "spacing": "too few times to check",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "series": "eu",
-      "y": "v",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "us",
-      "y": "v",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: zone, host, env"]
+  "info": [],
+  "columns": [
+    {"name":"date","type":"datetime","use":{"x":"a datetime named like a time"}},
+    {"name":"region","type":"string","use":{"by":"text that splits the lines"}},
+    {"name":"zone","type":"string","use":{},"unused":"doesn't split the lines further"},
+    {"name":"host","type":"string","use":{},"unused":"unique labels"},
+    {"name":"env","type":"string","use":{},"unused":"one value"},
+    {"name":"v","type":"number","use":{"y":"from --y"}}
+  ],
+  "rows": 4,
+  "panels": [{"y":["v"]}],
+  "spacing": "too few times to check",
+  "drawn_as": "lines",
+  "lines": [{"name":"eu","y":"v","points":2,"gaps":0},{"name":"us","y":"v","points":2,"gaps":0}]
 }
 --- stderr
 
@@ -3257,35 +2576,24 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 2,
-  "x": "date",
-  "y": "v",
-  "by": "",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "date: datetime, tags: nested, code: mixed, note: empty, run_id: number, due: datetime, up: bool, v: number",
-  "converted": "date, due",
-  "picked": "date (a datetime named like a time), v (a measure)",
-  "ignored": "tags (nested), code (mixed), note (empty), run_id (named like an ID), due (another datetime), up (a bool beside measures)",
-  "panels": "v",
-  "spacing": "too few times to check",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "v",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: tags, code, note, run_id, due, up"]
+  "info": [],
+  "columns": [
+    {"name":"date","type":"datetime","use":{"x":"a datetime named like a time"}},
+    {"name":"tags","type":"nested","use":{},"unused":"nested"},
+    {"name":"code","type":"mixed","use":{},"unused":"mixed"},
+    {"name":"note","type":"empty","use":{},"unused":"empty"},
+    {"name":"run_id","type":"number","use":{},"unused":"named like an ID"},
+    {"name":"due","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"up","type":"bool","use":{},"unused":"a bool beside measures"},
+    {"name":"v","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 2,
+  "panels": [{"y":["v"]}],
+  "spacing": "too few times to check",
+  "drawn_as": "lines",
+  "lines": [{"y":"v","points":2,"gaps":0}]
 }
 --- stderr
 
@@ -3344,36 +2652,24 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 2,
-  "x": "date",
-  "y": "v",
-  "by": "note",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "date: datetime, tags: nested, code: mixed, note: empty, run_id: number, due: datetime, up: bool, v: number",
-  "converted": "date, due",
-  "picked": "",
-  "ignored": "tags (nested), code (mixed), run_id (named like an ID), due (another datetime), up (not needed)",
-  "panels": "v",
-  "spacing": "too few times to check",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "series": "(none)",
-      "y": "v",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: tags, code, run_id, due"]
+  "info": [],
+  "columns": [
+    {"name":"date","type":"datetime","use":{"x":"from --x"}},
+    {"name":"tags","type":"nested","use":{},"unused":"nested"},
+    {"name":"code","type":"mixed","use":{},"unused":"mixed"},
+    {"name":"note","type":"empty","use":{"by":"from --by"}},
+    {"name":"run_id","type":"number","use":{},"unused":"named like an ID"},
+    {"name":"due","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"up","type":"bool","use":{},"unused":"not needed"},
+    {"name":"v","type":"number","use":{"y":"from --y"}}
+  ],
+  "rows": 2,
+  "panels": [{"y":["v"]}],
+  "spacing": "too few times to check",
+  "drawn_as": "lines",
+  "lines": [{"name":"(none)","y":"v","points":2,"gaps":0}]
 }
 --- stderr
 
@@ -3433,43 +2729,27 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 2,
-  "x": "date",
-  "y": "v",
-  "by": "tags",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "date: datetime, tags: nested, code: mixed, note: empty, run_id: number, due: datetime, up: bool, v: number",
-  "converted": "date, due",
-  "picked": "date (a datetime named like a time), v (a measure)",
-  "ignored": "code (mixed), note (empty), run_id (named like an ID), due (another datetime), up (a bool beside measures)",
-  "panels": "v",
-  "spacing": "too few times to check",
-  "gaps": 0,
-  "drawn_as": "dots",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "series": "[\"a\"]",
-      "y": "v",
-      "points": 1,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "[\"b\"]",
-      "y": "v",
-      "points": 1,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: code, note, run_id, due, up"]
+  "info": [],
+  "columns": [
+    {"name":"date","type":"datetime","use":{"x":"a datetime named like a time"}},
+    {"name":"tags","type":"nested","use":{"by":"from --by"}},
+    {"name":"code","type":"mixed","use":{},"unused":"mixed"},
+    {"name":"note","type":"empty","use":{},"unused":"empty"},
+    {"name":"run_id","type":"number","use":{},"unused":"named like an ID"},
+    {"name":"due","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"up","type":"bool","use":{},"unused":"a bool beside measures"},
+    {"name":"v","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 2,
+  "panels": [{"y":["v"]}],
+  "spacing": "too few times to check",
+  "drawn_as": "dots",
+  "lines": [
+    {"name":"[\"a\"]","y":"v","points":1,"gaps":0,"dots":1},
+    {"name":"[\"b\"]","y":"v","points":1,"gaps":0,"dots":1}
+  ]
 }
 --- stderr
 
@@ -3552,89 +2832,30 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 2,
-  "x": "date",
-  "y": "c, d, e, f, g, h, i, j, k, l",
-  "by": "",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "date: datetime, a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number",
-  "converted": "date, a, b, c, d, e, f, g, h, i, j, k, l",
-  "picked": "date (a datetime named like a time), c (a measure), d (a measure), e (a measure), f (a measure), g (a measure), h (a measure), i (a measure), j (a measure), k (a measure), l (a measure)",
-  "ignored": "a (over the line limit), b (over the line limit)",
-  "panels": "c, d, e, f, g, h, i, j, k, l",
-  "spacing": "too few times to check",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "c",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "d",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "e",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "f",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "g",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "h",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "i",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "j",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "k",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "l",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "b, a",
+  "wrote": [],
   "warnings": ["left out 2 columns: b, a"],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"date","type":"datetime","use":{"x":"a datetime named like a time"}},
+    {"name":"a","type":"number","use":{},"unused":"over the line limit"},
+    {"name":"b","type":"number","use":{},"unused":"over the line limit"},
+    {"name":"c","type":"number","use":{"y":"a measure"}},
+    {"name":"d","type":"number","use":{"y":"a measure"}},
+    {"name":"e","type":"number","use":{"y":"a measure"}},
+    {"name":"f","type":"number","use":{"y":"a measure"}},
+    {"name":"g","type":"number","use":{"y":"a measure"}},
+    {"name":"h","type":"number","use":{"y":"a measure"}},
+    {"name":"i","type":"number","use":{"y":"a measure"}},
+    {"name":"j","type":"number","use":{"y":"a measure"}},
+    {"name":"k","type":"number","use":{"y":"a measure"}},
+    {"name":"l","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 2,
+  "left_out": ["b","a"],
+  "panels": [{"y":["c","d","e","f","g","h","i","j","k","l"]}],
+  "spacing": "too few times to check",
+  "drawn_as": "lines",
+  "lines": [{"y":"c","points":2,"gaps":0},{"y":"d","points":2,"gaps":0},{"y":"e","points":2,"gaps":0},{"y":"f","points":2,"gaps":0},{"y":"g","points":2,"gaps":0},{"y":"h","points":2,"gaps":0},{"y":"i","points":2,"gaps":0},{"y":"j","points":2,"gaps":0},{"y":"k","points":2,"gaps":0},{"y":"l","points":2,"gaps":0}]
 }
 --- stderr
 
@@ -3717,89 +2938,30 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 2,
-  "x": "date",
-  "y": "b, c, d, e, f, g, h, i, j, k",
-  "by": "",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "date: datetime, a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number",
-  "converted": "date, a, b, c, d, e, f, g, h, i, j, k, l",
-  "picked": "date (a datetime named like a time)",
-  "ignored": "a (over the line limit), l (not needed)",
-  "panels": "b, c, d, e, f, g, h, i, j, k",
-  "spacing": "too few times to check",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "b",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "c",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "d",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "e",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "f",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "g",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "h",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "i",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "j",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "k",
-      "points": 2,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "a",
+  "wrote": [],
   "warnings": ["left out 1 column: a"],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"date","type":"datetime","use":{"x":"a datetime named like a time"}},
+    {"name":"a","type":"number","use":{},"unused":"over the line limit"},
+    {"name":"b","type":"number","use":{"y":"from --y"}},
+    {"name":"c","type":"number","use":{"y":"from --y"}},
+    {"name":"d","type":"number","use":{"y":"from --y"}},
+    {"name":"e","type":"number","use":{"y":"from --y"}},
+    {"name":"f","type":"number","use":{"y":"from --y"}},
+    {"name":"g","type":"number","use":{"y":"from --y"}},
+    {"name":"h","type":"number","use":{"y":"from --y"}},
+    {"name":"i","type":"number","use":{"y":"from --y"}},
+    {"name":"j","type":"number","use":{"y":"from --y"}},
+    {"name":"k","type":"number","use":{"y":"from --y"}},
+    {"name":"l","type":"number","use":{},"unused":"not needed"}
+  ],
+  "rows": 2,
+  "left_out": ["a"],
+  "panels": [{"y":["b","c","d","e","f","g","h","i","j","k"]}],
+  "spacing": "too few times to check",
+  "drawn_as": "lines",
+  "lines": [{"y":"b","points":2,"gaps":0},{"y":"c","points":2,"gaps":0},{"y":"d","points":2,"gaps":0},{"y":"e","points":2,"gaps":0},{"y":"f","points":2,"gaps":0},{"y":"g","points":2,"gaps":0},{"y":"h","points":2,"gaps":0},{"y":"i","points":2,"gaps":0},{"y":"j","points":2,"gaps":0},{"y":"k","points":2,"gaps":0}]
 }
 --- stderr
 
@@ -3816,6 +2978,13 @@ help: columns: date (datetime), tags (nested), code (mixed), note (empty), run_i
 --- render linechart --explain --x note
 exit: 1
 --- stdout
+{
+  "chart": "linechart",
+  "wrote": [],
+  "warnings": [],
+  "error": "--x note is an empty column, not a datetime, number, percent or duration",
+  "help": "columns: date (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), v (number)"
+}
 --- stderr
 render linechart: --x note is an empty column, not a datetime, number, percent or duration
 help: columns: date (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), v (number)
@@ -3833,6 +3002,13 @@ help: columns: date (datetime), t (duration), n (filesize), b (bool)
 --- render linechart --explain --x n
 exit: 1
 --- stdout
+{
+  "chart": "linechart",
+  "wrote": [],
+  "warnings": [],
+  "error": "--x n is a filesize column, not a datetime, number, percent or duration",
+  "help": "columns: date (datetime), t (duration), n (filesize), b (bool)"
+}
 --- stderr
 render linechart: --x n is a filesize column, not a datetime, number, percent or duration
 help: columns: date (datetime), t (duration), n (filesize), b (bool)
@@ -3850,6 +3026,13 @@ help: columns: date (datetime), tags (nested), code (mixed), note (empty), run_i
 --- render linechart --explain --y code
 exit: 1
 --- stdout
+{
+  "chart": "linechart",
+  "wrote": [],
+  "warnings": [],
+  "error": "--y code is a mixed column, not a number, percent, duration, file size or bool",
+  "help": "columns: date (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), v (number)"
+}
 --- stderr
 render linechart: --y code is a mixed column, not a number, percent, duration, file size or bool
 help: columns: date (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), v (number)
@@ -3867,6 +3050,13 @@ help: columns: date (datetime), t (duration), n (filesize), b (bool)
 --- render linechart --explain --y n,date
 exit: 1
 --- stdout
+{
+  "chart": "linechart",
+  "wrote": [],
+  "warnings": [],
+  "error": "--y date is a datetime column, not a number, percent, duration, file size or bool",
+  "help": "columns: date (datetime), t (duration), n (filesize), b (bool)"
+}
 --- stderr
 render linechart: --y date is a datetime column, not a number, percent, duration, file size or bool
 help: columns: date (datetime), t (duration), n (filesize), b (bool)
@@ -3884,6 +3074,13 @@ help: columns: date (datetime), tags (nested), code (mixed), note (empty), run_i
 --- render linechart --explain --x v --by v,date --y date
 exit: 1
 --- stdout
+{
+  "chart": "linechart",
+  "wrote": [],
+  "warnings": [],
+  "error": "'date' is given twice",
+  "help": "columns: date (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), v (number)"
+}
 --- stderr
 render linechart: 'date' is given twice
 help: columns: date (datetime), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), v (number)

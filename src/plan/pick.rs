@@ -2,7 +2,7 @@
 //! rest for each role, by rules in order of preference.
 
 use super::report::{ColumnUse, Role};
-use super::types::{Kind, TypedColumn, columns_help, left_out, spelled};
+use super::types::{Kind, TypedColumn, left_out, spelled};
 use super::{Error, names};
 
 /// The kinds that can be plotted as values.
@@ -34,17 +34,13 @@ pub(crate) struct Flag<R> {
     shared: bool,
 }
 
-impl<R> Flag<R> {
-    /// The flag called `name`, without its dashes. It takes any column,
-    /// unless [`Flag::takes`] says otherwise.
-    pub(crate) fn new(
-        role: R,
-        name: &'static str,
-        columns: impl IntoIterator<Item = impl AsRef<str>>,
-    ) -> Self {
+impl<R: Role> Flag<R> {
+    /// The role's flag. It takes any column, unless [`Flag::takes`] says
+    /// otherwise.
+    pub(crate) fn new(role: R, columns: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
         Flag {
+            name: role.flag().expect("a column a flag names is used"),
             role,
-            name,
             columns: (columns.into_iter())
                 .map(|c| c.as_ref().to_owned())
                 .collect(),
@@ -72,17 +68,14 @@ impl<R> Flag<R> {
     }
 
     /// Lets another role have the flag's columns too, whether a flag names
-    /// them for it or a rule picks them. They're reported under that role.
+    /// them for it or a rule picks them. They're reported under both.
     pub(crate) fn shared(mut self) -> Self {
         self.shared = true;
         self
     }
 
     /// Whether it names `column` for `role`.
-    pub(crate) fn gives(&self, role: &R, column: &str) -> bool
-    where
-        R: PartialEq,
-    {
+    pub(crate) fn gives(&self, role: &R, column: &str) -> bool {
         self.role == *role && self.columns.iter().any(|c| c == column)
     }
 
@@ -181,6 +174,15 @@ pub(crate) struct Picker<'a, R> {
 struct Taken<R> {
     role: R,
     why: Option<String>,
+    /// Another role, if a shared flag named it for that too.
+    also: Option<R>,
+}
+
+impl<R> Taken<R> {
+    fn new(role: R, why: Option<String>) -> Self {
+        let also = None;
+        Taken { role, why, also }
+    }
 }
 
 impl<'a, R: Role> Picker<'a, R> {
@@ -265,19 +267,16 @@ impl<'a, R: Role> Picker<'a, R> {
             {
                 let (name, that) = (flag.name, misfits.that(c.kind));
                 let fix = misfits.fix(&c.name, c.kind);
+                let place = misfits.place();
                 return Err(Error {
-                    chart,
-                    message: format!("--{name} {} has {that}, {}", c.name, misfits.place()),
                     help: fix.map(|(what, fix)| format!("{what}, add {fix}")),
+                    ..Error::new(chart, format!("--{name} {} has {that}, {place}", c.name))
                 });
             }
         }
         for (role, columns, _) in pick.given.iter().filter(|(_, _, shared)| !shared) {
             for &i in columns {
-                pick.taken[i] = Some(Taken {
-                    role: role.clone(),
-                    why: None,
-                });
+                pick.taken[i] = Some(Taken::new(role.clone(), None));
             }
         }
         Ok(pick)
@@ -388,56 +387,40 @@ impl<'a, R: Role> Picker<'a, R> {
     /// `--explain`.
     pub(crate) fn take(&mut self, role: R, column: usize, why: String) {
         debug_assert!(self.free(column), "a column has one role");
-        let why = Some(why);
-        self.taken[column] = Some(Taken { role, why });
+        self.taken[column] = Some(Taken::new(role, Some(why)));
     }
 
-    /// An error for this chart, with help listing the table's columns.
+    /// An error for this chart. Its help lists the table's columns, and says
+    /// how to draw unused times of day as durations. It warns of columns a
+    /// rule would have picked that were left out.
     pub(crate) fn fail(&self, message: String) -> Error {
-        Error {
-            chart: self.chart,
-            message,
-            help: Some(self.help()),
-        }
-    }
-
-    /// The table's columns, why any a rule would have picked were left out,
-    /// and how to draw unused times of day as durations.
-    fn help(&self) -> String {
-        let mut help = columns_help(self.cols);
-        for (i, c) in self.cols.iter().enumerate() {
-            if self.skipped[i]
-                && self.free(i)
-                && let Some(why) = left_out(&c.name, c.kind, &c.caveats)
-            {
-                help.push('\n');
-                help.push_str(&why);
+        let mut error = Error::about(self.cols, self.chart, message);
+        for (i, c) in self.cols.iter().enumerate().filter(|(i, _)| self.free(*i)) {
+            if self.skipped[i] {
+                (error.warnings).extend(left_out(&c.name, c.kind, &c.caveats));
             }
             let asked_for = self.given.iter().any(|(_, given, _)| given.contains(&i));
-            if c.is_undated() && c.caveats.doubt.is_some() && !asked_for && self.free(i) {
+            if c.is_undated() && c.caveats.doubt.is_some() && !asked_for {
                 let fix = spelled(&c.name, "duration");
-                help.push_str(&format!(
-                    "\nIf {}'s values are durations, add {fix}",
-                    c.name
-                ));
+                let hint = format!("\nIf {}'s values are durations, add {fix}", c.name);
+                error.help.get_or_insert_default().push_str(&hint);
             }
         }
-        help
+        error
     }
 
     /// Ends picking, so the plan can change the columns.
     pub(crate) fn done(mut self) -> Picked<R> {
         for (role, columns, _) in self.given.iter().filter(|(_, _, shared)| *shared) {
             for &i in columns {
-                self.taken[i].get_or_insert_with(|| Taken {
-                    role: role.clone(),
-                    why: None,
-                });
+                match &mut self.taken[i] {
+                    Some(taken) => taken.also = Some(role.clone()),
+                    free => *free = Some(Taken::new(role.clone(), None)),
+                }
             }
         }
         Picked {
-            chart: self.chart,
-            help: self.help(),
+            failure: self.fail(String::new()),
             taken: self.taken,
             skipped: self.skipped,
         }
@@ -492,26 +475,30 @@ impl<'a, R: Role> Picker<'a, R> {
 
 /// The columns a chart picked, once it's free to change them.
 pub(crate) struct Picked<R> {
-    pub(crate) chart: &'static str,
-    help: String,
+    /// An error for the chart, all but its message.
+    failure: Error,
     taken: Vec<Option<Taken<R>>>,
     skipped: Vec<bool>,
 }
 
 impl<R: Role> Picked<R> {
+    pub(crate) fn chart(&self) -> &'static str {
+        self.failure.chart
+    }
+
     /// Ignores a column and says why, such as a line past the limit.
     pub(crate) fn leave_out(&mut self, column: usize, why: &str) {
-        self.taken[column] = Some(Taken {
-            role: R::ignoring(why.to_owned()),
-            why: None,
-        });
+        self.taken[column] = Some(Taken::new(R::ignoring(why.to_owned()), None));
     }
 
     /// How every column was used, once the plan is done with them.
     pub(crate) fn report(self, cols: &[TypedColumn]) -> Vec<ColumnUse<R>> {
         (cols.iter().zip(self.taken).zip(self.skipped))
             .map(|((c, taken), skipped)| match taken {
-                Some(Taken { role, why }) => ColumnUse::new(c, role, why),
+                Some(Taken { role, why, also }) => ColumnUse {
+                    also,
+                    ..ColumnUse::new(c, role, why)
+                },
                 None => ColumnUse {
                     skipped,
                     ..ColumnUse::new(c, R::ignoring(why_ignored(c)), None)
@@ -520,12 +507,11 @@ impl<R: Role> Picked<R> {
             .collect()
     }
 
-    /// An error for this chart, with help listing the table's columns.
+    /// An error for this chart, as [`Picker::fail`] gives.
     pub(crate) fn fail(&self, message: String) -> Error {
         Error {
-            chart: self.chart,
             message,
-            help: Some(self.help.clone()),
+            ..self.failure.clone()
         }
     }
 }
@@ -573,7 +559,6 @@ mod tests {
     use super::*;
     use crate::input;
     use crate::plan::Options;
-    use crate::plan::report::ignored;
     use crate::plan::types::{LeavesOut, type_table};
 
     #[derive(Debug, Clone, PartialEq)]
@@ -594,6 +579,16 @@ mod tests {
             match self {
                 Role::Ignored(why) => Some(why),
                 _ => None,
+            }
+        }
+
+        fn flag(&self) -> Option<&'static str> {
+            match self {
+                Role::X => Some("x"),
+                Role::Y => Some("y"),
+                Role::By => Some("by"),
+                Role::Color => Some("color"),
+                Role::Ignored(_) => None,
             }
         }
 
@@ -628,6 +623,13 @@ mod tests {
         report.into_iter().map(|c| c.role).collect()
     }
 
+    /// Each column not used, and why.
+    fn ignored(columns: &[ColumnUse<Role>]) -> Vec<(&str, &str)> {
+        (columns.iter())
+            .filter_map(|c| Some((c.column.as_str(), super::Role::ignored(&c.role)?)))
+            .collect()
+    }
+
     fn measure() -> Rule<Role> {
         Rule::of(MEASURES, "a measure").unless_named(names::is_id)
     }
@@ -650,8 +652,8 @@ mod tests {
     fn a_flag_beats_every_rule_and_keeps_its_columns() {
         let cols = columns("free,a,b,c\n1,2,3,4\n");
         let flags = [
-            Flag::new(Role::X, "x", Some("b")),
-            Flag::new(Role::By, "by", ["c", "a"]),
+            Flag::new(Role::X, Some("b")),
+            Flag::new(Role::By, ["c", "a"]),
         ];
         let mut pick = picker(&cols, &flags);
         assert_eq!(pick.given(Role::By), [3, 1]);
@@ -665,13 +667,13 @@ mod tests {
     #[test]
     fn a_shared_flags_column_can_have_another_role() {
         let cols = columns("a,b\n1,2\n");
-        let color = |column| Flag::new(Role::Color, "color", Some(column)).shared();
+        let color = |column| Flag::new(Role::Color, Some(column)).shared();
         let mut pick = picker(&cols, &[color("a")]);
         assert_eq!(pick.first(Role::X, &[measure()]), Some(0));
         assert_eq!(pick.first(Role::Color, &[]), Some(0));
         let ignored = || Role::Ignored(NOT_NEEDED.to_owned());
         assert_eq!(roles(pick, &cols), [Role::X, ignored()]);
-        let flags = [Flag::new(Role::X, "x", Some("b")), color("b")];
+        let flags = [Flag::new(Role::X, Some("b")), color("b")];
         let pick = picker(&cols, &flags);
         assert_eq!(pick.given(Role::Color), [1]);
         assert_eq!(roles(pick, &cols), [ignored(), Role::X]);
@@ -685,7 +687,7 @@ mod tests {
         let rules = [measure(), Rule::of(&[Kind::Bool], "a bool")];
         assert_eq!(picker(&cols, &[]).all(Role::Y, &rules), [0, 3]);
         // With the measures taken, the next rule has its turn.
-        let mut pick = picker(&cols, &[Flag::new(Role::X, "x", Some("m"))]);
+        let mut pick = picker(&cols, &[Flag::new(Role::X, Some("m"))]);
         pick.take(Role::By, 0, String::new());
         assert_eq!(pick.all(Role::Y, &rules), [1, 4]);
         assert!(pick.all(Role::Color, &rules).is_empty());
@@ -716,11 +718,11 @@ mod tests {
         // Not the column being tried, nor one that doesn't match.
         assert_eq!(x(&one, &[]), None);
         // One the role's flag names, but only if it matches.
-        let y = |column| Flag::new(Role::Y, "y", Some(column));
+        let y = |column| Flag::new(Role::Y, Some(column));
         assert_eq!(x(&two, &[y("b")]), Some(0));
         assert_eq!(x(&one, &[y("run_id")]), None);
         // Not one another role has.
-        assert_eq!(x(&two, &[Flag::new(Role::By, "by", Some("b"))]), None);
+        assert_eq!(x(&two, &[Flag::new(Role::By, Some("b"))]), None);
         let rule = measure().leaving(Role::Y, &measure());
         assert_eq!(picker(&two, &[]).all(Role::X, &[rule]), [0]);
     }
@@ -741,7 +743,7 @@ mod tests {
         assert_eq!(pick.all(Role::Y, &[measure()]), [2]);
         assert_eq!(skipped(pick, &cols), ["bad"]);
         // Only if a rule reaches it.
-        let mut pick = picker(&cols, &[Flag::new(Role::X, "x", Some("n"))]);
+        let mut pick = picker(&cols, &[Flag::new(Role::X, Some("n"))]);
         assert_eq!(pick.first(Role::X, &[measure()]), Some(1));
         assert_eq!(pick.matching(&measure()), [2]);
         assert!(skipped(pick, &cols).is_empty());
@@ -763,7 +765,7 @@ mod tests {
         assert_eq!(pick.first(Role::X, &[measure()]), Some(1));
         assert_eq!(pick.first(Role::Color, &[written()]), Some(0));
         assert!(skipped(pick, &cols).is_empty());
-        let flag = || Flag::new(Role::Y, "y", Some("bad")).takes(MEASURES, "a number");
+        let flag = || Flag::new(Role::Y, Some("bad")).takes(MEASURES, "a number");
         assert_eq!(
             error(&cols, &[flag()]),
             "render chart: --y bad has 1 value that isn't a number, on line 4: x\n\
@@ -779,9 +781,9 @@ mod tests {
             r#"[{"name": "a", "n": 1, "none": null}, {"name": "b", "n": 2, "none": null}]"#,
         );
         let help = "help: columns: name (string), n (number), none (empty)";
-        let x = |column| Flag::new(Role::X, "x", Some(column));
+        let x = |column| Flag::new(Role::X, Some(column));
         let y = |columns: &[&str]| {
-            Flag::new(Role::Y, "y", columns).takes(MEASURES, "a number, and never will be")
+            Flag::new(Role::Y, columns).takes(MEASURES, "a number, and never will be")
         };
         for (flags, message) in [
             (vec![x("nope")], "no column named 'nope'"),
@@ -812,8 +814,8 @@ mod tests {
     fn reasons_for_picking_a_column() {
         let cols = columns("n,date,seen,up,m,k\n1,2026-01-01,2026-01-01,true,2,3\n");
         let flags = [
-            Flag::new(Role::By, "by", Some("n")),
-            Flag::new(Role::Color, "color", Some("m")).shared(),
+            Flag::new(Role::By, Some("n")),
+            Flag::new(Role::Color, Some("m")).shared(),
         ];
         let mut pick = picker(&cols, &flags);
         let datetime = Rule::of(&[Kind::Datetime], "a datetime");
