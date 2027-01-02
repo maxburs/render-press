@@ -1,6 +1,6 @@
 //! Everything `render` prints that a change to how the source is organized
-//! mustn't change: the help, each fixture's whole plan, explanation and
-//! picture for each chart, and the whole output of errors and warnings.
+//! mustn't change: the help, each fixture's whole plan, explanation, picture
+//! and warnings for each chart, and the whole output of errors and warnings.
 
 mod pictures;
 
@@ -200,13 +200,60 @@ fn drawn() {
             );
         }
     };
+    each_chart(draw);
+}
+
+/// Calls `run` with every chart and fixture, and returns what it returned.
+/// It runs the fixtures at the same time but each one's charts in turn, as a
+/// process for every chart at once can need more open files than macOS allows.
+fn each_chart<T: Send>(run: impl Fn(&str, &str) -> T + Sync) -> Vec<T> {
+    let run = &run;
     std::thread::scope(|threads| {
-        for chart in CHARTS {
-            for path in FIXTURES {
-                threads.spawn(move || draw(chart, path));
-            }
+        let fixtures = FIXTURES.map(|path| threads.spawn(move || CHARTS.map(|c| run(c, path))));
+        fixtures
+            .into_iter()
+            .flat_map(|fixture| fixture.join().unwrap())
+            .collect()
+    })
+}
+
+/// What `render` prints beside each chart each fixture draws, in each way it
+/// can draw one: to a file, with no terminal to draw in, and from a saved plan.
+/// The last should warn only about drawing, such as what doesn't fit in a narrow
+/// chart, as the rest was printed when the plan was made. Runs that print
+/// nothing and succeed are left out.
+#[test]
+fn messages() {
+    let messages = |chart: &str, path: &str| {
+        let file = fixture(path);
+        let (code, plan, planned) = render(&[chart, "--plan", &file], b"");
+        if code != 0 {
+            return String::new();
         }
-    });
+        let plan: Value = serde_json::from_str(&plan).unwrap();
+        let plan = plan["plan"].as_str().unwrap().as_bytes();
+        let runs = [
+            (
+                "--out chart.svg",
+                render(&[chart, "--out", "chart.svg", &file], b""),
+            ),
+            ("no terminal", render(&[chart, &file], b"")),
+            ("--plan", (code, String::new(), planned)),
+            (
+                "draw --width 240",
+                render(&["draw", "--to", "svg", "--width", "240"], plan),
+            ),
+        ];
+        let mut out = format!("=== {chart} {path}\n");
+        for (run, (code, _, stderr)) in runs {
+            if code == 0 && stderr.is_empty() {
+                continue;
+            }
+            write!(out, "--- {run}, exit: {code}\n{stderr}").unwrap();
+        }
+        out
+    };
+    insta::assert_snapshot!(each_chart(messages).concat());
 }
 
 /// Errors, and runs that warn, with what they print in full.
