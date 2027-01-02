@@ -140,11 +140,11 @@ nix develop -c nu tools/readme-pictures.nu
 nix develop -c nu tools/readme-pictures.nu barchart flamechart
 ```
 
-Each example has a picture for light pages and one for dark. The `terminal`
-example's are `iterm-capture.nu --clean` photos, so they need iTerm2, and use
-GitHub's colors and your iTerm2 font. Don't type or click while they're taken:
-iTerm2 comes to the front, so your keys would go to its window. The others don't
-open a window.
+The `terminal` example is an `iterm-capture.nu --clean` photo, so it needs
+iTerm2, and uses iTerm2's default dark colors and your iTerm2 font. Don't type or
+click while it's taken: iTerm2 comes to the front, so your keys would go to its
+window. The others don't open a window, and each has a picture for light pages
+and one for dark.
 
 ## repl.nu
 
