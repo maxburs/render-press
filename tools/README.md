@@ -116,7 +116,8 @@ before `'use ./render *'`.
 
 For a picture that others will see, use `--clean`. The window skips your
 Nushell config, has a plain `> ` prompt, runs the `render` on your `PATH` with
-this checkout's module, and shows only the commands and what they print. It
+this checkout's module, and shows only the commands and what they print. The
+screenshot includes the window's shadow, on a transparent background. The capture
 fails if keys you typed got in too, or if another window was in front. `--size`
 sets the window's size in points, and `--colors` changes the colors of that
 window alone, by
