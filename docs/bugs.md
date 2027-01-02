@@ -23,6 +23,13 @@ These come up in ordinary data. Most important first.
   three times, for up to 15 seconds. A brief outage would vanish the same way.
 - **Months, such as `2026-01`, are read as text,** so a line chart of monthly
   totals is drawn by row number, with no warning.
+- **Emoji, Japanese and Arabic are drawn as empty boxes** in the terminal and in
+  PNGs, with no warning. So is any other character that `render`'s built-in
+  font, Inter, doesn't have, as `select_fallback` in `src/kit/scene/font.rs`
+  never offers another font. `東京都` becomes three identical boxes, so it
+  looks the same as `大阪府`. SVG files use the reader's fonts, so they can show
+  these characters, but `render` leaves only a box's width for each. Japanese
+  is about 1.5 times as wide, so labels may overlap or be cut off.
 
 ## Rare or minor
 
@@ -109,3 +116,14 @@ These come up in ordinary data. Most important first.
   green, `#0dbc79`, white has a contrast of 2.5:1, where WCAG asks for 4.5:1,
   and dark text would have 6.7:1. `text_on` picks white for any color below a
   set brightness, instead of comparing the two contrasts.
+- Text in an SVG file can be cut off if the reader's default sans-serif font is
+  wide, such as DejaVu Sans on some Linux systems. `render` places text by the
+  widths of Inter, its built-in font, but the file asks for `sans-serif`. In
+  Chrome with DejaVu Sans, 11 of 31 test charts had a problem at 300 pixels
+  wide, 13 at 400, and 1 at 600, 800 (the default) and 1,200. Nearly always,
+  the end of a warning was cut off. Helvetica, Roboto, Noto Sans and a font with Arial's widths
+  caused none. Setting each text's `textLength` to its width in Inter, with
+  `lengthAdjust="spacingAndGlyphs"`, fixed every chart in Chrome, but librsvg,
+  which some Linux programs use to show SVGs, ignores both. Don't set them on
+  text with characters Inter doesn't have, or it would be squeezed or stretched
+  to the width of its boxes.
