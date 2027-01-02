@@ -69,6 +69,17 @@ impl Exact {
         (i128::from(self.high) << 64) | i128::from(self.low)
     }
 
+    /// Its whole number and power of ten.
+    pub fn parts(self) -> (i128, i32) {
+        (self.mantissa(), self.exponent)
+    }
+
+    /// Its whole number at a lower power of ten, if that fits.
+    pub fn at(self, exponent: i32) -> Option<i128> {
+        let by = self.exponent.checked_sub(exponent)?.try_into().ok()?;
+        self.mantissa().checked_mul(10i128.checked_pow(by)?)
+    }
+
     /// Reads digits with an optional sign, point and exponent. Digits past
     /// the 38th are rounded off, half to even.
     pub fn parse(text: &str) -> Option<Exact> {
@@ -113,6 +124,10 @@ impl Exact {
             && (d > 5 || (d == 5 && (more || mantissa % 2 == 1)))
         {
             mantissa += 1;
+        }
+        // Past this, no float comes near it, and adding to it could overflow.
+        if mantissa != 0 && exponent.unsigned_abs() > 1_000_000 {
+            return None;
         }
         Some(Exact::new(
             if negative { -mantissa } else { mantissa },
@@ -294,6 +309,12 @@ mod tests {
         let smallest = read("3.36210314311209350626267781732175260e-4932");
         assert!(largest > read("1e4932") && smallest > Exact::ZERO);
         assert!(largest.minus(smallest) == largest);
+    }
+
+    #[test]
+    fn refuses_exponents_that_would_overflow() {
+        assert_eq!(Exact::parse("10e2147483647"), None);
+        assert_eq!(Exact::parse("0e2147483647"), Some(Exact::ZERO));
     }
 
     #[test]

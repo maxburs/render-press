@@ -1,0 +1,589 @@
+diff --git a/src/charts/flamechart/plan/mod.rs b/src/charts/flamechart/plan/mod.rs
+index 569fb79..ed98626 100644
+--- a/src/charts/flamechart/plan/mod.rs
++++ b/src/charts/flamechart/plan/mod.rs
+@@ -326,7 +326,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
+     let mut value_index: HashMap<String, usize> = HashMap::new();
+     let mut nodes: Vec<Node> = (0..table.rows)
+         .map(|r| {
+-            let start = cols[roles.start].values[r].map(|v| v.from_origin(origin) / 1000.0);
++            let start = cols[roles.start].values.get(r).map(|v| v.from_origin(origin) / 1000.0);
+             let end = start.and_then(|start| roles.end.at(&cols, r, start, origin));
+             let value = roles.color.map(|i| {
+                 let value = label(&cols[i].cells[r]);
+diff --git a/src/charts/timeline/plan.rs b/src/charts/timeline/plan.rs
+index 4c18cd8..5875015 100644
+--- a/src/charts/timeline/plan.rs
++++ b/src/charts/timeline/plan.rs
+@@ -157,7 +157,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
+     let end = roles.end.end(&cols);
+     let origin = roles.end.origin(&cols, roles.start);
+     let from = origin.to_f64() / 1000.0;
+-    let ms = |i: usize, r: usize| cols[i].values[r].map(|v| v.from_origin(origin) / 1000.0);
++    let ms = |i: usize, r: usize| cols[i].values.get(r).map(|v| v.from_origin(origin) / 1000.0);
+ 
+     let mut values: Vec<String> = Vec::new();
+     let mut value_index: HashMap<String, usize> = HashMap::new();
+diff --git a/src/kit/exact.rs b/src/kit/exact.rs
+index 39c1b33..313725f 100644
+--- a/src/kit/exact.rs
++++ b/src/kit/exact.rs
+@@ -69,6 +69,16 @@ impl Exact {
+         (i128::from(self.high) << 64) | i128::from(self.low)
+     }
+ 
++    pub fn exponent(self) -> i32 {
++        self.exponent
++    }
++
++    /// Its whole number at a lower power of ten, if that fits.
++    pub fn at(self, exponent: i32) -> Option<i128> {
++        let by = self.exponent.checked_sub(exponent)?.try_into().ok()?;
++        self.mantissa().checked_mul(10i128.checked_pow(by)?)
++    }
++
+     /// Reads digits with an optional sign, point and exponent. Digits past
+     /// the 38th are rounded off, half to even.
+     pub fn parse(text: &str) -> Option<Exact> {
+diff --git a/src/kit/mod.rs b/src/kit/mod.rs
+index f2f5ebc..ec4f730 100644
+--- a/src/kit/mod.rs
++++ b/src/kit/mod.rs
+@@ -2,6 +2,7 @@
+ 
+ pub mod color;
+ pub mod exact;
++pub mod values;
+ pub mod scene;
+ pub mod table;
+ pub mod terminal;
+diff --git a/src/kit/values.rs b/src/kit/values.rs
+new file mode 100644
+index 0000000..182f9e1
+--- /dev/null
++++ b/src/kit/values.rs
+@@ -0,0 +1,102 @@
++//! A column's values, kept in whichever type holds them in the least space.
++//! Code that uses them sees only exact numbers.
++
++use super::exact::Exact;
++
++#[derive(Debug, Clone)]
++pub enum Values {
++    /// Whole numbers times one power of ten, with a bit for each row that
++    /// has one, unless they all do.
++    Small(Vec<i64>, i32, Option<Vec<u64>>),
++    Mixed(Vec<Option<Exact>>),
++}
++
++impl Default for Values {
++    fn default() -> Values {
++        Values::Mixed(Vec::new())
++    }
++}
++
++impl From<Vec<Option<Exact>>> for Values {
++    fn from(values: Vec<Option<Exact>>) -> Values {
++        Values::Mixed(values)
++    }
++}
++
++impl Values {
++    /// The values while they're still being read.
++    pub fn reading(&self) -> &[Option<Exact>] {
++        match self {
++            Values::Mixed(v) => v,
++            Values::Small(..) => unreachable!("already packed"),
++        }
++    }
++
++    /// In the type that takes the least space.
++    pub fn packed(self) -> Values {
++        let Values::Mixed(values) = self else {
++            return self;
++        };
++        let Some(e) = values.iter().flatten().map(|v| v.exponent()).min() else {
++            return Values::Mixed(values);
++        };
++        let small = |v: &Option<Exact>| v.map_or(Some(0), |v| v.at(e)?.try_into().ok());
++        let Some(numbers) = values.iter().map(small).collect() else {
++            return Values::Mixed(values);
++        };
++        let mut bits = vec![0u64; values.len().div_ceil(64)];
++        for (r, v) in values.iter().enumerate() {
++            bits[r / 64] |= u64::from(v.is_some()) << (r % 64);
++        }
++        let gaps = values.iter().any(Option::is_none);
++        Values::Small(numbers, e, gaps.then_some(bits))
++    }
++}
++
++impl FromIterator<Option<Exact>> for Values {
++    fn from_iter<T: IntoIterator<Item = Option<Exact>>>(values: T) -> Values {
++        values.into_iter().collect::<Vec<_>>().into()
++    }
++}
++
++impl Values {
++    pub fn len(&self) -> usize {
++        match self {
++            Values::Small(v, ..) => v.len(),
++            Values::Mixed(v) => v.len(),
++        }
++    }
++
++    pub fn is_empty(&self) -> bool {
++        self.len() == 0
++    }
++
++    pub fn has(&self, r: usize) -> bool {
++        match self {
++            Values::Small(_, _, None) => true,
++            Values::Small(_, _, Some(bits)) => bits[r / 64] >> (r % 64) & 1 == 1,
++            Values::Mixed(v) => v[r].is_some(),
++        }
++    }
++
++    pub fn get(&self, r: usize) -> Option<Exact> {
++        match self {
++            Values::Small(v, e, _) => self.has(r).then(|| Exact::new(v[r].into(), *e)),
++            Values::Mixed(v) => v[r],
++        }
++    }
++
++    pub fn iter(&self) -> impl Iterator<Item = Option<Exact>> + Clone + '_ {
++        (0..self.len()).map(|r| self.get(r))
++    }
++
++    pub fn clear(&mut self, r: usize) {
++        match self {
++            Values::Small(v, _, bits) => {
++                let all = || vec![u64::MAX; v.len().div_ceil(64)];
++                bits.get_or_insert_with(all)[r / 64] &= !(1 << (r % 64));
++            }
++            Values::Mixed(v) => v[r] = None,
++        }
++    }
++}
+diff --git a/src/plan/categories.rs b/src/plan/categories.rs
+index 276c7a8..7adb17c 100644
+--- a/src/plan/categories.rs
++++ b/src/plan/categories.rs
+@@ -89,7 +89,7 @@ fn numeric(kind: Kind) -> bool {
+ 
+ fn key(x: &TypedColumn, row: usize, as_written: bool) -> Option<Key> {
+     if !as_written && numeric(x.kind) && x.fits() {
+-        x.values[row].map(Key::Number)
++        x.values.get(row).map(Key::Number)
+     } else {
+         Some(Key::Text(written(&x.cells[row])))
+     }
+@@ -99,7 +99,7 @@ fn binned(c: &TypedColumn) -> bool {
+     if c.kind != Kind::Datetime {
+         return false;
+     }
+-    let mut times: Vec<i64> = c.values.iter().flatten().map(|&v| micros(v)).collect();
++    let mut times: Vec<i64> = c.values.iter().flatten().map(micros).collect();
+     times.sort_unstable();
+     times.dedup();
+     if times.is_empty() {
+@@ -485,7 +485,7 @@ pub(crate) fn plan(
+         .enumerate()
+         .map(|(first, r)| {
+             let position = (!category_as_written && numeric(cat.kind) && cat.fits())
+-                .then(|| cat.values[r].unwrap());
++                .then(|| cat.values.get(r).unwrap());
+             let label = if dates {
+                 calendar.text(micros(position.unwrap()))
+             } else {
+@@ -515,7 +515,7 @@ pub(crate) fn plan(
+         }
+     }
+     if !category_as_written && numeric(cat.kind) && cat.fits() {
+-        let at = |g: &Category| cat.values[row_of[g.first]];
++        let at = |g: &Category| cat.values.get(row_of[g.first]);
+         groups.sort_by_key(at);
+     }
+     let mut columns = picked.report(cols);
+diff --git a/src/plan/spans.rs b/src/plan/spans.rs
+index aea14d0..70978ec 100644
+--- a/src/plan/spans.rs
++++ b/src/plan/spans.rs
+@@ -168,7 +168,7 @@ impl Ends {
+         origin: Exact,
+     ) -> Option<f64> {
+         match self {
+-            Ends::Column(i) => cols[i].values[r].map(|v| v.from_origin(origin) / 1000.0),
++            Ends::Column(i) => cols[i].values.get(r).map(|v| v.from_origin(origin) / 1000.0),
+             Ends::Duration(i) => cols[i].float(r).map(|nanos| start + nanos / 1e6),
+             Ends::Changes => None,
+         }
+@@ -178,7 +178,7 @@ impl Ends {
+     /// is earlier, or its length is negative, however short.
+     pub(crate) fn early(self, cols: &[TypedColumn], r: usize, start: f64, origin: Exact) -> bool {
+         match self {
+-            Ends::Duration(i) => cols[i].values[r].is_some_and(|length| length < Exact::ZERO),
++            Ends::Duration(i) => cols[i].values.get(r).is_some_and(|length| length < Exact::ZERO),
+             _ => self
+                 .at(cols, r, start, origin)
+                 .is_some_and(|end| end < start),
+@@ -188,12 +188,12 @@ impl Ends {
+     /// The microseconds that times are counted from, so that floats tell
+     /// them apart: a whole second, if they're all within about one.
+     pub(crate) fn origin(self, cols: &[TypedColumn], start: usize) -> Exact {
+-        let starts = || cols[start].values.iter().flatten().copied();
++        let starts = || cols[start].values.iter().flatten();
+         let ends = || -> Vec<Exact> {
+             match self {
+-                Ends::Column(i) => cols[i].values.iter().flatten().copied().collect(),
+-                Ends::Duration(i) => (cols[start].values.iter().zip(&cols[i].values))
+-                    .filter_map(|(s, d)| Some((*s)?.plus((*d)?.scaled(1, 1000)?)))
++                Ends::Column(i) => cols[i].values.iter().flatten().collect(),
++                Ends::Duration(i) => (cols[start].values.iter().zip(cols[i].values.iter()))
++                    .filter_map(|(s, d)| Some(s?.plus(d?.scaled(1, 1000)?)))
+                     .collect(),
+                 Ends::Changes => Vec::new(),
+             }
+@@ -267,10 +267,13 @@ impl Ends {
+         };
+         let column = &mut cols[written];
+         column.caveats.local = column.values.iter().flatten().count();
+-        for v in column.values.iter_mut().flatten() {
+-            let whole = micros(*v);
+-            *v = v.plus(Exact::from(zone.instant(whole) - whole));
+-        }
++        let instant = |v: Exact| {
++            let whole = micros(v);
++            v.plus(Exact::from(zone.instant(whole) - whole))
++        };
++        let values: crate::kit::values::Values =
++            column.values.iter().map(|v| v.map(instant)).collect();
++        column.values = values.packed();
+         column.calendar = calendar.clone();
+         Ok(calendar)
+     }
+@@ -398,7 +401,7 @@ pub(crate) fn dates_warning<R: Role>(
+     unused
+         .filter(|(c, used)| used.role.ignored().is_some() && c.kind == Kind::Datetime)
+         .find_map(|(c, _)| {
+-            let times: HashSet<i64> = c.values.iter().flatten().map(|&t| micros(t)).collect();
++            let times: HashSet<i64> = c.values.iter().flatten().map(micros).collect();
+             let dates_only = times
+                 .iter()
+                 .all(|&t| c.calendar.starts_day(t as f64 / 1000.0));
+diff --git a/src/plan/types/datetime.rs b/src/plan/types/datetime.rs
+index 5329798..7e5994c 100644
+--- a/src/plan/types/datetime.rs
++++ b/src/plan/types/datetime.rs
+@@ -101,14 +101,14 @@ pub(super) fn read_datetimes(
+         })
+         .collect();
+     typed.calendar = Calendar::Undated(Undated { offset });
+-    typed.caveats.midnight = midnight(&typed.values, cells, places);
++    typed.caveats.midnight = midnight(typed.values.reading(), cells, places);
+ }
+ 
+ /// What a time of day that was left out of a column of datetimes lacks: a
+ /// date, or in a column with none, the offset of the first.
+ pub(super) fn lacks(typed: &TypedColumn, cells: &[Value]) -> Option<&'static str> {
+     let left_out = |(c, v): (&Value, &Option<Exact>)| v.is_none() && clock_cell(c).is_some();
+-    let some = typed.kind == Kind::Datetime && cells.iter().zip(&typed.values).any(left_out);
++    let some = typed.kind == Kind::Datetime && cells.iter().zip(typed.values.reading()).any(left_out);
+     some.then_some(match typed.calendar.has_dates() {
+         true => "a date",
+         false => "the first one's offset",
+@@ -152,7 +152,7 @@ pub(super) fn doubt(typed: &TypedColumn, cells: &[Value]) -> Option<Doubt> {
+     let times = || {
+         cells
+             .iter()
+-            .zip(&typed.values)
++            .zip(typed.values.reading())
+             .filter_map(|(c, v)| Some((c, (*v)?)))
+     };
+     let text = |c: &Value| c.as_str().unwrap_or_default().trim().to_owned();
+diff --git a/src/plan/types/flag.rs b/src/plan/types/flag.rs
+index 44a976a..d8de9e0 100644
+--- a/src/plan/types/flag.rs
++++ b/src/plan/types/flag.rs
+@@ -294,7 +294,11 @@ impl Given {
+         typed.kind = kind;
+         typed.given = Some(self.explained());
+         match self.reading {
+-            Reading::Number => (typed.values, typed.integers) = read_numbers(&cells),
++            Reading::Number => {
++ let (values, integers) = read_numbers(&cells);
++ typed.values = values.into();
++ typed.integers = integers;
++}
+             Reading::Percent => {
+                 typed.values = cells
+                     .iter()
+@@ -328,9 +332,9 @@ impl Given {
+                 return Ok(typed.with_cells(cells));
+             }
+         }
+-        if typed.values.iter().any(Option::is_some) {
++        if typed.values.reading().iter().any(Option::is_some) {
+             let lacks = datetime::lacks(&typed, &cells);
+-            typed.caveats.misfits = Misfits::of(&typed.values, &cells, places);
++            typed.caveats.misfits = Misfits::of(typed.values.reading(), &cells, places);
+             if let Some(misfits) = &mut typed.caveats.misfits {
+                 misfits.set_lacks(lacks);
+             }
+diff --git a/src/plan/types/mod.rs b/src/plan/types/mod.rs
+index cfd8272..37ea004 100644
+--- a/src/plan/types/mod.rs
++++ b/src/plan/types/mod.rs
+@@ -91,7 +91,7 @@ pub(crate) struct TypedColumn {
+     /// numbers; durations in nanoseconds; file sizes in bytes; bools as 0 or
+     /// 1; and datetimes in microseconds since 1970-01-01, in UTC or as
+     /// written, by their calendar. Other kinds have no values.
+-    pub(crate) values: Vec<Option<Exact>>,
++    pub(crate) values: crate::kit::values::Values,
+     /// Distinct non-empty values, for strings, times of day, and columns with
+     /// values that don't fit, which can be read as written.
+     pub(crate) distinct: usize,
+@@ -114,7 +114,7 @@ impl TypedColumn {
+             asked: false,
+             calendar: Calendar::default(),
+             integers: false,
+-            values: Vec::new(),
++            values: crate::kit::values::Values::default(),
+             distinct: 0,
+             present: cells.iter().filter(|c| !is_empty(c)).count(),
+             caveats: Caveats::default(),
+@@ -133,12 +133,13 @@ impl TypedColumn {
+             self.distinct = distinct.len();
+         }
+         self.cells = cells;
++        self.values = self.values.packed();
+         self
+     }
+ 
+     /// Row `r`'s value as the nearest float.
+     pub(crate) fn float(&self, r: usize) -> Option<f64> {
+-        self.values[r].map(Exact::to_f64)
++        self.values.get(r).map(Exact::to_f64)
+     }
+ 
+     /// Every row's value as the nearest float.
+@@ -149,7 +150,7 @@ impl TypedColumn {
+     /// Row `r`'s cell isn't empty or missing, but has no value of the
+     /// column's kind.
+     pub(crate) fn misfit(&self, r: usize) -> bool {
+-        self.caveats.misfits.is_some() && self.values[r].is_none() && !is_gap(&self.cells[r])
++        self.caveats.misfits.is_some() && self.values.get(r).is_none() && !is_gap(&self.cells[r])
+     }
+ 
+     /// Whether a chart can draw the column without being asked to leave
+@@ -167,10 +168,10 @@ impl TypedColumn {
+             return;
+         }
+         for &r in rows {
+-            self.values[r] = None;
++            self.values.clear(r);
+         }
+         self.integers = self.integers
+-            || (self.cells.iter().zip(&self.values))
++            || (self.cells.iter().zip(self.values.iter()))
+                 .all(|(cell, v)| v.is_none() || is_integer(cell));
+     }
+ 
+@@ -477,7 +478,7 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
+                 _ => read(&mut typed, &cells, |_| true, &options.zone),
+             }
+             let text = |(c, v): (&Value, &Option<Exact>)| c.is_string() && v.is_some();
+-            typed.converted = cells.iter().zip(&typed.values).any(text);
++            typed.converted = cells.iter().zip(typed.values.reading()).any(text);
+         }
+     }
+     let unit_text = has_size_text
+@@ -502,19 +503,19 @@ fn detect(column: Column, unit: Option<Named>, places: &Places, options: &Option
+         }
+     }
+     if !typed.values.is_empty() {
+-        typed.caveats.misfits = Misfits::of(&typed.values, &cells, places);
++        typed.caveats.misfits = Misfits::of(typed.values.reading(), &cells, places);
+         let lacks = datetime::lacks(&typed, &cells);
+         if let Some(misfits) = &mut typed.caveats.misfits {
+             misfits.set_lacks(lacks);
+             if let Some(named) = &typed.named {
+-                let likelier = named.likelier(&cells, &typed.values);
++                let likelier = named.likelier(&cells, typed.values.reading());
+                 misfits.set_unit(named.type_name(), likelier);
+             } else if let Some(unit) = misfit_unit {
+                 misfits.set_unit(unit, None);
+             }
+             let unit = typed.named.is_some() || misfit_unit.is_some();
+             if (typed.kind == Kind::Filesize || unit)
+-                && let Some(instead) = size::instead(&typed.values, &cells, unit)
++                && let Some(instead) = size::instead(typed.values.reading(), &cells, unit)
+             {
+                 misfits.set_instead(instead);
+             }
+@@ -536,7 +537,7 @@ fn read(typed: &mut TypedColumn, cells: &[Value], fits: impl Fn(&Value) -> bool,
+         Kind::Number | Kind::Duration | Kind::Filesize => {
+             let value = |c| number_cell(c).filter(|_| fits(c));
+             typed.values = cells.iter().map(value).collect();
+-            let mut values = cells.iter().zip(&typed.values);
++            let mut values = cells.iter().zip(typed.values.reading());
+             typed.integers = values.all(|(c, v)| v.is_none() || is_integer(c));
+         }
+         Kind::Datetime => {
+diff --git a/src/plan/xy.rs b/src/plan/xy.rs
+index fc19384..d69740a 100644
+--- a/src/plan/xy.rs
++++ b/src/plan/xy.rs
+@@ -282,7 +282,7 @@ impl Rows {
+         let without_x = roles.x.map_or(0, |i| {
+             let c = &table.columns[i];
+             (0..table.rows)
+-                .filter(|&r| c.values[r].is_none() && !c.misfit(r))
++                .filter(|&r| !c.values.has(r) && !c.misfit(r))
+                 .count()
+         });
+         let log_left_out = leave_out_undrawable(&mut table, &roles, axes)?;
+@@ -305,7 +305,7 @@ impl Rows {
+         };
+         let xs: Vec<Option<Exact>> = match x_col {
+             None => (0..table.rows).map(|i| Some((i as i64).into())).collect(),
+-            Some(c) => c.values.clone(),
++            Some(c) => c.values.iter().collect(),
+         };
+         let counted = x_col.is_some_and(|c| matches!(c.kind, Kind::Number | Kind::Datetime));
+         let (low, high) = (xs.iter().flatten().min(), xs.iter().flatten().max());
+@@ -392,7 +392,7 @@ impl Rows {
+                     .values
+                     .iter()
+                     .zip(series_of.iter())
+-                    .filter_map(|(v, s)| Some((*v, (*s)?)))
++                    .filter_map(|(v, s)| Some((v, (*s)?)))
+             };
+             let mut order: Vec<usize> = (0..series_names.len()).collect();
+             if adds_up(first) && roles.y.iter().all(|&i| cols[i].kind != Kind::Percent) {
+@@ -406,7 +406,7 @@ impl Rows {
+             let mut has_points = vec![false; series_names.len()];
+             for (r, s) in series_of.iter().enumerate() {
+                 if let Some(s) = *s
+-                    && roles.y.iter().any(|&i| cols[i].values[r].is_some())
++                    && roles.y.iter().any(|&i| cols[i].values.has(r))
+                 {
+                     has_points[s] = true;
+                 }
+@@ -497,7 +497,7 @@ impl Rows {
+         let (min, max) = (end(min), end(max));
+         let inside = || {
+             let columns = panel.iter().map(|&m| &self.table.columns[self.roles.y[m]]);
+-            let values = columns.flat_map(|c| self.drawn.iter().filter_map(|&r| c.values[r]));
++            let values = columns.flat_map(|c| self.drawn.iter().filter_map(|&r| c.values.get(r)));
+             values.filter(|v| min.is_none_or(|lo| *v >= lo) && max.is_none_or(|hi| *v <= hi))
+         };
+         match (
+@@ -532,7 +532,7 @@ impl Rows {
+                 // daylight saving change, when a day is 23 or 25 hours long.
+                 let times = |local: bool, rows: &mut dyn Iterator<Item = &usize>| {
+                     let mut t: Vec<i64> = rows
+-                        .map(|&r| micros(c.values[r].unwrap()))
++                        .map(|&r| micros(c.values.get(r).unwrap()))
+                         .map(|t| if local { zone.wall(t) } else { t })
+                         .collect();
+                     t.sort_unstable();
+@@ -609,7 +609,7 @@ impl Rows {
+             rows.sort_by_key(|&r| xs[r].unwrap());
+             for (m, &i) in roles.y.iter().enumerate() {
+                 let size = measures[m].unit.map_or(1.0, Unit::size);
+-                let y = |r: usize| Some(cols[i].values[r]?.from_origin(measures[m].origin) / size);
++                let y = |r: usize| Some(cols[i].values.get(r)?.from_origin(measures[m].origin) / size);
+                 let points: Vec<(f64, Option<f64>)> =
+                     rows.iter().map(|&r| (place(r), y(r))).collect();
+                 let (segments, dots) = split_line(&points, break_after, grid_x);
+@@ -642,7 +642,7 @@ impl Rows {
+             .filter(|rows| rows.len() > 1)
+             .flat_map(|rows| {
+                 roles.y.iter().map(|&i| {
+-                    let has_value = |r: &usize| cols[i].values[*r].is_some();
++                    let has_value = |r: &usize| cols[i].values.has(*r);
+                     rows.iter().copied().filter(has_value).collect()
+                 })
+             })
+@@ -657,8 +657,8 @@ impl Rows {
+         Some(RepeatedX {
+             rows: rows.len(),
+             example: match x.kind {
+-                Kind::Datetime => self.calendar.text(micros(x.values[first].unwrap())),
+-                Kind::Number => x.values[first].unwrap().text(),
++                Kind::Datetime => self.calendar.text(micros(x.values.get(first).unwrap())),
++                Kind::Number => x.values.get(first).unwrap().text(),
+                 kind => text(kind, x.float(first).unwrap()),
+             },
+             by: by.map_or_else(Vec::new, |i| {
+@@ -755,12 +755,12 @@ fn leave_out_undrawable(
+     let rows = table.rows;
+     let has_point = |cols: &[TypedColumn]| {
+         (0..rows).any(|r| {
+-            roles.x.is_none_or(|i| cols[i].values[r].is_some())
+-                && roles.y.iter().any(|&j| cols[j].values[r].is_some())
++            roles.x.is_none_or(|i| cols[i].values.has(r))
++                && roles.y.iter().any(|&j| cols[j].values.has(r))
+         })
+     };
+     let had_point = has_point(&table.columns);
+-    let had_value = (roles.y.iter()).any(|&j| table.columns[j].values.iter().any(Option::is_some));
++    let had_value = (roles.y.iter()).any(|&j| table.columns[j].values.iter().any(|v| v.is_some()));
+     let had_above_0 = roles.y.iter().any(|&j| {
+         let c = &table.columns[j];
+         c.kind != Kind::Bool && c.floats().flatten().any(|v| v > 0.0)
+@@ -780,7 +780,7 @@ fn leave_out_undrawable(
+     // don't pick lines they aren't drawn in.
+     if let Some(i) = roles.x {
+         let x = &table.columns[i].values;
+-        let rows: Vec<usize> = (0..table.rows).filter(|&r| x[r].is_none()).collect();
++        let rows: Vec<usize> = (0..table.rows).filter(|&r| !x.has(r)).collect();
+         for &j in &roles.y {
+             table.columns[j].leave_out(&rows);
+         }
+@@ -789,7 +789,7 @@ fn leave_out_undrawable(
+         let cols = &table.columns;
+         let names = or_list(roles.y.iter().map(|&j| cols[j].name.as_str()));
+         let message = match (had_point, x_log, roles.x) {
+-            (true, Some(i), _) if cols[i].values.iter().all(Option::is_none) => {
++            (true, Some(i), _) if cols[i].values.iter().all(|v| v.is_none()) => {
+                 format!(
+                     "--x-log leaves nothing to draw: no {} is above 0",
+                     cols[i].name
+@@ -906,7 +906,7 @@ fn adds_up(c: &TypedColumn) -> bool {
+     matches!(c.kind, Kind::Duration | Kind::Filesize)
+         || (c.kind == Kind::Number
+             && c.integers
+-            && c.values.iter().flatten().all(|v| *v >= Exact::ZERO))
++            && c.values.iter().flatten().all(|v| v >= Exact::ZERO))
+ }
+ 
+ /// Keeps at most MAX_LINES measures, in column order: the largest by total
+@@ -919,12 +919,12 @@ fn keep_measures(y: &mut Vec<usize>, cols: &[TypedColumn]) -> Vec<usize> {
+     if y.iter().all(|&i| adds_up(&cols[i])) {
+         let total = |i: usize| {
+             let values = cols[i].values.iter().flatten();
+-            values.fold(Exact::ZERO, |sum, v| sum.plus(*v))
++            values.fold(Exact::ZERO, |sum, v| sum.plus(v))
+         };
+         order.sort_by_cached_key(|&i| std::cmp::Reverse(total(i)));
+     }
+     // Measures with no points, as a log scale can leave, go last.
+-    order.sort_by_key(|&i| cols[i].values.iter().all(Option::is_none));
++    order.sort_by_key(|&i| cols[i].values.iter().all(|v| v.is_none()));
+     let left_out = order.split_off(MAX_LINES);
+     y.retain(|i| !left_out.contains(i));
+     left_out
+@@ -1118,9 +1118,9 @@ fn split_groups(groups: &[usize], cells: &[Value]) -> (Vec<usize>, usize) {
+ /// The rows of each group that share an x, where more than one does.
+ fn sharing_x(groups: &[usize], x: &TypedColumn) -> Vec<Vec<usize>> {
+     let mut rows: HashMap<(usize, Exact), Vec<usize>> = HashMap::new();
+-    for (r, (&g, x)) in groups.iter().zip(&x.values).enumerate() {
++    for (r, (&g, x)) in groups.iter().zip(x.values.iter()).enumerate() {
+         if let Some(x) = x {
+-            rows.entry((g, *x)).or_default().push(r);
++            rows.entry((g, x)).or_default().push(r);
+         }
+     }
+     rows.into_values().filter(|rows| rows.len() > 1).collect()

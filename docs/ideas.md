@@ -35,6 +35,13 @@ them once they move to the backlog, are built or are no longer wanted.
 - Downsampling to the output's resolution for 100k+ row charts, such as
   keeping each pixel column's highest and lowest values so spikes survive.
 - Reading Parquet or SQLite directly, reducing data before it reaches Nushell.
+  Their columns could keep their own types, which the proposed
+  [exact numbers RFC](rfc/2027-01-01-value-formats/README.md#how-a-column-stores-them)
+  leaves room for.
+- Drawing numbers past about 10³⁰⁸, or closer to 0 than about 10⁻³²³, which a
+  64-bit float can't hold. They'd need an axis with a power of ten as its unit,
+  such as `×10⁴⁰⁰`. They're rare, though 128-bit floats, some databases'
+  decimals and text such as `1e400` can reach them, so we may never need this.
 - Combining a column of dates with one of times of day, as in
   `date,start,end` or `date,time,temp`, so that each time gets its date. Today
   a timeline draws the days over each other, and a line chart draws `temp` by

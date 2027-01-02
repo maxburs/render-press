@@ -28,11 +28,11 @@ pub trait Store {
     fn heap(&self) -> usize;
 }
 
-fn count<T: Hash + Eq>(values: impl Iterator<Item = T>) -> usize {
+pub fn count<T: Hash + Eq>(values: impl Iterator<Item = T>) -> usize {
     values.collect::<HashSet<T>>().len()
 }
 
-fn heap<T>(v: &Vec<T>) -> usize {
+pub fn heap<T>(v: &Vec<T>) -> usize {
     v.capacity() * size_of::<T>()
 }
 
@@ -316,7 +316,7 @@ impl Store for Typed {
 }
 
 /// An exact decimal for every value.
-pub struct Exacts(Vec<Option<Exact>>);
+pub struct Exacts(pub Vec<Option<Exact>>);
 
 impl Store for Exacts {
     const NAME: &'static str = "An exact number per value";

@@ -6,39 +6,52 @@
 Longer ones, such as Unix times in nanoseconds, 64-bit IDs and long decimals,
 are rounded as they're read, so different values can be drawn as the same one.
 
-This RFC proposes keeping each value as an exact decimal, and converting it to
-a float only to place it on the chart. One format then holds 64-bit integers,
-128-bit decimals and 128-bit floats, and no code needs to know which a value
-was. It was chosen from
-[seven](../../research/2027-01-01-value-formats/README.md#the-seven-formats), and
-tried in `render` itself.
+This RFC proposes that charts see each value as an exact decimal, and convert it
+to a float only to place it. One kind of number then stands for 64-bit integers,
+128-bit decimals and 128-bit floats.
+
+**Why not give each column a type, such as `i64`?** Charts mix columns, so they
+need one common type anyway, and CSV and JSON don't say what type a column is.
+But charts don't see how a column stores its values, so one read from Parquet or
+a database can [keep its own type](#how-a-column-stores-them) later.
+
+**What it costs:** a million rows of four columns take 19% longer than today from
+CSV, and 29% longer from JSON, not counting the [time smaller cells
+save](#costs). Small charts take as long as they do now.
+
+The decimal was chosen from
+[seven formats](../../research/2027-01-01-value-formats/README.md#the-seven-formats),
+and both it and hidden types were tried in `render` itself.
 
 Accepting this RFC means:
 
 1. **Each value is an exact decimal** of up to 38 digits, times a power of ten.
-   This replaces the first decision of the
-   [quantities RFC](../2026-12-28-quantities/README.md), that values stay
-   floats. The rest of that RFC stands, including its base units.
-2. **Everything but drawing uses the exact values:** order, equal times, which
-   span holds which, totals, and saved plans. They become floats only when
-   they're placed on an axis.
-3. **An axis far from 0 counts from an origin near its values,** so that values
+   A float becomes the shortest decimal that reads back as it. This replaces the
+   first decision of the [quantities RFC](../2026-12-28-quantities/README.md),
+   that values stay floats. The rest of that RFC stands, except that datetimes
+   are counted in nanoseconds, not microseconds.
+2. **Each column hides how it stores its values.** They're exact decimals at
+   first. Types such as `i64` come with the first input that has them, and
+   change only the column's own code.
+3. **Everything but drawing uses the exact values:** order, equal times, which
+   span holds which, totals, and [saved plans](#saved-plans).
+4. **An axis far from 0 counts from an origin near its values,** so that values
    a float can't tell apart are drawn apart.
-4. **Cells get a small type of our own,** instead of serde_json's. It keeps
-   every digit of a JSON number, and takes less than half the memory.
-5. **It's built in three pull requests,** after "Offsets and ticks" and before
+5. **Cells get a small type of our own,** instead of serde_json's. It keeps
+   every digit of a JSON number, and takes less than half the memory that cells
+   do today.
+6. **It's built in three pull requests,** after "Offsets and ticks" and before
    "Quantities and units" in the [backlog](../../backlog.md).
-6. **Reading Parquet or Arrow files stays in the [ideas](../../ideas.md).** The
-   format leaves room for it.
+7. **Reading Parquet or Arrow files stays in the [ideas](../../ideas.md).**
 
 ## What we want
 
 | Outcome | How we'd know | In the prototype |
 |---|---|---|
-| **Close values are drawn apart,** however far they are from 0 | 9007199254740992 to …995 draw a straight line; steps of 200–500 ns in a 1 µs request are visible | Yes, except on [some axes](#pull-request-3-axes-far-from-0), and for two states that start 1 ns apart in a long timeline |
+| **Close values are drawn apart,** however far they are from 0 | 9007199254740992 to …995 draw a straight line when zoomed in; steps of 200–500 ns in a 1 µs request are visible | Yes, except on [some axes](#pull-request-3-axes-far-from-0), and for two states that start 1 ns apart in a long timeline |
 | **Digits are shown as they were given** | A JSON ID of 30 digits keeps them all, in labels and on a web page | Yes in labels. Web pages aren't built yet |
 | **Totals are exact,** up to 38 digits | 0.1 + 0.2 is 0.3, and 10¹⁶ + 0.01 + 0.02 keeps its cents | Yes |
-| **Typed input fits without another change,** such as Parquet's | Every `i64`, `u64`, `f32`, `f64`, 128-bit decimal and time in ns has one exact value | Yes, from text. Reading typed files is a feature of its own |
+| **Typed input fits without another change,** such as Parquet's | Every `i64`, `u64`, `f32`, `f64`, 128-bit decimal and time in ns has one exact value, and a column can keep the type it came in without any chart's code changing | Yes, from text, with [hidden types](#how-a-column-stores-them) tried too. Reading typed files is a feature of its own |
 | **128-bit floats keep their digits** | 1.000000000000000000000000000000001 isn't 1 | Yes, but those past 10³⁰⁸ [aren't drawn](#limits) |
 | **Large tables take less memory,** the least important | A million rows take less than today's 595 MB | [The smaller cells](#cells) save about 200 MB from CSV and about 1 GB from JSON. They were tried apart from the rest |
 
@@ -111,11 +124,58 @@ The width it came in isn't kept, since it doesn't change the chart. Whether a
 column is all whole numbers is still known, as today: it tells counts from
 other numbers.
 
-Base units stay as they are: nanoseconds, bytes, and microseconds since 1970
-for datetimes, which can now have a fraction. Converting a unit is exact if the
-result fits in 38 digits, as in 1.001 GB, which is 1,001,000,000 B, and is
-rounded if not: 70 °F is 21.111… °C. So temperatures still keep the unit they
-were written in, as the quantities RFC decided.
+Durations stay in nanoseconds and sizes in bytes. Datetimes change from
+microseconds since 1970 to nanoseconds, because most of today's code expects
+whole numbers, and would drop a fraction. The prototype kept microseconds and
+gave them fractions. It said that a line of 13 times 1.25 µs apart has 3 gaps, as
+`render` does today, and crashed on a column chart of four times 1 ns apart.
+
+Converting a unit is exact if the result fits in 38 digits, as in 1.001 GB,
+which is 1,001,000,000 B, and is rounded if not: 70 °F is 21.111… °C. So
+temperatures still keep the unit they were written in, as the quantities RFC
+decided.
+
+### How a column stores them
+
+Only a column's own code knows how its values are stored. The rest asks for:
+
+- **one row's value,** as an exact decimal, if it has one;
+- **a row to be left out,** as when it has no x to draw it at;
+- **work on the whole column:** putting rows in order, counting distinct values,
+  adding them up, and turning them into floats counted from an origin. Each
+  skips the rows left out, and gives what the exact decimals would.
+
+Charts mix columns: a timeline adds a column of durations to one of starts, and
+a bar chart puts several measures in each group. If each column's type were
+visible, those places would have to convert to a common type anyway. The exact
+decimal is that type.
+
+At first, every column stores exact decimals. Once an input has types, as
+Parquet, Arrow and databases do, a column can keep what it was given. For a
+million values that come with a type, that takes:
+
+| | Take in | Sort | Add up | Memory |
+|---|---:|---:|---:|---:|
+| Unix times in ns, as exact decimals | 2 ms | 5 ms | 14 ms | 24 MB |
+| The same, kept as `i64` | 0 ms | 2 ms | 0.3 ms | 8 MB |
+| 64-bit floats, as exact decimals | 207 ms | 389 ms | 12 ms | 24 MB |
+| The same, kept as `f64` | 1 ms | 56 ms | 218 ms | 8 MB |
+
+- **It doesn't pay yet.** CSV and JSON columns have no type until all their
+  values are read. In `render`, keeping a million rows of four columns as `i64`
+  where they fit saved 48 MB, but took 3% longer than exact decimals from CSV
+  and 6% longer from JSON. That trial still sorted and added one value at a
+  time, so a full version might win the time back.
+- **It's easy to add later.** That trial needed 102 lines in one new file, and
+  about 75 in 10 others, to ask the column for values instead of indexing a
+  list. Pull request 2 makes those 75 anyway. Sorting and adding up by type
+  would take more, but still only in the column's file. No chart's code knew
+  which type a column had, and the same tests passed.
+- **The work on whole columns is there from the start,** since asking for one
+  value at a time is slow for some types. Sorting a million `f64`s that way
+  took 8.8 s, as every comparison made two decimals.
+- **Totals of floats are still added as decimals,** so that they're exact
+  whatever the type. Making the decimals is most of the 218 ms above.
 
 ### Placing a value on an axis
 
@@ -137,8 +197,10 @@ today, 10¹⁰ means an axis shorter than about 0.2 s.
   stop an axis from having one.
 - **Whether an axis includes 0, and where bars start, is decided first,** from
   the exact values, as 0 is no longer 0 once the origin is subtracted.
-- **A log axis this short is drawn as a linear one.** Over so short a range, the
-  two look the same.
+- **A log axis can count from one too.** A value's place is the log of its ratio
+  to the origin. Within a factor of 2, that's worked out from their exact
+  difference, so that close values stay apart, and beyond it from their two logs,
+  as today. Over so short an axis, ticks are evenly spaced, as on a linear one.
 
 Every other axis is placed from 0, whatever its labels count from, so its
 picture doesn't change at all. The prototype used about 10⁹ instead, which gave
@@ -162,9 +224,15 @@ it's a serde_json `Value`, which takes 72 bytes plus its text, and rounds
 numbers to a float.
 
 Our own type has null, a bool, a number's text, text, or a nested value, and
-takes 24 bytes plus the text. JSON is read straight into columns, using the
+takes 24 bytes plus the text. Cells are hidden in the column like its values, so
+that one with its own type can write a label when it's asked for, instead of
+keeping a million of them. JSON is read straight into columns, using the
 `raw_value` feature of serde_json, which we already use. Its other feature for
 long numbers, `arbitrary_precision`, stops saved plans from being read back.
+
+- **A JSON number's label stays as it is today,** unless that loses digits. So
+  with `--by`, 1.10 and 1.1 are still one line named `1.1`.
+- **A JSON number of any length is a number,** not text, as today.
 
 For a million rows of four columns, reading alone takes:
 
@@ -183,35 +251,49 @@ decimals are 64-bit floats, so it has already rounded longer ones.
 ### Saved plans
 
 A plan keeps exact values. One that a float holds is written as it is today, and
-any other as text, such as `"9007199254740993"`. So ordinary plans don't change,
-older ones still draw, and the planned `--describe`, which reads only the plan,
-gives the right digits. The origin isn't saved, as it's worked out while
-drawing.
+any other as text, such as `"9007199254740993"`. Points are still saved in their
+axis's unit, such as minutes, unless one of them can't be written exactly in it
+with 38 digits: 2,834 s is 47.2333… min. Then all of that axis's points are saved
+in the base unit, such as ns, and the plan says which unit they're in.
 
-This part wasn't tried. The prototype saved floats and an origin instead, which
-keeps points apart but loses digits on an axis that starts at 0.
+So a chart drawn from a plan is the same as one drawn from the table. With
+`--y-max 365day`, a point at 365 days plus 1 ns is past the limit in both. Saved
+in days as a float, it would be rounded to 365, which isn't past it. The planned
+`--describe`, which reads only the plan, gives the right digits too.
+
+Older plans still draw, and most new ones are the same as today's. An older
+`render` refuses one with points in a base unit or as text, instead of drawing
+it wrongly. The origin isn't saved, as it's worked out while drawing. This part
+wasn't tried. The prototype saved floats and an origin instead, which keeps
+points apart but loses digits on an axis that starts at 0.
 
 ### What stays a float
 
 Averages, which the planned `--describe` needs: an exact total, divided as a
-float. So do log scales, apart from the short ones above.
+float. So do logs.
 
 ### Limits
 
 - **Values and totals of more than 38 digits are rounded to 38,** such as
   256-bit integers. Today, numbers of more than 15 digits can be rounded. Two
   such values that become the same are treated as equal.
-- **Numbers past about 10³⁰⁸ aren't drawn,** as today. Of the typed formats,
-  only 128-bit floats reach them, though text such as `1e400` can too. They
-  count as text, so a column with one isn't drawn unless `--type v=number`
-  leaves it out, with a warning. Ones closer to 0 than about 10⁻³²³ are drawn at
-  0, as today. Drawing either would take an axis with a power of ten as its
-  unit.
+- **Numbers past about 10³⁰⁸ aren't drawn,** as today. They're rare, but 128-bit
+  floats, some databases' decimals and text such as `1e400` can reach them. They
+  count as text, so one of them stops its column from being drawn, unless
+  `--type v=number` leaves that value out, with a warning. That goes for any
+  exponent, even one too long for the number type, as in `10e2147483647`.
+- **Numbers closer to 0 than about 10⁻³²³ are drawn at 0,** as today, and ones
+  that close to each other at one place. Drawing these or larger ones would take
+  an axis with a power of ten as its unit, which is in the
+  [ideas](../../ideas.md).
+- **Times are rounded to a nanosecond,** instead of a microsecond.
 - **Floats next to each other can be spaced unevenly,** as they're read from
   their shortest decimals. The three floats after 1 are really 2.2 × 10⁻¹⁶
-  apart, but CSV and JSON write them as 1 plus 2, 4 and 7 × 10⁻¹⁶.
+  apart, but CSV and JSON write them as 1 plus 2, 4 and 7 × 10⁻¹⁶. Also, an
+  `f32` and an `f64` of 0.1 are equal, though their bits aren't.
 - **`NaN` and infinities** are read as they are today: `NaN` is an empty cell,
-  and `inf` is text. An exact decimal has neither.
+  and `inf` is text. An exact decimal has neither. What to do with infinities in
+  a column of typed floats is for the change that reads them.
 
 ## Pull requests
 
@@ -224,8 +306,14 @@ first because the next one needs it, and it's useful alone.
 
 ### Pull request 2: exact numbers
 
-Values become exact where they're read, converted, compared, sorted, nested,
-counted, added and saved. Two states 1 ns apart are drawn in the right order.
+The number type comes first, with the two faults found in the prototype's fixed.
+It refuses exponents that overflow. And it rounds a sum once, at the end, for
+which it keeps up to about 700 digits while adding. That's enough for any
+numbers from about 10⁻³²³ to 10³⁰⁸, and smaller ones count as 0, as they're
+drawn. Values become exact where they're read, converted, compared, sorted,
+nested, counted, added and saved, and are hidden in their column. Times are
+counted in nanoseconds everywhere, including to find gaps and to space out
+columns. Two states 1 ns apart are drawn in the right order.
 
 Points are still placed from 0, so values that a float can't tell apart are
 still drawn at one place. Until the next pull request, such rows keep the
@@ -239,8 +327,9 @@ sizes, the value axis of bar and column charts, `--y-min` and `--y-max`, which
 it still rounds, and log scales.
 
 All three are tested with the examples above, and the numbers with random ones,
-against Rust's own parser and integers. Every picture and saved plan in the
-tests stays the same.
+against Rust's own parser and integers of any length. Every picture in the tests
+stays the same. So does every saved plan but four, which have durations that
+never end in minutes.
 
 ### Order
 
@@ -263,7 +352,8 @@ and values, so nothing else can be open while one of these three is.
 
 **What users will see:** charts of values closer together than a float can hold
 become right, with long labels. JSON integers past 2⁶⁴ used as names keep all
-their digits. Other charts don't change.
+their digits. Other charts don't change, though some saved plans hold durations
+in nanoseconds.
 
 ## Costs
 
@@ -288,11 +378,14 @@ their digits. Other charts don't change.
   values has to use the type's own functions.
 - **The number type is ours to get right.** The prototype's first version
   crashed on some long totals, as it kept a 39th digit that it couldn't compare.
-  Its tests missed that, and a review found it. It's fixed, and now has a test.
+  It's fixed, and has a test. Reviews found two more that the patch still has:
+  `10e2147483647` is drawn as 0, as its exponent overflows, and some sums of
+  more than 38 digits are off in the last two, as each number is rounded before
+  they're added. Pull request 2 fixes both.
 - **Three of 405 tests fail with the prototype.** One is the flame chart that
-  gained an origin, which the higher threshold avoids. The others read a plan's
-  points without adding its origin, which plans won't have. So none should need
-  changing.
+  gained an origin, which the higher threshold avoids. The other two will be
+  updated, as they expect times cut to a microsecond, and every point to be a
+  float.
 
 ## Alternatives
 
@@ -311,12 +404,16 @@ results for each.
   for times. It wasn't tried.
 - **Floats counted from the column's lowest value.** No more memory, but totals
   are still off, and so are short gaps in a long column.
-- **A type for each column,** such as `i64` or a decimal. Fast and compact, but
-  each use needs a branch for each type, and 128-bit floats need another.
+- **A type for each column that every use can see,** such as `i64` or a decimal.
+  Fast and compact, but each use needs a branch for each type, and ones that mix
+  columns have to convert them. A missed branch is a wrong chart.
+- **A hidden type for each column, now.** It would save 48 MB of a million rows,
+  but for today's inputs it's more code, with no gain in speed shown yet.
 - **Arrow.** The fastest to add up and the smallest, but it has no 128-bit
   float, brings about 30 crates, including chrono, which `render`
   [moved off](../2026-12-18-local-time-zones/README.md), and doesn't know our
-  units. It can still be used to read files, and its values copied into ours.
+  units. It could still be used to read files, and its arrays kept as one of a
+  column's hidden types.
 - **A crate for the decimal.** [fastnum](https://docs.rs/fastnum/0.7.5/fastnum/)'s
   `D128` passes the same cases and converts long numbers to floats 20 times as
   fast. It takes 32 bytes, sorts up to 2.6 times as slowly, and refuses numbers

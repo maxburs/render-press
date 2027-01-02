@@ -1,10 +1,12 @@
 //! Asks each candidate the same questions: see ../../README.md.
 
+mod columns;
 mod exact;
 mod stores;
 
 use std::time::Instant;
 
+use columns::{Column, Given};
 use exact::Exact;
 use stores::*;
 
@@ -140,6 +142,8 @@ macro_rules! each {
             (Offsets::NAME, $f::<Offsets>($($arg),*)),
             (Typed::NAME, $f::<Typed>($($arg),*)),
             (Exacts::NAME, $f::<Exacts>($($arg),*)),
+            (Column::<true>::NAME, $f::<Column<true>>($($arg),*)),
+            (Column::<false>::NAME, $f::<Column<false>>($($arg),*)),
         ];
         #[cfg(feature = "fastnum")]
         all.push((Decimals::NAME, $f::<Decimals>($($arg),*)));
@@ -149,21 +153,26 @@ macro_rules! each {
     }};
 }
 
+/// The fastest of five runs, in milliseconds.
+fn best(f: &mut dyn FnMut()) -> f64 {
+    let runs = (0..5).map(|_| {
+        let start = Instant::now();
+        f();
+        start.elapsed().as_secs_f64() * 1e3
+    });
+    runs.fold(f64::INFINITY, f64::min)
+}
+
 /// Milliseconds to read a column, and to do with it what a chart does, and
 /// the megabytes its values take.
 fn time<S: Store>(cells: &[String]) -> String {
-    let best = |f: &mut dyn FnMut()| {
-        let runs = (0..5).map(|_| {
-            let start = Instant::now();
-            f();
-            start.elapsed().as_secs_f64() * 1e3
-        });
-        runs.fold(f64::INFINITY, f64::min)
-    };
-    let store = S::read(cells);
     let read = best(&mut || drop(std::hint::black_box(S::read(cells))));
+    use_of(read, &S::read(cells), cells.len())
+}
+
+fn use_of<S: Store>(read: f64, store: &S, rows: usize) -> String {
     let sort = best(&mut || {
-        let mut rows: Vec<usize> = (0..cells.len()).collect();
+        let mut rows: Vec<usize> = (0..rows).collect();
         rows.sort_by(|&a, &b| store.order(a, b));
         std::hint::black_box(rows);
     });
@@ -176,6 +185,51 @@ fn time<S: Store>(cells: &[String]) -> String {
         "{read:.0} | {sort:.0} | {distinct:.0} | {total:.1} | {floats:.1} | {:.0}",
         store.heap() as f64 / 1e6
     )
+}
+
+/// The same for columns that come with a type, as from Parquet.
+fn typed(rows: usize) {
+    let mut state = 1u64;
+    let mut next = || {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        state >> 33
+    };
+    let columns = [
+        (
+            "Times in ns, in order",
+            Given::Times(
+                (0..rows as i64)
+                    .map(|i| 1797760800000000000 + i * 1_000_000 + next() as i64 % 1000)
+                    .collect(),
+            ),
+        ),
+        (
+            "64-bit floats",
+            Given::Floats((0..rows).map(|_| next() as f64 / 7e9).collect()),
+        ),
+        (
+            "128-bit decimals with 3 places",
+            Given::Decimals(
+                (0..rows).map(|_| i128::from(next() % 100_000)).collect(),
+                -3,
+            ),
+        ),
+    ];
+    for (name, given) in columns {
+        println!("\n{name}, {rows} rows\n");
+        println!("| Format | Take (ms) | Sort | Distinct | Total | To floats | Values (MB) |");
+        println!("|---|---|---|---|---|---|---|");
+        let take = best(&mut || drop(std::hint::black_box(given.exacts())));
+        let row = use_of(take, &Exacts(given.exacts()), rows);
+        println!("| {} | {row} |", Exacts::NAME);
+        let take = best(&mut || drop(std::hint::black_box(given.values())));
+        let row = use_of(take, &Column::<true>(given.values()), rows);
+        println!("| {} | {row} |", Column::<true>::NAME);
+        let row = use_of(take, &Column::<false>(given.values()), rows);
+        println!("| {} | {row} |", Column::<false>::NAME);
+    }
 }
 
 fn speed(rows: usize) {
@@ -247,6 +301,10 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().is_some_and(|a| a == "speed") {
         speed(args.get(1).map_or(1_000_000, |n| n.parse().unwrap()));
+        return;
+    }
+    if args.first().is_some_and(|a| a == "typed") {
+        typed(args.get(1).map_or(1_000_000, |n| n.parse().unwrap()));
         return;
     }
     let cases = cases();

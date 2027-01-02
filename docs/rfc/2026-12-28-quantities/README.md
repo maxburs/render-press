@@ -121,7 +121,8 @@ converting, and tick labels come from round numbers, not from the values.
 starts near 0. On one that covers a short range far from it, such as a few
 nanoseconds of Unix time, different values can be drawn at one place. The
 proposed [exact numbers RFC](../2027-01-01-value-formats/README.md) would
-replace the first decision above, and what this section says about floats.
+replace the first decision above, and what this section says about floats, and
+count datetimes in nanoseconds.
 
 The width a value came in, such as Nushell's `int` or an `f32`, isn't kept,
 since it doesn't change the chart. Whether every value in a column was

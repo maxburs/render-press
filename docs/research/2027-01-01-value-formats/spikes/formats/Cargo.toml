@@ -2,6 +2,7 @@
 #
 #   nix develop ../../../../.. -c cargo run --release -- cases
 #   nix develop ../../../../.. -c cargo run --release -- speed 1000000
+#   nix develop ../../../../.. -c cargo run --release -- typed 1000000
 #   nix develop ../../../../.. -c cargo test --release
 [package]
 name = "formats"

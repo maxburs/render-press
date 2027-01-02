@@ -3,8 +3,9 @@
 `render` keeps every number as a 64-bit float, which holds 15 to 17 digits.
 Which values does that draw wrongly, and what could hold them instead? This
 compares seven formats in a small program, then tries the best of them in
-`render` itself, as a throwaway patch, and measures a smaller type for the cells
-that values are read from. It was done for the
+`render` itself, as a throwaway patch. It also tries giving each column its own
+type without the charts knowing, and measures a smaller type for the cells that
+values are read from. It was done for the
 [Exact numbers RFC](../../rfc/2027-01-01-value-formats/README.md), on
 2027-01-01.
 
@@ -25,6 +26,9 @@ that values are read from. It was done for the
   [table below](#what-goes-wrong-today) correctly, and leaves every picture in
   the tests as it is. It adds 939 lines and removes 171, in 25 files, and
   [some cases are left](#in-the-real-code).
+- **A type for each column can be hidden from the charts.** With types given,
+  as in Parquet, it takes a third of the memory and skips converting. From CSV
+  and JSON, it saves memory but [not time](#a-hidden-type-for-each-column).
 - **Small charts take as long as before.** With the patch, a million rows of
   four columns take 19% longer from CSV and 29% longer from JSON.
 - **Exact values aren't enough on their own.** Drawing still needs floats, so
@@ -178,6 +182,78 @@ but with it on, main fails 21 tests: a saved plan can't be read back, with
 "invalid type: map, expected f64", because of how it meets serde's tagged
 enums. `raw_value` changes nothing else.
 
+**Found later,** by three reviewers on different models, and confirmed by
+running them:
+
+- **A column chart of four times 1 ns apart crashes.** They're compared exactly,
+  but spaced in whole microseconds, so the step between them is 0. On main
+  they're one time, and it asks for them to be added up.
+- **A line of 13 times 1.25 µs apart is said to have 3 gaps,** on main too, for
+  the same reason. Main also breaks the line at them.
+- **Long sums can be off in the last two digits.** Each number is rounded before
+  it's added, so 9 × 10³⁷ + 5, twice, ends in 20, not 10.
+- **`10e2147483647` is drawn as 0,** as its exponent overflows. The spike now
+  refuses it; the patch doesn't.
+
+## A hidden type for each column
+
+In the [seven formats](#the-seven-formats), a type per column was fast, but every
+use had to handle every type. This hides the type in the column instead: callers
+ask for a row's value, and get an exact decimal. Whole-column work, such as
+sorting, uses the type directly. It was added after the rest, in
+[columns.rs](spikes/formats/src/columns.rs), with three types: whole numbers of
+64 or 128 bits times one power of ten, and `f64`. Anything else is stored as
+exact decimals. It passes the same cases as they do, and gives the same answers
+for random values, typed floats among them. Those needed care: −0 and 0 have
+different bits, but are one value.
+
+In ms, for a million values with no gaps. "Take in" is from an array that
+already has the type, or from text.
+
+| | Take in | Sort | Distinct | Total | MB |
+|---|---:|---:|---:|---:|---:|
+| **Unix times in ns, as `i64`** | | | | | |
+| Exact decimals | 2 | 5 | 99 | 13.7 | 24 |
+| Hidden type | 0 | 2 | 62 | 0.3 | 8 |
+| Exact decimals, from text | 36 | 5 | 98 | 13.8 | 24 |
+| Hidden type, from text | 45 | 2 | 63 | 0.3 | 8 |
+| **Decimals of 3 places, as 128-bit decimals** | | | | | |
+| Exact decimals | 2 | 221 | 34 | 11.7 | 24 |
+| Hidden type | 0 | 68 | 27 | 11.4 | 16 |
+| Exact decimals, from text | 12 | 210 | 30 | 11.6 | 24 |
+| Hidden type, from text | 20 | 48 | 18 | 0.3 | 8 |
+| **Floats, as `f64`** | | | | | |
+| Exact decimals | 207 | 389 | 100 | 12.1 | 24 |
+| Hidden type | 1 | 56 | 53 | 217.6 | 8 |
+| Exact decimals, from text | 32 | 385 | 97 | 12.1 | 24 |
+| Hidden type, from text | 43 | 74 | 67 | 94.3 | 17 |
+
+Medians of 5 runs.
+
+- **Typed floats gain the most.** Making an exact decimal of each takes 207 ms,
+  as it writes the float out and reads it back. Adding floats up exactly needs
+  that either way.
+- **From text, finding the type costs 8 to 11 ms,** and a faster sort wins that
+  back only if the rows aren't in order.
+- **Asking for one value at a time can be very slow.** Sorting the `f64`s that
+  way took 8.8 s, so sorting has to be the column's own work.
+
+[spikes/columns.patch](spikes/columns.patch) does it in `render`, on top of
+exact.patch, with two types: `i64` times a power of ten, and exact decimals. The
+type is 102 lines in a file of its own. The other changes, about 75 lines in 10
+files, are to ask the column for values instead of indexing a list, and would be
+the same for any number of types. The same 402 tests pass.
+
+| A million rows of 4 columns, to an SVG | main | Exact decimals | Hidden type |
+|---|---:|---:|---:|
+| CSV | 1.24 s, 595 MB | 1.44 s, 627 MB | 1.49 s, 580 MB |
+| JSON | 1.29 s, 1,616 MB | 1.68 s, 1,648 MB | 1.78 s, 1,601 MB |
+
+Medians of 15 runs, in CPU time, alternating between the programs. So a hidden
+type takes 3% longer than exact decimals from CSV and 6% longer from JSON, and
+saves 48 MB. The patch uses the type only to store and read values. Sorting and
+adding up still ask for one value at a time.
+
 ## Smaller cells
 
 For a million rows of four columns, main's values take 48 MB, but the cells
@@ -234,4 +310,4 @@ was left out: it holds 28 digits, and exponents only down to −28.
 
 Rust 1.99.1, serde_json 1.0.157 (1.0.158 for the cells), arrow-array 60.3.0 and
 fastnum 0.7.5, on an M1 Max with macOS 27.2.1. Other programs were open while
-timing, with a load average of about 7.
+timing, with a load average of about 7, and of 8 to 125 for the hidden types.
