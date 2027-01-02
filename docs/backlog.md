@@ -15,7 +15,6 @@ row, and its name from the other rows' "Waits for".
 
 | Pull request | Track | Waits for | RFC |
 |---|---|---|---|
-| **Timelines that hide data:** when rows would share a lane and a time, use a number column for the lanes if it separates those rows. If any are still dropped, warn with a count and suggest `--by`. Also keep a state shorter than a pixel from being painted over ([#17](https://github.com/maxburs/render-press/pull/17)) | Charts | | None: see the two [bugs](./bugs.md#can-mislead) |
 | **`--explain` for agents:** report what was chosen, why, and every warning and error as JSON, also with `--out`, so an agent can get the file and the reasons in one run. Its shape changes | Charts | | [`--explain` and `--describe`](./rfc/2026-12-30-explain-and-describe/README.md#delivery), 1 of 2. Fixes a [bug](./bugs.md#rare-or-minor) |
 | **Words from the glossary:** make `kind`, `series` and `bar` mean one thing each in the help, errors, docs and code, and rename the types `Table` and `TypedTable` to `DataFrame` and `TypedDataFrame` | Both | | None: see the [glossary](./glossary.md) |
 | **More colors from the terminal's palette:** a chart that needs more than six keeps the theme's own colors and adds new ones that suit them, instead of switching entirely to Tableau 10. If two of the theme's are too alike, a new color replaces the second. A color with too little contrast keeps its hue, so green no longer turns gray on some themes. The few themes that can't supply enough colors still use Tableau | Charts | | None: decided in the [research](./research/2026-12-27-more-colors-from-the-palette/README.md#summary). Fixes a [bug](./bugs.md#rare-or-minor) |
@@ -39,9 +38,7 @@ row, and its name from the other rows' "Waits for".
 
 ## Why this order
 
-- **The timeline fixes come first,** because they're small and the bugs hide
-  data without saying so.
-- **The new `--explain` comes next,** so that agents checking the later charts
+- **The new `--explain` comes first,** so that agents checking the later charts
   see every warning.
 - **The glossary's words come before stacked bars,** which add `--kind`, so the
   help never uses "kind" for two things.
@@ -73,7 +70,7 @@ one merges, delete its row. The most useful come first.
 
 | Test | Waits for | What must be true |
 |---|---|---|
-| **Every row** | Timelines that hide data | Each chart draws every row or counts it in a warning. Count what was drawn, not what was planned, so that it fails if a chart's bars go missing. Have development builds check it on every chart, like the rules in [rules.rs](../src/draw/rules.rs) |
+| **Every row** | | Each chart draws every row or counts it in a warning. Count what was drawn, not what was planned, so that it fails if a chart's bars go missing. Have development builds check it on every chart, like the rules in [rules.rs](../src/draw/rules.rs) |
 | **Dates and times** | | A time written in any format we read comes back the same, as precisely as that format can write it |
 | **Input reader** | | Any file gives a table or an error, never a crash. A table reads the same from CSV and JSON, apart from differences CSV can't write, such as null and empty text |
 | **Exact numbers** | | A decimal of up to 38 digits comes back with every digit unchanged. Goes in the exact numbers pull request |
