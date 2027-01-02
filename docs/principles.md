@@ -141,7 +141,21 @@ flag or the command that fixes it.
   [prints the Nushell and jq lines](./rfc/2026-12-21-bar-and-pie-charts/README.md#picking-columns)
   that count them.
 
-## How we decide: cite prior art
+## How we decide
+
+### Look at real data
+
+Before adding a rule, find real datasets that need it, starting with
+[our own research](./research/). If there are none, leave the rule out. Prefer
+one general rule to several special ones, and the simpler code when the benefit
+is unclear.
+
+- A column named `unit` gives its rows' units only if it
+  [holds units of measurement we know](./rfc/2026-12-28-quantities/README.md#pull-request-3-units-from-a-unit-column),
+  because in real data it can hold other things, such as the names of systemd's
+  services.
+
+### Cite prior art
 
 A chart that works like the ones people already know is easier to read and to
 ask for. So for charting decisions, say what other tools do, with links, and

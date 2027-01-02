@@ -102,6 +102,13 @@ These come up in ordinary data. Most important first.
   name, such as `entityid` or `row_guid`. It knows names like `id`,
   `entity_id` and `entityId`. Matching every name that ends in `id` would also
   match `paid` and `humid`.
+- When a timeline lane has more spans at once than rows, some share a row, as
+  the chart warns. If those start close together, the states written in them
+  are drawn over each other. Only the top one's should show.
+- Long names can look the same in the legend of a narrow chart, as each is
+  shortened in the middle without checking the others. In a bar chart 240 CSS
+  pixels wide, two series whose long names differed only in the middle were
+  shortened to the same text.
 - A long legend squashes the plot in a narrow chart. With 10 lines named like
   `test · feature/export · succeeded · pull_request`, a chart 420 CSS pixels
   wide has a legend about 160 high and a plot 60 high.

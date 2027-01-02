@@ -61,7 +61,9 @@ unless the user asks you to.
   need the same decision, make it in its own RFC first. Status is one of
   proposed, accepted, rejected, or superseded by a newer RFC. For now RFCs are
   discussed in chat, not in pull requests, and only the user accepts or rejects
-  one. Then write the outcome into it and update its status.
+  one. Then update the status and write a short Outcome: what changed and why,
+  or why it was rejected. If it's accepted, edit the body to match, and again if
+  a decision changes later, rather than adding notes.
 - **Keep the indexes current.** Add each new RFC and research folder at the top
   of its table in [docs/README.md](docs/README.md), newest first, and update its
   status there when it's decided. Update the status in [README.md](README.md)
@@ -107,14 +109,18 @@ unless the user asks you to.
 - **Push once, when a task is done.** Commit as you go, then push to main, so
   CI runs once. Use a branch and pull request instead for a change the user may
   want to look at first or revert, such as implementing an RFC or adding or
-  replacing a dependency.
+  replacing a dependency. Without asking, push to the branch of a pull request
+  your chat opened, with `--force-with-lease` after a rebase. Ask before merging
+  it.
 - **Show how charts look with PNG snapshots.** Add some with a new kind of chart
   or option. GitHub's diff shows changed ones before and after, and
   [pictures/mod.rs](tests/pictures/mod.rs) says how to accept them. Put before
   and after [screenshots](#checking-how-output-renders) in a pull request only
   for what snapshots don't show, such as how a chart sits in a terminal. Upload
   screenshots with `--attach` on `gh pr create` or `gh pr edit` (gh 2.99 or
-  later), as Markdown images such as `![alt](/tmp/shot.png)`, not `<img>`.
+  later), as Markdown images such as `![alt](/tmp/shot.png)`, not `<img>`. If
+  `gh pr edit` says its token lacks `read:org`, put `env -u GITHUB_TOKEN` before
+  it.
 - **Don't wait for CI** after pushing. Check the run only after changing the
   workflow, `flake.nix`, or code that differs between macOS and Linux. If a
   run fails later, fix it then.
@@ -126,9 +132,10 @@ unless the user asks you to.
   make it a draft with `gh pr ready <number> --undo`, and mark it ready with
   `gh pr ready <number>` once you've dealt with the findings. A review by the
   user doesn't need this.
-- **Try new features on a real task,** not only on the fixtures. For example,
-  have an agent chart real Home Assistant data with the skill, then read its
-  session for where the skill or `--help` misled it.
+- **Try new features on a real task,** and on tables they're likely to misread,
+  not only on the fixtures. For example, have an agent chart real Home Assistant
+  data with the skill, then read its session for where the skill or `--help`
+  misled it.
 
 ## Checking how output renders
 
