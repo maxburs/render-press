@@ -4,11 +4,14 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+use jiff::SignedDuration;
+use jiff::civil::{Date, date};
 use serde::{Deserialize, Serialize};
 
 use super::Zone;
 
 pub(crate) const DAY_MS: f64 = 86_400_000.0;
+pub(crate) const DAY_US: i64 = DAY_MS as i64 * 1000;
 
 static UTC: LazyLock<Zone> = LazyLock::new(Zone::utc);
 
@@ -154,10 +157,89 @@ impl Calendar {
     }
 }
 
-/// The step of a regular grid that sorted, distinct times lie on, if they
-/// do: the most common step among the first 501, spanning no more than 1.25
-/// steps per time, with under a fifth of the grid missing.
-pub(crate) fn grid_step(times: &[i64]) -> Option<i64> {
+/// What a grid's step is measured in. Months and years differ in length, so
+/// they're counted on a calendar.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum StepUnit {
+    Microseconds,
+    Months,
+}
+
+/// The regular grid that evenly spaced times lie on, with some of it missing.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Grid<'a> {
+    pub(crate) step: i64,
+    pub(crate) unit: StepUnit,
+    /// The zone whose local times are evenly spaced, if those in UTC aren't.
+    pub(crate) local: Option<&'a Zone>,
+}
+
+impl<'a> Grid<'a> {
+    /// The grid that sorted, distinct times in microseconds lie on, in UTC or
+    /// else in local time, where days and months stay even across a daylight
+    /// saving change.
+    pub(crate) fn of(times: &[i64], zone: &'a Zone) -> Option<Grid<'a>> {
+        let found = |times: &[i64], local: Option<&'a Zone>| {
+            // Months come first, as four years can each be 365 days long.
+            let months = months(times).and_then(|months| grid_step(&months));
+            let (step, unit) = match months {
+                Some(step) => (step, StepUnit::Months),
+                None => (grid_step(times)?, StepUnit::Microseconds),
+            };
+            Some(Grid { step, unit, local })
+        };
+        found(times, None).or_else(|| {
+            let mut wall: Vec<i64> = times.iter().map(|&t| zone.wall(t)).collect();
+            wall.sort_unstable();
+            wall.dedup();
+            found(&wall, Some(zone))
+        })
+    }
+
+    /// A time in microseconds as a position in the grid's unit, where its
+    /// steps are even.
+    pub(crate) fn place(&self, micros: i64) -> i64 {
+        let micros = self.local.map_or(micros, |zone| zone.wall(micros));
+        match self.unit {
+            StepUnit::Microseconds => micros,
+            StepUnit::Months => month(day(micros)),
+        }
+    }
+}
+
+/// The date of a time in microseconds, as if in UTC.
+fn day(micros: i64) -> Date {
+    date(1970, 1, 1).saturating_add(SignedDuration::from_hours(24 * micros.div_euclid(DAY_US)))
+}
+
+/// A date's month, counted from the start of year 0.
+fn month(day: Date) -> i64 {
+    i64::from(day.year()) * 12 + i64::from(day.month()) - 1
+}
+
+/// The months of sorted times, if all of them are at one time of day on one
+/// day of the month, or on the last day of a month too short to have it, as
+/// 01-31, 02-28 and 03-31 are.
+fn months(times: &[i64]) -> Option<Vec<i64>> {
+    // No month is shorter than 28 days. Most times are closer, so this is
+    // quick for them.
+    if times.windows(2).any(|w| w[1] - w[0] < 28 * DAY_US) {
+        return None;
+    }
+    let days: Vec<Date> = times.iter().map(|&t| day(t)).collect();
+    let (clock, last) = (
+        times.first()?.rem_euclid(DAY_US),
+        days.iter().map(|d| d.day()).max()?,
+    );
+    let same = times.iter().all(|t| t.rem_euclid(DAY_US) == clock)
+        && (days.iter()).all(|d| d.day() == last.min(d.days_in_month()));
+    same.then(|| days.into_iter().map(month).collect())
+}
+
+/// The step of a regular grid that sorted, distinct times or months lie on,
+/// if they do: the most common step among the first 501, spanning no more
+/// than 1.25 steps per time, with at most a fifth of the grid missing.
+fn grid_step(times: &[i64]) -> Option<i64> {
     if times.len() < 4 {
         return None;
     }

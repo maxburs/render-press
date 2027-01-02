@@ -21,6 +21,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use clap::{FromArgMatches, Subcommand};
+use jiff::ToSpan;
 use proptest::prelude::*;
 use proptest::sample::{Index, select};
 use proptest::test_runner::{Config, RngSeed, TestRunner};
@@ -137,8 +138,23 @@ fn times(rows: usize, start: i64, step: i64) -> BoxedStrategy<Column> {
         1 => part(&["start", "end", "time"], start, 11, 16),
         1 => part(&["start", "end", "time"], midnight, 11, 19),
         1 => column(&["ts", "time"], rows, move |row, _| (start + step * row as i64).to_string()),
+        1 => months(rows, start),
     ]
     .boxed()
+}
+
+/// Dates months or years apart, on one day of the month or its last.
+fn months(rows: usize, start: i64) -> BoxedStrategy<Column> {
+    let first = jiff::civil::date(2026, 1, 1) + (start % 24).months();
+    (select(&[1, 3, 12][..]), select(&[1, 15, 31][..]))
+        .prop_flat_map(move |(every, day)| {
+            column(&["month", "date"], rows, move |row, _| {
+                let month = first + (every * row as i64).months();
+                let day = day.min(month.days_in_month());
+                (month + i64::from(day - 1).days()).to_string()
+            })
+        })
+        .boxed()
 }
 
 fn quantities(rows: usize, scale: f64) -> BoxedStrategy<Column> {

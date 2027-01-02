@@ -10,7 +10,7 @@ use serde_json::Value;
 use super::axes::{Axes, text};
 use super::counting::Counting;
 use super::pick::{Flag, LABELS, MEASURES, Picked, Picker, Rule};
-use super::times::{Calendar, grid_step};
+use super::times::{Calendar, DAY_US, Grid, StepUnit};
 use super::types::{Kind, LeavesOut, Named, TypedColumn, TypedTable, label};
 use super::units::Unit;
 use super::{Error, names, report};
@@ -159,6 +159,8 @@ pub(crate) enum Spacing {
     /// Every time is on a grid of `step` milliseconds. `gaps` counts the
     /// grid times each series misses; its lines break there.
     Regular { step: f64, gaps: usize },
+    /// The same, for a grid of calendar months, whose lengths differ.
+    Monthly { months: i64, gaps: usize },
     /// 4 or more distinct times, on no regular grid.
     Irregular,
 }
@@ -472,61 +474,50 @@ impl Rows {
         without_unit(column, self.roles.x, &self.roles.y, &self.table.columns)
     }
 
-    /// Whether the times drawn are evenly spaced, and whether that's in
-    /// local time rather than in UTC.
-    fn spacing(&self) -> (Spacing, bool) {
-        let Rows {
-            series_names,
-            series_of,
-            kept,
-            drawn,
-            ..
-        } = self;
-        let zone = self.calendar.zone();
-        let mut local_grid = false;
-        let spacing = match self.roles.x.map(|i| &self.table.columns[i]) {
-            Some(c) if c.kind == Kind::Datetime => {
-                // A daily series is regular in local time even across a
-                // daylight saving change, when a day is 23 or 25 hours long.
-                let times = |local: bool, rows: &mut dyn Iterator<Item = &usize>| {
-                    let mut t: Vec<i64> = rows
-                        .map(|&r| c.values[r].unwrap() as i64)
-                        .map(|t| if local { zone.wall(t) } else { t })
-                        .collect();
-                    t.sort_unstable();
-                    t.dedup();
-                    t
-                };
-                const DAY_US: i64 = 86_400_000_000;
-                let all = times(false, &mut drawn.iter());
-                let found = grid_step(&all).map(|step| (step, false)).or_else(|| {
-                    let step = grid_step(&times(true, &mut drawn.iter()))?;
-                    (step >= DAY_US).then_some((step, true))
-                });
-                match found {
-                    None if all.len() < 4 => Spacing::Few,
-                    None => Spacing::Irregular,
-                    Some((step, local)) => {
-                        local_grid = local;
-                        let all = times(local, &mut drawn.iter());
-                        let grid = ((all[all.len() - 1] - all[0]) / step + 1) as usize;
-                        let gaps = (0..series_names.len())
-                            .filter(|&s| kept[s])
-                            .map(|s| {
-                                let mut rows = drawn.iter().filter(|&&r| series_of[r] == Some(s));
-                                grid - times(local, &mut rows).len()
-                            })
-                            .sum();
-                        Spacing::Regular {
-                            step: step as f64 / 1000.0,
-                            gaps,
-                        }
-                    }
-                }
-            }
-            _ => Spacing::Unchecked,
+    /// How the times drawn are spaced, and the grid they're on if that's
+    /// evenly.
+    fn spacing(&self) -> (Spacing, Option<Grid<'_>>) {
+        let x = self.roles.x.map(|i| &self.table.columns[i]);
+        let Some(x) = x.filter(|c| c.kind == Kind::Datetime) else {
+            return (Spacing::Unchecked, None);
         };
-        (spacing, local_grid)
+        let time = |r: usize| x.values[r].unwrap() as i64;
+        let mut times: Vec<i64> = self.drawn.iter().map(|&r| time(r)).collect();
+        times.sort_unstable();
+        times.dedup();
+        // Steps shorter than a day must be even in UTC.
+        let even = |g: &Grid| g.local.is_none() || g.unit == StepUnit::Months || g.step >= DAY_US;
+        let Some(grid) = Grid::of(&times, self.calendar.zone()).filter(even) else {
+            let few = times.len() < 4;
+            let spacing = if few {
+                Spacing::Few
+            } else {
+                Spacing::Irregular
+            };
+            return (spacing, None);
+        };
+        let mut taken: Vec<(Option<usize>, i64)> = (self.drawn.iter())
+            .map(|&r| (self.series_of[r], grid.place(time(r))))
+            .collect();
+        taken.sort_unstable();
+        taken.dedup();
+        // Not the first and last times', as local times can go back.
+        let low = taken.iter().map(|t| t.1).min().unwrap();
+        let high = taken.iter().map(|t| t.1).max().unwrap();
+        let places = ((high - low) / grid.step + 1) as usize;
+        let series = self.kept.iter().filter(|&&kept| kept).count();
+        let gaps = places * series - taken.len();
+        let spacing = match grid.unit {
+            StepUnit::Microseconds => Spacing::Regular {
+                step: grid.step as f64 / 1000.0,
+                gaps,
+            },
+            StepUnit::Months => Spacing::Monthly {
+                months: grid.step,
+                gaps,
+            },
+        };
+        (spacing, Some(grid))
     }
 
     /// A line per measure for each series kept, broken at gaps in regular
@@ -542,21 +533,7 @@ impl Rows {
             ..
         } = self;
         let cols = &self.table.columns;
-        let zone = self.calendar.zone();
-        let (spacing, local_grid) = self.spacing();
-        // Lines break at gaps in the times the grid was found in.
-        let break_after = match spacing {
-            Spacing::Regular { step, .. } => Some(step * 1.5),
-            _ => None,
-        };
-        let grid_x = |x: f64| {
-            if local_grid {
-                zone.wall((x * 1000.0) as i64) as f64 / 1000.0
-            } else {
-                x
-            }
-        };
-
+        let (spacing, grid) = self.spacing();
         let mut rows_of: Vec<Vec<usize>> = vec![Vec::new(); series_names.len()];
         for &r in drawn {
             rows_of[series_of[r].unwrap()].push(r);
@@ -564,13 +541,23 @@ impl Rows {
         let mut lines = Vec::new();
         for (s, rows) in rows_of.iter_mut().enumerate().filter(|(s, _)| kept[*s]) {
             rows.sort_by(|&a, &b| xs[a].unwrap().total_cmp(&xs[b].unwrap()));
+            let gaps = match (grid, roles.x) {
+                (Some(grid), Some(x)) => {
+                    let place = |&r: &usize| grid.place(cols[x].values[r].unwrap() as i64);
+                    let places: Vec<i64> = rows.iter().map(place).collect();
+                    (1..places.len())
+                        .filter(|&i| places[i] - places[i - 1] > grid.step)
+                        .collect()
+                }
+                _ => HashSet::new(),
+            };
             for (m, &i) in roles.y.iter().enumerate() {
                 let size = measures[m].unit.map_or(1.0, Unit::size);
                 let points: Vec<(f64, Option<f64>)> = rows
                     .iter()
                     .map(|&r| (xs[r].unwrap(), cols[i].values[r].map(|v| v / size)))
                     .collect();
-                let (segments, dots) = split_line(&points, break_after, grid_x);
+                let (segments, dots) = split_line(&points, &gaps);
                 lines.push(Line {
                     series: (!roles.by.is_empty()).then(|| series_names[s].clone()),
                     measure: m,
@@ -1187,13 +1174,12 @@ fn without_unit(
 }
 
 /// Splits a line's points, sorted by x, into runs to join: a line breaks at
-/// an empty y, at a gap wider than `break_after` between x values mapped by
-/// `grid_x`, and around points that share an x, which become dots. An empty y
-/// beside one value at the same x isn't a break.
+/// an empty y, before the points in `gaps`, which follow a missing time, and
+/// around points that share an x, which become dots. An empty y beside one
+/// value at the same x isn't a break.
 fn split_line(
     points: &[(f64, Option<f64>)],
-    break_after: Option<f64>,
-    grid_x: impl Fn(f64) -> f64,
+    gaps: &HashSet<usize>,
 ) -> (Vec<Vec<[f64; 2]>>, Vec<[f64; 2]>) {
     debug_assert!(
         points.is_sorted_by(|a, b| a.0 <= b.0),
@@ -1206,13 +1192,9 @@ fn split_line(
     while i < points.len() {
         let x = points[i].0;
         let same = points[i..].iter().take_while(|p| p.0 == x).count();
-        let gap = run
-            .last()
-            .zip(break_after)
-            .is_some_and(|(last, limit)| grid_x(x) - grid_x(last[0]) > limit);
         let ys = points[i..i + same].iter().filter_map(|p| p.1);
         let values = ys.clone().count();
-        if values != 1 || gap {
+        if values != 1 || gaps.contains(&i) {
             segments.extend((!run.is_empty()).then(|| std::mem::take(&mut run)));
         }
         let into = if values > 1 { &mut dots } else { &mut run };

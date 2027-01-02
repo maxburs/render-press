@@ -375,6 +375,119 @@ fn missing_days_break_regular_lines() {
     assert_eq!(explain(&plan)["lines"][0]["segments"], 2);
 }
 
+/// How many lines a chart of dates draws, and how `--explain` describes their
+/// spacing.
+fn spacing_of(dates: &[&str]) -> (Value, Value, Value) {
+    let rows = dates.iter().enumerate().map(|(i, d)| format!("{d},{i}\n"));
+    let explain = explain(&auto(&format!("date,v\n{}", rows.collect::<String>())));
+    (
+        explain["spacing"].clone(),
+        explain["drawn_as"].clone(),
+        explain["lines"][0]["segments"].clone(),
+    )
+}
+
+#[test]
+fn dates_an_even_number_of_months_apart_are_regular() {
+    let cases: [(&[&str], &str, usize); 8] = [
+        (
+            &["2026-01-01", "2026-02-01", "2026-03-01", "2026-04-01"],
+            "every 1 month",
+            1,
+        ),
+        // April is missing.
+        (
+            &[
+                "2026-01-15",
+                "2026-02-15",
+                "2026-03-15",
+                "2026-05-15",
+                "2026-06-15",
+            ],
+            "every 1 month",
+            2,
+        ),
+        // The last day of each month, and the 30th, which February lacks.
+        (
+            &[
+                "2023-12-31",
+                "2024-01-31",
+                "2024-02-29",
+                "2024-03-31",
+                "2024-04-30",
+            ],
+            "every 1 month",
+            1,
+        ),
+        (
+            &[
+                "2025-12-30",
+                "2026-01-30",
+                "2026-02-28",
+                "2026-03-30",
+                "2026-04-30",
+            ],
+            "every 1 month",
+            1,
+        ),
+        (
+            &["2025-10-01", "2026-01-01", "2026-04-01", "2026-07-01"],
+            "every 3 months",
+            1,
+        ),
+        // Each of these years has 365 days.
+        (
+            &["2021-01-01", "2022-01-01", "2023-01-01", "2024-01-01"],
+            "every 1 year",
+            1,
+        ),
+        // 2024 is missing.
+        (
+            &[
+                "2021-01-01",
+                "2022-01-01",
+                "2023-01-01",
+                "2025-01-01",
+                "2026-01-01",
+            ],
+            "every 1 year",
+            2,
+        ),
+        (
+            &["2016-02-29", "2020-02-29", "2024-02-29", "2028-02-29"],
+            "every 4 years",
+            1,
+        ),
+    ];
+    for (dates, spacing, segments) in cases {
+        let expected = (json!(spacing), json!("lines"), json!(segments));
+        assert_eq!(spacing_of(dates), expected, "{dates:?}");
+    }
+}
+
+#[test]
+fn dates_about_a_month_apart_are_irregular() {
+    let cases: [&[&str]; 4] = [
+        &["2026-01-01", "2026-02-02", "2026-03-01", "2026-04-01"],
+        // The last weekday of each month: 05-29 isn't the last day.
+        &["2026-03-31", "2026-04-30", "2026-05-29", "2026-06-30"],
+        &[
+            "2026-01-01T06:00",
+            "2026-02-01T06:00",
+            "2026-03-01T06:05",
+            "2026-04-01T06:00",
+        ],
+        // More months are missing than not.
+        &["2026-01-01", "2026-02-01", "2026-06-01", "2026-12-01"],
+    ];
+    for dates in cases {
+        let expected = (json!("irregular"), json!("steps"), json!(1));
+        assert_eq!(spacing_of(dates), expected, "{dates:?}");
+    }
+    let (spacing, ..) = spacing_of(&["2026-01-01", "2026-01-31", "2026-03-02", "2026-04-01"]);
+    assert_eq!(spacing, "every 30 days");
+}
+
 #[test]
 fn irregular_times_are_drawn_as_unbroken_steps() {
     let plan = auto(
@@ -566,15 +679,19 @@ fn bools_beside_measures_get_a_note() {
     assert!(plan.warnings().is_empty());
 }
 
-/// The plan of a CSV table in America/Los_Angeles, where clocks go back an
-/// hour on 2026-11-01.
-fn in_los_angeles(csv: &str) -> Plan {
+fn in_zone(zone: &str, csv: &str) -> Plan {
     let table = input::read(csv.as_bytes()).unwrap();
     let options = Options {
-        zone: Zone::named("America/Los_Angeles").unwrap(),
+        zone: Zone::named(zone).unwrap(),
         ..Options::default()
     };
     charts::plan(table, &linechart(None, &[], &[]), options).unwrap()
+}
+
+/// The plan of a CSV table in America/Los_Angeles, where clocks go back an
+/// hour on 2026-11-01.
+fn in_los_angeles(csv: &str) -> Plan {
+    in_zone("America/Los_Angeles", csv)
 }
 
 #[test]
@@ -589,6 +706,31 @@ fn a_daily_series_stays_regular_when_clocks_go_back() {
     assert_eq!(explain["spacing"], "every 1 day");
     assert_eq!(explain["gaps"], 1);
     assert_eq!(explain["drawn_as"], "lines");
+}
+
+#[test]
+fn gaps_are_counted_where_local_days_go_back() {
+    // A made-up zone whose clocks go back 36 hours, so that the first two times
+    // are local midnight on 11-01 and then on 10-31.
+    let plan = in_zone(
+        "STD24DST-12,M3.2.0/2,M11.1.0/2",
+        "t,v\n2026-10-31T12:00Z,1\n2026-11-01T00:00Z,2\n2026-11-03T00:00Z,3\n\
+         2026-11-04T00:00Z,4\n",
+    );
+    assert_eq!(explain(&plan)["spacing"], "every 1 day");
+    assert_eq!(explain(&plan)["gaps"], 0);
+}
+
+#[test]
+fn a_monthly_series_is_regular_in_local_time() {
+    let plan = in_los_angeles(
+        "month,v\n2026-08-01T07:00:00Z,1\n2026-09-01T07:00:00Z,2\n2026-10-01T07:00:00Z,3\n\
+         2026-12-01T08:00:00Z,4\n2027-01-01T08:00:00Z,5\n",
+    );
+    let explain = explain(&plan);
+    assert_eq!(explain["spacing"], "every 1 month");
+    assert_eq!(explain["gaps"], 1);
+    assert_eq!(explain["lines"][0]["segments"], 2);
 }
 
 #[test]
