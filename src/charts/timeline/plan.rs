@@ -362,6 +362,13 @@ fn pack(mut spans: Vec<Span>) -> (Vec<Vec<Span>>, usize) {
         ends[row] = ends[row].max(span.end);
         rows[row].push(span);
     }
+    debug_assert!(
+        at_once > MAX_SUBLANES
+            || rows
+                .iter()
+                .all(|row| row.is_sorted_by(|a, b| a.end <= b.start)),
+        "spans in a row don't overlap"
+    );
     (rows, at_once)
 }
 

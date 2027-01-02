@@ -1,6 +1,6 @@
 //! Drawing the charts share: the style to draw in, its themes and palettes,
 //! axes, bars, the title, the legend, the layout of charts on an x–y plane,
-//! and the warnings drawn under a chart.
+//! the warnings drawn under a chart, and the rules every drawn chart keeps.
 //!
 //! Each chart draws in two steps. Its layout places everything: the plot
 //! areas and their scales, and each text, fitted to the room it has, such
@@ -13,6 +13,7 @@ pub(crate) mod axes;
 pub(crate) mod bars;
 pub(crate) mod layout;
 pub(crate) mod legend;
+pub(crate) mod rules;
 pub(crate) mod theme;
 pub(crate) mod title;
 pub(crate) mod warnings;

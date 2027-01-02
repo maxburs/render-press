@@ -15,7 +15,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use std::ops::{Deref, DerefMut};
 
-use crate::draw::Style;
+use crate::draw::{Style, rules};
 use crate::kit::scene::{Compression, Scene};
 use crate::kit::table::Table;
 use crate::plan::types::{self, TypedTable};
@@ -163,9 +163,13 @@ macro_rules! charts {
             /// The scene and warnings that depend on the layout, not the table.
             pub fn scene_with_warnings(&self, style: &Style) -> (Scene, DrawWarnings) {
                 let warnings = self.warnings();
-                match self {
+                let drawn = match self {
                     $(Plan::$chart(plan) => <$flags as Chart>::draw_with_warnings(plan, &warnings, style),)*
+                };
+                if cfg!(debug_assertions) {
+                    rules::check(&drawn.0);
                 }
+                drawn
             }
 
             /// Plan warnings combined with those caused by this draw's layout.
@@ -295,11 +299,10 @@ mod tests {
         }
     }
 
-    /// Every text drawn fits in the image and clear of the others, however
-    /// narrow it is and however long the names, titles and numbers it shows.
+    /// Draws charts of very long names, titles and numbers at every width, for
+    /// `draw::rules` to check that no text is cut off or overlaps another.
     #[test]
     fn no_text_is_cut_off_or_overlaps() {
-        use crate::draw::layout::Label;
         use crate::draw::{Height, Theme};
 
         let long = "the_platform_that_each_user_was_using_when_they_first_signed_in";
@@ -421,23 +424,7 @@ mod tests {
                     width,
                     height: Height::Auto,
                 };
-                let scene = plan.scene(&style);
-                let labels = Label::drawn(&scene);
-                for (i, label) in labels.iter().enumerate() {
-                    let (text, b) = (&label.text, label.bounds());
-                    let inside = b.left >= 0.0
-                        && b.top >= 0.0
-                        && b.right <= scene.width
-                        && b.bottom <= scene.height;
-                    assert!(inside, "{text:?} is cut off at width {width}: {b:?}");
-                    for other in &labels[..i] {
-                        assert!(
-                            !label.overlaps(other),
-                            "{text:?} overlaps {:?} at width {width}: {b:?}",
-                            other.text
-                        );
-                    }
-                }
+                plan.scene(&style);
             }
         }
     }

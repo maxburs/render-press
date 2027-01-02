@@ -233,7 +233,7 @@ mod tests {
     use crate::charts::linechart::{Flags, Quantity};
     use crate::charts::{self, Plan, Request};
     use crate::draw::axes::Scale;
-    use crate::draw::layout::Label;
+    use crate::draw::rules;
     use crate::draw::{Height, Theme};
     use crate::kit::scene::Shape;
     use crate::plan::Options;
@@ -357,17 +357,7 @@ mod tests {
                     assert!(panel.ticks.len() >= 2, "too few y labels: {about}");
                 }
                 let scene = draw(&plan, &[], &style);
-                let labels = Label::drawn(&scene);
-                for (i, a) in labels.iter().enumerate() {
-                    for b in &labels[..i] {
-                        assert!(
-                            !a.overlaps(b),
-                            "{:?} overlaps {:?}: {about}",
-                            a.text,
-                            b.text
-                        );
-                    }
-                }
+                rules::check(&scene);
                 for line in &plan.lines {
                     let panel = &layout.panels[looks.panel_of(line.measure).unwrap()];
                     let (min, max) = plan.y_range(line.measure);

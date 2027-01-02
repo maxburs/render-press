@@ -120,6 +120,10 @@ pub(super) fn lay_out(kept: &Kept, times: &[(f64, f64)], depth: &[usize], levels
 /// each in the first band free by its start. Returns each span's band and
 /// each band's rows: the most any span in it needs.
 fn pack(list: &[usize], extent: &[(f64, f64)], height: &[usize]) -> (Vec<usize>, Vec<usize>) {
+    debug_assert!(
+        list.is_sorted_by(|&a, &b| extent[a].0 <= extent[b].0),
+        "spans are in order"
+    );
     struct Time(f64);
     impl PartialEq for Time {
         fn eq(&self, other: &Self) -> bool {

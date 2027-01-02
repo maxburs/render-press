@@ -1158,6 +1158,10 @@ fn split_line(
     break_after: Option<f64>,
     grid_x: impl Fn(f64) -> f64,
 ) -> (Vec<Vec<[f64; 2]>>, Vec<[f64; 2]>) {
+    debug_assert!(
+        points.is_sorted_by(|a, b| a.0 <= b.0),
+        "points are in order"
+    );
     let mut segments = Vec::new();
     let mut dots = Vec::new();
     let mut run: Vec<[f64; 2]> = Vec::new();

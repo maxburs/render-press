@@ -121,6 +121,14 @@ unless the user asks you to.
   later), as Markdown images such as `![alt](/tmp/shot.png)`, not `<img>`. If
   `gh pr edit` says its token lacks `read:org`, put `env -u GITHUB_TOKEN` before
   it.
+- **Put what must be true of every chart in the program,** not in one test.
+  Development builds check it, so every test does too; releases don't. Each step
+  checks what it hands to the next: a parsed value or a plan with
+  `debug_assert!`, and a drawn chart, such as "no text overlaps", in
+  [rules.rs](src/draw/rules.rs). What compares two runs, such as "a saved plan
+  draws the same chart", goes in [random_tables.rs](tests/random_tables.rs).
+  Give a module that takes many kinds of input its own `proptest`, as
+  [size.rs](src/plan/types/size.rs) has.
 - **Don't wait for CI** after pushing. Check the run only after changing the
   workflow, `flake.nix`, or code that differs between macOS and Linux. If a
   run fails later, fix it then.

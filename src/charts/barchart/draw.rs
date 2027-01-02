@@ -84,6 +84,18 @@ fn least_used_color(used: &mut Vec<Rgb>, colors: impl Iterator<Item = Rgb>) -> R
     color
 }
 
+/// Whether two names share a color while the palette has one to spare. Ignores
+/// pairs such as "passed" and "on", whose colors are set by what they mean.
+fn repeats_early(entries: &[(String, Rgb)], palette: &theme::Lines) -> bool {
+    let alike = |(a, a_color): &(String, Rgb), (b, b_color): &(String, Rgb)| {
+        a_color == b_color && (meaning_of(a).is_none() || meaning_of(b).is_none())
+    };
+    let spare = |color| entries.iter().all(|(_, used)| *used != color);
+    let mut pairs =
+        (entries.iter().enumerate()).flat_map(|(i, a)| entries[..i].iter().map(move |b| (a, b)));
+    pairs.any(|(a, b)| alike(a, b)) && palette.iter().any(spare)
+}
+
 struct Key {
     title: Option<String>,
     entries: Vec<(String, Rgb)>,
@@ -204,6 +216,7 @@ impl Key {
                 }
             }
         }
+        debug_assert!(!repeats_early(&entries, &palette), "{entries:?}");
         let title = (visible && !plan.by.is_empty()).then(|| plan.by.join(" · "));
         Self {
             title,

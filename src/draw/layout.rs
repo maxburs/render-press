@@ -35,7 +35,6 @@ pub(crate) struct Label {
 
 impl Label {
     /// The texts drawn in a scene, as they were placed.
-    #[cfg(test)]
     pub(crate) fn drawn(scene: &crate::kit::scene::Scene) -> Vec<Label> {
         use crate::kit::scene::Shape;
         let label = |shape: &Shape| match shape {
@@ -135,7 +134,6 @@ impl Label {
 
     /// Whether the two overlap by more than a pixel each way, as a font's
     /// lines can by less without touching.
-    #[cfg(test)]
     pub(crate) fn overlaps(&self, other: &Label) -> bool {
         // They're clear of each other if they are along a side of either.
         let sides = [self, other].map(|label| {

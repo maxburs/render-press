@@ -506,7 +506,9 @@ pub(crate) fn plan(
             && let Some(s) = series
         {
             for (m, &i) in y.iter().enumerate() {
-                group.values[s * y.len() + m] = cols[i].values[r];
+                let value = &mut group.values[s * y.len() + m];
+                debug_assert!(value.is_none(), "each row has bars of its own");
+                *value = cols[i].values[r];
             }
         }
     }
