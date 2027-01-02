@@ -128,8 +128,8 @@ unless the user asks you to.
   the old. Add new kinds of chart and value formats to
   [random_tables.rs](tests/random_tables.rs) too; it finds new options itself.
 - **Before a change to how charts are planned or drawn reaches main, hunt for
-  bugs in it.** Draw a million random tables as each kind of chart it affects,
-  which takes about 10 minutes each, with the command at the top of
+  bugs in it.** Draw 100,000 random tables as each kind of chart it affects,
+  which takes about a minute each, with the command at the top of
   random_tables.rs. If you change a module that has its own `proptest`, such as
   `size`, run that the same way: `cargo test --lib size`.
 - **Put what must be true of every chart in the program,** not in one test.

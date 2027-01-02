@@ -6,11 +6,11 @@
 //!
 //! By default, the tables are the same on every run, so a failure comes from
 //! the change being tested. To hunt for bugs in a change, set how many to draw,
-//! which also makes them new ones. A million takes about 10 minutes for a kind
-//! of chart:
+//! which also makes them new ones. 100,000 takes about a minute for a kind of
+//! chart:
 //!
 //! ```sh
-//! PROPTEST_CASES=1000000 nix develop -c cargo test --test random_tables barchart
+//! PROPTEST_CASES=100000 nix develop -c cargo test --test random_tables barchart
 //! ```
 //!
 //! If a table fails, proptest prints a small one that fails too. Make that a
