@@ -21,7 +21,10 @@ row, and its name from the other rows' "Waits for".
 | **Shades for states that mean the same:** in bar and column charts, give states such as `skipped` and `cancelled`, or `failed` and `timeout`, different shades of their color, so their bars can be told apart | Charts | | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#outcome), as changed on 2026-12-28, and the [research on shades](./research/2026-12-27-more-colors-from-the-palette/README.md#shades-of-one-states-color) |
 | **Stacked bars,** with `--kind` | Charts | Words from the glossary, shades for states | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 2 of 3 |
 | **Offsets and ticks:** starts and ends given as time since the run began, such as `start_ms`, in timelines and flame charts, and ticks below a second. Also tell offsets from Unix times by their size, count from the first start when it's far from 0, read placeholder dates such as `0001-01-01` as empty, and know `completionTime`, `starttime` and `endtime` | Types | | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 4 of 5, as changed on 2026-12-30. Fixes three [bugs](./bugs.md#can-mislead) |
-| **Quantities and units:** describe each quantity, such as durations or file sizes, and its units in one place, so that adding one, such as temperature, doesn't mean editing 13 files. Changes nothing users see | Both | Words from the glossary, offsets and ticks, and a decision on the proposed [exact numbers RFC](./rfc/2027-01-01-value-formats/README.md) | [Quantities and units](./rfc/2026-12-28-quantities/README.md#pull-request-1-the-refactor), 1 of 3 |
+| **Smaller cells:** keep each cell in a small type of our own instead of serde_json's, and read JSON straight into columns, so that large tables take less time and memory. Long JSON integers used as names keep all their digits | Both | Words from the glossary, offsets and ticks | [Exact numbers](./rfc/2027-01-01-value-formats/README.md#pull-request-1-smaller-cells), 1 of 3 |
+| **Exact numbers:** keep each value as an exact decimal, hidden in its column so that typed input can later keep types such as `i64`, and count times in nanoseconds. Totals become exact, and saved plans keep every digit | Both | Smaller cells | [Exact numbers](./rfc/2027-01-01-value-formats/README.md#pull-request-2-exact-numbers), 2 of 3 |
+| **Axes far from 0:** count such an axis from an origin near its values, so that times nanoseconds apart and integers past 2⁵³ are drawn apart, and label times less than 1 ms apart | Both | Exact numbers | [Exact numbers](./rfc/2027-01-01-value-formats/README.md#pull-request-3-axes-far-from-0), 3 of 3. With the row above, fixes a [bug](./bugs.md#rare-or-minor) |
+| **Quantities and units:** describe each quantity, such as durations or file sizes, and its units in one place, so that adding one, such as temperature, doesn't mean editing 13 files. Changes nothing users see | Both | Words from the glossary, offsets and ticks, axes far from 0 | [Quantities and units](./rfc/2026-12-28-quantities/README.md#pull-request-1-the-refactor), 1 of 3 |
 | **Temperatures,** from names such as `temp_c` and `tempF`, or with `--type`, with °C and °F on one axis. Also read a `(%)` at the end of a name as a percent | Types | Quantities and units | [Quantities and units](./rfc/2026-12-28-quantities/README.md#pull-request-2-temperatures), 2 of 3 |
 | **Units from a unit column,** such as Home Assistant's `unit_of_measurement`, so that a humidity in % and a power in W get separate panels. Also read units `render` can't convert, such as `hPa`, in brackets at the end of a name | Types | Temperatures | [Quantities and units](./rfc/2026-12-28-quantities/README.md#pull-request-3-units-from-a-unit-column), 3 of 3 |
 | **`--describe`:** say in plain sentences what a chart shows, for people who can't see it, and put that text in SVG and Markdown files for screen readers | Charts | `--explain` for agents | [`--explain` and `--describe`](./rfc/2026-12-30-explain-and-describe/README.md#delivery), 2 of 2, and the [research on its sentences](./research/2027-01-01-describing-charts/README.md#summary) |
@@ -50,10 +53,11 @@ row, and its name from the other rows' "Waits for".
   from the start.
 - **Web pages come before area, scatter and pie charts,** so that each new chart
   records what its page needs from the start.
-- **Offsets, quantities and less common formats come late,** because no new
-  chart needs them.
+- **Offsets, exact numbers, quantities and less common formats come late,**
+  because no new chart needs them.
 - **Quantities and units come after the rows that change the same code,** such
-  as the glossary's words and offsets, so that it's rewritten only once.
+  as the glossary's words, offsets and exact numbers, so that it's rewritten
+  only once.
 - **Scatter charts could move up.** They need nothing from bars or areas.
 
 ## Research to run
