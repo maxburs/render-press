@@ -47,10 +47,16 @@ libc = "0.2.191"
 rustix = { version = "1.1.6", features = ["termios", "process"] }
 
 [target."cfg(unix)".dev-dependencies]
-rustix = { version = "1.1.6", features = ["pty", "termios"] }
+rustix = { version = "1.1.6", features = ["pty", "termios", "time"] }
 
 # Optimizing the program as one piece makes it about a quarter smaller, for
 # release builds that take about twice as long.
 [profile.release]
 lto = "fat"
 codegen-units = 1
+
+# The tests draw thousands of charts, and run about six times as fast with a
+# little optimizing. Development builds' checks stay on. Building from scratch
+# takes half as long again, but building after an edit takes no longer.
+[profile.dev]
+opt-level = 1
