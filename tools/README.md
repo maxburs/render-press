@@ -114,6 +114,37 @@ stays when you `use ./render *`, so charts at the prompt go through the
 installed module: pass `'$env.config.hooks.display_output = null'` as a command
 before `'use ./render *'`.
 
+For a picture that others will see, use `--clean`. The window skips your
+Nushell config, has a plain `> ` prompt, runs the `render` on your `PATH` with
+this checkout's module, and shows only the commands and what they print. It
+fails if keys you typed got in too, or if another window was in front. `--size`
+sets the window's size in points, and `--colors` changes the colors of that
+window alone, by
+[iTerm2's names](https://iterm2.com/documentation-escape-codes.html), including
+`preset` for one of its presets:
+
+```nu
+iterm-capture --clean --size 900,500 --colors {preset: 'Tango Light'} shot.png '[1 3 2] | wrap n | render linechart'
+```
+
+## readme-pictures.nu
+
+Builds `render`, redraws the pictures in the root `README.md`, and rewrites the
+marked examples there, with their alt text. Run it after a change to how charts
+look, or after editing the examples, which are in the script. Name some to redo
+only those:
+
+```sh
+nix develop -c nu tools/readme-pictures.nu
+nix develop -c nu tools/readme-pictures.nu barchart flamechart
+```
+
+Each example has a picture for light pages and one for dark. The `terminal`
+example's are `iterm-capture.nu --clean` photos, so they need iTerm2, and use
+GitHub's colors and your iTerm2 font. Don't type or click while they're taken:
+iTerm2 comes to the front, so your keys would go to its window. The others don't
+open a window.
+
 ## repl.nu
 
 Types commands into an interactive Nushell in a pseudo-terminal and saves

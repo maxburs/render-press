@@ -20,6 +20,7 @@ unless the user asks you to.
 | `docs/architecture.md` | A diagram of how a table becomes a chart. Living: update it in the change that adds, removes or moves a box or an arrow, so the change's diff shows the architecture before and after. |
 | `docs/research/YYYY-MM-DD-slug/` | One investigation: `README.md` with the findings, and optionally `prompt.md` (the questions asked), `reports/` (detailed sources) and `spikes/` (prototypes and experiments). |
 | `docs/rfc/YYYY-MM-DD-slug/` | One proposal: `README.md` beginning with a `**Status:**` line. |
+| `docs/pictures/` | The pictures in `README.md`. Don't edit them, or the marked examples there, by hand: [readme-pictures.nu](tools/readme-pictures.nu) makes both. |
 | `tools/` | Development tools that are kept working, such as the rendering checks. |
 | `Cargo.toml`, `src/` | The `render` program, in Rust: one folder per chart in `src/charts/`, shared planning and drawing in `src/plan/` and `src/draw/`, and code not specific to render-press in `src/kit/`. `src/lib.rs` has the overview. |
 | `render/` | The Nushell module, embedded in the program. |

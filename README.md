@@ -5,26 +5,79 @@ A command like Kusto's `render`, for Nushell and bash: pipe a table into
 terminal. It picks the columns to plot by itself; options only refine its
 choices.
 
-**Status:** v0.1 works. It's a Rust program that draws line charts, bar and
-column charts, timelines and flame charts from Nushell and bash, inline or to
-a file. Bar and column charts draw one bar per measure in each row of a
-summarized table, with series side by side. Its
-source is organized so each chart has a folder of its own, as an
-[RFC](docs/rfc/2026-12-19-source-layout/README.md) decided. Charts are laid
-out, then drawn as a scene of shapes that our own code writes as SVG, as
-another [RFC](docs/rfc/2026-12-20-scene/README.md) decided, as the base for
-the next charts and chart options. Every chart takes a title, an x axis title
-and a choice of legend, and line charts a y axis title, a range and log
-scales, as an [RFC](docs/rfc/2026-12-20-chart-options/README.md) decided.
-It reads units from column names and text such as `1.5s`, `12 MB`, `45%` and
-`1,234`. It warns when a drawn column's reading is ambiguous or when values
-don't fit. Use `--type` to say how to read a column. This is the third of five
-steps in the
-[data types RFC](docs/rfc/2026-12-21-data-types/README.md).
-What's next is in the [backlog](docs/backlog.md), in order. What else might be
-built is in the [ideas](docs/ideas.md), and what we know is broken is in the
+<!-- example: terminal -->
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/terminal-dark.png">
+  <img src="docs/pictures/terminal-light.png" alt="A terminal window. Under the command `http get https://api.npmjs.org/downloads/range/2026-10-01:2026-12-15/esbuild,vite,webpack | values | flatten | flatten | render linechart` is a line chart of daily npm downloads of esbuild, vite and webpack, from October to mid-December 2026. Each line dips every weekend. On weekdays, esbuild rises from about 60 to 80 million, vite from 40 to 54 million, and webpack from 12 to 14 million.">
+</picture>
+
+<details>
+<summary>The Nushell command, to copy</summary>
+
+```nushell
+http get https://api.npmjs.org/downloads/range/2026-10-01:2026-12-15/esbuild,vite,webpack
+| values | flatten | flatten
+| render linechart
+```
+
+</details>
+<!-- /example -->
+
+- **Charts in the terminal:** real images, drawn inline in iTerm2, kitty and
+  VS Code's terminal.
+- **Your terminal's colors:** text, grid, lines and states follow its theme.
+- **Columns picked for you:** `--explain` says why, and flags such as `--x` and
+  `--by` override it.
+- **Units read from values,** such as `1.5s`, `12 MB` and `45%`, and from column
+  names, such as `took_ms`.
+- **Warnings under the chart** when data is left out or could mislead.
+- **Line, bar and column charts, timelines and flame charts,** from Nushell or
+  bash, inline or saved as PNG, SVG or Markdown.
+
+**Status:** v0.1 works, but isn't published yet. What's next is in the
+[backlog](docs/backlog.md), what else might be built is in the
+[ideas](docs/ideas.md), and what we know is broken is in the
 [bugs](docs/bugs.md). The decisions and the research behind them are in
 [docs/](docs/README.md).
+
+## Examples
+
+Paste these into Nushell, once `render` is [set up](#install). Durations in
+different units share one axis:
+
+<!-- example: barchart -->
+```nushell
+[[endpoint p50 p99];
+  [/login 120ms 480ms]
+  [/search 310ms 1.9sec]
+  [/export 650ms 4.2sec]
+] | render barchart
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/barchart-dark.png">
+  <img src="docs/pictures/barchart-light.png" alt="A bar chart with two bars for each endpoint, p50 and p99, on an axis in seconds: 0.12 and 0.48 for /login, 0.31 and 1.9 for /search, and 0.65 and 4.2 for /export.">
+</picture>
+<!-- /example -->
+
+A flame chart shows where the time went in nested steps, such as a release's:
+
+<!-- example: flamechart -->
+```nushell
+[[path start end result];
+  [release 0sec 56sec failed]
+  [release/build 0sec 21sec ok]
+  [release/test 21sec 44sec ok]
+  [release/test/browser 30sec 43sec ok]
+  [release/deploy 44sec 56sec failed]
+] | render flamechart
+```
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/flamechart-dark.png">
+  <img src="docs/pictures/flamechart-light.png" alt="A flame chart of a 56-second release. Under the release's bar are build, test and deploy, one after another, and under test is browser. Release and deploy are red, for failed, and the rest are green, for ok.">
+</picture>
+<!-- /example -->
 
 ## Install
 
@@ -65,8 +118,9 @@ npx skills add maxburs/render-press -g
 
 ## Use
 
-`render` draws inline in iTerm2, kitty and VS Code's terminal. The examples use
-fixtures from this repo: `daily-users.csv`, `ci-runs.json` and `run-steps.json`
+`render` draws inline in iTerm2, kitty and VS Code's terminal. VS Code needs its
+`terminal.integrated.enableImages` setting on. The examples below use fixtures
+from this repo: `daily-users.csv`, `ci-runs.json` and `run-steps.json`
 from [tests/fixtures/synthetic/](tests/fixtures/synthetic/README.md), and
 `history.json` from [tests/fixtures/home-assistant/](tests/fixtures/home-assistant/README.md).
 
