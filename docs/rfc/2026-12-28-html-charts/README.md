@@ -161,7 +161,7 @@ selected bar.
 opens it, instead of drawing inline.
 
 - **With `--out runs.html`,** it writes and opens that file. With `--out` for
-  another format, or `--explain`, it's an error.
+  another format, `--explain` or `--describe`, it's an error.
 - **The temporary file is one only you can read** from the moment it's created.
   `render` prints where it is and leaves it there, as Go's `cover -html` does,
   since the browser may need it again.

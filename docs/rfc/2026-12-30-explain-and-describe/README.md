@@ -1,6 +1,7 @@
 # RFC: `--explain` for agents and `--describe` for people
 
-**Status:** accepted, 2026-12-30. See [Outcome](#outcome).
+**Status:** accepted, 2026-12-30, and changed on 2027-01-01 after research on
+the sentences. See [Outcome](#outcome).
 
 `--explain` prints which columns a chart picked and why, as JSON. An agent also
 needs to know what went wrong while drawing, which `--explain` can miss. And
@@ -15,21 +16,20 @@ What it decides:
    read the flags.
 2. **`--describe` says what the chart shows, in plain sentences.** It gives
    numbers, with no colors, reasons for picking columns, or opinions. For a
-   series of more than ten values, averages over five equal parts show the
-   trend, without a word such as "rising".
-3. **When a series, lane or state has ten items or fewer, it lists each one,**
-   unless the chart would list more than 100. Otherwise it summarizes them, by
+   series of more than ten values, averages over calendar steps, such as months,
+   show the trend, without a word such as "rising".
+3. **When a series or lane has ten items or fewer, it lists each one,** unless
+   the chart would list more than 40. Otherwise it summarizes them, by
    averages, the lowest and the highest, or by counts and totals.
-   [Research](#not-known-yet) will settle the exact sentences before
-   `--describe` is built.
 4. **Every saved SVG, Markdown file and web page carries the description,**
    with no flag. In Markdown and web pages, everyone sees a collapsed
    "Description" under the chart. PNGs carry nothing.
 5. **The shape of `--explain`'s JSON changes,** so anything that reads today's
    breaks.
 
-It was tried with a throwaway script that wrote descriptions from the plans of
-our fixtures. The descriptions below are its output.
+The descriptions below come from a
+[prototype](../../research/2027-01-01-describing-charts/spikes/README.md) that
+writes them from the plans of our fixtures, with small edits.
 
 ## Why
 
@@ -75,7 +75,7 @@ render linechart users.csv --y active_users --out users.png --explain
 {
   "chart": "linechart",
   "wrote": ["users.png"],
-  "description": "Line chart of active_users by date, Sep 1 to Nov 29, 2026, with 4 lines by platform.\nAverages are for five equal parts of that time, in order.\ndesktop: averages 5,365, …",
+  "description": "Line chart of active_users by date, September 1 to November 29, 2026, with 4 lines by platform.\nLines go from the highest average to the lowest.\nweb: average 12,600; …",
   "warnings": [],
   "info": [],
   "columns": [
@@ -161,12 +161,12 @@ render linechart users.csv --y active_users --describe
 ```
 
 ```
-Line chart of active_users by date, Sep 1 to Nov 29, 2026, with 4 lines by platform.
-Averages are for five equal parts of that time, in order.
-desktop: averages 5,365, 5,272, 5,356, 5,378 and 5,253. Lowest 3,804 on Nov 7, highest 6,454 on Nov 10. 1 gap.
-mobile: averages 8,305, 8,823, 8,981, 9,628 and 10,208. Lowest 7,015 on Oct 7, highest 11,543 on Nov 28. 1 gap.
-tablet: averages 1,252, 1,276, 1,276, 1,324 and 1,378. Lowest 977 on Oct 7, highest 1,654 on Nov 28. 2 gaps.
-web: averages 12,112, 12,248, 12,782, 12,927 and 13,114. Lowest 9,299 on Sep 5, highest 15,044 on Nov 24. 1 gap.
+Line chart of active_users by date, September 1 to November 29, 2026, with 4 lines by platform.
+Lines go from the highest average to the lowest.
+web: average 12,600; 12,100 in September, 12,700 in October and 13,100 in November. Lowest 9,299 on September 5, highest 15,044 on November 24. 1 gap.
+mobile: average 9,190; 8,460 in September, 9,120 in October and 10,000 in November. Lowest 7,015 on October 7, highest 11,543 on November 28. 1 gap.
+desktop: average 5,320; 5,340 in September, 5,320 in October and 5,320 in November. Lowest 3,804 on November 7, highest 6,454 on November 10. 1 gap.
+tablet: average 1,300; 1,250 in September, 1,290 in October and 1,360 in November. Lowest 977 on October 7, highest 1,654 on November 28. 2 gaps.
 ```
 
 The first sentence says what the chart is, starting with its `--title` if it
@@ -175,25 +175,65 @@ each thing drawn:
 
 | Chart | A line for each | Which says |
 |---|---|---|
-| Line, bar, column | Series, for each measure | Averages over five equal parts of the x axis as drawn, so on a log scale with `--x-log`, in order; the lowest and highest; and how many gaps a line has. No averages if the categories are names, which have no order |
-| Timeline | Lane | How many spans it has and how long they add up to, for each state if there are any, and the longest span |
-| Flame chart | Top span, or if there's only one, that and the spans directly inside it | How long it took and its state, then the longest span inside it, the longest inside that, and so on. Lines at the end give the spans in each state |
+| Line, bar, column | Series, for each measure | Its average, and averages over parts of the x axis, in order; the lowest and highest; and how many gaps a line has. No averages if the categories are names, as those have no order to show a trend in, and an average over them often means little |
+| Timeline | Lane | How many spans it has and how long they add up to, for each state if there are any; the longest span; and the last state |
+| Flame chart | Top span, or if there's only one, that and the spans directly inside it | How long it took and its state, then the longest span inside it, the longest inside that, and so on. Before these, a line for each state lists or counts its spans. If there's only one top span, they come right after it |
 
-**Averages show a trend that single values can hide.** The first draft gave the
-first and last values. Web's are 13,604 and 11,706, a fall of 14%, but the first
-is a Tuesday and the last a Sunday. Its averages rise by 8%, from 12,112 to
-13,114. Each average is of the points in that part, and a part with none says
+**Averages show a trend that single values can hide.** Web's first and last
+values are 13,604 and 11,706, a fall of 14%, but the first is a Tuesday and the
+last a Sunday. Its averages rise by 8%, from 12,100 in September to 13,100 in
+November. Each average is of the points in that part, and a part with none says
 "none".
 
-**If a series, lane or state has ten items or fewer, each one is listed.** A bar
-chart of eight endpoints gives all eight values, not only the lowest and
-highest. A lane of three spans gives each: "off from Jan 4 16:00 to Jan 9 06:34;
-unavailable from Jan 9 06:34 to Jan 9 07:21; off from Jan 9 07:21, still going".
+**Time is cut at calendar steps,** where the time axis would put its labels if
+it aimed for four. That's at months for the chart above, at Mondays for a month,
+and every two days for a week. Dated columns are cut the same way, whatever
+their own labels. If no step falls inside the range, there's only the average.
+
+- **Months are named,** as above. For other steps, the second line also says when
+  each part starts, and each series gives its averages in that order:
+
+  ```
+  Lines go from the highest average to the lowest. The parts of that time start on July 1, July 7, July 14, July 21 and July 28.
+  web: average 3,120; in parts 2,980, 3,050, 3,110, 3,190 and 3,260. …
+  ```
+
+- **A part at either end that's shorter than half a step joins the one beside
+  it,** unless that would leave only one part. If they're months, it's named for
+  both: "in October and November".
+- **An x axis of numbers is cut into five parts of equal width on the chart,**
+  so they're equal on the log scale with `--x-log`, and hold about as many
+  columns each in a column chart. The second line then says "The averages in
+  parts are for five equal parts of that range, in order", adding "on a log
+  scale" if it's one.
+
+**The series of each measure go from the highest average to the lowest,** and
+the second line says so. That includes series short enough to list, which then
+start with their average too. If every series in the chart is listed, or the
+categories are names, there are no averages and the series keep the chart's
+order.
+
+**If a series or lane has ten items or fewer, each one is listed.** The same
+goes for a flame chart's spans in each state, and a state with more only gets a
+count. A bar chart of eight endpoints gives all eight values, in the chart's
+order. After more than five values come the lowest and highest, which are hard
+to pick out by ear. A lane of three spans gives each: "off from January 4 16:00
+to January 9 06:34; unavailable from January 9 06:34 to January 9 07:21; off
+from January 9 07:21, still going".
+
+**A summarized lane ends with its last state,** if it has states, as the totals
+can't show it. That's the state of the span that starts last:
+
+```
+light.light_1: off 21 times, 4 days 8 hours in all; on 20 times, 2 days 11 hours in all; unavailable once, 5 minutes 40 seconds. Longest: off, 8 hours, from January 5 15:00. Last: on, from January 11 09:00, still going.
+```
 
 **There are limits for the whole chart too,** as a screen reader may read a
 file's description from start to end, with no way to skip ahead:
 
-- If a chart would list more than 100 items, everything in it is summarized.
+- If a chart would list more than 40 items, everything in it is summarized, and a
+  flame chart's states only get counts. Forty bars take about a minute and a half
+  to hear.
 - A lane or flame chart names at most ten states, those that take the longest,
   and gives a count and total for the rest.
 - A flame chart gives at most ten spans a line of their own, the longest ones,
@@ -206,30 +246,30 @@ drawn gets a mention, and a warning counts those that weren't.
 A timeline of 1,479 bridge openings in Seattle, with two of its seven lanes:
 
 ```
-Timeline, Jul 1 00:31 to Jul 31 23:39, 2025, with 7 lanes by entityname.
-Fremont: 481 spans, 1 d 9 h in all. Longest: 11 min, from Jul 21 11:02.
-University: 284 spans, 1 d 8 h in all. Longest: 12 h 25 min, from Jul 14 20:50.
+Timeline, July 1 00:31 to July 31 23:39, 2025, with 7 lanes by entityname.
+Fremont: 481 spans, 1 day 9 hours in all. Longest: 11 minutes, from July 21 11:02.
+University: 284 spans, 1 day 8 hours in all. Longest: 12 hours 25 minutes, from July 14 20:50.
 …
 ```
 
 And a flame chart of a pipeline run:
 
 ```
-Flame chart of 33 spans on 4 levels, Nov 16, 2026, 01:00:00 to 01:24:35, America/Los_Angeles time.
-release #482: 24 min 35 s, failed.
-Build: 12 min 41 s, from 01:00:15, succeeded. Longest inside: Windows, 11 min 31 s; in that, build, 5 min 30 s.
-Test: 7 min 3 s, from 01:13:06, succeeded. Longest inside: Integration, 6 min 55 s; in that, integration tests, 6 min.
-Deploy: 4 min 11 s, from 01:20:19, failed. Longest inside: Staging, 4 min 5 s; in that, deploy, 2 min 30 s.
+Flame chart of 33 spans on 4 levels, November 16, 2026, 01:00:00 to 01:24:35, America/Los_Angeles time.
+release #482: 24 minutes 35 seconds, failed.
 failed: release #482, Deploy, Staging, smoke tests.
 succeeded: 29 spans.
+Build: 12 minutes 41 seconds, from 01:00:15, succeeded. Longest inside: Windows, 11 minutes 31 seconds; in that, build, 5 minutes 30 seconds.
+Test: 7 minutes 3 seconds, from 01:13:06, succeeded. Longest inside: Integration, 6 minutes 55 seconds; in that, integration tests, 6 minutes.
+Deploy: 4 minutes 11 seconds, from 01:20:19, failed. Longest inside: Staging, 4 minutes 5 seconds; in that, deploy, 2 minutes 30 seconds.
 Warning: left out 3 spans with no started_at: Docs, build, publish.
 ```
 
 - **It's made from the plan, before anything is laid out,** so it describes the
   data, not the picture, and can't show that the picture is right. `--help` and
   the skill say so. It's the same at any size and however the chart is saved. It
-  covers categories that a narrow picture has no room for, and values that
-  `--y-max` cuts off, and says how many were cut off.
+  covers categories that a narrow picture has no room for. It also covers values
+  that `--y-max` cuts off, and counts them.
 - **It ends with the warnings known by then,** such as rows left out. Those that
   come up while drawing, such as shortened names, are about the picture, so with
   `--out` they go to stderr. Without it nothing is drawn, so there are none.
@@ -239,19 +279,21 @@ Warning: left out 3 spans with no started_at: Docs, build, publish.
   that passed.
 - **Values are written as in a web page's
   [headings](../2026-12-28-html-charts/README.md#the-details),** in the chart's
-  units and time zone. They're rounded for reading, so `1 d 9 h` may be up to
-  half an hour off.
-- **Dates are as precise as the data,** such as `Nov 7` or `Nov 7 14:30`, even
-  where the axis's labels stop at the month. They have the year if the data
-  covers more than one, and an offset in the hour that repeats when the clocks
-  go back.
+  units and time zone, but with units in full, as a common screen reader voice
+  says `4 d 8 h` as "four dee eight aitch". Lengths of time are rounded for
+  reading, so `1 day 9 hours` may be up to half an hour off. Averages are
+  rounded to three digits, such as 12,600.
+- **Dates have a time if the data does,** to the minute, or to the second if the
+  chart covers less than an hour: `November 7` or `November 7 14:30`, even where
+  the axis's labels stop at the month. They have the year if the data covers
+  more than one, and an offset in the hour that repeats when the clocks go back.
 
 ### In saved files
 
 The first sentence is a short label, and the rest is a longer description, as
 [the W3C advises](https://www.w3.org/WAI/tutorials/images/complex/) for charts:
 
-| File | First sentence | The rest, with any warnings |
+| File | First sentence | The rest, ending with the same warnings |
 |---|---|---|
 | SVG | Its `aria-label`, with `role="img"` | Its `<desc>` |
 | Markdown | The image's alt text, replacing today's | A list under the image, collapsed under "Description" |
@@ -315,7 +357,11 @@ The first sentence is a short label, and the rest is a longer description, as
 - **Describing trends in words,** such as "rises steadily". Words need rules for
   what counts as steady or a spike, the rules will sometimes be wrong, and
   someone who can't see the chart can't catch the mistake. The averages give the
-  trend as numbers instead.
+  trend as numbers instead. Nor do we add a percentage, such as "up 8%": in the
+  [research's
+  test](../../research/2027-01-01-describing-charts/README.md#trend-words),
+  every agent got the trend right from the averages alone, though a listener,
+  who can't look back at them, might still want one.
 - **Another name.** Nushell's `describe` gives a value's type, and pandas'
   gives statistics. As a flag on a chart, `--describe` isn't confused with
   either.
@@ -326,20 +372,19 @@ The first sentence is a short label, and the rest is a longer description, as
   so a mistake in the new JSON could hide among the expected changes. Nothing
   else in the repo reads it. As today, we don't promise to keep its shape.
 - **SVGs grow.** For the 24 charts our fixtures draw without flags, the
-  descriptions were 98 to 2,333 characters long, and half were under 650.
+  prototype's descriptions are 115 to 2,953 characters long, and half are under
+  800.
 - **Markdown files gain a line** that everyone sees: the collapsed
   "Description".
 
 ## Not known yet
 
-- **Which sentences work best.** Averages over five parts are where we start,
-  not a tested answer. Before `--describe` is built, research will look at how
-  other tools and guidelines describe each kind of chart, and try a few
-  versions: each is given, without the chart, to agents that answer questions
-  about the data, to see which leads to the most right answers. It will also
-  check whether parts that split weeks unevenly mislead: web's are 18 days each.
-  Agents can't stand in for blind readers, whose views the research takes from
-  published studies.
+- **Whether blind readers find it useful.** The
+  [research](../../research/2027-01-01-describing-charts/README.md#summary) took
+  their views from published studies, and tested the sentences on AI agents.
+  Nobody has tried them with blind readers.
+- **Whether other steps work as well as months.** The line charts tested cover two
+  or three months. Joining short parts wasn't tested either.
 - **How it sounds.** We've checked what Chrome passes to a screen reader, but
   haven't listened to one. The second pull request tries VoiceOver on an SVG
   and a Markdown file on GitHub.
@@ -350,10 +395,9 @@ The first sentence is a short label, and the rest is a longer description, as
 
 1. **The new `--explain`:** its JSON, every warning, errors, and `--out`. It
    fixes the missing warning. It has no `description` yet.
-2. **`--describe`,** after the research, for all five charts, with the
-   `description` field and the text in SVG and Markdown files. The web page gets
-   it from whichever of this and the
-   [web pages](../2026-12-28-html-charts/README.md) pull request comes second.
+2. **`--describe`,** for all five charts, with the `description` field and the
+   text in SVG and Markdown files. The web page gets it from whichever of this and
+   the [web pages](../2026-12-28-html-charts/README.md) pull request comes second.
 
 Later, if people ask: an environment variable that always prints descriptions
 instead of drawing, and descriptions inside PNGs. Reading a web page's points
@@ -366,11 +410,31 @@ two flags. These changes from the draft are now part of the text above:
 
 - **Long lines get averages** in place of their first and last values.
 - **Research comes before `--describe`,** to settle its sentences. It doesn't
-  hold up the new `--explain`. If it disagrees with something decided here, that
-  comes back for a decision.
+  hold up the new `--explain`.
 - **`--explain` keeps more:** a reason for each use of a column, the unit it's
   drawn in, every gap in a line, the names of what was left out, and, when it
   fails, the warnings and any file already written.
 - **Descriptions have limits** for a whole chart, for states and for a flame
   chart's levels.
 - **An SVG's own labels are hidden from screen readers.**
+
+Changed on 2027-01-01, after
+[the research](../../research/2027-01-01-describing-charts/README.md#summary), and
+also part of the text above:
+
+- **Averages are for about four calendar steps,** such as months, instead of five
+  equal parts. A reader had to work out which days an equal part covered, and one
+  could reverse a small change. The costs are that two months give only two
+  numbers, and that uneven weekends can still hide a small change.
+- **Each series starts with its average, and the highest comes first,** unless
+  every series is listed. Nothing compared them before. They no longer follow
+  the legend's order.
+- **Units and months are in full.** They take up to 23% longer to hear.
+- **At most 40 items are listed in a chart,** not 100, which took four minutes to
+  hear.
+- **Smaller choices:** averages to three digits; a lane's last state; a flame
+  chart's states near the start; the lowest and highest after more than five
+  listed values; and a short part at either end joining the one beside it.
+
+The research also tried a percentage, such as "up 8%", and it wasn't added. Trend
+words stay out.
