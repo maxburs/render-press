@@ -21,11 +21,10 @@ row, and its name from the other rows' "Waits for".
 | **More colors from the terminal's palette:** a chart that needs more than six keeps the theme's own colors and adds new ones that suit them, instead of switching entirely to Tableau 10. If two of the theme's are too alike, a new color replaces the second. A color with too little contrast keeps its hue, so green no longer turns gray on some themes. The few themes that can't supply enough colors still use Tableau | Charts | | None: decided in the [research](./research/2026-12-27-more-colors-from-the-palette/README.md#summary). Fixes a [bug](./bugs.md#rare-or-minor) |
 | **Shades for states that mean the same:** in bar and column charts, give states such as `skipped` and `cancelled`, or `failed` and `timeout`, different shades of their color, so their bars can be told apart | Charts | | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#outcome), as changed on 2026-12-28, and the [research on shades](./research/2026-12-27-more-colors-from-the-palette/README.md#shades-of-one-states-color) |
 | **Stacked bars,** with `--kind` | Charts | Words from the glossary, shades for states | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 2 of 3 |
-| **Offsets and ticks:** starts and ends given as time since the run began, such as `start_ms`, in timelines and flame charts, and ticks below a second. Also tell offsets from Unix times by their size, count from the first start when it's far from 0, read placeholder dates such as `0001-01-01` as empty, and know `completionTime`, `starttime` and `endtime` ([#18](https://github.com/maxburs/render-press/pull/18)) | Types | | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 4 of 5, as changed on 2026-12-30. Fixes three [bugs](./bugs.md#can-mislead) |
-| **Smaller cells:** keep each cell in a small type of our own instead of serde_json's, and read JSON straight into columns, so that large tables take less time and memory. Long JSON integers used as names keep all their digits | Both | Words from the glossary, offsets and ticks, the [input reader test](#tests-to-write) | [Exact numbers](./rfc/2027-01-01-value-formats/README.md#pull-request-1-smaller-cells), 1 of 3 |
+| **Smaller cells:** keep each cell in a small type of our own instead of serde_json's, and read JSON straight into columns, so that large tables take less time and memory. Long JSON integers used as names keep all their digits | Both | Words from the glossary, the [input reader test](#tests-to-write) | [Exact numbers](./rfc/2027-01-01-value-formats/README.md#pull-request-1-smaller-cells), 1 of 3 |
 | **Exact numbers:** keep each value as an exact decimal, hidden in its column so that typed input can later keep types such as `i64`, and count times in nanoseconds. Totals become exact, and saved plans keep every digit | Both | Smaller cells | [Exact numbers](./rfc/2027-01-01-value-formats/README.md#pull-request-2-exact-numbers), 2 of 3 |
 | **Axes far from 0:** count such an axis from an origin near its values, so that times nanoseconds apart and integers past 2⁵³ are drawn apart, and label times less than 1 ms apart | Both | Exact numbers | [Exact numbers](./rfc/2027-01-01-value-formats/README.md#pull-request-3-axes-far-from-0), 3 of 3. With the row above, fixes a [bug](./bugs.md#rare-or-minor) |
-| **Quantities and units:** describe each quantity, such as durations or file sizes, and its units in one place, so that adding one, such as temperature, doesn't mean editing 13 files. Changes nothing users see | Both | Words from the glossary, offsets and ticks, axes far from 0 | [Quantities and units](./rfc/2026-12-28-quantities/README.md#pull-request-1-the-refactor), 1 of 3 |
+| **Quantities and units:** describe each quantity, such as durations or file sizes, and its units in one place, so that adding one, such as temperature, doesn't mean editing 13 files. Changes nothing users see | Both | Words from the glossary, axes far from 0 | [Quantities and units](./rfc/2026-12-28-quantities/README.md#pull-request-1-the-refactor), 1 of 3 |
 | **Temperatures,** from names such as `temp_c` and `tempF`, or with `--type`, with °C and °F on one axis. Also read a `(%)` at the end of a name as a percent | Types | Quantities and units | [Quantities and units](./rfc/2026-12-28-quantities/README.md#pull-request-2-temperatures), 2 of 3 |
 | **Units from a unit column,** such as Home Assistant's `unit_of_measurement`, so that a humidity in % and a power in W get separate panels. Also read units `render` can't convert, such as `hPa`, in brackets at the end of a name | Types | Temperatures | [Quantities and units](./rfc/2026-12-28-quantities/README.md#pull-request-3-units-from-a-unit-column), 3 of 3 |
 | **`--describe`:** say in plain sentences what a chart shows, for people who can't see it, and put that text in SVG and Markdown files for screen readers | Charts | `--explain` for agents | [`--explain` and `--describe`](./rfc/2026-12-30-explain-and-describe/README.md#delivery), 2 of 2, and the [research on its sentences](./research/2027-01-01-describing-charts/README.md#summary) |
@@ -35,7 +34,7 @@ row, and its name from the other rows' "Waits for".
 | **Stacked areas** | Charts | Stacked bars, area charts | [Areas and scatters](./rfc/2026-12-22-area-and-scatter-charts/README.md#delivery), 3 of 4 |
 | **Scatter charts** | Charts | | [Areas and scatters](./rfc/2026-12-22-area-and-scatter-charts/README.md#delivery), 4 of 4 |
 | **Pie charts** | Charts | | [Bars and pies](./rfc/2026-12-21-bar-and-pie-charts/README.md#delivery), 3 of 3 |
-| **Less common formats:** only those we have a real example of | Types | Offsets and ticks | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 5 of 5 |
+| **Less common formats:** only those we have a real example of | Types | | [Data types](./rfc/2026-12-21-data-types/README.md#delivery), 5 of 5 |
 
 ## Why this order
 
@@ -54,11 +53,10 @@ row, and its name from the other rows' "Waits for".
   from the start.
 - **Web pages come before area, scatter and pie charts,** so that each new chart
   records what its page needs from the start.
-- **Offsets, exact numbers, quantities and less common formats come late,**
+- **Exact numbers, quantities and less common formats come late,**
   because no new chart needs them.
 - **Quantities and units come after the rows that change the same code,** such
-  as the glossary's words, offsets and exact numbers, so that it's rewritten
-  only once.
+  as the glossary's words and exact numbers, so that it's rewritten only once.
 - **Scatter charts could move up.** They need nothing from bars or areas.
 
 ## Tests to write
@@ -73,12 +71,12 @@ one merges, delete its row. The most useful come first.
 | Test | Waits for | What must be true |
 |---|---|---|
 | **Every row** | Timelines that hide data | Each chart draws every row or counts it in a warning. Count what was drawn, not what was planned, so that it fails if a chart's bars go missing. Have development builds check it on every chart, like the rules in [rules.rs](../src/draw/rules.rs) |
-| **Dates and times** | Offsets and ticks | A time written in any format we read comes back the same, as precisely as that format can write it |
+| **Dates and times** | | A time written in any format we read comes back the same, as precisely as that format can write it |
 | **Input reader** | | Any file gives a table or an error, never a crash. A table reads the same from CSV and JSON, apart from differences CSV can't write, such as null and empty text |
 | **Exact numbers** | | A decimal of up to 38 digits comes back with every digit unchanged. Goes in the exact numbers pull request |
 | **Bar chart categories** | | The bars add up to the table's total, unless a warning says something was left out |
-| **Axis ticks** | Offsets and ticks | Ticks are in order and inside the axis, and evenly spaced on a number axis without a log scale |
-| **Time zones** | Offsets and ticks | A day's tick is at its first moment, even when the clocks change |
+| **Axis ticks** | | Ticks are in order and inside the axis, and evenly spaced on a number axis without a log scale |
+| **Time zones** | | A day's tick is at its first moment, even when the clocks change |
 
 ## Research to run
 
