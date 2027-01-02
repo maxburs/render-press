@@ -1,7 +1,8 @@
 # Backlog
 
 What we've decided to build, roughly in the order we plan to merge it, and
-the [research we've decided to run](#research-to-run). Each row of the first
+the [tests we've decided to write](#tests-to-write) and
+[research we've decided to run](#research-to-run). Each row of the first
 table is one pull request. Its RFC says what's in it; this page says when it
 comes.
 
@@ -59,6 +60,25 @@ row, and its name from the other rows' "Waits for".
   as the glossary's words, offsets and exact numbers, so that it's rewritten
   only once.
 - **Scatter charts could move up.** They need nothing from bars or areas.
+
+## Tests to write
+
+[random_tables.rs](../tests/random_tables.rs) checks how charts of random tables
+look, but not whether their values were read correctly. The first row adds a
+check of every chart's rows. Each of the others tests one part of the program
+with random values, as [size.rs](../src/plan/types/size.rs) does with
+`proptest`. They change nothing users see, so they don't take up a track. When
+one merges, delete its row. The most useful come first.
+
+| Test | Waits for | What must be true |
+|---|---|---|
+| **Every row** | Timelines that hide data | Each chart draws every row or counts it in a warning. Development builds check it on every chart, as they do the rules in [rules.rs](../src/draw/rules.rs) |
+| **Dates and times** | Offsets and ticks | A time written in any format we read comes back the same, as precisely as that format can write it |
+| **Input reader** | | Any file gives a table or an error, never a crash. A table reads the same from CSV and JSON, apart from differences CSV can't write, such as null and empty text. Write it before smaller cells, which changes this code |
+| **Exact numbers** | | A decimal of up to 38 digits comes back with every digit unchanged. Goes in the exact numbers pull request |
+| **Bar chart categories** | | The bars add up to the table's total, unless a warning says something was left out |
+| **Axis ticks** | Offsets and ticks | Ticks are in order and inside the axis, and evenly spaced on a number axis without a log scale |
+| **Time zones** | Offsets and ticks | A day's tick is at its first moment, even when the clocks change |
 
 ## Research to run
 
