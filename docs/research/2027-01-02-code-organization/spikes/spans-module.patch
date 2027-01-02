@@ -1,0 +1,2539 @@
+diff --git a/src/charts/barchart/draw.rs b/src/charts/barchart/draw.rs
+index 6100758..1fa2d7f 100644
+--- a/src/charts/barchart/draw.rs
++++ b/src/charts/barchart/draw.rs
+@@ -11,7 +11,7 @@ use crate::draw::{Height, Style};
+ use crate::kit::color::Rgb;
+ use crate::kit::scene::{self, Anchor, Canvas, Scene, font};
+ use crate::plan::categories::{Category, Direction, cap_warning};
+-use crate::plan::spans::meaning_of;
++use crate::plan::states::meaning_of;
+ use crate::plan::times::{Calendar, DAY_MS, grid_step};
+ use crate::plan::types::Kind;
+ use crate::plan::units::Unit;
+diff --git a/src/charts/common.rs b/src/charts/common.rs
+index f207348..e3e698a 100644
+--- a/src/charts/common.rs
++++ b/src/charts/common.rs
+@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
+ use serde_json::{Map, Value, json};
+ 
+ use crate::draw::Theme;
++pub use crate::plan::spans::TimeFlags;
+ 
+ // The options every chart takes. They change how the chart is drawn, so its
+ // plan keeps them, and a saved plan draws with them. No doc comment, for the
+diff --git a/src/charts/flamechart/draw.rs b/src/charts/flamechart/draw.rs
+index 2121609..f4d46fb 100644
+--- a/src/charts/flamechart/draw.rs
++++ b/src/charts/flamechart/draw.rs
+@@ -76,7 +76,7 @@ pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Scen
+     } else {
+         Vec::new()
+     };
+-    let axis = (plan.options).x_title(|| plan.times.axis_title(&plan.start, &plan.end));
++    let axis = (plan.options).x_title(|| plan.axis.title());
+     if !plan.options.legend() {
+         legend.clear();
+     }
+@@ -84,8 +84,7 @@ pub(crate) fn draw(plan: &FlamePlan, warnings: &[String], style: &Style) -> Scen
+         &Bars {
+             groups,
+             bars,
+-            domain: (plan.domain[0], plan.domain[1]),
+-            times: &plan.times,
++            axis: &plan.axis,
+             title: plan.options.title(),
+             axis_title: axis,
+             legend_title: plan.color.as_deref(),
+diff --git a/src/charts/flamechart/mod.rs b/src/charts/flamechart/mod.rs
+index e45ec4a..eff9d55 100644
+--- a/src/charts/flamechart/mod.rs
++++ b/src/charts/flamechart/mod.rs
+@@ -4,7 +4,7 @@ pub(crate) mod plan;
+ pub use plan::FlamePlan;
+ 
+ use super::Chart;
+-use super::common::ChartOptions;
++use super::common::{ChartOptions, TimeFlags};
+ use crate::draw::Style;
+ use crate::kit::scene::Scene;
+ use crate::plan::Error;
+@@ -37,15 +37,8 @@ Examples:
+ #[derive(Debug, Clone, PartialEq, Default, clap::Args)]
+ #[command(after_long_help = HELP)]
+ pub struct Flags {
+-    /// Column for when each span starts: a datetime, or a duration from when the run started
+-    #[arg(long)]
+-    pub start: Option<String>,
+-    /// Column for when each span ends, of the same type as the start
+-    #[arg(long, conflicts_with = "duration")]
+-    pub end: Option<String>,
+-    /// Column for how long each span lasts, instead of --end
+-    #[arg(long)]
+-    pub duration: Option<String>,
++    #[command(flatten)]
++    pub times: TimeFlags,
+     /// Column that names the spans
+     #[arg(long)]
+     pub name: Option<String>,
+@@ -72,9 +65,7 @@ impl Chart for Flags {
+ 
+     fn plan(&self, table: TypedTable) -> Result<FlamePlan, Error> {
+         let flags = plan::Flags {
+-            start: self.start.as_deref(),
+-            end: self.end.as_deref(),
+-            duration: self.duration.as_deref(),
++            times: &self.times,
+             name: self.name.as_deref(),
+             color: self.color.as_deref(),
+             id: self.id.as_deref(),
+diff --git a/src/charts/flamechart/plan/columns.rs b/src/charts/flamechart/plan/columns.rs
+index f235c5b..e8e344b 100644
+--- a/src/charts/flamechart/plan/columns.rs
++++ b/src/charts/flamechart/plan/columns.rs
+@@ -2,22 +2,16 @@
+ 
+ use std::cmp::Reverse;
+ 
+-use crate::kit::table::Places;
+ use crate::plan::pick::{Flag, LABELS, Picker, Rule};
+-use crate::plan::spans::{self, Ends};
+-use crate::plan::types::{Kind, Named, TypedColumn};
+-use crate::plan::{Error, Zone, names};
++use crate::plan::spans;
++use crate::plan::states;
++use crate::plan::types::{Kind, Named, TypedColumn, TypedTable};
++use crate::plan::{Error, names};
+ 
+ use super::{Flags, Nesting, Role, Roles};
+ 
+-pub(super) fn choose(
+-    cols: &mut [TypedColumn],
+-    flags: &Flags,
+-    zone: &Zone,
+-    places: &Places,
+-) -> Result<Roles, Error> {
+-    let mut given = spans::time_flags(flags.start, flags.end, flags.duration);
+-    given.extend([
++pub(super) fn choose(table: &mut TypedTable, flags: &Flags) -> Result<Roles, Error> {
++    let others = vec![
+         Flag::new(Role::Name, "name", flags.name)
+             .takes(LABELS, "a label")
+             .as_written(),
+@@ -35,30 +29,24 @@ pub(super) fn choose(
+         Flag::new(Role::Path, "path", flags.path)
+             .takes(&[Kind::String, Kind::Nested, Kind::Mixed], "a list or text")
+             .as_written(),
+-    ]);
+-    let settled = spans::settle("flamechart", cols, &given, zone, places)?;
+-    let cols = &*cols;
+-    let mut pick = Picker::new("flamechart", cols, &given)?;
++    ];
++    let is_length = |c: &TypedColumn| !c.text_quantity() || !is_for_words(&c.name);
++    let (mut pick, times) = spans::pick("flamechart", table, flags.times, others, is_length)?;
++    let cols = pick.columns();
+     if flags.path.is_some() && (flags.id.is_some() || flags.parent.is_some()) {
+         return Err(pick.fail("give --path, or --id and --parent, not both".to_owned()));
+     }
+-    let is_length = |c: &TypedColumn| !c.text_quantity() || !is_for_words(&c.name);
+-    let (start, end) = spans::pick_times(&mut pick, cols, &settled, is_length)?;
+-    let Some(start) = start else {
+-        return Err(spans::no_start(&pick));
+-    };
+     // Spans aren't state changes.
+-    if matches!(end, Ends::Changes) {
++    if times.are_changes() {
+         return Err(pick.fail(
+             "nothing to draw: no end or duration column; use --end or --duration".to_owned(),
+         ));
+     }
+     let nest = choose_nesting(&mut pick, cols)?;
+-    let color = pick.first(Role::Color, &[spans::state()]);
++    let color = pick.first(Role::Color, &[states::state()]);
+     let name = choose_name(&mut pick, cols);
+     Ok(Roles {
+-        start,
+-        end,
++        times,
+         name,
+         nest,
+         color,
+diff --git a/src/charts/flamechart/plan/layout.rs b/src/charts/flamechart/plan/layout.rs
+index 198d456..7f93ff5 100644
+--- a/src/charts/flamechart/plan/layout.rs
++++ b/src/charts/flamechart/plan/layout.rs
+@@ -4,7 +4,7 @@
+ use std::cmp::{Ordering, Reverse};
+ use std::collections::{BTreeSet, BinaryHeap, HashMap};
+ 
+-use crate::plan::spans::{self, Key, Meaning, PALETTE, natural_cmp};
++use crate::plan::states::{self, Key, Meaning, PALETTE, natural_cmp};
+ 
+ use super::nesting::Kept;
+ use super::{Band, Node};
+@@ -183,7 +183,7 @@ pub(super) fn color_keys(
+                 *totals.entry(value).or_default() += times[v].1 - times[v].0;
+             }
+         }
+-        let (keys, index) = spans::order_keys(&totals, values);
++        let (keys, index) = states::order_keys(&totals, values);
+         for &v in order {
+             key[v] = nodes[v].value.map(|value| index[&value]);
+         }
+diff --git a/src/charts/flamechart/plan/mod.rs b/src/charts/flamechart/plan/mod.rs
+index 51e8fe0..0330b22 100644
+--- a/src/charts/flamechart/plan/mod.rs
++++ b/src/charts/flamechart/plan/mod.rs
+@@ -12,19 +12,18 @@ use std::collections::HashMap;
+ 
+ use serde::{Deserialize, Serialize};
+ 
+-use crate::charts::common::ChartOptions;
++use crate::charts::common::{ChartOptions, TimeFlags};
+ 
+ use crate::plan::Error;
+ use crate::plan::pick::Picked;
+ use crate::plan::report::ColumnUse;
+-use crate::plan::spans::{
+-    End, Ends, Key, LeftOut, SpanRole, Times, dates_warning, nothing_to_draw, time,
+-};
+-use crate::plan::types::{self, LeavesOut, TypedTable, columns_help, label};
++use crate::plan::spans::{LeftOut, SpanAxis, SpanColumns, SpanRole};
++use crate::plan::states::Key;
++use crate::plan::types::{self, LeavesOut, TypedTable, label};
+ 
+ use columns::choose;
+ use layout::{color_keys, depths, lay_out};
+-use nesting::{break_loops, keep, link_ids, link_paths};
++use nesting::{Paths, break_loops, keep, link_ids, link_paths};
+ 
+ /// The most rows drawn. A flame chart grows taller, rather than leaving
+ /// levels out, up to this; past it, deeper levels are left out to fit, then
+@@ -38,8 +37,8 @@ const LISTED: usize = 20;
+ #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+ pub struct FlamePlan {
+     pub(crate) rows: usize,
+-    pub(crate) start: String,
+-    pub(crate) end: End,
++    #[serde(flatten)]
++    pub(crate) axis: SpanAxis,
+     /// The column of names, or `None` when spans are named by their path or
+     /// id.
+     pub(crate) name: Option<String>,
+@@ -47,10 +46,6 @@ pub struct FlamePlan {
+     /// The column of states, or `None` to color spans by name.
+     pub(crate) color: Option<String>,
+     pub(crate) columns: Vec<ColumnUse<Role>>,
+-    #[serde(flatten)]
+-    pub(crate) times: Times,
+-    /// The first start and the end of the data: the last start or end.
+-    pub(crate) domain: [f64; 2],
+     /// Each parent before its children, and siblings by start.
+     pub(crate) spans: Vec<Span>,
+     /// The rows the spans are on.
+@@ -251,9 +246,7 @@ fn is_zero(n: &usize) -> bool {
+ 
+ /// The columns the user gave for each role.
+ pub(crate) struct Flags<'a> {
+-    pub(crate) start: Option<&'a str>,
+-    pub(crate) end: Option<&'a str>,
+-    pub(crate) duration: Option<&'a str>,
++    pub(crate) times: &'a TimeFlags,
+     pub(crate) name: Option<&'a str>,
+     pub(crate) color: Option<&'a str>,
+     pub(crate) id: Option<&'a str>,
+@@ -262,8 +255,7 @@ pub(crate) struct Flags<'a> {
+ }
+ 
+ struct Roles {
+-    start: usize,
+-    end: Ends,
++    times: SpanColumns,
+     name: Option<usize>,
+     nest: Nesting,
+     color: Option<usize>,
+@@ -291,14 +283,18 @@ struct Node {
+ }
+ 
+ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error> {
+-    let mut cols = table.columns;
+-    let roles = choose(&mut cols, flags, &table.zone, &table.places)?;
+-    let calendar = roles.end.calendar(&mut cols, roles.start, &table.zone);
+-    let calendar = calendar.map_err(|message| Error {
+-        chart: "flamechart",
+-        message,
+-        help: Some(columns_help(&cols)),
++    let mut table = table;
++    let rows = table.rows;
++    let roles = choose(&mut table, flags)?;
++    let paths = match roles.nest {
++        Nesting::Ids { .. } => None,
++        Nesting::Path(i) => Some(Paths::split(&table.columns[i].cells)),
++    };
++    let spans = (roles.times).read(table, roles.picked, |r| match (roles.nest, &paths) {
++        (Nesting::Path(i), Some(paths)) => paths.of_rows[r].is_empty().then_some(i),
++        _ => None,
+     })?;
++    let cols = &spans.columns;
+     let text = |i: usize, r: usize| {
+         let cell = &cols[i].cells[r];
+         (!types::is_empty(cell)).then(|| label(cell))
+@@ -307,13 +303,9 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
+ 
+     let mut values: Vec<String> = Vec::new();
+     let mut value_index: HashMap<String, usize> = HashMap::new();
+-    let mut nodes: Vec<Node> = (0..table.rows)
++    let mut nodes: Vec<Node> = (0..rows)
+         .map(|r| {
+-            let start = time(&cols[roles.start], r);
+-            let end = roles
+-                .end
+-                .at(&cols, r, roles.start)
+-                .filter(|_| start.is_some());
++            let times = spans.times(r);
+             let value = roles.color.map(|i| {
+                 let value = label(&cols[i].cells[r]);
+                 let next = values.len();
+@@ -325,87 +317,50 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
+             let name = roles.name.and_then(|i| text(i, r));
+             Node {
+                 name: name.unwrap_or_default(),
+-                start,
+-                end,
++                start: times.map(|(start, _)| start),
++                end: times.and_then(|(_, end)| end),
+                 value,
+                 parent: None,
+-                whole: true,
++                whole: spans.left_out(r).is_none(),
+                 added: false,
+             }
+         })
+         .collect();
+ 
+-    let split_on = match roles.nest {
+-        Nesting::Ids { id, parent } => {
+-            let ids: Vec<Option<String>> = (0..table.rows).map(|r| text(id, r)).collect();
+-            let parents: Vec<Option<String>> = (0..table.rows).map(|r| text(parent, r)).collect();
++    match (roles.nest, &paths) {
++        (Nesting::Path(_), Some(paths)) => link_paths(&mut nodes, paths, &mut notes),
++        (Nesting::Path(_), None) => unreachable!("paths are split above"),
++        (Nesting::Ids { id, parent }, _) => {
++            let ids: Vec<Option<String>> = (0..rows).map(|r| text(id, r)).collect();
++            let parents: Vec<Option<String>> = (0..rows).map(|r| text(parent, r)).collect();
+             link_ids(&mut nodes, &ids, &parents, &mut notes);
+-            None
+         }
+-        Nesting::Path(i) => link_paths(&mut nodes, &cols[i].cells, &mut notes),
+-    };
++    }
+     for node in &mut nodes {
+         if node.name.is_empty() {
+             node.name = types::NO_VALUE.to_owned();
+         }
+     }
+-    for (r, node) in nodes.iter_mut().take(table.rows).enumerate() {
+-        if cols[roles.start].misfit(r) || roles.end.misfit(&cols, r) {
+-            notes.misfits += 1;
+-            node.whole = false;
+-        } else if node.start.is_none() {
+-            notes.without_start.add(&node.name);
+-            node.whole = false;
+-        } else if roles.end.early(&cols, r, roles.start) {
+-            notes.ending_before_start.add(&node.name);
+-            (notes.first_ending_before_start).get_or_insert_with(|| table.places.of(r));
+-            node.whole = false;
+-        } else if !node.whole {
+-            notes.without_path.add(&node.name);
++    for (r, node) in nodes.iter().take(rows).enumerate() {
++        match spans.left_out(r) {
++            None => {}
++            Some(LeftOut::Misfit) => notes.misfits += 1,
++            Some(LeftOut::NoStart) => notes.without_start.add(&node.name),
++            Some(LeftOut::Early) => notes.ending_before_start.add(&node.name),
++            Some(LeftOut::Lacks(_)) => notes.without_path.add(&node.name),
+         }
+     }
+-    if !nodes.iter().take(table.rows).any(|n| n.whole) {
+-        let start = (!notes.without_start.is_empty()).then_some(roles.start);
+-        let path = match roles.nest {
+-            Nesting::Path(path) if !notes.without_path.is_empty() => Some(path),
+-            _ => None,
+-        };
+-        return Err(nothing_to_draw(
+-            "flamechart",
+-            &cols,
+-            roles.start,
+-            &roles.end.end(&cols),
+-            &calendar,
+-            &LeftOut {
+-                misfits: notes.misfits > 0,
+-                early: !notes.ending_before_start.is_empty(),
+-                without: (start.into_iter().chain(path))
+-                    .map(|i| cols[i].name.as_str())
+-                    .collect(),
+-            },
+-        ));
+-    }
++    notes
++        .first_ending_before_start
++        .clone_from(&spans.first_early);
+     break_loops(&mut nodes, &mut notes);
+ 
+-    let (first, last) = nodes
+-        .iter()
+-        .filter(|n| n.whole && !n.added)
+-        .flat_map(|n| [n.start, n.end])
+-        .flatten()
+-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| {
+-            (lo.min(t), hi.max(t))
+-        });
+-    let (first, last) = if first <= last {
+-        (first, last)
+-    } else {
+-        (0.0, 0.0)
+-    };
+     // A span with a start and no end is still going: it runs to the end of
+     // the data.
+     let mut open = vec![false; nodes.len()];
+     for (node, open) in nodes.iter_mut().zip(&mut open) {
+         if node.whole && !node.added && node.end.is_none() {
+-            node.end = Some(last);
++            node.end = Some(spans.last());
+             *open = true;
+         }
+     }
+@@ -469,7 +424,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
+         index[v] = i;
+     }
+     let keys_of = color_keys(&order, &nodes, &times, &values, roles.color.is_some());
+-    let spans: Vec<Span> = order
++    let laid_out: Vec<Span> = order
+         .iter()
+         .map(|&v| Span {
+             name: nodes[v].name.clone(),
+@@ -482,7 +437,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
+             added: nodes[v].added,
+         })
+         .collect();
+-    let chart_rows = spans.iter().map(|s| s.row + 1).max().unwrap_or(0);
++    let chart_rows = laid_out.iter().map(|s| s.row + 1).max().unwrap_or(0);
+     let bands = layout
+         .bands
+         .into_iter()
+@@ -493,12 +448,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
+         })
+         .collect();
+ 
+-    let columns = roles.picked.report(&cols);
+-    let mut input_warnings = table.warnings;
+-    input_warnings.extend(dates_warning(&cols, roles.start, &columns));
+-    let dates_only = spans
+-        .iter()
+-        .all(|s| calendar.starts_day(s.start) && calendar.starts_day(s.end));
++    let axis = spans.axis(order.iter().map(|&v| times[v]));
+     let nest = match roles.nest {
+         Nesting::Ids { id, parent } => Nest::Ids {
+             id: cols[id].name.clone(),
+@@ -506,31 +456,22 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
+         },
+         Nesting::Path(i) => Nest::Path {
+             path: cols[i].name.clone(),
+-            split_on: split_on.map(String::from),
++            split_on: paths.and_then(|paths| paths.split_on).map(String::from),
+         },
+     };
+     Ok(FlamePlan {
+-        rows: table.rows,
+-        start: cols[roles.start].name.clone(),
+-        end: roles.end.end(&cols),
++        rows,
++        axis,
+         name: roles.name.map(|i| cols[i].name.clone()),
+         nest,
+         color: roles.color.map(|i| cols[i].name.clone()),
+-        columns,
+-        times: Times::new(
+-            &cols,
+-            (roles.start, roles.end),
+-            calendar,
+-            (first, last),
+-            dates_only,
+-        ),
+-        domain: [first, last],
+-        spans,
++        spans: laid_out,
+         chart_rows,
+         bands,
+         keys: keys_of.0,
+         notes: Box::new(notes),
+-        input_warnings,
++        columns: spans.uses,
++        input_warnings: spans.warnings,
+         options: ChartOptions::default(),
+     })
+ }
+diff --git a/src/charts/flamechart/plan/nesting.rs b/src/charts/flamechart/plan/nesting.rs
+index 836bc1e..a9bd745 100644
+--- a/src/charts/flamechart/plan/nesting.rs
++++ b/src/charts/flamechart/plan/nesting.rs
+@@ -44,23 +44,23 @@ pub(super) fn link_ids(
+     }
+ }
+ 
+-/// Points each row at its parent by path: the row whose path is its path
+-/// without the last part. A part of a path with no row gets a span added.
+-/// Returns what text paths are split on.
+-pub(super) fn link_paths(
+-    nodes: &mut Vec<Node>,
+-    cells: &[Value],
+-    notes: &mut Notes,
+-) -> Option<&'static str> {
+-    let text = || cells.iter().filter_map(Value::as_str);
+-    let split_on = if text().any(|s| s.contains(';')) {
+-        ";"
+-    } else {
+-        "/"
+-    };
+-    let paths: Vec<Vec<String>> = cells
+-        .iter()
+-        .map(|cell| match cell {
++/// The path of each row, such as `build/compile`, as its parts.
++pub(super) struct Paths {
++    /// Empty for a row without a path.
++    pub(super) of_rows: Vec<Vec<String>>,
++    /// What text is split on, if any path is text.
++    pub(super) split_on: Option<&'static str>,
++}
++
++impl Paths {
++    pub(super) fn split(cells: &[Value]) -> Paths {
++        let text = || cells.iter().filter_map(Value::as_str);
++        let split_on = if text().any(|s| s.contains(';')) {
++            ";"
++        } else {
++            "/"
++        };
++        let parts = |cell: &Value| match cell {
+             Value::Array(items) => items
+                 .iter()
+                 .filter(|v| !types::is_empty(v))
+@@ -74,15 +74,25 @@ pub(super) fn link_paths(
+                 .collect(),
+             Value::Null => Vec::new(),
+             other => vec![label(other)],
+-        })
+-        .collect();
++        };
++        Paths {
++            of_rows: cells.iter().map(parts).collect(),
++            split_on: text().next().map(|_| split_on),
++        }
++    }
++}
++
++/// Points each row at its parent by path: the row whose path is its path
++/// without the last part. A part of a path with no row gets a span added.
++pub(super) fn link_paths(nodes: &mut Vec<Node>, paths: &Paths, notes: &mut Notes) {
++    let split_on = paths.split_on.unwrap_or("/");
++    let paths = &paths.of_rows;
+     let shown = |parts: &[String]| parts.join(split_on);
+     let key = |parts: &[String]| parts.join("\u{1f}");
+ 
+     let mut rows_of: HashMap<String, Vec<usize>> = HashMap::new();
+     for (r, parts) in paths.iter().enumerate() {
+         let Some(last) = parts.last() else {
+-            nodes[r].whole = false;
+             continue;
+         };
+         if nodes[r].name.is_empty() {
+@@ -122,7 +132,6 @@ pub(super) fn link_paths(
+         }
+         nodes[r].parent = parent;
+     }
+-    text().next().map(|_| split_on)
+ }
+ 
+ /// Of the rows with a parent's id or path, the one the child is under: the
+diff --git a/src/charts/flamechart/plan/report.rs b/src/charts/flamechart/plan/report.rs
+index 52b3a58..2ab1286 100644
+--- a/src/charts/flamechart/plan/report.rs
++++ b/src/charts/flamechart/plan/report.rs
+@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
+ use crate::charts::Report;
+ use crate::charts::common::ChartOptions;
+ use crate::plan::report;
+-use crate::plan::spans::{End, LISTED_COLORS};
++use crate::plan::states::LISTED_COLORS;
+ 
+ use super::{FlamePlan, LISTED, Listed, MAX_ROWS, Nest};
+ 
+@@ -31,13 +31,7 @@ impl Report for FlamePlan {
+         let mut out = Map::new();
+         out.insert("chart".into(), json!("flamechart"));
+         out.insert("rows".into(), json!(self.rows));
+-        out.insert("start".into(), json!(self.start));
+-        let end = match &self.end {
+-            End::Column { column } => column.clone(),
+-            End::Duration { column } => format!("{} + {column}", self.start),
+-            End::Changes => String::new(),
+-        };
+-        out.insert("end".into(), json!(end));
++        self.axis.explain_columns(&mut out);
+         let name = match (&self.name, &self.nest) {
+             (Some(name), _) => name.clone(),
+             (None, Nest::Ids { id, .. }) => format!("the {id}"),
+@@ -57,7 +51,7 @@ impl Report for FlamePlan {
+         }
+         let color = self.color.as_deref().unwrap_or("the span's name");
+         out.insert("color".into(), json!(color));
+-        self.times.explain(&self.start, &mut out);
++        self.axis.explain_times(&mut out);
+         report::explain_columns(&mut out, &self.columns);
+         out.insert("spans".into(), json!(self.spans.len()));
+         let added = self.spans.iter().filter(|s| s.added).count();
+@@ -125,12 +119,7 @@ impl Report for FlamePlan {
+     }
+ 
+     fn summary(&self) -> String {
+-        let mut parts = vec![format!("start={}", self.start)];
+-        match &self.end {
+-            End::Column { column } => parts.push(format!("end={column}")),
+-            End::Duration { column } => parts.push(format!("duration={column}")),
+-            End::Changes => {}
+-        }
++        let mut parts = vec![self.axis.summary()];
+         if let Some(name) = &self.name {
+             parts.push(format!("name={name}"));
+         }
+@@ -165,8 +154,7 @@ impl Report for FlamePlan {
+     }
+ 
+     fn warnings(&self) -> Vec<String> {
+-        let mut warnings =
+-            report::column_warnings(&self.input_warnings, self.times.calendar(), &self.columns);
++        let mut warnings = (self.axis).column_warnings(&self.input_warnings, &self.columns);
+         let n = &self.notes;
+         let (id, parent, path) = match &self.nest {
+             Nest::Ids { id, parent } => (id.as_str(), parent.as_str(), ""),
+@@ -183,11 +171,14 @@ impl Report for FlamePlan {
+             }
+         };
+         let l = &n.without_start;
+-        warn(l, format!("left out {} with no {}", spans(l), self.start));
++        warn(
++            l,
++            format!("left out {} with no {}", spans(l), self.axis.start),
++        );
+         let l = &n.ending_before_start;
+         let ends = one(l, "ends before it starts", "end before they start");
+         let first = n.first_ending_before_start.as_deref();
+-        let place = self.end.early_place(l.count, first, self.times.calendar());
++        let place = self.axis.early_place(l.count, first);
+         warn(l, format!("left out {} that {ends}{place}", spans(l)));
+         let l = &n.without_path;
+         warn(l, format!("left out {} with no {path}", spans(l)));
+diff --git a/src/charts/timeline/draw.rs b/src/charts/timeline/draw.rs
+index 2595794..b35832d 100644
+--- a/src/charts/timeline/draw.rs
++++ b/src/charts/timeline/draw.rs
+@@ -6,7 +6,8 @@ use crate::draw::Style;
+ use crate::draw::bars::{self, Bar, Bars, Group};
+ use crate::draw::theme;
+ use crate::kit::scene::Scene;
+-use crate::plan::{End, Meaning};
++use crate::plan::Meaning;
++use crate::plan::spans::End;
+ 
+ pub(crate) fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> Scene {
+     let meaning = |key: Option<usize>| key.map_or(Meaning::Palette(0), |k| plan.keys[k].meaning);
+@@ -52,7 +53,7 @@ pub(crate) fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> S
+         let color = states.color(Meaning::Other);
+         legend.push((format!("{others} others"), color));
+     }
+-    let axis = (plan.options).x_title(|| plan.times.axis_title(&plan.start, &plan.end));
++    let axis = (plan.options).x_title(|| plan.axis.title());
+     if !plan.options.legend() {
+         legend.clear();
+     }
+@@ -60,13 +61,12 @@ pub(crate) fn draw(plan: &TimelinePlan, warnings: &[String], style: &Style) -> S
+         &Bars {
+             groups,
+             bars,
+-            domain: (plan.domain[0], plan.domain[1]),
+-            times: &plan.times,
++            axis: &plan.axis,
+             title: plan.options.title(),
+             axis_title: axis,
+             legend_title: plan.color.as_deref(),
+             legend,
+-            separate: !matches!(plan.end, End::Changes),
++            separate: !matches!(plan.axis.end, End::Changes),
+             shades: Vec::new(),
+             warnings,
+         },
+diff --git a/src/charts/timeline/mod.rs b/src/charts/timeline/mod.rs
+index 88dbb88..c3772be 100644
+--- a/src/charts/timeline/mod.rs
++++ b/src/charts/timeline/mod.rs
+@@ -4,7 +4,7 @@ pub(crate) mod plan;
+ pub use plan::TimelinePlan;
+ 
+ use super::Chart;
+-use super::common::ChartOptions;
++use super::common::{ChartOptions, TimeFlags};
+ use crate::draw::Style;
+ use crate::kit::scene::Scene;
+ use crate::plan::Error;
+@@ -47,15 +47,8 @@ Examples:
+ #[derive(Debug, Clone, PartialEq, Default, clap::Args)]
+ #[command(after_long_help = HELP)]
+ pub struct Flags {
+-    /// Column for when each span starts: a datetime, or a duration from when the run started
+-    #[arg(long)]
+-    pub start: Option<String>,
+-    /// Column for when each span ends, of the same type as the start
+-    #[arg(long, conflicts_with = "duration")]
+-    pub end: Option<String>,
+-    /// Column for how long each span lasts, instead of --end
+-    #[arg(long)]
+-    pub duration: Option<String>,
++    #[command(flatten)]
++    pub times: TimeFlags,
+     /// Columns that split the spans into one lane per value, separated by commas
+     #[arg(long, value_delimiter = ',')]
+     pub by: Vec<String>,
+@@ -73,9 +66,7 @@ impl Chart for Flags {
+ 
+     fn plan(&self, table: TypedTable) -> Result<TimelinePlan, Error> {
+         let flags = plan::Flags {
+-            start: self.start.as_deref(),
+-            end: self.end.as_deref(),
+-            duration: self.duration.as_deref(),
++            times: &self.times,
+             by: &self.by,
+             color: self.color.as_deref(),
+         };
+diff --git a/src/charts/timeline/plan.rs b/src/charts/timeline/plan.rs
+index 4166734..aa5b8c0 100644
+--- a/src/charts/timeline/plan.rs
++++ b/src/charts/timeline/plan.rs
+@@ -9,19 +9,14 @@ use serde::{Deserialize, Serialize};
+ use serde_json::{Map, Value, json};
+ 
+ use crate::charts::Report;
+-use crate::charts::common::ChartOptions;
+-use crate::kit::table::Places;
+-use crate::plan::axes::text;
+-use crate::plan::pick::{Flag, LABELS, Picked, Picker, Rule};
++use crate::charts::common::{ChartOptions, TimeFlags};
++use crate::plan::pick::{Flag, LABELS, Picked, Rule};
+ use crate::plan::report::{self, ColumnUse};
+-use crate::plan::spans::{
+-    self, End, Ends, Key, LISTED_COLORS, LeftOut, Meaning, PALETTE, SpanRole, Times, natural_cmp,
+-};
+-use crate::plan::types::{
+-    self, Kind, LeavesOut, TypedColumn, TypedTable, columns_help, label, spelled_flag,
+-};
++use crate::plan::spans::{self, End, LeftOut, SpanAxis, SpanColumns, SpanRole};
++use crate::plan::states::{self, Key, LISTED_COLORS, Meaning, PALETTE, natural_cmp};
++use crate::plan::types::{self, Kind, LeavesOut, TypedColumn, TypedTable, label, spelled_flag};
+ use crate::plan::xy::{differs, sharing_x, split_groups};
+-use crate::plan::{Error, Zone, names};
++use crate::plan::{Error, names};
+ 
+ /// The most rows drawn, counting the extra rows of lanes whose spans
+ /// overlap, so the chart stays readable in a terminal 30 rows tall.
+@@ -32,15 +27,11 @@ const MAX_SUBLANES: usize = 6;
+ #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+ pub struct TimelinePlan {
+     pub(crate) rows: usize,
+-    pub(crate) start: String,
+-    pub(crate) end: End,
++    #[serde(flatten)]
++    pub(crate) axis: SpanAxis,
+     pub(crate) by: Vec<String>,
+     pub(crate) color: Option<String>,
+     pub(crate) columns: Vec<ColumnUse<Role>>,
+-    #[serde(flatten)]
+-    pub(crate) times: Times,
+-    /// The first start and the end of the data: the last start or end.
+-    pub(crate) domain: [f64; 2],
+     /// Sorted by name.
+     pub(crate) lanes: Vec<Lane>,
+     /// The values of the color column, longest in total first.
+@@ -152,40 +143,20 @@ struct Raw {
+ }
+ 
+ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Error> {
+-    let mut cols = table.columns;
+-    let roles = choose(&mut cols, flags, &table.zone, &table.places)?;
+-    let calendar = roles.end.calendar(&mut cols, roles.start, &table.zone);
+-    let calendar = calendar.map_err(|message| Error {
+-        chart: "timeline",
+-        message,
+-        help: Some(columns_help(&cols)),
+-    })?;
+-    let end = roles.end.end(&cols);
++    let mut table = table;
++    let rows = table.rows;
++    let roles = choose(&mut table, flags)?;
++    let spans = roles.times.read(table, roles.picked, |_| None)?;
++    let last = spans.last();
++    let cols = &spans.columns;
+ 
+     let mut values: Vec<String> = Vec::new();
+     let mut value_index: HashMap<String, usize> = HashMap::new();
+-    let (lane_of, _) = split(&cols, &roles.by);
++    let (lane_of, _) = split(cols, &roles.by);
+     let mut lane_names: Vec<Option<String>> = Vec::new();
+     let mut lane_index: HashMap<usize, usize> = HashMap::new();
+     let mut raws: Vec<Vec<Raw>> = Vec::new();
+-    let (mut rows_without_start, mut rows_ending_before_start) = (0, 0);
+-    let mut first_ending_before_start = None;
+-    let mut misfits = false;
+-    for (r, &group) in lane_of.iter().enumerate() {
+-        if cols[roles.start].misfit(r) || roles.end.misfit(&cols, r) {
+-            misfits = true;
+-            continue;
+-        }
+-        let Some(start) = spans::time(&cols[roles.start], r) else {
+-            rows_without_start += 1;
+-            continue;
+-        };
+-        if roles.end.early(&cols, r, roles.start) {
+-            rows_ending_before_start += 1;
+-            first_ending_before_start.get_or_insert_with(|| table.places.of(r));
+-            continue;
+-        }
+-        let end = roles.end.at(&cols, r, roles.start);
++    for (r, start, end) in spans.drawable() {
+         let value = roles.color.map(|i| {
+             let value = label(&cols[i].cells[r]);
+             let next = values.len();
+@@ -194,8 +165,8 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
+                 next
+             })
+         });
+-        let lane = *lane_index.entry(group).or_insert_with(|| {
+-            lane_names.push((!roles.by.is_empty()).then(|| lane_name(&cols, &roles.by, r)));
++        let lane = *lane_index.entry(lane_of[r]).or_insert_with(|| {
++            lane_names.push((!roles.by.is_empty()).then(|| lane_name(cols, &roles.by, r)));
+             raws.push(Vec::new());
+             raws.len() - 1
+         });
+@@ -206,50 +177,22 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
+             value,
+         });
+     }
+-    let times = || {
+-        raws.iter()
+-            .flatten()
+-            .flat_map(|raw| [Some(raw.start), raw.end])
+-            .flatten()
+-    };
+-    let first = times().fold(f64::INFINITY, f64::min);
+-    let last = times().fold(f64::NEG_INFINITY, f64::max);
+-    if first > last {
+-        return Err(spans::nothing_to_draw(
+-            "timeline",
+-            &cols,
+-            roles.start,
+-            &end,
+-            &calendar,
+-            &LeftOut {
+-                misfits,
+-                early: rows_ending_before_start > 0,
+-                without: (rows_without_start > 0)
+-                    .then_some(cols[roles.start].name.as_str())
+-                    .into_iter()
+-                    .collect(),
+-            },
+-        ));
+-    }
+ 
+-    let newest_first = newest_first(&cols[roles.start].values);
++    let newest_first = newest_first(&roles.times.start(cols).values);
+     let mut lanes: Vec<_> = lane_names
+         .into_iter()
+         .zip(raws)
+         .map(|(name, raws)| {
+-            let (spans, replaced) = match roles.end {
+-                Ends::Changes => changes(&in_order(raws, newest_first), last),
+-                _ => (
+-                    raws.into_iter()
+-                        .map(|raw| Span {
+-                            start: raw.start,
+-                            end: raw.end.unwrap_or(last),
+-                            key: raw.value,
+-                            open: raw.end.is_none(),
+-                        })
+-                        .collect(),
+-                    Vec::new(),
+-                ),
++            let (spans, replaced) = if roles.times.are_changes() {
++                changes(&in_order(raws, newest_first), last)
++            } else {
++                let spans = raws.into_iter().map(|raw| Span {
++                    start: raw.start,
++                    end: raw.end.unwrap_or(last),
++                    key: raw.value,
++                    open: raw.end.is_none(),
++                });
++                (spans.collect(), Vec::new())
+             };
+             let (rows, at_once) = pack(spans);
+             (Lane { name, rows }, at_once, replaced)
+@@ -280,48 +223,35 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<TimelinePlan, Err
+         replaced.extend(rows);
+     }
+     let keys = assign_keys(&mut kept, &values);
+-    let start = &cols[roles.start];
+-    let times = replaced.iter().filter_map(|&r| start.values[r]);
+-    let replaced = times.min_by(f64::total_cmp).map(|first| Replaced {
++    let first = replaced
++        .iter()
++        .filter_map(|&r| Some((spans.times(r)?.0, r)));
++    let first = first.min_by(|a, b| a.0.total_cmp(&b.0));
++    let replaced = first.map(|(_, r)| Replaced {
+         rows: replaced.len(),
+-        example: match start.kind {
+-            Kind::Datetime => calendar.text(first as i64),
+-            kind => text(kind, first),
+-        },
++        example: spans.start_text(r),
+         by: (roles.suggested.iter())
+             .map(|&i| cols[i].name.clone())
+             .collect(),
+     });
++    let drawn = || kept.iter().flat_map(|l| &l.rows).flatten();
++    let axis = spans.axis(drawn().map(|s| (s.start, s.end)));
+ 
+-    let spans = || kept.iter().flat_map(|l| &l.rows).flatten();
+-    let columns = roles.picked.report(&cols);
+-    let mut input_warnings = table.warnings;
+-    input_warnings.extend(spans::dates_warning(&cols, roles.start, &columns));
+-    let dates_only = spans().all(|s| calendar.starts_day(s.start) && calendar.starts_day(s.end));
+     Ok(TimelinePlan {
+-        rows: table.rows,
+-        start: cols[roles.start].name.clone(),
+-        end,
++        rows,
++        axis,
+         by: roles.by.iter().map(|&i| cols[i].name.clone()).collect(),
+         color: roles.color.map(|i| cols[i].name.clone()),
+-        columns,
+-        times: Times::new(
+-            &cols,
+-            (roles.start, roles.end),
+-            calendar,
+-            (first, last),
+-            dates_only,
+-        ),
+-        domain: [first, last],
+         lanes: kept,
+         keys,
+         left_out,
+         crowded,
+         replaced,
+-        rows_without_start,
+-        rows_ending_before_start,
+-        first_ending_before_start,
+-        input_warnings,
++        rows_without_start: spans.count(LeftOut::NoStart),
++        rows_ending_before_start: spans.count(LeftOut::Early),
++        first_ending_before_start: spans.first_early,
++        columns: spans.uses,
++        input_warnings: spans.warnings,
+         options: ChartOptions::default(),
+     })
+ }
+@@ -428,7 +358,7 @@ fn assign_keys(lanes: &mut [Lane], values: &[String]) -> Vec<Key> {
+             *totals.entry(v).or_default() += span.end - span.start;
+         }
+     }
+-    let (keys, index) = spans::order_keys(&totals, values);
++    let (keys, index) = states::order_keys(&totals, values);
+     for span in lanes.iter_mut().flat_map(|l| &mut l.rows).flatten() {
+         span.key = span.key.map(|v| index[&v]);
+     }
+@@ -436,18 +366,14 @@ fn assign_keys(lanes: &mut [Lane], values: &[String]) -> Vec<Key> {
+ }
+ 
+ /// The columns the user gave for each role.
+-#[derive(Debug, Clone, Default)]
+ pub(crate) struct Flags<'a> {
+-    pub(crate) start: Option<&'a str>,
+-    pub(crate) end: Option<&'a str>,
+-    pub(crate) duration: Option<&'a str>,
++    pub(crate) times: &'a TimeFlags,
+     pub(crate) by: &'a [String],
+     pub(crate) color: Option<&'a str>,
+ }
+ 
+ struct Roles {
+-    start: usize,
+-    end: Ends,
++    times: SpanColumns,
+     by: Vec<usize>,
+     color: Option<usize>,
+     /// The columns to name the lanes by instead, if one more would tell apart
+@@ -456,29 +382,19 @@ struct Roles {
+     picked: Picked<Role>,
+ }
+ 
+-fn choose(
+-    cols: &mut [TypedColumn],
+-    flags: &Flags,
+-    zone: &Zone,
+-    places: &Places,
+-) -> Result<Roles, Error> {
+-    let mut given = spans::time_flags(flags.start, flags.end, flags.duration);
+-    given.extend([
++fn choose(table: &mut TypedTable, flags: &Flags) -> Result<Roles, Error> {
++    let labels = vec![
+         Flag::new(Role::By, "by", flags.by)
+             .takes(LABELS, "a label")
+             .as_written(),
+         Flag::new(Role::Color, "color", flags.color)
+             .takes(LABELS, "a label")
+             .as_written(),
+-    ]);
+-    let settled = spans::settle("timeline", cols, &given, zone, places)?;
+-    let cols = &*cols;
+-    let mut pick = Picker::new("timeline", cols, &given)?;
+-    let (start, end) = spans::pick_times(&mut pick, cols, &settled, |_| true)?;
+-    let Some(start) = start else {
+-        return Err(spans::no_start(&pick));
+-    };
+-    let changes = matches!(end, Ends::Changes);
++    ];
++    let (mut pick, times) = spans::pick("timeline", table, flags.times, labels, |_| true)?;
++    let cols = pick.columns();
++    let changes = times.are_changes();
++    let start = times.start(cols);
+ 
+     // Lanes and colors come from the columns left, whose values repeat. But
+     // a column named like a state colors the spans even if no value repeats,
+@@ -488,7 +404,7 @@ fn choose(
+         .as_written()
+         .that(|c| !c.unique() && (c.fits() || names::is_id(&c.name)));
+     let lane = text.clone().unless_named(names::is_state);
+-    let mut color = pick.first(Role::Color, &[spans::state()]);
++    let mut color = pick.first(Role::Color, &[states::state()]);
+     let by_given = !pick.given(Role::By).is_empty();
+     let mut by = if by_given {
+         pick.given(Role::By).to_vec()
+@@ -516,7 +432,7 @@ fn choose(
+     };
+     // Only one state is drawn of those at the same time in a lane, so a column
+     // that tells them apart can name the lanes too.
+-    let sharing = |by: &[usize]| sharing_x(&split(cols, by).0, &cols[start]);
++    let sharing = |by: &[usize]| sharing_x(&split(cols, by).0, start);
+     let shared = if changes { sharing(&by) } else { Vec::new() };
+     let mut suggested = Vec::new();
+     if !shared.is_empty() {
+@@ -544,7 +460,7 @@ fn choose(
+                 |shared: &[Vec<usize>]| -> usize { shared.iter().map(|rows| rows.len() - 1).sum() };
+             suggested = (others.into_iter().map(with))
+                 .filter(|by| state(by).is_some())
+-                .filter(|by| split(cols, by).1 * 2 <= cols[start].cells.len())
++                .filter(|by| split(cols, by).1 * 2 <= start.cells.len())
+                 .min_by_key(|by| extra(&sharing(by)))
+                 .filter(|by| extra(&sharing(by)) < extra(&shared))
+                 .unwrap_or_default();
+@@ -567,8 +483,7 @@ fn choose(
+         ));
+     }
+     Ok(Roles {
+-        start,
+-        end,
++        times,
+         by,
+         color,
+         suggested,
+@@ -638,24 +553,18 @@ impl Report for TimelinePlan {
+         let mut out = Map::new();
+         out.insert("chart".into(), json!("timeline"));
+         out.insert("rows".into(), json!(self.rows));
+-        let drawn_as = match self.end {
++        let drawn_as = match self.axis.end {
+             End::Changes => "state changes",
+             _ => "intervals",
+         };
+         out.insert("drawn_as".into(), json!(drawn_as));
+-        out.insert("start".into(), json!(self.start));
+-        let end = match &self.end {
+-            End::Column { column } => column.clone(),
+-            End::Duration { column } => format!("{} + {column}", self.start),
+-            End::Changes => "the lane's next change".to_owned(),
+-        };
+-        out.insert("end".into(), json!(end));
++        self.axis.explain_columns(&mut out);
+         out.insert("by".into(), json!(self.by.join(", ")));
+         out.insert(
+             "color".into(),
+             json!(self.color.clone().unwrap_or_default()),
+         );
+-        self.times.explain(&self.start, &mut out);
++        self.axis.explain_times(&mut out);
+         report::explain_columns(&mut out, &self.columns);
+         let lanes: Vec<Value> = self
+             .lanes
+@@ -703,12 +612,7 @@ impl Report for TimelinePlan {
+     }
+ 
+     fn summary(&self) -> String {
+-        let mut parts = vec![format!("start={}", self.start)];
+-        match &self.end {
+-            End::Column { column } => parts.push(format!("end={column}")),
+-            End::Duration { column } => parts.push(format!("duration={column}")),
+-            End::Changes => {}
+-        }
++        let mut parts = vec![self.axis.summary()];
+         if !self.by.is_empty() {
+             parts.push(format!("by={}", self.by.join(" · ")));
+         }
+@@ -739,8 +643,7 @@ impl Report for TimelinePlan {
+     }
+ 
+     fn warnings(&self) -> Vec<String> {
+-        let mut notes =
+-            report::column_warnings(&self.input_warnings, self.times.calendar(), &self.columns);
++        let mut notes = (self.axis).column_warnings(&self.input_warnings, &self.columns);
+         if !self.left_out.is_empty() {
+             let mut names: Vec<&str> = self.left_out.iter().take(5).map(String::as_str).collect();
+             if self.left_out.len() > 5 {
+@@ -769,7 +672,7 @@ impl Report for TimelinePlan {
+             notes.push(format!(
+                 "left out {rows} row{s} with the same {} as another row in {their} lane, \
+                  such as {example}{split}",
+-                self.start
++                self.axis.start
+             ));
+         }
+         let others = self.others();
+@@ -783,7 +686,11 @@ impl Report for TimelinePlan {
+         let s = |n: usize| if n == 1 { "" } else { "s" };
+         if self.rows_without_start > 0 {
+             let n = self.rows_without_start;
+-            notes.push(format!("left out {n} row{} with no {}", s(n), self.start));
++            notes.push(format!(
++                "left out {n} row{} with no {}",
++                s(n),
++                self.axis.start
++            ));
+         }
+         if self.rows_ending_before_start > 0 {
+             let n = self.rows_ending_before_start;
+@@ -793,7 +700,7 @@ impl Report for TimelinePlan {
+                 ("s", "end", "they start")
+             };
+             let first = self.first_ending_before_start.as_deref();
+-            let place = self.end.early_place(n, first, self.times.calendar());
++            let place = self.axis.early_place(n, first);
+             notes.push(format!(
+                 "left out {n} row{s} that {ends} before {they}{place}"
+             ));
+diff --git a/src/draw/bars.rs b/src/draw/bars.rs
+index ed74d50..df7b325 100644
+--- a/src/draw/bars.rs
++++ b/src/draw/bars.rs
+@@ -13,7 +13,7 @@ use super::{Height, Style};
+ use crate::kit::color::Rgb;
+ use crate::kit::scene::font;
+ use crate::kit::scene::{self as canvas, Anchor, Canvas, Scene};
+-use crate::plan::spans::Times;
++use crate::plan::spans::{SpanAxis, Times};
+ use std::collections::HashMap;
+ 
+ /// Nanoseconds in a millisecond, the unit of a plan's times.
+@@ -49,9 +49,8 @@ pub(crate) struct Bars<'a> {
+     /// Drawn in order, so later bars cover earlier ones, but short bars are
+     /// drawn after the rest.
+     pub(crate) bars: Vec<Bar<'a>>,
+-    /// The first and last time in milliseconds, where open bars end.
+-    pub(crate) domain: (f64, f64),
+-    pub(crate) times: &'a Times,
++    /// Open bars end at its last time.
++    pub(crate) axis: &'a SpanAxis,
+     /// The chart's title, at the top.
+     pub(crate) title: Option<&'a str>,
+     /// The axis's title, before its zone or unit, or `None` to leave it out.
+@@ -99,8 +98,8 @@ pub(crate) fn draw(chart: &Bars, style: &Style) -> Scene {
+ /// The first and last time on the axis, with room around a lone time: an hour,
+ /// or for offsets, two of the axis's unit.
+ fn time_domain(chart: &Bars) -> (f64, f64) {
+-    let (low, high) = chart.domain;
+-    let pad = match chart.times {
++    let [low, high] = chart.axis.domain;
++    let pad = match &chart.axis.times {
+         _ if high > low => 0.0,
+         Times::Datetimes { .. } => 1_800_000.0,
+         Times::Offsets { counting, .. } => axes::around(low, counting.unit.size() / MS),
+@@ -112,7 +111,7 @@ fn time_domain(chart: &Bars) -> (f64, f64) {
+ /// count from.
+ fn time_title(chart: &Bars, (low, high): (f64, f64), ticks: &[(f64, String)]) -> String {
+     let title = chart.axis_title.as_deref();
+-    match chart.times {
++    match &chart.axis.times {
+         Times::Datetimes { calendar, .. } => {
+             title.map_or_else(String::new, |title| calendar.title(title, low, high))
+         }
+@@ -123,7 +122,7 @@ fn time_title(chart: &Bars, (low, high): (f64, f64), ticks: &[(f64, String)]) ->
+ /// As many ticks along `x` as fit, with offsets wider than `room` in
+ /// scientific notation.
+ fn fit_times(x: &Scale, chart: &Bars, room: f64) -> Vec<(f64, String)> {
+-    match chart.times {
++    match &chart.axis.times {
+         Times::Datetimes { calendar, format } => axes::fit_times(x, format, calendar),
+         Times::Offsets { counting, .. } => {
+             let times = chart.bars.iter().flat_map(|bar| [bar.start, bar.end]);
+diff --git a/src/plan/mod.rs b/src/plan/mod.rs
+index adff74a..55de9b0 100644
+--- a/src/plan/mod.rs
++++ b/src/plan/mod.rs
+@@ -17,6 +17,7 @@ pub(crate) mod names;
+ pub(crate) mod pick;
+ pub(crate) mod report;
+ pub(crate) mod spans;
++pub(crate) mod states;
+ pub(crate) mod times;
+ pub(crate) mod types;
+ pub(crate) mod units;
+@@ -25,7 +26,7 @@ pub(crate) mod xy;
+ use std::fmt;
+ 
+ pub use crate::kit::zone::Zone;
+-pub(crate) use spans::{End, Meaning};
++pub(crate) use states::Meaning;
+ pub(crate) use types::Kind;
+ 
+ #[derive(Debug, Clone, PartialEq)]
+diff --git a/src/plan/pick.rs b/src/plan/pick.rs
+index 92fdb25..cc37923 100644
+--- a/src/plan/pick.rs
++++ b/src/plan/pick.rs
+@@ -361,6 +361,11 @@ impl<'a, R: Role> Picker<'a, R> {
+         self.skipped[column] = self.free(column);
+     }
+ 
++    /// The table's columns.
++    pub(crate) fn columns(&self) -> &'a [TypedColumn] {
++        self.cols
++    }
++
+     /// The free columns a rule matches, for a chart to choose among. Those
+     /// left out for their values get no warning, so a rule for these should
+     /// read cells as written.
+diff --git a/src/plan/spans/axis.rs b/src/plan/spans/axis.rs
+new file mode 100644
+index 0000000..73959db
+--- /dev/null
++++ b/src/plan/spans/axis.rs
+@@ -0,0 +1,202 @@
++//! The time axis that spans are drawn on.
++
++use serde::{Deserialize, Serialize};
++use serde_json::{Map, Value, json};
++
++use crate::plan::counting::Counting;
++use crate::plan::report::{self, ColumnUse, Role};
++use crate::plan::times::Calendar;
++use crate::plan::types::{Kind, TypedColumn};
++
++use super::columns::Ends;
++
++/// The axis's times, and the columns they come from.
++#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
++pub(crate) struct SpanAxis {
++    pub(crate) start: String,
++    pub(crate) end: End,
++    #[serde(flatten)]
++    pub(crate) times: Times,
++    /// The first start and the end of the data: the last start or end.
++    pub(crate) domain: [f64; 2],
++}
++
++impl SpanAxis {
++    /// Its title before its zone or unit: `start → end`.
++    pub(crate) fn title(&self) -> String {
++        self.times.axis_title(&self.start, &self.end)
++    }
++
++    /// Adds the columns to what `--explain` says.
++    pub(crate) fn explain_columns(&self, out: &mut Map<String, Value>) {
++        out.insert("start".into(), json!(self.start));
++        let end = match &self.end {
++            End::Column { column } => column.clone(),
++            End::Duration { column } => format!("{} + {column}", self.start),
++            End::Changes => "the lane's next change".to_owned(),
++        };
++        out.insert("end".into(), json!(end));
++    }
++
++    /// Adds how times are shown to what `--explain` says.
++    pub(crate) fn explain_times(&self, out: &mut Map<String, Value>) {
++        self.times.explain(&self.start, out);
++    }
++
++    /// `start=started_at, end=finished_at`.
++    pub(crate) fn summary(&self) -> String {
++        let start = &self.start;
++        match &self.end {
++            End::Column { column } => format!("start={start}, end={column}"),
++            End::Duration { column } => format!("start={start}, duration={column}"),
++            End::Changes => format!("start={start}"),
++        }
++    }
++
++    /// The warnings about how the columns were read.
++    pub(crate) fn column_warnings<R: Role>(
++        &self,
++        input: &[String],
++        columns: &[ColumnUse<R>],
++    ) -> Vec<String> {
++        report::column_warnings(input, self.times.calendar(), columns)
++    }
++
++    /// Where the first of `count` rows that end before they start is, with
++    /// how to draw them if their times have no date.
++    pub(crate) fn early_place(&self, count: usize, first: Option<&str>) -> String {
++        first_place(count, first) + self.end.add_dates(self.times.calendar())
++    }
++}
++
++#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
++#[serde(tag = "kind", rename_all = "lowercase")]
++pub(crate) enum End {
++    Column {
++        column: String,
++    },
++    Duration {
++        column: String,
++    },
++    /// Each state lasts until the lane's next change.
++    Changes,
++}
++
++/// How a plan of spans shows its times, which it keeps in milliseconds.
++#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
++#[serde(
++    untagged,
++    expecting = "expected a known time zone and a format, or a unit of durations"
++)]
++pub(crate) enum Times {
++    /// Since 1970-01-01.
++    Datetimes {
++        #[serde(rename = "zone", default)]
++        calendar: Calendar,
++        /// The strftime format of the tick labels.
++        format: String,
++    },
++    /// Since something the table doesn't say, such as the start of a run.
++    Offsets {
++        #[serde(flatten)]
++        counting: Counting,
++        /// The axis's title, if it's not the columns' whole names.
++        #[serde(default, skip_serializing_if = "Option::is_none")]
++        axis_title: Option<String>,
++    },
++}
++
++impl Times {
++    /// How times from `first` to `last` are shown. `calendar` is the start
++    /// and end columns', and `dates_only` says every datetime starts a day.
++    pub(super) fn new(
++        cols: &[TypedColumn],
++        (start, ends): (usize, Ends),
++        calendar: &Calendar,
++        [first, last]: [f64; 2],
++        dates_only: bool,
++    ) -> Times {
++        if cols[start].kind == Kind::Duration {
++            let counting = Counting::over(first * 1e6, last * 1e6);
++            return Times::Offsets {
++                counting: Counting {
++                    from: counting.from.map(|_| first),
++                    ..counting
++                },
++                axis_title: ends.title_without_units(cols, start),
++            };
++        }
++        Times::Datetimes {
++            format: calendar.format(last - first, dates_only).to_owned(),
++            calendar: calendar.clone(),
++        }
++    }
++
++    /// How datetimes are shown. Offsets have no zone, and are never dates.
++    fn calendar(&self) -> &Calendar {
++        match self {
++            Times::Datetimes { calendar, .. } => calendar,
++            Times::Offsets { .. } => &Calendar::Written,
++        }
++    }
++
++    /// The axis's title before its zone or unit: `start → end`.
++    fn axis_title(&self, start: &str, end: &End) -> String {
++        match self {
++            Times::Offsets {
++                axis_title: Some(title),
++                ..
++            } => title.clone(),
++            _ => end.title(start),
++        }
++    }
++
++    /// Adds what `--explain` says about them, in the words line charts use.
++    fn explain(&self, start: &str, out: &mut Map<String, Value>) {
++        match self {
++            Times::Datetimes { calendar, format } => {
++                out.insert("time_zone".into(), json!(calendar.zone_name()));
++                out.insert("time_labels".into(), json!(format));
++            }
++            Times::Offsets { counting, .. } => {
++                let units = format!("{start}: {}", counting.unit.name());
++                out.insert("x_kind".into(), json!("duration"));
++                out.insert("units".into(), json!(units));
++                if let Some(from) = counting.origin(0.0, 1e6) {
++                    out.insert("counts_from".into(), json!(from));
++                }
++            }
++        }
++    }
++}
++
++impl End {
++    /// The title of an axis of spans that start at `start`, before its zone
++    /// or unit.
++    pub(super) fn title(&self, start: &str) -> String {
++        match self {
++            End::Column { column } => format!("{start} → {column}"),
++            End::Duration { column } => format!("{start} + {column}"),
++            End::Changes => start.to_owned(),
++        }
++    }
++
++    /// `; add dates if they pass midnight`, for rows that end before they
++    /// start, whose times have no date.
++    pub(super) fn add_dates(&self, calendar: &Calendar) -> &'static str {
++        match self {
++            End::Column { .. } if !calendar.has_dates() => "; add dates if they pass midnight",
++            _ => "",
++        }
++    }
++}
++
++/// `, on line 4`, or `, first on line 4` for the first of several rows, for
++/// a warning about them. A plan saved by an older `render` doesn't say.
++fn first_place(count: usize, first: Option<&str>) -> String {
++    match first {
++        Some(place) if count == 1 => format!(", {place}"),
++        Some(place) => format!(", first {place}"),
++        None => String::new(),
++    }
++}
+diff --git a/src/plan/spans.rs b/src/plan/spans/columns.rs
+similarity index 65%
+rename from src/plan/spans.rs
+rename to src/plan/spans/columns.rs
+index 89761ad..f253bb4 100644
+--- a/src/plan/spans.rs
++++ b/src/plan/spans/columns.rs
+@@ -1,159 +1,19 @@
+-//! What timelines and flame charts share: which columns say when each span
+-//! starts and ends, and colors with fixed meanings for common states.
++//! Which columns say when spans start and end, and what each row's are.
+ 
+-use std::cmp::Ordering;
+-use std::collections::HashMap;
+-
+-use serde::{Deserialize, Serialize};
+-use serde_json::{Map, Value, json};
+-
+-use super::counting::Counting;
+-use super::names;
+-use super::pick::{Flag, Picker, Rule};
+-use super::report::{ColumnUse, Role};
+-use super::times::Calendar;
+-use super::types::{Kind, TypedColumn, columns_help, go_together, is_stamp, spelled, spelled_flag};
+-use super::{Error, Zone};
+ use crate::kit::table::Places;
++use crate::plan::pick::{Flag, Picker, Rule};
++use crate::plan::report::{ColumnUse, Role};
++use crate::plan::times::Calendar;
++use crate::plan::types::{
++    Kind, TypedColumn, columns_help, go_together, is_stamp, spelled, spelled_flag,
++};
++use crate::plan::{Error, Zone, names};
+ 
+-/// Values without a fixed meaning that get colors of their own, longest
+-/// first; the rest share one color.
+-pub(crate) const PALETTE: usize = 7;
+-/// The most colors `--explain` lists.
+-pub(crate) const LISTED_COLORS: usize = 20;
+-
+-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+-#[serde(tag = "kind", rename_all = "lowercase")]
+-pub(crate) enum End {
+-    Column {
+-        column: String,
+-    },
+-    Duration {
+-        column: String,
+-    },
+-    /// Each state lasts until the lane's next change.
+-    Changes,
+-}
+-
+-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+-pub(crate) struct Key {
+-    pub(crate) value: String,
+-    pub(crate) meaning: Meaning,
+-}
+-
+-/// What a value's color says. Common states have fixed meanings; other
+-/// values get the palette in turn, and values past it share one color.
+-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+-#[serde(rename_all = "lowercase")]
+-pub(crate) enum Meaning {
+-    Good,
+-    Off,
+-    Bad,
+-    Unknown,
+-    Palette(usize),
+-    Other,
+-}
+-
+-impl Meaning {
+-    pub(crate) fn name(self) -> &'static str {
+-        match self {
+-            Meaning::Good => "good",
+-            Meaning::Off => "off",
+-            Meaning::Bad => "bad",
+-            Meaning::Unknown => "unknown",
+-            Meaning::Palette(_) => "palette",
+-            Meaning::Other => "other",
+-        }
+-    }
+-}
+-
+-/// The fixed meaning of a common state, if it has one.
+-pub(crate) fn meaning_of(value: &str) -> Option<Meaning> {
+-    let value = value.trim().to_ascii_lowercase().replace([' ', '-'], "_");
+-    Some(match value.as_str() {
+-        "on" | "ok" | "okay" | "success" | "succeeded" | "successful" | "pass" | "passed"
+-        | "passing" | "home" | "open" | "up" | "online" | "healthy" => Meaning::Good,
+-        "off" | "closed" | "not_home" | "away" | "idle" | "standby" | "inactive" | "disabled"
+-        | "skipped" | "canceled" | "cancelled" | "stopped" => Meaning::Off,
+-        "unavailable" | "error" | "errored" | "failed" | "failure" | "fail" | "failing"
+-        | "down" | "offline" | "unhealthy" | "critical" | "timeout" | "timed_out" | "crashed"
+-        | "broken" => Meaning::Bad,
+-        "unknown" | "null" | "none" | "(none)" | "pending" => Meaning::Unknown,
+-        _ => return None,
+-    })
+-}
+-
+-/// Orders the color values by their total time, longest first, and gives
+-/// each a meaning. `totals` maps an index into `values` to its total.
+-/// Returns the keys, and where each value's index went.
+-pub(crate) fn order_keys(
+-    totals: &HashMap<usize, f64>,
+-    values: &[String],
+-) -> (Vec<Key>, HashMap<usize, usize>) {
+-    let mut order: Vec<usize> = totals.keys().copied().collect();
+-    order.sort_by(|&a, &b| {
+-        totals[&b]
+-            .total_cmp(&totals[&a])
+-            .then_with(|| natural_cmp(&values[a], &values[b]))
+-    });
+-    let mut palette = 0;
+-    let keys = order
+-        .iter()
+-        .map(|&v| {
+-            let meaning = meaning_of(&values[v]).unwrap_or_else(|| {
+-                palette += 1;
+-                if palette <= PALETTE {
+-                    Meaning::Palette(palette - 1)
+-                } else {
+-                    Meaning::Other
+-                }
+-            });
+-            Key {
+-                value: values[v].clone(),
+-                meaning,
+-            }
+-        })
+-        .collect();
+-    let index = order.iter().enumerate().map(|(k, &v)| (v, k)).collect();
+-    (keys, index)
+-}
+-
+-/// Compares names with their runs of digits as numbers, so `switch_2`
+-/// comes before `switch_10`. Only the same name is equal, as names kept in a
+-/// hash map come in a different order each run.
+-pub(crate) fn natural_cmp(left: &str, right: &str) -> Ordering {
+-    let (mut a, mut b) = (left, right);
+-    loop {
+-        let digits = |s: &str| s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+-        match (a.chars().next(), b.chars().next()) {
+-            (None, None) => return left.cmp(right),
+-            (None, _) => return Ordering::Less,
+-            (_, None) => return Ordering::Greater,
+-            (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
+-                let (na, nb) = (digits(a), digits(b));
+-                let (da, db) = (
+-                    a[..na].trim_start_matches('0'),
+-                    b[..nb].trim_start_matches('0'),
+-                );
+-                let order = da.len().cmp(&db.len()).then_with(|| da.cmp(db));
+-                if order != Ordering::Equal {
+-                    return order;
+-                }
+-                (a, b) = (&a[na..], &b[nb..]);
+-            }
+-            (Some(x), Some(y)) => {
+-                if x != y {
+-                    return x.cmp(&y);
+-                }
+-                (a, b) = (&a[x.len_utf8()..], &b[y.len_utf8()..]);
+-            }
+-        }
+-    }
+-}
++use super::{End, SpanRole, TIMES};
+ 
+ /// How each span ends.
+ #[derive(Debug, Clone, Copy)]
+-pub(crate) enum Ends {
++pub(super) enum Ends {
+     Column(usize),
+     /// A duration column.
+     Duration(usize),
+@@ -162,7 +22,7 @@ pub(crate) enum Ends {
+ 
+ /// Row `r`'s start or end in milliseconds: since 1970, or an offset since
+ /// the run started.
+-pub(crate) fn time(c: &TypedColumn, r: usize) -> Option<f64> {
++pub(super) fn time(c: &TypedColumn, r: usize) -> Option<f64> {
+     Some(c.values[r]? / per_ms(c))
+ }
+ 
+@@ -179,7 +39,7 @@ impl Ends {
+     /// A length is added in the start's own unit, which is exact where
+     /// milliseconds wouldn't be, so a span that starts where another ends
+     /// doesn't overlap it.
+-    pub(crate) fn at(self, cols: &[TypedColumn], r: usize, start: usize) -> Option<f64> {
++    pub(super) fn at(self, cols: &[TypedColumn], r: usize, start: usize) -> Option<f64> {
+         match self {
+             Ends::Column(i) => time(&cols[i], r),
+             Ends::Duration(i) => {
+@@ -193,7 +53,7 @@ impl Ends {
+ 
+     /// Whether row `r` ends before it starts: its end is earlier, or its
+     /// length is negative, however short.
+-    pub(crate) fn early(self, cols: &[TypedColumn], r: usize, start: usize) -> bool {
++    pub(super) fn early(self, cols: &[TypedColumn], r: usize, start: usize) -> bool {
+         match self {
+             Ends::Duration(i) => cols[i].values[r].is_some_and(|length| length < 0.0),
+             _ => (self.at(cols, r, start).zip(time(&cols[start], r)))
+@@ -203,14 +63,14 @@ impl Ends {
+ 
+     /// Row `r`'s end or duration doesn't fit its column's type, so where
+     /// its span ends isn't known. An empty one means it's still going.
+-    pub(crate) fn misfit(self, cols: &[TypedColumn], r: usize) -> bool {
++    pub(super) fn misfit(self, cols: &[TypedColumn], r: usize) -> bool {
+         match self {
+             Ends::Column(i) | Ends::Duration(i) => cols[i].misfit(r),
+             Ends::Changes => false,
+         }
+     }
+ 
+-    pub(crate) fn end(self, cols: &[TypedColumn]) -> End {
++    pub(super) fn end(self, cols: &[TypedColumn]) -> End {
+         match self {
+             Ends::Column(i) => End::Column {
+                 column: cols[i].name.clone(),
+@@ -225,7 +85,7 @@ impl Ends {
+     /// The title of an axis of offsets, without the units its columns are
+     /// named with, as the axis may use another: `start → end` for `start_ms`
+     /// and `end_ms`. None if it's the same with them.
+-    fn title_without_units(self, cols: &[TypedColumn], start: usize) -> Option<String> {
++    pub(super) fn title_without_units(self, cols: &[TypedColumn], start: usize) -> Option<String> {
+         let title = |i: usize| cols[i].name_without_unit().to_owned();
+         let end = match self {
+             Ends::Column(i) => End::Column { column: title(i) },
+@@ -244,7 +104,7 @@ impl Ends {
+     /// columns has offsets, the other's times are read as local times in
+     /// `zone`, so both hold instants. Fails if only one has dates, or neither
+     /// does and their offsets differ.
+-    pub(crate) fn calendar(
++    pub(super) fn calendar(
+         self,
+         cols: &mut [TypedColumn],
+         start: usize,
+@@ -294,170 +154,6 @@ impl Ends {
+     }
+ }
+ 
+-/// How a plan of spans shows its times, which it keeps in milliseconds.
+-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+-#[serde(
+-    untagged,
+-    expecting = "expected a known time zone and a format, or a unit of durations"
+-)]
+-pub(crate) enum Times {
+-    /// Since 1970-01-01.
+-    Datetimes {
+-        #[serde(rename = "zone", default)]
+-        calendar: Calendar,
+-        /// The strftime format of the tick labels.
+-        format: String,
+-    },
+-    /// Since something the table doesn't say, such as the start of a run.
+-    Offsets {
+-        #[serde(flatten)]
+-        counting: Counting,
+-        /// The axis's title, if it's not the columns' whole names.
+-        #[serde(default, skip_serializing_if = "Option::is_none")]
+-        axis_title: Option<String>,
+-    },
+-}
+-
+-impl Times {
+-    /// How times from `first` to `last` are shown. `calendar` is the start
+-    /// and end columns', and `dates_only` says every datetime starts a day.
+-    pub(crate) fn new(
+-        cols: &[TypedColumn],
+-        (start, ends): (usize, Ends),
+-        calendar: Calendar,
+-        (first, last): (f64, f64),
+-        dates_only: bool,
+-    ) -> Times {
+-        if cols[start].kind == Kind::Duration {
+-            let counting = Counting::over(first * 1e6, last * 1e6);
+-            return Times::Offsets {
+-                counting: Counting {
+-                    from: counting.from.map(|_| first),
+-                    ..counting
+-                },
+-                axis_title: ends.title_without_units(cols, start),
+-            };
+-        }
+-        Times::Datetimes {
+-            format: calendar.format(last - first, dates_only).to_owned(),
+-            calendar,
+-        }
+-    }
+-
+-    /// How datetimes are shown. Offsets have no zone, and are never dates.
+-    pub(crate) fn calendar(&self) -> &Calendar {
+-        match self {
+-            Times::Datetimes { calendar, .. } => calendar,
+-            Times::Offsets { .. } => &Calendar::Written,
+-        }
+-    }
+-
+-    /// The axis's title before its zone or unit: `start → end`.
+-    pub(crate) fn axis_title(&self, start: &str, end: &End) -> String {
+-        match self {
+-            Times::Offsets {
+-                axis_title: Some(title),
+-                ..
+-            } => title.clone(),
+-            _ => end.title(start),
+-        }
+-    }
+-
+-    /// Adds what `--explain` says about them, in the words line charts use.
+-    pub(crate) fn explain(&self, start: &str, out: &mut Map<String, Value>) {
+-        match self {
+-            Times::Datetimes { calendar, format } => {
+-                out.insert("time_zone".into(), json!(calendar.zone_name()));
+-                out.insert("time_labels".into(), json!(format));
+-            }
+-            Times::Offsets { counting, .. } => {
+-                let units = format!("{start}: {}", counting.unit.name());
+-                out.insert("x_kind".into(), json!("duration"));
+-                out.insert("units".into(), json!(units));
+-                if let Some(from) = counting.origin(0.0, 1e6) {
+-                    out.insert("counts_from".into(), json!(from));
+-                }
+-            }
+-        }
+-    }
+-}
+-
+-/// Why every row was left out, so there's nothing to draw.
+-#[derive(Debug, Default)]
+-pub(crate) struct LeftOut<'a> {
+-    /// Some have a start or end that doesn't fit its column's type.
+-    pub(crate) misfits: bool,
+-    /// Some end before they start.
+-    pub(crate) early: bool,
+-    /// The columns that some have nothing in.
+-    pub(crate) without: Vec<&'a str>,
+-}
+-
+-/// The error when every row was left out.
+-pub(crate) fn nothing_to_draw(
+-    chart: &'static str,
+-    cols: &[TypedColumn],
+-    start: usize,
+-    end: &End,
+-    calendar: &Calendar,
+-    rows: &LeftOut,
+-) -> Error {
+-    let start = &cols[start];
+-    let why = match &rows.without[..] {
+-        [one] if !rows.misfits && !rows.early => format!("no row has a {one}"),
+-        without if !rows.misfits && !rows.early => {
+-            format!("no row has both a {}", without.join(" and a "))
+-        }
+-        without => {
+-            let misfits = "has a start or end that can't be read".to_owned();
+-            let early = format!("ends before it starts{}", end.add_dates(calendar));
+-            let mut why: Vec<String> = (rows.misfits.then_some(misfits).into_iter())
+-                .chain(without.iter().map(|name| format!("has no {name}")))
+-                .chain(rows.early.then_some(early))
+-                .collect();
+-            if let [_, .., last] = &mut why[..] {
+-                last.insert_str(0, "or ");
+-            }
+-            format!("every row {}", why.join(", "))
+-        }
+-    };
+-    let placeholders = start.caveats.placeholders.as_ref();
+-    Error {
+-        chart,
+-        message: format!("nothing to draw: {why}"),
+-        help: if rows.misfits {
+-            Some(columns_help(cols))
+-        } else {
+-            (placeholders.filter(|_| rows.without.contains(&start.name.as_str())))
+-                .map(|p| p.placeholders_warning(&start.name))
+-        },
+-    }
+-}
+-
+-/// The kinds a start or an end can be. Durations are offsets, which count from
+-/// when a run started.
+-const TIMES: &[Kind] = &[Kind::Datetime, Kind::Duration];
+-
+-/// The roles that say when spans start and end.
+-pub(crate) trait SpanRole: Role {
+-    const START: Self;
+-    const END: Self;
+-    const DURATION: Self;
+-}
+-
+-/// The flags for the time columns.
+-pub(crate) fn time_flags<R: SpanRole>(
+-    start: Option<&str>,
+-    end: Option<&str>,
+-    duration: Option<&str>,
+-) -> Vec<Flag<R>> {
+-    vec![
+-        Flag::new(R::START, "start", start).takes(TIMES, "a datetime or a duration"),
+-        Flag::new(R::END, "end", end).takes(TIMES, "a datetime or a duration"),
+-        Flag::new(R::DURATION, "duration", duration).takes(&[Kind::Duration], "a duration"),
+-    ]
+-}
+-
+ /// Named like when something starts, for an offset. One named like a length,
+ /// such as `time_to_start_ms`, isn't.
+ fn starts_offsets(name: &str) -> bool {
+@@ -469,7 +165,7 @@ fn ends_offsets(name: &str) -> bool {
+ }
+ 
+ /// What spans start and end at.
+-pub(crate) struct Settled {
++pub(super) struct Settled {
+     /// A datetime, or a duration for offsets.
+     kind: Kind,
+     /// The start and end to draw, if it took both to say so.
+@@ -519,7 +215,7 @@ impl Decided {
+ /// there are no datetimes, so `cold_start_ms` beside `timestamp` doesn't.
+ /// Clocks in both a start and an end settle it between them, unless another
+ /// start and end have dates.
+-pub(crate) fn settle<R: SpanRole>(
++pub(super) fn settle<R: SpanRole>(
+     chart: &'static str,
+     cols: &mut [TypedColumn],
+     flags: &[Flag<R>],
+@@ -709,7 +405,7 @@ fn mixed(start: (&str, &TypedColumn), end: (&str, &TypedColumn)) -> String {
+ 
+ /// The error when no column can be the start, with how to say that one is, if
+ /// one looks like it.
+-pub(crate) fn no_start<R: SpanRole>(pick: &Picker<R>) -> Error {
++pub(super) fn no_start<R: SpanRole>(pick: &Picker<R>) -> Error {
+     let columns = |kind: Kind| -> Vec<&TypedColumn> {
+         pick.of_kind(kind)
+             .filter(|c| !names::is_id(&c.name))
+@@ -792,12 +488,12 @@ pub(crate) fn no_start<R: SpanRole>(pick: &Picker<R>) -> Error {
+ ///
+ /// Any datetime can be a start, but only a duration named like one is an
+ /// offset, as most durations are lengths.
+-pub(crate) fn pick_times<R: SpanRole>(
++pub(super) fn pick_times<R: SpanRole>(
+     pick: &mut Picker<R>,
+-    cols: &[TypedColumn],
+     settled: &Settled,
+     is_length: fn(&TypedColumn) -> bool,
+ ) -> Result<(Option<usize>, Ends), Error> {
++    let cols = pick.columns();
+     let duration_given = !pick.given(R::DURATION).is_empty();
+     if duration_given && !pick.given(R::END).is_empty() {
+         return Err(pick.fail("give --end or --duration, not both".to_owned()));
+@@ -946,7 +642,7 @@ fn datetime_starts<R: SpanRole>(
+ /// `date's 2 dates are drawn over one day, as start has no date: …`, if the
+ /// chart doesn't use a column of dates that would tell its days apart, or of
+ /// times that go with its dates.
+-pub(crate) fn dates_warning<R: Role>(
++pub(super) fn dates_warning<R: Role>(
+     cols: &[TypedColumn],
+     start: usize,
+     columns: &[ColumnUse<R>],
+@@ -983,72 +679,3 @@ pub(crate) fn dates_warning<R: Role>(
+         )
+     })
+ }
+-
+-/// A column named like a state, whose values color the spans.
+-pub(crate) fn state<R>() -> Rule<R> {
+-    Rule::of(
+-        &[Kind::String, Kind::Number, Kind::Bool, Kind::Percent],
+-        "a column",
+-    )
+-    .named(names::is_state, "a state")
+-    // `result_bytes` is a measurement, even if some of its values aren't.
+-    .that(|c| !matches!(c.kind, Kind::Duration | Kind::Filesize) || c.text_quantity())
+-    .unless_named(names::is_id)
+-    .as_written()
+-}
+-
+-impl End {
+-    /// The title of an axis of spans that start at `start`, before its zone
+-    /// or unit.
+-    fn title(&self, start: &str) -> String {
+-        match self {
+-            End::Column { column } => format!("{start} → {column}"),
+-            End::Duration { column } => format!("{start} + {column}"),
+-            End::Changes => start.to_owned(),
+-        }
+-    }
+-
+-    /// `; add dates if they pass midnight`, for rows that end before they
+-    /// start, whose times have no date.
+-    pub(crate) fn add_dates(&self, calendar: &Calendar) -> &'static str {
+-        match self {
+-            End::Column { .. } if !calendar.has_dates() => "; add dates if they pass midnight",
+-            _ => "",
+-        }
+-    }
+-
+-    /// Where the first of `count` rows that end before they start is, with
+-    /// how to draw them if their times have no date.
+-    pub(crate) fn early_place(
+-        &self,
+-        count: usize,
+-        first: Option<&str>,
+-        calendar: &Calendar,
+-    ) -> String {
+-        first_place(count, first) + self.add_dates(calendar)
+-    }
+-}
+-
+-/// `, on line 4`, or `, first on line 4` for the first of several rows, for
+-/// a warning about them. A plan saved by an older `render` doesn't say.
+-fn first_place(count: usize, first: Option<&str>) -> String {
+-    match first {
+-        Some(place) if count == 1 => format!(", {place}"),
+-        Some(place) => format!(", first {place}"),
+-        None => String::new(),
+-    }
+-}
+-
+-#[cfg(test)]
+-mod tests {
+-    use super::*;
+-
+-    #[test]
+-    fn names_sort_with_numbers_in_order() {
+-        let sorted = ["light", "switch_1", "switch_02", "switch_2", "switch_10"];
+-        let mut names = sorted;
+-        names.reverse();
+-        names.sort_by(|a, b| natural_cmp(a, b));
+-        assert_eq!(names, sorted);
+-    }
+-}
+diff --git a/src/plan/spans/mod.rs b/src/plan/spans/mod.rs
+new file mode 100644
+index 0000000..1addc7c
+--- /dev/null
++++ b/src/plan/spans/mod.rs
+@@ -0,0 +1,288 @@
++//! Spans of time, which timelines and flame charts draw: which columns say
++//! when each starts and ends, each row's times, and the axis they're drawn
++//! on.
++//!
++//! A chart calls [`pick`], picks the rest of its columns, then
++//! [`SpanColumns::read`], and [`Spans::axis`] once it has laid them out.
++
++mod axis;
++mod columns;
++
++pub(crate) use axis::{End, SpanAxis, Times};
++
++use crate::plan::Error;
++use crate::plan::axes::text;
++use crate::plan::pick::{Flag, Picked, Picker};
++use crate::plan::report::{ColumnUse, Role};
++use crate::plan::times::Calendar;
++use crate::plan::types::{Kind, TypedColumn, TypedTable, columns_help};
++
++use columns::Ends;
++
++/// The kinds a start or an end can be. Durations are offsets, which count from
++/// when a run started.
++const TIMES: &[Kind] = &[Kind::Datetime, Kind::Duration];
++
++/// The flags that name the columns of times.
++#[derive(Debug, Clone, PartialEq, Default, clap::Args)]
++pub struct TimeFlags {
++    /// Column for when each span starts: a datetime, or a duration from when the run started
++    #[arg(long)]
++    pub start: Option<String>,
++    /// Column for when each span ends, of the same type as the start
++    #[arg(long, conflicts_with = "duration")]
++    pub end: Option<String>,
++    /// Column for how long each span lasts, instead of --end
++    #[arg(long)]
++    pub duration: Option<String>,
++}
++
++/// The roles of a chart of spans that say when they start and end.
++pub(crate) trait SpanRole: Role {
++    const START: Self;
++    const END: Self;
++    const DURATION: Self;
++}
++
++/// The columns that say when spans start and end.
++#[derive(Clone, Copy)]
++pub(crate) struct SpanColumns {
++    start: usize,
++    ends: Ends,
++}
++
++/// Picks the columns of times, and leaves the rest for the chart to pick.
++/// `is_length` says whether a column of durations may be how long the spans
++/// last. Fails if a flag is wrong, or nothing can be the start.
++pub(crate) fn pick<'a, R: SpanRole>(
++    chart: &'static str,
++    table: &'a mut TypedTable,
++    times: &TimeFlags,
++    others: Vec<Flag<R>>,
++    is_length: fn(&TypedColumn) -> bool,
++) -> Result<(Picker<'a, R>, SpanColumns), Error> {
++    let time = "a datetime or a duration";
++    let mut flags = vec![
++        Flag::new(R::START, "start", times.start.as_deref()).takes(TIMES, time),
++        Flag::new(R::END, "end", times.end.as_deref()).takes(TIMES, time),
++        Flag::new(R::DURATION, "duration", times.duration.as_deref())
++            .takes(&[Kind::Duration], "a duration"),
++    ];
++    flags.extend(others);
++    let cols = &mut table.columns;
++    let settled = columns::settle(chart, cols, &flags, &table.zone, &table.places)?;
++    let mut pick = Picker::new(chart, cols, &flags)?;
++    let (start, ends) = columns::pick_times(&mut pick, &settled, is_length)?;
++    match start {
++        Some(start) => Ok((pick, SpanColumns { start, ends })),
++        None => Err(columns::no_start(&pick)),
++    }
++}
++
++impl SpanColumns {
++    /// No column says when spans end, so each row is a change that lasts
++    /// until the next.
++    pub(crate) fn are_changes(self) -> bool {
++        matches!(self.ends, Ends::Changes)
++    }
++
++    /// The column of when spans start.
++    pub(crate) fn start(self, cols: &[TypedColumn]) -> &TypedColumn {
++        &cols[self.start]
++    }
++
++    /// Reads each row's start and end. `lacks` gives the column that the chart
++    /// needs and a row has nothing in, if there is one. Fails if only one of
++    /// the start and end has dates, or there's no row to draw.
++    pub(crate) fn read<R: Role>(
++        self,
++        mut table: TypedTable,
++        picked: Picked<R>,
++        lacks: impl Fn(usize) -> Option<usize>,
++    ) -> Result<Spans<R>, Error> {
++        let SpanColumns { start, ends } = self;
++        let chart = picked.chart;
++        let cols = &mut table.columns;
++        let calendar = ends
++            .calendar(cols, start, &table.zone)
++            .map_err(|message| Error {
++                chart,
++                message,
++                help: Some(columns_help(cols)),
++            })?;
++        let left_out = |r| {
++            if cols[start].misfit(r) || ends.misfit(cols, r) {
++                Some(LeftOut::Misfit)
++            } else if cols[start].values[r].is_none() {
++                Some(LeftOut::NoStart)
++            } else if ends.early(cols, r, start) {
++                Some(LeftOut::Early)
++            } else {
++                lacks(r).map(LeftOut::Lacks)
++            }
++        };
++        let left_out: Vec<Option<LeftOut>> = (0..table.rows).map(left_out).collect();
++        let first_early = left_out.iter().position(|&why| why == Some(LeftOut::Early));
++        let uses = picked.report(cols);
++        let mut warnings = table.warnings;
++        warnings.extend(columns::dates_warning(cols, start, &uses));
++        let mut spans = Spans {
++            first_early: first_early.map(|r| table.places.of(r)),
++            columns: table.columns,
++            uses,
++            warnings,
++            picked: self,
++            calendar,
++            left_out,
++            extent: [0.0; 2],
++        };
++        let times = || (spans.drawable()).flat_map(|(_, start, end)| [Some(start), end]);
++        let first = times().flatten().fold(f64::INFINITY, f64::min);
++        let last = times().flatten().fold(f64::NEG_INFINITY, f64::max);
++        if first > last {
++            return Err(spans.nothing_to_draw(chart));
++        }
++        spans.extent = [first, last];
++        Ok(spans)
++    }
++}
++
++/// A table whose rows are spans.
++pub(crate) struct Spans<R> {
++    pub(crate) columns: Vec<TypedColumn>,
++    /// How each column was used.
++    pub(crate) uses: Vec<ColumnUse<R>>,
++    /// What reading the table left out, and dates the starts lack.
++    pub(crate) warnings: Vec<String>,
++    /// Where the first row that ends before it starts is: `on line 4`.
++    pub(crate) first_early: Option<String>,
++    picked: SpanColumns,
++    calendar: Calendar,
++    /// Why each row can't be drawn, for those that can't.
++    left_out: Vec<Option<LeftOut>>,
++    /// The first and last time of the rows that can be.
++    extent: [f64; 2],
++}
++
++/// Why a row can't be drawn.
++#[derive(Clone, Copy, PartialEq)]
++pub(crate) enum LeftOut {
++    /// Its start or end doesn't fit its column's type, which the column has
++    /// its own warning for.
++    Misfit,
++    NoStart,
++    /// It ends before it starts.
++    Early,
++    /// It has nothing in this column, which the chart needs.
++    Lacks(usize),
++}
++
++impl<R> Spans<R> {
++    /// A row's start and its end in milliseconds, even if it can't be drawn.
++    /// The end is `None` if the span is still going, or lasts until the next
++    /// change. `None` if it has no start.
++    pub(crate) fn times(&self, row: usize) -> Option<(f64, Option<f64>)> {
++        let SpanColumns { start, ends } = self.picked;
++        let at = columns::time(&self.columns[start], row)?;
++        Some((at, ends.at(&self.columns, row, start)))
++    }
++
++    /// A row's start, as the chart would show it.
++    pub(crate) fn start_text(&self, row: usize) -> String {
++        let start = self.picked.start(&self.columns);
++        match (start.values[row], start.kind) {
++            (Some(at), Kind::Datetime) => self.calendar.text(at as i64),
++            (Some(at), kind) => text(kind, at),
++            (None, _) => String::new(),
++        }
++    }
++
++    /// Why a row can't be drawn, if it can't.
++    pub(crate) fn left_out(&self, row: usize) -> Option<LeftOut> {
++        self.left_out[row]
++    }
++
++    /// The rows that can be drawn, each with its start and end.
++    pub(crate) fn drawable(&self) -> impl Iterator<Item = (usize, f64, Option<f64>)> {
++        (0..self.left_out.len())
++            .filter(|&r| self.left_out[r].is_none())
++            .filter_map(|r| self.times(r).map(|(start, end)| (r, start, end)))
++    }
++
++    /// How many rows can't be drawn, and why.
++    pub(crate) fn count(&self, why: LeftOut) -> usize {
++        self.left_out.iter().filter(|&&w| w == Some(why)).count()
++    }
++
++    /// The last time in the data, where spans still going end.
++    pub(crate) fn last(&self) -> f64 {
++        self.extent[1]
++    }
++
++    /// The axis for the spans a chart drew, given when each starts and ends.
++    pub(crate) fn axis(&self, mut drawn: impl Iterator<Item = (f64, f64)>) -> SpanAxis {
++        let SpanColumns { start, ends } = self.picked;
++        let starts_day = |t| self.calendar.starts_day(t);
++        let dates_only = drawn.all(|(start, end)| starts_day(start) && starts_day(end));
++        SpanAxis {
++            start: self.columns[start].name.clone(),
++            end: ends.end(&self.columns),
++            times: Times::new(
++                &self.columns,
++                (start, ends),
++                &self.calendar,
++                self.extent,
++                dates_only,
++            ),
++            domain: self.extent,
++        }
++    }
++
++    fn nothing_to_draw(&self, chart: &'static str) -> Error {
++        let left_out = |why| self.left_out.contains(&Some(why));
++        let (misfits, early) = (left_out(LeftOut::Misfit), left_out(LeftOut::Early));
++        let start = self.picked.start;
++        let no_start = left_out(LeftOut::NoStart);
++        let mut without: Vec<usize> = no_start.then_some(start).into_iter().collect();
++        for why in &self.left_out {
++            if let Some(LeftOut::Lacks(column)) = *why
++                && !without.contains(&column)
++            {
++                without.push(column);
++            }
++        }
++        let without: Vec<&str> = (without.iter())
++            .map(|&column| self.columns[column].name.as_str())
++            .collect();
++        let why = match &without[..] {
++            [one] if !misfits && !early => format!("no row has a {one}"),
++            without if !misfits && !early => {
++                format!("no row has both a {}", without.join(" and a "))
++            }
++            without => {
++                let add_dates = (self.picked.ends.end(&self.columns)).add_dates(&self.calendar);
++                let unread = "has a start or end that can't be read".to_owned();
++                let early_why = format!("ends before it starts{add_dates}");
++                let mut why: Vec<String> = (misfits.then_some(unread).into_iter())
++                    .chain(without.iter().map(|name| format!("has no {name}")))
++                    .chain(early.then_some(early_why))
++                    .collect();
++                if let [_, .., last] = &mut why[..] {
++                    last.insert_str(0, "or ");
++                }
++                format!("every row {}", why.join(", "))
++            }
++        };
++        let start = &self.columns[start];
++        Error {
++            chart,
++            message: format!("nothing to draw: {why}"),
++            help: if misfits {
++                Some(columns_help(&self.columns))
++            } else {
++                (start.caveats.placeholders.as_ref().filter(|_| no_start))
++                    .map(|p| p.placeholders_warning(&start.name))
++            },
++        }
++    }
++}
+diff --git a/src/plan/states.rs b/src/plan/states.rs
+new file mode 100644
+index 0000000..8ac96c1
+--- /dev/null
++++ b/src/plan/states.rs
+@@ -0,0 +1,160 @@
++//! Colors for states: which column has them, and fixed meanings for common
++//! ones, such as `failed`.
++
++use std::cmp::Ordering;
++use std::collections::HashMap;
++
++use serde::{Deserialize, Serialize};
++
++use super::names;
++use super::pick::Rule;
++use super::types::Kind;
++
++/// Values without a fixed meaning that get colors of their own, longest
++/// first; the rest share one color.
++pub(crate) const PALETTE: usize = 7;
++/// The most colors `--explain` lists.
++pub(crate) const LISTED_COLORS: usize = 20;
++
++#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
++pub(crate) struct Key {
++    pub(crate) value: String,
++    pub(crate) meaning: Meaning,
++}
++
++/// What a value's color says. Common states have fixed meanings; other
++/// values get the palette in turn, and values past it share one color.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++#[serde(rename_all = "lowercase")]
++pub(crate) enum Meaning {
++    Good,
++    Off,
++    Bad,
++    Unknown,
++    Palette(usize),
++    Other,
++}
++
++impl Meaning {
++    pub(crate) fn name(self) -> &'static str {
++        match self {
++            Meaning::Good => "good",
++            Meaning::Off => "off",
++            Meaning::Bad => "bad",
++            Meaning::Unknown => "unknown",
++            Meaning::Palette(_) => "palette",
++            Meaning::Other => "other",
++        }
++    }
++}
++
++/// The fixed meaning of a common state, if it has one.
++pub(crate) fn meaning_of(value: &str) -> Option<Meaning> {
++    let value = value.trim().to_ascii_lowercase().replace([' ', '-'], "_");
++    Some(match value.as_str() {
++        "on" | "ok" | "okay" | "success" | "succeeded" | "successful" | "pass" | "passed"
++        | "passing" | "home" | "open" | "up" | "online" | "healthy" => Meaning::Good,
++        "off" | "closed" | "not_home" | "away" | "idle" | "standby" | "inactive" | "disabled"
++        | "skipped" | "canceled" | "cancelled" | "stopped" => Meaning::Off,
++        "unavailable" | "error" | "errored" | "failed" | "failure" | "fail" | "failing"
++        | "down" | "offline" | "unhealthy" | "critical" | "timeout" | "timed_out" | "crashed"
++        | "broken" => Meaning::Bad,
++        "unknown" | "null" | "none" | "(none)" | "pending" => Meaning::Unknown,
++        _ => return None,
++    })
++}
++
++/// Orders the color values by their total time, longest first, and gives
++/// each a meaning. `totals` maps an index into `values` to its total.
++/// Returns the keys, and where each value's index went.
++pub(crate) fn order_keys(
++    totals: &HashMap<usize, f64>,
++    values: &[String],
++) -> (Vec<Key>, HashMap<usize, usize>) {
++    let mut order: Vec<usize> = totals.keys().copied().collect();
++    order.sort_by(|&a, &b| {
++        totals[&b]
++            .total_cmp(&totals[&a])
++            .then_with(|| natural_cmp(&values[a], &values[b]))
++    });
++    let mut palette = 0;
++    let keys = order
++        .iter()
++        .map(|&v| {
++            let meaning = meaning_of(&values[v]).unwrap_or_else(|| {
++                palette += 1;
++                if palette <= PALETTE {
++                    Meaning::Palette(palette - 1)
++                } else {
++                    Meaning::Other
++                }
++            });
++            Key {
++                value: values[v].clone(),
++                meaning,
++            }
++        })
++        .collect();
++    let index = order.iter().enumerate().map(|(k, &v)| (v, k)).collect();
++    (keys, index)
++}
++
++/// Compares names with their runs of digits as numbers, so `switch_2`
++/// comes before `switch_10`. Only the same name is equal, as names kept in a
++/// hash map come in a different order each run.
++pub(crate) fn natural_cmp(left: &str, right: &str) -> Ordering {
++    let (mut a, mut b) = (left, right);
++    loop {
++        let digits = |s: &str| s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
++        match (a.chars().next(), b.chars().next()) {
++            (None, None) => return left.cmp(right),
++            (None, _) => return Ordering::Less,
++            (_, None) => return Ordering::Greater,
++            (Some(x), Some(y)) if x.is_ascii_digit() && y.is_ascii_digit() => {
++                let (na, nb) = (digits(a), digits(b));
++                let (da, db) = (
++                    a[..na].trim_start_matches('0'),
++                    b[..nb].trim_start_matches('0'),
++                );
++                let order = da.len().cmp(&db.len()).then_with(|| da.cmp(db));
++                if order != Ordering::Equal {
++                    return order;
++                }
++                (a, b) = (&a[na..], &b[nb..]);
++            }
++            (Some(x), Some(y)) => {
++                if x != y {
++                    return x.cmp(&y);
++                }
++                (a, b) = (&a[x.len_utf8()..], &b[y.len_utf8()..]);
++            }
++        }
++    }
++}
++
++/// A column named like a state, whose values color the spans.
++pub(crate) fn state<R>() -> Rule<R> {
++    Rule::of(
++        &[Kind::String, Kind::Number, Kind::Bool, Kind::Percent],
++        "a column",
++    )
++    .named(names::is_state, "a state")
++    // `result_bytes` is a measurement, even if some of its values aren't.
++    .that(|c| !matches!(c.kind, Kind::Duration | Kind::Filesize) || c.text_quantity())
++    .unless_named(names::is_id)
++    .as_written()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn names_sort_with_numbers_in_order() {
++        let sorted = ["light", "switch_1", "switch_02", "switch_2", "switch_10"];
++        let mut names = sorted;
++        names.reverse();
++        names.sort_by(|a, b| natural_cmp(a, b));
++        assert_eq!(names, sorted);
++    }
++}
+diff --git a/tests/draw.rs b/tests/draw.rs
+index e0c985e..d6e70d7 100644
+--- a/tests/draw.rs
++++ b/tests/draw.rs
+@@ -29,9 +29,6 @@ fn plan_bytes(bytes: &[u8]) -> Plan {
+ 
+ fn timeline_bytes(bytes: &[u8]) -> Plan {
+     let request = Request::Timeline(timeline::Flags {
+-        start: None,
+-        end: None,
+-        duration: None,
+         by: Vec::new(),
+         color: None,
+         ..Default::default()
+@@ -41,9 +38,6 @@ fn timeline_bytes(bytes: &[u8]) -> Plan {
+ 
+ fn flamechart_bytes(bytes: &[u8], color: Option<&str>) -> Plan {
+     let request = Request::Flamechart(flamechart::Flags {
+-        start: None,
+-        end: None,
+-        duration: None,
+         name: None,
+         color: color.map(str::to_owned),
+         id: None,
+diff --git a/tests/flamechart.rs b/tests/flamechart.rs
+index c0f407c..0e55729 100644
+--- a/tests/flamechart.rs
++++ b/tests/flamechart.rs
+@@ -2,6 +2,7 @@
+ //! fixture, how spans are laid out in rows and bands, and what it does with
+ //! data that doesn't nest cleanly.
+ 
++use render_press::charts::common::TimeFlags;
+ use render_press::charts::{self, Plan, Request, flamechart};
+ use render_press::input;
+ use render_press::plan::{Error, Options};
+@@ -56,9 +57,11 @@ fn flamechart(flags: &str) -> Request {
+             .map(|i| words[i + 1].to_owned())
+     };
+     Request::Flamechart(flamechart::Flags {
+-        start: flag("start"),
+-        end: flag("end"),
+-        duration: flag("duration"),
++        times: TimeFlags {
++            start: flag("start"),
++            end: flag("end"),
++            duration: flag("duration"),
++        },
+         name: flag("name"),
+         color: flag("color"),
+         id: flag("id"),
+@@ -404,6 +407,11 @@ fn leaving_out_every_span_is_an_error_that_says_why() {
+     );
+     let no_path = r#"[{"path": [], "start": "2026-01-01T00:00", "end": "2026-01-01T00:01"}]"#;
+     assert_eq!(error(no_path).message, "nothing to draw: no row has a path");
++    let same_name = "path,path,end\n,root,2026-01-04\n2026-01-02,,2026-01-03\n";
++    assert_eq!(
++        error(same_name).message,
++        "nothing to draw: no row has both a path and a path"
++    );
+     let each_for_its_own = plan_text(
+         "path,start,end\n,0s,1s\nbuild,,1s\ntest,2s,1s\nlint,3s,soon\n",
+         "--type end=duration",
+diff --git a/tests/timeline.rs b/tests/timeline.rs
+index d9d103c..5ea7691 100644
+--- a/tests/timeline.rs
++++ b/tests/timeline.rs
+@@ -1,6 +1,7 @@
+ //! Timeline plans: what `render timeline` picks for each fixture, and the
+ //! rules behind it on tiny tables.
+ 
++use render_press::charts::common::TimeFlags;
+ use render_press::charts::{self, Plan, Request, timeline};
+ use render_press::input;
+ use render_press::plan::{Error, Options, Zone};
+@@ -29,9 +30,11 @@ fn timeline(flags: &str) -> Request {
+             .map(|i| words[i + 1].to_owned())
+     };
+     Request::Timeline(timeline::Flags {
+-        start: flag("start"),
+-        end: flag("end"),
+-        duration: flag("duration"),
++        times: TimeFlags {
++            start: flag("start"),
++            end: flag("end"),
++            duration: flag("duration"),
++        },
+         by: flag("by")
+             .map(|by| by.split(',').map(str::to_owned).collect())
+             .unwrap_or_default(),
+@@ -448,6 +451,17 @@ fn dates_the_chart_leaves_out_get_a_warning() {
+     assert!(durations.warnings().is_empty());
+ }
+ 
++#[test]
++fn ticks_are_dates_if_the_spans_drawn_are() {
++    // A row that repeats a state isn't drawn, so its time doesn't count.
++    let format = |repeat: &str| {
++        let text = format!("time,state\n2026-01-01,up\n{repeat},up\n2026-01-02,down\n");
++        full(&auto(&text))["format"].clone()
++    };
++    assert_eq!(format("2026-01-01T12:00"), "%b %d");
++    assert_eq!(format("2026-01-01"), "%b %d");
++}
++
+ #[test]
+ fn times_the_chart_leaves_out_of_its_dates_get_a_warning() {
+     let text = "task,startdate,starttime,enddate,endtime\n\

@@ -331,6 +331,13 @@ against Rust's own parser and integers of any length. Every picture in the tests
 stays the same. So does every saved plan but four, which have durations that
 never end in minutes.
 
+Line charts and charts of spans each have their own code for an axis of times:
+its title, ticks, padding and `--explain`. As this pull request changes both,
+try sharing one. That's tentative: keep both if sharing would change a chart or
+make the code harder to follow. The
+[research on the code's layout](../../research/2027-01-02-code-organization/README.md#the-two-time-axes)
+lists how they differ.
+
 ### Order
 
 - **After "Words from the glossary",** which renames the types these change.

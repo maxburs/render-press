@@ -83,6 +83,14 @@ These come up in ordinary data. Most important first.
   such as `cpu, user`, though `render` can pick it by itself. If two columns
   have the same name, flags only find the first. So a `--y` or `--by` that a
   warning suggests can fail.
+- **A flame chart can nest by names instead of IDs.** In a table with both
+  `parent_name` and `parent_id`, it uses whichever comes first. If that's
+  `parent_name`, and two spans share a name, as when two `test` steps each have a
+  `setup`, children can go under the wrong one. A warning says that names
+  repeat. `--id id --parent parent_id` fixes it.
+- **A flame chart doesn't recognize `span_id` with `parent_id`** as a pair, or
+  `trace.span_id` with `trace.parent_id`, which Honeycomb uses. It fails with
+  "nothing to nest the spans by", and needs `--id` and `--parent`.
 - **File sizes can't be a line chart's x.** In a benchmark table such as
   `bs,iops`, with block sizes from `4K` to `1M`, `bs` is drawn by row as a
   second measure, in its own panel, and `--x bs` fails: `--x bs is a filesize
