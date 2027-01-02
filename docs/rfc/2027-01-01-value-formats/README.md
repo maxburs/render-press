@@ -1,6 +1,6 @@
 # RFC: Exact numbers
 
-**Status:** proposed.
+**Status:** accepted, 2027-01-01. See [Outcome](#outcome).
 
 `render` keeps every number as a 64-bit float, which holds 15 to 17 digits.
 Longer ones, such as Unix times in nanoseconds, 64-bit IDs and long decimals,
@@ -420,3 +420,24 @@ results for each.
   of more than 38 digits instead of rounding them. It would replace about 350
   lines of ours, so it's the one to switch to if they prove hard to keep right;
   only `src/kit/exact.rs` would change.
+
+## Outcome
+
+Accepted on 2027-01-01, after a review by three models (Claude, GPT, and Grok
+standing in for Gemini, which wasn't available). These changes from the draft
+are now part of the text above:
+
+- **How a column stores its values is hidden,** so that typed input, such as
+  Parquet's, can later keep types such as `i64` without changing any chart. All
+  three models advised it. The types themselves wait for the first typed input.
+- **Cells are hidden too,** so that typed input needn't be written out as text.
+- **Datetimes are counted in nanoseconds,** not microseconds with fractions.
+- **Saved plans are exact,** even for durations that can't be written exactly in
+  their axis's unit.
+- **A total is rounded once,** at the end.
+
+Two choices were confirmed:
+
+- **The number type is our own,** with fastnum as the one to switch to.
+- **Numbers past 10³⁰⁸ still aren't drawn.** They're in the
+  [ideas](../../ideas.md).

@@ -80,8 +80,8 @@ These come up in ordinary data. Most important first.
   float, or for the whole microseconds that times are kept in. Three rows at
   `2026-12-20T10:00:00.000000100Z`, `…300Z` and `…900Z` are drawn at one
   place, with a warning that they "have the same time". 9007199254740992 and
-  …993 are drawn as equal, with no warning. The proposed
-  [exact numbers RFC](./rfc/2027-01-01-value-formats/README.md) would fix both.
+  …993 are drawn as equal, with no warning. The
+  [exact numbers RFC](./rfc/2027-01-01-value-formats/README.md) will fix both.
 - A tiny duration such as `--y-min 1e-323ns` becomes 0 in a panel in seconds,
   as a float can't hold it once converted.
 - An option's value that starts with a dash, as in `--title '-5%'`, fails with

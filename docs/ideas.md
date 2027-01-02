@@ -35,7 +35,7 @@ them once they move to the backlog, are built or are no longer wanted.
 - Downsampling to the output's resolution for 100k+ row charts, such as
   keeping each pixel column's highest and lowest values so spikes survive.
 - Reading Parquet or SQLite directly, reducing data before it reaches Nushell.
-  Their columns could keep their own types, which the proposed
+  Their columns could keep their own types, which the
   [exact numbers RFC](rfc/2027-01-01-value-formats/README.md#how-a-column-stores-them)
   leaves room for.
 - Drawing numbers past about 10³⁰⁸, or closer to 0 than about 10⁻³²³, which a

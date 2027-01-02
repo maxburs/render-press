@@ -1,6 +1,8 @@
 # RFC: Quantities and units
 
-**Status:** accepted 2026-12-28. See [Outcome](#outcome).
+**Status:** accepted 2026-12-28. See [Outcome](#outcome). The
+[exact numbers RFC](../2027-01-01-value-formats/README.md) replaced its first
+decision on 2027-01-01.
 
 `render` draws four types of measure: plain numbers, percents, durations and
 file sizes. What each means for a chart, such as which measures share a
@@ -120,9 +122,9 @@ converting, and tick labels come from round numbers, not from the values.
 *Correction, 2027-01-01:* that's far less than a pixel only on an axis that
 starts near 0. On one that covers a short range far from it, such as a few
 nanoseconds of Unix time, different values can be drawn at one place. The
-proposed [exact numbers RFC](../2027-01-01-value-formats/README.md) would
-replace the first decision above, and what this section says about floats, and
-count datetimes in nanoseconds.
+[exact numbers RFC](../2027-01-01-value-formats/README.md) replaces the first
+decision above, and what this section says about floats, and counts datetimes
+in nanoseconds.
 
 The width a value came in, such as Nushell's `int` or an `f32`, isn't kept,
 since it doesn't change the chart. Whether every value in a column was
