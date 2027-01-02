@@ -5,12 +5,13 @@
 use std::io::{self, Read, Write};
 use std::path::Path;
 
-use render_press::charts::{self, Common, Plan};
+use render_press::charts::{self, Common, Drawn, Plan, Request};
 use render_press::draw::{Height, Style, TerminalColors, Theme};
 use render_press::input;
 use render_press::kit::scene::{Compression, Scene};
 use render_press::kit::terminal;
-use render_press::plan::{Options, Zone};
+use render_press::plan::{Error, Options, Zone};
+use serde_json::{Value, json};
 
 #[derive(Clone, Copy, clap::ValueEnum)]
 pub(crate) enum DrawTo {
@@ -25,8 +26,77 @@ enum WarningMode {
     New,
 }
 
+/// Why `render` didn't make a chart.
+struct Failure {
+    /// What stderr gets.
+    text: String,
+    // The same, in the parts `--explain` prints.
+    error: String,
+    help: Option<String>,
+    warnings: Vec<String>,
+}
+
+impl From<Error> for Failure {
+    fn from(error: Error) -> Self {
+        Failure {
+            text: error.to_string(),
+            error: error.message,
+            help: error.help,
+            warnings: error.warnings,
+        }
+    }
+}
+
+/// From text that starts with `render: ` or the chart, as in
+/// `render linechart: `, and can end with help on a line of its own.
+impl From<String> for Failure {
+    fn from(text: String) -> Self {
+        let (_, message) = text.split_once(": ").unwrap_or(("", &text));
+        let (error, help) = match message.split_once("\nhelp: ") {
+            Some((error, help)) => (error, Some(help.to_owned())),
+            None => (message, None),
+        };
+        Failure {
+            error: error.to_owned(),
+            help,
+            warnings: Vec::new(),
+            text,
+        }
+    }
+}
+
+/// What to tell `--explain` if the next step fails.
+#[derive(Default)]
+struct SoFar {
+    warnings: Vec<String>,
+    wrote: Vec<String>,
+}
+
 pub(crate) fn chart(command: charts::Command) -> Result<(), String> {
     let (request, common) = command.split();
+    let mut so_far = SoFar::default();
+    make(&request, &common, &mut so_far).map_err(|failure| {
+        if common.explain {
+            let mut warnings = so_far.warnings;
+            warnings.retain(|w| !failure.warnings.contains(w));
+            warnings.extend(failure.warnings);
+            let mut out = json!({
+                "chart": request.chart(),
+                "wrote": so_far.wrote,
+                "warnings": warnings,
+                "error": failure.error,
+            });
+            if let Some(help) = failure.help {
+                out["help"] = help.into();
+            }
+            // If this can't be printed either, the first failure matters more.
+            let _ = write_stdout(a_line_each(&out).as_bytes());
+        }
+        failure.text
+    })
+}
+
+fn make(request: &Request, common: &Common, so_far: &mut SoFar) -> Result<(), Failure> {
     let bytes = match &common.file {
         Some(path) => std::fs::read(path).map_err(|e| {
             format!(
@@ -38,29 +108,40 @@ pub(crate) fn chart(command: charts::Command) -> Result<(), String> {
         None => read_stdin()?,
     };
     let table = input::read(&bytes).map_err(|e| format!("render {}: {e}", request.chart()))?;
-    let zone = Zone::local();
+    so_far.warnings.clone_from(&table.warnings);
     let options = Options {
         detect_types: !common.no_detect_types,
         types: common.types.clone(),
-        zone,
+        zone: Zone::local(),
     };
-    let plan = charts::plan(table, &request, options).map_err(|e| e.to_string())?;
-    finish(&plan, &common)
+    let plan = charts::plan(table, request, options)?;
+    so_far.warnings = plan.warnings();
+    finish(&plan, common, so_far)
 }
 
-fn finish(plan: &Plan, common: &Common) -> Result<(), String> {
+fn finish(plan: &Plan, common: &Common, so_far: &mut SoFar) -> Result<(), Failure> {
     if common.plan {
         // The plan is a string, so Nushell passes it to `render draw` as it is
-        let made = serde_json::json!({
+        let made = json!({
             "summary": plan.summary(),
             "warnings": plan.warnings(),
             "info": plan.info(),
             "plan": serde_json::to_string(plan).expect("plans serialize"),
         });
-        return write_stdout(made.to_string().as_bytes());
+        return Ok(write_stdout(made.to_string().as_bytes())?);
     }
+    let saved = Style {
+        theme: common.theme.unwrap_or(Theme::Light),
+        height: fill(common.height).unwrap_or(Height::Auto),
+        ..Style::saved()
+    };
     if common.explain {
-        return write_stdout(format!("{:#}\n", plan.explain()).as_bytes());
+        match &common.out {
+            Some(out) => save(plan, out, &saved, true, so_far)?,
+            None => so_far.warnings = plan.draw(&saved).warnings,
+        }
+        let explained = plan.explain(&so_far.warnings, &so_far.wrote);
+        return Ok(write_stdout(a_line_each(&explained).as_bytes())?);
     }
     if common.verbose {
         for info in plan.info() {
@@ -68,9 +149,35 @@ fn finish(plan: &Plan, common: &Common) -> Result<(), String> {
         }
     }
     match &common.out {
-        Some(out) => save(plan, out, common.theme, common.height),
-        None => show(plan, common.theme, common.height, WarningMode::All),
+        Some(out) => {
+            save(plan, out, &saved, false, so_far)?;
+            println!("wrote {} ({})", so_far.wrote.join(" and "), described(plan));
+            Ok(())
+        }
+        None => Ok(show(plan, common.theme, common.height, WarningMode::All)?),
     }
+}
+
+/// A JSON object with each field on its own line, and each item too if a list
+/// is long and its items aren't short names.
+fn a_line_each(object: &Value) -> String {
+    let field = |(key, value): (&String, &Value)| {
+        let mut text = value.to_string();
+        if let Some(items) = value.as_array().filter(|_| text.len() > 100) {
+            let items: Vec<String> = items.iter().map(Value::to_string).collect();
+            if items.iter().any(|item| item.len() > 40) {
+                text = format!("[\n    {}\n  ]", items.join(",\n    "));
+            }
+        }
+        format!("  {}: {text}", Value::from(key.as_str()))
+    };
+    let fields: Vec<String> = object
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(field)
+        .collect();
+    format!("{{\n{}\n}}\n", fields.join(",\n"))
 }
 
 /// `render draw`: draws a plan from stdin.
@@ -97,15 +204,23 @@ pub(crate) fn draw(
 }
 
 fn scene(plan: &Plan, style: &Style, mode: WarningMode) -> Scene {
-    let (scene, layout_warnings) = plan.scene_with_warnings(style);
-    let warnings = match mode {
-        WarningMode::All => plan.warnings_for_draw(&layout_warnings),
-        WarningMode::New => plan.warnings_for_redraw(&layout_warnings),
-    };
+    let Drawn {
+        scene,
+        mut warnings,
+        ..
+    } = plan.draw(style);
+    if matches!(mode, WarningMode::New) {
+        let planned = plan.warnings();
+        warnings.retain(|warning| !planned.contains(warning));
+    }
+    print_warnings(plan, &warnings);
+    scene
+}
+
+fn print_warnings(plan: &Plan, warnings: &[String]) {
     for warning in warnings {
         eprintln!("render {}: warning: {warning}", plan.chart());
     }
-    scene
 }
 
 /// `--height` rows as a height to fill.
@@ -122,9 +237,7 @@ fn show(
     let env = terminal::Env::current();
     let didnt_draw = |why: terminal::Unsupported| {
         if matches!(mode, WarningMode::All) {
-            for warning in plan.warnings() {
-                eprintln!("render {}: warning: {warning}", plan.chart());
-            }
+            print_warnings(plan, &plan.warnings());
         }
         format!(
             "render: didn't draw a {} ({}): {why}. Use --out chart.png or --out chart.md to write a file, or --explain.",
@@ -166,52 +279,60 @@ fn queries_off() -> bool {
     std::env::var_os("RENDER_NO_QUERIES").is_some_and(|v| !v.is_empty() && v != "0")
 }
 
-fn save(plan: &Plan, out: &Path, theme: Option<Theme>, rows: Option<u16>) -> Result<(), String> {
-    let style = Style {
-        theme: theme.unwrap_or(Theme::Light),
-        height: fill(rows).unwrap_or(Height::Auto),
-        ..Style::saved()
+/// Draws the chart into `out`, and prints its warnings, unless they're to be
+/// `explained` and nothing fails.
+fn save(
+    plan: &Plan,
+    out: &Path,
+    style: &Style,
+    explained: bool,
+    so_far: &mut SoFar,
+) -> Result<(), Failure> {
+    let extension = out.extension().and_then(|e| e.to_str()).unwrap_or_default();
+    if !["png", "svg", "md"].contains(&extension) {
+        let chart = plan.chart();
+        return Err(format!("render {chart}: --out must end in .png, .svg or .md").into());
+    }
+    let drawn = plan.draw(style);
+    so_far.warnings.clone_from(&drawn.warnings);
+    let written = write_files(plan, &drawn.scene, out, extension, &mut so_far.wrote);
+    if !explained || written.is_err() {
+        print_warnings(plan, &drawn.warnings);
+    }
+    Ok(written?)
+}
+
+/// Writes `out`, and a Markdown file's PNG beside it, adding each to `wrote`.
+fn write_files(
+    plan: &Plan,
+    scene: &Scene,
+    out: &Path,
+    extension: &str,
+    wrote: &mut Vec<String>,
+) -> Result<(), String> {
+    let mut write = |path: &Path, bytes: &[u8]| {
+        let name = path.display().to_string();
+        std::fs::write(path, bytes).map_err(|e| format!("render: can't write {name}: {e}"))?;
+        wrote.insert(0, name);
+        Ok(())
     };
-    let write = |path: &Path, bytes: &[u8]| {
-        std::fs::write(path, bytes)
-            .map_err(|e| format!("render: can't write {}: {e}", path.display()))
-    };
-    let what = format!(
-        "{}: {}",
-        plan.chart(),
-        plan.title().map_or_else(|| plan.summary(), str::to_owned)
-    );
-    match out.extension().and_then(|e| e.to_str()) {
-        Some("png") => {
-            write(
-                out,
-                &scene(plan, &style, WarningMode::All).png(Compression::Balanced),
-            )?;
-            println!("wrote {} ({what})", out.display());
-        }
-        Some("svg") => {
-            write(out, scene(plan, &style, WarningMode::All).svg().as_bytes())?;
-            println!("wrote {} ({what})", out.display());
-        }
-        Some("md") => {
-            let png = out.with_extension("png");
-            write(
-                &png,
-                &scene(plan, &style, WarningMode::All).png(Compression::Balanced),
-            )?;
-            let name = png.file_name().expect("has a file name").to_string_lossy();
-            let alt = markdown_text(&what);
-            write(out, format!("![{alt}]({name})\n").as_bytes())?;
-            println!("wrote {} and {} ({what})", out.display(), png.display());
-        }
+    match extension {
+        "svg" => write(out, scene.svg().as_bytes()),
+        "png" => write(out, &scene.png(Compression::Balanced)),
         _ => {
-            return Err(format!(
-                "render {}: --out must end in .png, .svg or .md",
-                plan.chart()
-            ));
+            let png = out.with_extension("png");
+            write(&png, &scene.png(Compression::Balanced))?;
+            let name = png.file_name().expect("has a file name").to_string_lossy();
+            let alt = markdown_text(&described(plan));
+            write(out, format!("![{alt}]({name})\n").as_bytes())
         }
     }
-    Ok(())
+}
+
+/// What a file's chart is, such as `linechart: x=day y=users`.
+fn described(plan: &Plan) -> String {
+    let title = plan.title().map_or_else(|| plan.summary(), str::to_owned);
+    format!("{}: {title}", plan.chart())
 }
 
 /// Text that Markdown shows as it is, on one line, such as an image's

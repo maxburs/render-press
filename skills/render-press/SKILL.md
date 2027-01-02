@@ -51,11 +51,13 @@ differ by chart, with examples.
 
    `--out` also writes `.svg`, or `.md` with a `.png` beside it, for reports.
 3. Check the columns in the summary it prints. Make sure `y`
-   has no unrelated numbers, such as codes or ports. If a pick is wrong, drop
+   has no unrelated numbers, such as codes or ports. If a pick looks wrong, or
+   you can't look at the image, add `--explain` to the same command: it still
+   writes the file, but prints JSON with why it picked each column, what it
+   drew and left out, and its warnings. To fix a pick, drop
    or rename columns, or name them with the flags in `render <chart> --help`;
-   don't pass flags for the columns it already picks. `--explain`, without
-   `--out`, prints its choices and why, as JSON, without drawing. Once the
-   columns are right, `--title` can say what the chart shows; `--out` then
+   don't pass flags for the columns it already picks. Once the columns are
+   right, `--title` can say what the chart shows; `--out` then
    prints the title in place of the summary. `--x-title` renames the x axis,
    or leaves its title out with `--x-title ''`, and `--legend none` leaves
    out the legend. For lines, bars and columns, `--y-title` names the value

@@ -2,6 +2,9 @@
 //! a JSON array, JSON Lines and the Nushell module's typed JSON, which must
 //! all read it the same way.
 
+mod explained;
+
+use explained::{explain, panels, types, unused, used};
 use render_press::charts::{self, Plan, Request, linechart};
 use render_press::input;
 use render_press::plan::{Error, Options};
@@ -144,8 +147,7 @@ fn kind(input: &str, options: Options) -> String {
 
 fn kind_of(column: &str, input: &str, options: Options) -> String {
     let plan = drawn(input, "x", "y", options).unwrap();
-    let explained = plan.explain();
-    let types = explained["types"].as_str().unwrap();
+    let types = types(&plan);
     let kind = types.strip_prefix(&format!("x: number, y: number, {column}: "));
     kind.unwrap_or_else(|| panic!("{types}")).to_owned()
 }
@@ -621,10 +623,9 @@ fn auto(input: &str) -> Plan {
 fn clocks_in_a_column_named_like_a_time_are_times_of_day() {
     let text = "time,cpu\n10:30,1\n10:31,2\n10:32,3\n";
     let plan = auto(text);
-    let explained = plan.explain();
-    assert_eq!(explained["x"], "time");
+    assert_eq!(used(&plan, "x"), "time");
     assert_eq!(
-        explained["time_zone"],
+        explain(&plan)["time_zone"],
         "none, shown as written with no date"
     );
     let warnings = plan.warnings();
@@ -638,8 +639,9 @@ fn clocks_in_a_column_named_like_a_time_are_times_of_day() {
     for (flag, kind) in flags_in(&warnings[0]).iter().zip(["datetime", "duration"]) {
         let flags = linechart::Flags::default();
         let plan = drawn_with(text, flags, typed(&[flag])).unwrap();
-        assert_eq!(plan.explain()["x"], "time");
-        assert_eq!(plan.explain()["x_kind"], kind);
+        assert_eq!(used(&plan, "x"), "time");
+        let time = format!("time: {kind} (from --type)");
+        assert!(types(&plan).starts_with(&time), "{flag}");
         assert!(plan.warnings().is_empty(), "{flag}");
     }
     // An offset, or AM or PM, settles it.
@@ -649,7 +651,7 @@ fn clocks_in_a_column_named_like_a_time_are_times_of_day() {
                 .replace(',', &format!("{settled},"))
                 .replacen(settled, "", 1),
         );
-        assert_eq!(plan.explain()["x"], "time", "{settled}");
+        assert_eq!(used(&plan, "x"), "time", "{settled}");
         assert!(plan.warnings().is_empty(), "{settled}");
     }
     let error = drawn(text, "cpu", "time", Options::default()).unwrap_err();
@@ -669,8 +671,8 @@ fn clocks_in_other_columns_are_durations_or_left_out() {
         "event,cpu\n00:00:00,1\n00:00:00,2\n",
     ] {
         let plan = auto(text);
-        assert_eq!(plan.explain()["x"], "row");
-        assert_eq!(plan.explain()["y"], "cpu");
+        assert_eq!(explain(&plan)["x"], "row number");
+        assert_eq!(used(&plan, "y"), "cpu");
         let [warning] = plan.warnings().try_into().unwrap();
         assert!(warning.starts_with("event was left out"), "{warning}");
         let [times, durations] = flags_in(&warning).try_into().unwrap();
@@ -689,7 +691,7 @@ fn clocks_in_other_columns_are_durations_or_left_out() {
         ),
     ] {
         let plan = auto(text);
-        assert_eq!(plan.explain()["y"], y);
+        assert_eq!(used(&plan, "y"), y);
         assert!(plan.warnings().is_empty(), "{text}");
     }
 }
@@ -716,7 +718,7 @@ fn times_of_day_that_dont_match_the_rest_are_misfits() {
         let [a, b, c] = times;
         let text = format!("time,cpu\n{a},1\n{b},2\n{c},3\n");
         let plan = auto(&text);
-        assert_eq!(plan.explain()["x"], "row");
+        assert_eq!(explain(&plan)["x"], "row number");
         assert_eq!(plan.warnings(), [format!("time was left out: {why}")]);
         for flag in flags_in(why) {
             assert!(
@@ -731,16 +733,16 @@ fn times_of_day_that_dont_match_the_rest_are_misfits() {
 fn dates_are_x_before_times_of_day() {
     let text = "start_time,date,cpu\n10:00:00,2026-01-01,1\n10:30:00,2026-01-02,2\n";
     let plan = auto(text);
-    assert_eq!(plan.explain()["x"], "date");
-    assert_eq!(plan.explain()["y"], "cpu");
-    assert_eq!(plan.explain()["by"], "");
+    assert_eq!(used(&plan, "x"), "date");
+    assert_eq!(used(&plan, "y"), "cpu");
+    assert_eq!(used(&plan, "by"), "");
 
     // Each time of day is a line across days that repeat it.
     let text = "day,time,cpu\n2026-01-01,09:00,1\n2026-01-01,18:00,2\n\
                 2026-01-02,09:00,3\n2026-01-02,18:00,4\n";
     let plan = auto(text);
-    assert_eq!(plan.explain()["x"], "day");
-    assert_eq!(plan.explain()["by"], "time");
+    assert_eq!(used(&plan, "x"), "day");
+    assert_eq!(used(&plan, "by"), "time");
 }
 
 #[test]
@@ -766,18 +768,18 @@ fn repeated_intervals_that_separate_shared_times_name_lines() {
     let text = "time,interval,load\n2026-01-01,5s,1\n2026-01-01,1m,2\n\
                 2026-01-02,5s,3\n2026-01-02,1m,4\n";
     let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
-    assert_eq!(plan.explain()["by"], "interval");
+    assert_eq!(used(&plan, "by"), "interval");
     let text = text
         .replace("2026-01-02,5s", "2026-01-03,5s")
         .replace("2026-01-02,1m", "2026-01-04,1m")
         .replacen("2026-01-01,1m", "2026-01-02,1m", 1);
     let plan = drawn_with(&text, linechart::Flags::default(), Options::default()).unwrap();
-    assert_eq!(plan.explain()["by"], "interval");
+    assert_eq!(used(&plan, "by"), "interval");
 
     let text = "time,took\n2026-01-01,10ms\n2026-01-01,20ms\n\
                 2026-01-02,10ms\n2026-01-02,20ms\n";
     let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
-    assert_eq!(plan.explain()["y"], "took");
+    assert_eq!(used(&plan, "y"), "took");
 }
 
 #[test]
@@ -788,8 +790,8 @@ fn sizes_and_percents_that_separate_shared_times_name_lines() {
              2026-01-02,{a},3\n2026-01-02,{b},4\n"
         );
         let plan = drawn_with(&text, linechart::Flags::default(), Options::default()).unwrap();
-        assert_eq!(plan.explain()["by"], column);
-        assert_eq!(plan.explain()["y"], "load");
+        assert_eq!(used(&plan, "by"), column);
+        assert_eq!(used(&plan, "y"), "load");
     }
 
     let text = "time,res,load\n2026-01-01,720p,1\n2026-01-02,1080p,2\n";
@@ -805,7 +807,7 @@ fn the_first_quantity_that_splits_the_lines_names_them() {
     let text = "time,took,interval,load\n2026-01-01,10ms,5s,1\n2026-01-01,20ms,5s,2\n\
                 2026-01-02,10ms,1m,3\n2026-01-02,20ms,1m,4\n";
     let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
-    assert_eq!(plan.explain()["by"], "took");
+    assert_eq!(used(&plan, "by"), "took");
 }
 
 #[test]
@@ -844,14 +846,14 @@ fn repeating_quantities_split_lines_as_text_does() {
         ),
         (
             "interval,load\n5s,1\n1m,2\n5s,3\n1m,4\n",
-            "row",
+            "",
             "interval",
             true,
         ),
     ] {
         let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
-        assert_eq!(plan.explain()["x"], x, "{text}");
-        assert_eq!(plan.explain()["by"], by, "{text}");
+        assert_eq!(used(&plan, "x"), x, "{text}");
+        assert_eq!(used(&plan, "by"), by, "{text}");
         let warnings = plan.warnings();
         if warned {
             let [warning] = warnings.try_into().unwrap();
@@ -877,8 +879,8 @@ fn repeating_quantities_split_lines_as_text_does() {
         ..Default::default()
     };
     let plan = drawn_with(text, flags, Options::default()).unwrap();
-    assert_eq!(plan.explain()["y"], "mobile network, latency");
-    assert_eq!(plan.explain()["by"], "");
+    assert_eq!(used(&plan, "y"), "mobile network, latency");
+    assert_eq!(used(&plan, "by"), "");
 }
 
 #[test]
@@ -925,8 +927,8 @@ fn quantities_likely_to_be_measures_dont_split_rows_with_their_own_x() {
         ),
     ] {
         let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
-        assert_eq!(plan.explain()["y"], y, "{text}");
-        assert_eq!(plan.explain()["by"], by, "{text}");
+        assert_eq!(used(&plan, "y"), y, "{text}");
+        assert_eq!(used(&plan, "by"), by, "{text}");
     }
 }
 
@@ -969,8 +971,8 @@ fn a_sorted_number_is_x_beside_repeating_quantities() {
         ),
     ] {
         let plan = drawn_with(text, flags, Options::default()).unwrap();
-        assert_eq!(plan.explain()["x"], x, "{text}");
-        assert_eq!(plan.explain()["by"], by, "{text}");
+        assert_eq!(used(&plan, "x"), x, "{text}");
+        assert_eq!(used(&plan, "by"), by, "{text}");
     }
 }
 
@@ -979,13 +981,13 @@ fn text_that_separates_shared_times_comes_before_quantities() {
     let text = "time,pod,cpu,mem\n2026-01-01,api,250m,128Mi\n2026-01-01,web,100m,64Mi\n\
                 2026-01-02,api,250m,130Mi\n2026-01-02,web,100m,66Mi\n";
     let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
-    assert_eq!(plan.explain()["by"], "pod");
-    assert_eq!(plan.explain()["y"], "cpu, mem");
+    assert_eq!(used(&plan, "by"), "pod");
+    assert_eq!(used(&plan, "y"), "cpu, mem");
 
     let text = "time,job,took,load\n2026-01-01,a,1m,1\n2026-01-01,b,2m,2\n\
                 2026-01-02,a,1m,3\n2026-01-02,b,2m,4\n";
     let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
-    assert_eq!(plan.explain()["by"], "job");
+    assert_eq!(used(&plan, "by"), "job");
 }
 
 #[test]
@@ -1182,13 +1184,13 @@ fn percents_keep_their_scale_and_share_only_comparable_percent_panels() {
 
     let text = "x,raw,cpu,peer,errors\n0,80,40%,50%,2.5%\n1,90,80%,60%,0.5%\n";
     let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
-    assert_eq!(plan.explain()["panels"], "raw | cpu, peer | errors");
+    assert_eq!(panels(&plan), "raw | cpu, peer: % | errors: %");
     let ranged = linechart::Flags {
         y_max: vec![Quantity::parse("100%").unwrap()],
         ..Default::default()
     };
     let plan = drawn_with(text, ranged, Options::default()).unwrap();
-    assert_eq!(plan.explain()["panels"], "raw | cpu, peer, errors");
+    assert_eq!(panels(&plan), "raw | cpu, peer, errors: %");
     let serialized = serde_json::to_value(&plan).unwrap();
     assert_eq!(serialized["y"][1]["kind"], "number");
     assert_eq!(serialized["y"][1]["unit"], "%");
@@ -1201,8 +1203,8 @@ fn percents_keep_their_scale_and_share_only_comparable_percent_panels() {
         Options::default(),
     )
     .unwrap();
-    assert_eq!(plan.explain()["x_kind"], "number");
-    assert_eq!(plan.explain()["units"], "cpu: %");
+    assert_eq!(types(&plan), "cpu: number (%), load: number");
+    assert_eq!(explain(&plan)["x"], json!({"unit": "%"}));
     assert_eq!(points(&plan), [(45.0, 3.0), (50.0, 4.0)]);
 }
 
@@ -1211,7 +1213,7 @@ fn lines_arent_ranked_by_total_when_one_is_a_percent() {
     let text = "x,cpu,a,b,c,d,e,f,g,h,i,j\n0,1%,1,2,3,4,5,6,7,8,9,10\n\
                 1,2%,2,4,6,8,10,12,14,16,18,20\n";
     let plan = drawn_with(text, linechart::Flags::default(), Options::default()).unwrap();
-    assert_eq!(plan.explain()["y"], "cpu, a, b, c, d, e, f, g, h, i");
+    assert_eq!(used(&plan, "y"), "cpu, a, b, c, d, e, f, g, h, i");
 
     let text = "x,raw,cpu,label\n0,1,1%,a\n0,2,2%,b\n0,3,3%,c\n0,4,4%,d\n0,5,5%,e\n0,6,6%,f\n";
     let flags = linechart::Flags {
@@ -1220,7 +1222,7 @@ fn lines_arent_ranked_by_total_when_one_is_a_percent() {
         ..Default::default()
     };
     let plan = drawn_with(text, flags, Options::default()).unwrap();
-    assert_eq!(plan.explain()["left_out"], "f");
+    assert_eq!(explain(&plan)["left_out"], json!(["f"]));
 }
 
 #[test]
@@ -1296,7 +1298,7 @@ fn a_min_beside_a_max_is_a_minimum() {
     let text = "x,y,Temp_Min,temp_max,temp (min),temp (MAX),wait_min\n1,1,2,9,2,9,3\n";
     let plan = drawn(text, "x", "y", Options::default()).unwrap();
     assert_eq!(
-        plan.explain()["types"],
+        explained::types(&plan),
         "x: number, y: number, Temp_Min: number, temp_max: number, temp (min): number, \
          temp (MAX): number, wait_min: duration (min, from its name)"
     );
@@ -1394,8 +1396,7 @@ fn the_size_of_numbers_says_whether_they_count_from_1970() {
         let cells: Vec<Value> = numbers.iter().map(|n| json!(n)).collect();
         let text = csv(&cells).replace("value", name);
         let plan = drawn(&text, name, "x", typed(&[])).unwrap();
-        let explained = plan.explain();
-        let types = explained["types"].as_str().unwrap();
+        let types = types(&plan);
         assert!(
             types.contains(&format!("{name}: {expected}")),
             "{numbers:?}: {types}"
@@ -1416,7 +1417,8 @@ fn the_size_of_numbers_says_whether_they_count_from_1970() {
         assert_eq!(flags.len(), 2, "{warning}");
         for (flag, kind) in flags.iter().zip([was, other]) {
             let plan = drawn(&text, name, "x", typed(&[flag])).unwrap();
-            assert_eq!(plan.explain()["x_kind"], kind, "{flag}");
+            let read_as = self::types(&plan);
+            assert!(read_as.contains(&format!("{name}: {kind}")), "{flag}");
             assert!(plan.warnings().is_empty(), "{flag}");
         }
     }
@@ -1505,7 +1507,7 @@ fn a_flag_gives_types_to_several_columns_whatever_their_names() {
         };
         let plan = drawn(csv, "n", "took_ms", options).unwrap();
         assert_eq!(
-            plan.explain()["types"],
+            explained::types(&plan),
             "n: number (from --type), Duration (ms): duration (s, from --type), \
              a=b: duration (min, from --type), size, free: filesize (MB, from --type), \
              took_ms: number (from --type)"
@@ -1516,7 +1518,7 @@ fn a_flag_gives_types_to_several_columns_whatever_their_names() {
     let types = typed(&["up{job=\"a\",env=\"b\"}=number,took=ms"]);
     let plan = drawn(csv, "n", "took", types).unwrap();
     assert_eq!(
-        plan.explain()["types"],
+        explained::types(&plan),
         "n: number, up{job=\"a\",env=\"b\"}: number (from --type), \
          took: duration (ms, from --type), took: duration (ms, from --type)"
     );
@@ -1611,7 +1613,7 @@ fn a_type_nushell_gave_a_column_is_kept() {
     let given = |declared: &str, cell: Value, given: &str| {
         let text = typed_json(&[cell], Some(declared));
         match drawn(&text, "x", "y", typed(&[&format!("value={given}")])) {
-            Ok(plan) => plan.explain()["types"].as_str().unwrap().to_owned(),
+            Ok(plan) => explained::types(&plan),
             Err(e) => format!("{}\n{}", e.message, e.help.unwrap_or_default()),
         }
     };
@@ -1769,7 +1771,7 @@ fn a_column_with_malformed_values_is_left_out_unless_its_cells_are_text() {
             // It has no need of it.
             let plan = drawn(&text, "x", "y", Options::default()).unwrap();
             assert!(plan.warnings().is_empty(), "{text}");
-            let ignored = plan.explain()["ignored"].clone();
+            let ignored = unused(&plan).clone();
             assert_eq!(ignored, format!("value ({arent})"), "{text}");
             // A flag names it, for a value, then for text.
             let (x, y) = if *kind == "number" {
@@ -1810,7 +1812,7 @@ fn a_malformed_column_isnt_picked_as_another_kind() {
     assert_eq!(plan.summary(), "x=at, y=load, 3 rows");
     assert_eq!(plan.warnings().len(), 1);
     assert_eq!(
-        plan.explain()["ignored"],
+        unused(&plan),
         "level (1 value isn't a number), ok (1 value isn't a bool)"
     );
     // With no other time, the x is the row, or a number in order.
@@ -1891,8 +1893,8 @@ fn words_for_missing_values_are_gaps() {
             "left out 1 row with no at"
         ]
     );
-    let lines = plan.explain()["lines"].clone();
-    assert_eq!([&lines[0]["series"], &lines[1]["series"]], ["unknown", "a"]);
+    let lines = explain(&plan)["lines"].clone();
+    assert_eq!([&lines[0]["name"], &lines[1]["name"]], ["unknown", "a"]);
 }
 
 #[test]

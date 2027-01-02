@@ -2,6 +2,9 @@
 //! fixture, how spans are laid out in rows and bands, and what it does with
 //! data that doesn't nest cleanly.
 
+mod explained;
+
+use explained::{explain, used};
 use render_press::charts::{self, Plan, Request, flamechart};
 use render_press::input;
 use render_press::plan::{Error, Options};
@@ -265,7 +268,7 @@ fn random_spans(n: usize, mut seed: u64) -> String {
 fn snapshot(plan: &Plan) -> Value {
     json!({
         "summary": plan.summary(),
-        "explain": plan.explain(),
+        "explain": explain(plan),
         "rows": rows(plan),
     })
 }
@@ -373,7 +376,7 @@ fn spans_with_a_time_that_doesnt_fit_are_left_out() {
             "moved 1 span up past a parent that was left out: compile"
         ]
     );
-    assert_eq!(plan.explain()["left_out"], 1);
+    assert_eq!(explain(&plan)["left_out"], json!(["build"]));
     let none = plan_text(
         "id,parent_id,start,end\n1,,2026-01-01T00:00,soon\n2,1,later,2026-01-01T00:00\n",
         "--type start=datetime,end=datetime",
@@ -399,8 +402,8 @@ fn leaving_out_every_span_is_an_error_that_says_why() {
     );
     assert_eq!(placeholders.message, "nothing to draw: no row has a start");
     assert_eq!(
-        placeholders.help.unwrap(),
-        "start has 2 placeholder dates, read as empty: 0001-01-01T00:00:00Z"
+        placeholders.warnings,
+        ["start has 2 placeholder dates, read as empty: 0001-01-01T00:00:00Z"]
     );
     let no_path = r#"[{"path": [], "start": "2026-01-01T00:00", "end": "2026-01-01T00:01"}]"#;
     assert_eq!(error(no_path).message, "nothing to draw: no row has a path");
@@ -498,6 +501,13 @@ fn spans_open_at_the_end_of_the_data_fade_out() {
 }
 
 #[test]
+fn only_added_spans_that_are_drawn_are_listed() {
+    let plan = auto("path,start,end\nold/a,,13:00\nnew/b,12:00,13:00\n");
+    assert_eq!(rows(&plan), ["new", "b"]);
+    assert_eq!(plan.info(), ["added 1 span for paths with no row: new"]);
+}
+
+#[test]
 fn folded_stacks_add_spans_for_paths_with_no_row() {
     let plan = auto(&paths(
         "main;parse;lex 0 1,main;parse;tree 1 3,main;eval 3 7,main;eval 7 9",
@@ -537,7 +547,7 @@ fn paths_split_on_slashes_or_come_as_lists() {
         at("2")
     ));
     assert_eq!(rows(&slashes), ["a", "b"]);
-    assert_eq!(slashes.explain()["split_on"], "/");
+    assert_eq!(explain(&slashes)["split_on"], "/");
     let lists = auto(&format!(
         r#"[{{"path": ["a"], "start": "{}", "end": "{}"}}, {{"path": ["a", "b"], "start": "{}", "end": "{}"}}]"#,
         at("0"),
@@ -546,7 +556,7 @@ fn paths_split_on_slashes_or_come_as_lists() {
         at("2")
     ));
     assert_eq!(rows(&lists), ["a", "b"]);
-    assert_eq!(lists.explain()["split_on"], "lists");
+    assert_eq!(explain(&lists)["split_on"], "lists");
 }
 
 #[test]
@@ -583,23 +593,23 @@ fn quantities_arent_ids_or_paths_if_other_columns_nest_the_spans() {
         let table =
             format!("id,duration,{other},parent_id,start,end\n1,2s,,,0s,2s\n2,1s,2s,1,0s,1s\n");
         let plan = auto(&table);
-        assert_eq!(plan.explain()["parent"], "parent_id", "{other}");
+        assert_eq!(used(&plan, "parent"), "parent_id", "{other}");
         // A parent's name isn't the span's.
-        assert_eq!(plan.explain()["name"], "the id", "{other}");
+        assert_eq!(used(&plan, "name"), "", "{other}");
     }
     let named = "id,name,parent_name,parent_id,start,end\n\
                  1,5m,,,0s,9s\n2,5m,,,1s,5s\n3,fetch,5m,1,2s,8s\n";
-    assert_eq!(auto(named).explain()["parent"], "parent_id");
+    assert_eq!(used(&auto(named), "parent"), "parent_id");
     let trace = "spanID,name,parentName,parentSpanID,start,end\n\
                  a,5m,,,0s,10s\nb,5m,,,1s,5s\nc,fetch,5m,a,2s,8s\n";
-    assert_eq!(auto(trace).explain()["parent"], "parentSpanID");
+    assert_eq!(used(&auto(trace), "parent"), "parentSpanID");
     let share = "id,path,start,end,percent_of_parent\n\
                  1,build,0s,9s,\n2,build/test,0s,5s,50%\n3,build/package,5s,9s,50%\n";
     assert_eq!(rows(&auto(share)), ["build", "test package"]);
     let usage = "stack,path,start,end\n60%,main,0s,9s\n75%,main/read,1s,4s\n";
-    assert_eq!(auto(usage).explain()["path"], "path");
+    assert_eq!(used(&auto(usage), "path"), "path");
     let mixed = "id,parent_span_id,start,end\n1d,,0s,9s\nchild,1d,0s,6s\nleft,child,0s,2s\n";
-    assert_eq!(auto(mixed).explain()["levels"], 3);
+    assert_eq!(explain(&auto(mixed))["levels"], 3);
     let error = plan_text("id,parent_duration,start,end\n1,,0s,2s\n2,2s,0s,1s\n", "");
     assert!(
         error
@@ -614,29 +624,28 @@ fn quantities_are_names_only_if_no_text_is_and_their_column_is_named_like_one() 
     let table = "id,parent_id,task,pool,step_time,start,end\n\
                  1,,50%,a,9h,2026-01-01T00:00,2026-01-01T09:00\n\
                  2,1,75%,b,4h,2026-01-01T00:00,2026-01-01T04:00\n";
-    assert_eq!(auto(table).explain()["name"], "task");
+    assert_eq!(used(&auto(table), "name"), "task");
     let other = table.replace("pool", "operation_name");
-    assert_eq!(auto(&other).explain()["name"], "operation_name");
+    assert_eq!(used(&auto(&other), "name"), "operation_name");
     let only_time = table.replace("task", "progress");
-    assert_eq!(auto(&only_time).explain()["name"], "pool");
+    assert_eq!(used(&auto(&only_time), "name"), "pool");
     for other in ["group_name", "bytes_per_frame"] {
         let table = format!("path,{other},start,end\nbuild,5m,0s,4s\nbuild/fetch,5m,0s,2s\n");
         assert_eq!(rows(&auto(&table)), ["build", "fetch"], "{other}");
     }
     for length in ["time_to_first_frame", "time_per_step", "span_in_seconds"] {
         let plan = auto(&format!("path,start,{length}\nrender,0s,2s\n"));
-        assert_eq!(plan.explain()["end"], format!("start + {length}"));
+        assert_eq!(used(&plan, "duration"), length);
     }
     let some = "id,parent_id,task_description,start,end\n1,,build,0s,9s\n2,1,5m,0s,5s\n";
-    assert_eq!(auto(some).explain()["name"], "task_description");
+    assert_eq!(used(&auto(some), "name"), "task_description");
 }
 
 #[test]
 fn overlapping_runs_get_taller_and_keep_every_level() {
     let plan = overlapping_runs(4);
-    let explain = plan.explain();
-    assert_eq!(explain["levels"], 4);
-    assert_eq!(explain["chart_rows"], 32);
+    assert_eq!(explain(&plan)["levels"], 4);
+    assert_eq!(full(&plan)["chart_rows"], 32);
     let warnings = plan.warnings();
     assert!(
         !warnings.iter().any(|w| w.contains("to fit")),
@@ -738,11 +747,7 @@ fn starts_and_ends_can_count_from_the_start_of_a_trace() {
         "start=ts_us, duration=dur_us, name=name, id=id, parent=parent_id, 3 rows"
     );
     assert_eq!(rows(&plan), ["load", "parse paint"]);
-    let explained = plan.explain();
-    assert_eq!(explained["x_kind"], "duration");
-    assert_eq!(explained["units"], "ts_us: ms");
-    assert_eq!(explained["counts_from"], "2h 15m 34.299s");
-    assert_eq!(explained.get("time_zone"), None);
+    assert_eq!(explain(&plan).get("time_zone"), None);
     let times = |plan: &Plan| -> Vec<(f64, f64)> {
         let time = |span: &Value, key: &str| span[key].as_f64().unwrap();
         let spans = full(plan)["spans"].as_array().unwrap().clone();
@@ -766,7 +771,7 @@ fn without_a_state_column_spans_are_colored_by_name() {
     let plan = auto(&spans(
         "1 - run 0 9; 2 1 build 0 2; 3 1 test 2 4; 4 1 build 4 6",
     ));
-    assert_eq!(plan.explain()["color"], "the span's name");
+    assert_eq!(used(&plan, "color"), "");
     let full = full(&plan);
     let key = |i: usize| full["spans"][i]["key"].clone();
     assert_eq!(key(1), key(3));
@@ -774,12 +779,25 @@ fn without_a_state_column_spans_are_colored_by_name() {
 }
 
 #[test]
+fn a_column_used_twice_has_both_uses() {
+    let table = spans("1 - run 0 9; 2 1 build 0 2; 3 1 test 2 4");
+    let plan = plan_text(&table, "--color name").unwrap();
+    let columns = explain(&plan)["columns"].clone();
+    let name = columns.as_array().unwrap().iter();
+    let name = name.clone().find(|c| c["name"] == "name").unwrap();
+    assert_eq!(
+        name["use"],
+        serde_json::json!({"name": "text named like a name", "color": "from --color"})
+    );
+}
+
+#[test]
 fn the_name_is_a_name_column_never_a_category() {
     let table = "id,parent_id,kind,step,start,end\n1,,run,all,2026-01-01T00:00,2026-01-01T01:00\n2,1,task,one,2026-01-01T00:00,2026-01-01T00:30\n";
-    assert_eq!(auto(table).explain()["name"], "step");
+    assert_eq!(used(&auto(table), "name"), "step");
     let ids_only = "id,parent_id,type,start,end\n1,,run,2026-01-01T00:00,2026-01-01T01:00\n2,1,task,2026-01-01T00:00,2026-01-01T00:30\n";
     let plan = auto(ids_only);
-    assert_eq!(plan.explain()["name"], "the id");
+    assert_eq!(used(&plan, "name"), "");
     assert_eq!(rows(&plan), ["1", "2"]);
 }
 

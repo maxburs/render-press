@@ -44,7 +44,7 @@ def tests [] {
       assert equal ($bar_plan | to svg) (open --raw $bars)
       assert equal ($column_plan | to svg) (open --raw $columns)
       let picks = $table | render columnchart --explain
-      assert equal [$picks.x $picks.y $picks.by] [pipeline runs result]
+      assert equal [($picks | used x) ($picks | used y) ($picks | used by)] [pipeline runs result]
       rm -r $dir
     }
     "the suggested aggregation preserves Nushell value types": {||
@@ -113,7 +113,7 @@ def tests [] {
       let table = [[tick elapsed output healthy]; [1 (-90sec) 1.5MB true] [2 2200ms 2MB false]]
       let native = $table | render linechart --x tick --y [elapsed output healthy] --explain
       let csv = $table | to csv | ^render linechart --x tick --y elapsed,output,healthy --explain | from json
-      assert equal ($native | select x y types units) ($csv | select x y types units)
+      assert equal ($native | select columns panels) ($csv | select columns panels)
       let native_points = $table | render linechart --x tick --y [elapsed output healthy] | get plan | from json | get lines
       let csv_points = $table | to csv | ^render linechart --x tick --y elapsed,output,healthy --plan | from json | get plan | from json | get lines
       assert equal $native_points $csv_points
@@ -156,7 +156,7 @@ def tests [] {
       let plans = $result.stdout | from nuon
       assert equal $plans.dataframe $plans.values
       assert equal $plans.lazy $plans.values
-      assert equal $plans.dataframe.types ([
+      assert equal ($plans.dataframe | types) ([
         'n: number' 'small: number' 'ratio: number' 'stage: string' 'ok: bool' 'at: datetime'
         'took: duration' 'size: number' 'day: datetime' 'code: number'
         'wait_ms: duration (ms, from its name)' 'date: datetime'
@@ -164,9 +164,7 @@ def tests [] {
     }
     "a timeline reads Home Assistant history as state changes": {||
       let plan = open $HA_HISTORY | flatten | where entity_id =~ '^(binary_sensor|light|switch)\.' | render timeline --explain
-      assert equal $plan.start last_changed
-      assert equal $plan.by entity_id
-      assert equal $plan.color state
+      assert equal [($plan | used start) ($plan | used by) ($plan | used color)] [last_changed entity_id state]
       assert equal ($plan.lanes | length) 7
     }
     "a column has the type of its values that aren't text": {||
@@ -191,7 +189,7 @@ def tests [] {
       ] {
         # The name gives a unit only to numbers.
         let table = $case.values | enumerate | each {|r| {x: $r.index, y: $r.index, elapsed_ms: $r.item} }
-        let types = $table | render linechart --x x --y y --explain | get types
+        let types = $table | render linechart --x x --y y --explain | types
         assert equal $types $"x: number, y: number, elapsed_ms: ($case.kind)" ($case.values | to nuon)
       }
     }
@@ -200,7 +198,7 @@ def tests [] {
       let text = $runs | render linechart --type 'dist=number,took=ms' --explain
       let list = $runs | render linechart --type [dist=number took=ms] --explain
       assert equal $list $text
-      assert equal $list.types 'n: number, dist: number (from --type), took: duration (ms, from --type)'
+      assert equal ($list | types) 'n: number, dist: number (from --type), took: duration (ms, from --type)'
     }
     "--type says how to convert a column Nushell typed": {||
       for case in [
@@ -224,8 +222,8 @@ def tests [] {
     "a timeline takes a duration column": {||
       let plan = [[stage at took]; [build 2026-01-01T00:00:00Z 5min] [test 2026-01-01T00:05:00Z 12min] [build 2026-01-01T01:00:00Z 4min]]
       | render timeline --duration took --explain
-      assert equal $plan.end 'at + took'
-      assert equal ($plan.lanes | get lane) [build test]
+      assert equal ($plan | used duration) took
+      assert equal ($plan.lanes | get name) [build test]
     }
     "a timeline chart saves as PNG": {||
       let dir = mktemp -d
@@ -237,15 +235,14 @@ def tests [] {
     }
     "a flame chart nests pipeline steps by their parent ids": {||
       let plan = open $RUN_STEPS | render flamechart --explain
-      assert equal [$plan.name $plan.id $plan.parent $plan.color] [name id parent_id result]
-      assert equal ($plan.parallel | get span) [Build Test]
-      assert equal $plan.left_out 3
+      assert equal [($plan | used name) ($plan | used id) ($plan | used parent) ($plan | used color)] [name id parent_id result]
+      assert equal $plan.left_out [Docs build publish]
     }
     "a flame chart nests spans by a list path": {||
       let plan = [[path start took]; [[main] 2026-01-01T00:00:00Z 9sec] [[main load] 2026-01-01T00:00:00Z 2sec] [[main run] 2026-01-01T00:00:02Z 7sec]]
       | render flamechart --explain
-      assert equal [$plan.path $plan.split_on $plan.end] [path lists 'start + took']
-      assert equal [$plan.spans $plan.chart_rows] [3 2]
+      assert equal [($plan | used path) $plan.split_on ($plan | used duration)] [path lists took]
+      assert equal [$plan.spans $plan.levels] [3 2]
     }
     "a flame chart converts to SVG with its warnings under it": {||
       let chart = open $RUN_STEPS | render flamechart --theme light
@@ -296,7 +293,7 @@ def tests [] {
     "--y and --by take one column or a list": {||
       let one = open $DAILY_USERS | render linechart --y active_users --by platform --explain
       let list = open $DAILY_USERS | render linechart --y [active_users] --by [platform] --explain
-      assert equal [$one.y $one.by] [active_users platform]
+      assert equal [($one | used y) ($one | used by)] [active_users platform]
       assert equal $one $list
     }
     "--title, --x-title and --legend reach every chart, with --out too": {||
@@ -354,9 +351,26 @@ def tests [] {
       assert equal $saved (do $draw null | to svg)
       rm -r $dir
     }
-    "--explain with --out is an error": {||
-      let error = try { open $DAILY_USERS | render linechart --explain --out x.png; null } catch {|e| $e }
-      assert equal $error.msg "render linechart: --explain can't be used with --out"
+    "--explain with --out writes the same file and returns what it drew": {||
+      let dir = mktemp -d
+      let out = $dir | path join c.svg
+      let explained = open $DAILY_USERS | render linechart --explain --out $out --theme dark --height 40
+      let saved = open --raw $out
+      open $DAILY_USERS | render linechart --out $out --theme dark --height 40
+      assert equal $saved (open --raw $out)
+      assert equal $explained.wrote [$out]
+      assert equal ($explained | reject wrote) (open $DAILY_USERS | render linechart --explain | reject wrote)
+      rm -r $dir
+    }
+    "a file that can't be written is the error, with the warnings as help": {||
+      for explain in [true false] {
+        let error = try {
+          [[x y]; [1 1] [2 0] [3 2]] | render linechart --y-log --out /no-such-folder/c.svg --explain=$explain
+          null
+        } catch {|e| $e }
+        assert ($error.msg | str starts-with "render: can't write /no-such-folder/c.svg") $error.msg
+        assert ($error.details.help | str contains 'left out 1 point of y') $error.details.help
+      }
     }
     "render show without a terminal says why and prints no image": {||
       let script = $"use '($REPO)/render/mod.nu' *; open '($DAILY_USERS)' | render linechart | render show"
@@ -393,7 +407,7 @@ def tests [] {
       mkdir ($config | path join scripts mine)
       readme-nushell-setup | save ($config | path join config.nu)
       # Your own module can use render, even in a script, which doesn't autoload
-      $"use render *\nexport def x [] { open '($DAILY_USERS)' | render linechart --explain | get x }"
+      $"use render *\nexport def x [] { open '($DAILY_USERS)' | render linechart --explain | get drawn_as }"
       | save ($config | path join scripts mine mod.nu)
       "use mine\nmine x | print" | save ($home | path join script.nu)
       let dirs = {XDG_CONFIG_HOME: ($home | path join config), XDG_DATA_HOME: ($home | path join data)}
@@ -403,9 +417,19 @@ def tests [] {
       let script = with-env $dirs { ^$nu.current-exe ($home | path join script.nu) | complete }
       let saved = $config | path join scripts render mod.nu | path exists
       rm -r $home
-      assert equal [($shell.stdout | str trim) ($script.stdout | str trim) $saved] ['1' date true]
+      assert equal [($shell.stdout | str trim) ($script.stdout | str trim) $saved] ['1' lines true]
     }
   }
+}
+
+# The columns `--explain` says were used for a flag, as in `cpu, mem`.
+def used [flag: string]: record -> string {
+  $in.columns | where {|c| $flag in $c.use } | get name | str join ', '
+}
+
+# Each column's type in what `--explain` returned, as in `n: number, took: duration`.
+def types []: record -> string {
+  $in.columns | each {|c| $'($c.name): ($c.type)' } | str join ', '
 }
 
 # The Nushell setup in the README's Install section, so the test follows the

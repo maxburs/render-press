@@ -5,11 +5,12 @@
 use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use super::axes::{Axes, text};
 use super::counting::Counting;
 use super::pick::{Flag, LABELS, MEASURES, Picked, Picker, Rule};
+use super::report::is_zero;
 use super::times::{Calendar, grid_step};
 use super::types::{Kind, LeavesOut, Named, TypedColumn, TypedTable, label};
 use super::units::Unit;
@@ -135,6 +136,15 @@ impl report::Role for Role {
         }
     }
 
+    fn flag(&self) -> Option<&'static str> {
+        match self {
+            Role::X => Some("x"),
+            Role::Y => Some("y"),
+            Role::By => Some("by"),
+            Role::Ignored(_) => None,
+        }
+    }
+
     fn is_time(&self) -> bool {
         *self == Role::X
     }
@@ -156,14 +166,14 @@ pub(crate) enum Spacing {
     Unchecked,
     /// Fewer than 4 distinct times, taken as regular.
     Few,
-    /// Every time is on a grid of `step` milliseconds. `gaps` counts the
-    /// grid times each series misses; its lines break there.
-    Regular { step: f64, gaps: usize },
+    /// Every time is on a grid of `step` milliseconds. Lines break where
+    /// their series misses one.
+    Regular { step: f64 },
     /// 4 or more distinct times, on no regular grid.
     Irregular,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Line {
     pub(crate) series: Option<String>,
     /// Index into the chart's measures.
@@ -174,6 +184,9 @@ pub(crate) struct Line {
     /// Points that share their x with another point of the line, drawn as
     /// dots rather than joined.
     pub(crate) dots: Vec<[f64; 2]>,
+    /// How many times it breaks for an empty y or a missing step.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub(crate) gaps: usize,
 }
 
 impl Line {
@@ -456,7 +469,7 @@ impl Rows {
             .iter()
             .map(|&i| Measure::new(i, roles.x, &roles.y, cols))
             .collect();
-        axes.check(roles.picked.chart, |kind| {
+        axes.check(roles.picked.chart(), |kind| {
             measures.iter().any(|m| m.kind() == kind)
         })?;
         let panels = axis_groups(&mut measures, axes, |m| {
@@ -475,13 +488,7 @@ impl Rows {
     /// Whether the times drawn are evenly spaced, and whether that's in
     /// local time rather than in UTC.
     fn spacing(&self) -> (Spacing, bool) {
-        let Rows {
-            series_names,
-            series_of,
-            kept,
-            drawn,
-            ..
-        } = self;
+        let drawn = &self.drawn;
         let zone = self.calendar.zone();
         let mut local_grid = false;
         let spacing = match self.roles.x.map(|i| &self.table.columns[i]) {
@@ -508,19 +515,8 @@ impl Rows {
                     None => Spacing::Irregular,
                     Some((step, local)) => {
                         local_grid = local;
-                        let all = times(local, &mut drawn.iter());
-                        let grid = ((all[all.len() - 1] - all[0]) / step + 1) as usize;
-                        let gaps = (0..series_names.len())
-                            .filter(|&s| kept[s])
-                            .map(|s| {
-                                let mut rows = drawn.iter().filter(|&&r| series_of[r] == Some(s));
-                                grid - times(local, &mut rows).len()
-                            })
-                            .sum();
-                        Spacing::Regular {
-                            step: step as f64 / 1000.0,
-                            gaps,
-                        }
+                        let step = step as f64 / 1000.0;
+                        Spacing::Regular { step }
                     }
                 }
             }
@@ -546,7 +542,7 @@ impl Rows {
         let (spacing, local_grid) = self.spacing();
         // Lines break at gaps in the times the grid was found in.
         let break_after = match spacing {
-            Spacing::Regular { step, .. } => Some(step * 1.5),
+            Spacing::Regular { step } => Some(step * 1.5),
             _ => None,
         };
         let grid_x = |x: f64| {
@@ -570,12 +566,10 @@ impl Rows {
                     .iter()
                     .map(|&r| (xs[r].unwrap(), cols[i].values[r].map(|v| v / size)))
                     .collect();
-                let (segments, dots) = split_line(&points, break_after, grid_x);
                 lines.push(Line {
                     series: (!roles.by.is_empty()).then(|| series_names[s].clone()),
                     measure: m,
-                    segments,
-                    dots,
+                    ..split_line(&points, break_after, grid_x)
                 });
             }
         }
@@ -890,11 +884,11 @@ pub(crate) fn choose(
     by: &[String],
 ) -> Result<Roles, Error> {
     let flags = [
-        Flag::new(Role::X, "x", x).takes(
+        Flag::new(Role::X, x).takes(
             &[Kind::Datetime, Kind::Number, Kind::Duration, Kind::Percent],
             "a datetime, number, percent or duration",
         ),
-        Flag::new(Role::Y, "y", y).takes(
+        Flag::new(Role::Y, y).takes(
             &[
                 Kind::Number,
                 Kind::Duration,
@@ -904,7 +898,7 @@ pub(crate) fn choose(
             ],
             "a number, percent, duration, file size or bool",
         ),
-        Flag::new(Role::By, "by", by).as_written(),
+        Flag::new(Role::By, by).as_written(),
     ];
     let mut pick = Picker::new(chart, cols, &flags)?;
     let datetime = Rule::of(&[Kind::Datetime], "a datetime");
@@ -1121,6 +1115,25 @@ fn may_name_lines(c: &TypedColumn) -> bool {
     c.label_like() && !c.is_sorted() && c.kind != Kind::Percent
 }
 
+/// Each panel's measures for `--explain`, and the unit they're drawn in.
+pub(crate) fn explain_panels(panels: &[Vec<usize>], y: &[Measure], log: bool) -> Value {
+    let explain = |panel: &Vec<usize>| {
+        let columns: Vec<&str> = panel.iter().map(|&m| y[m].column.as_str()).collect();
+        let mut out = json!({ "y": columns });
+        if let Some(unit) = axis_unit(y[panel[0]].unit, log) {
+            out["unit"] = json!(unit);
+        }
+        out
+    };
+    panels.iter().map(explain).collect()
+}
+
+/// The unit on an axis's labels, unless it's a log scale that labels each
+/// tick in its own.
+pub(crate) fn axis_unit(unit: Option<Unit>, log: bool) -> Option<&'static str> {
+    (unit.filter(|&unit| !log || unit == Unit::Percent)).map(Unit::name)
+}
+
 /// Groups measures that can share an axis, greedily from the largest, and
 /// sets each duration's and file size's unit from its axis's range: the
 /// ends given and the values inside them, or, on a log scale, nanoseconds
@@ -1189,38 +1202,45 @@ fn without_unit(
 /// Splits a line's points, sorted by x, into runs to join: a line breaks at
 /// an empty y, at a gap wider than `break_after` between x values mapped by
 /// `grid_x`, and around points that share an x, which become dots. An empty y
-/// beside one value at the same x isn't a break.
+/// beside one value at the same x isn't a break. Breaks between values for an
+/// empty y or a wide gap count as `gaps`, and those around dots don't.
 fn split_line(
     points: &[(f64, Option<f64>)],
     break_after: Option<f64>,
     grid_x: impl Fn(f64) -> f64,
-) -> (Vec<Vec<[f64; 2]>>, Vec<[f64; 2]>) {
+) -> Line {
     debug_assert!(
         points.is_sorted_by(|a, b| a.0 <= b.0),
         "points are in order"
     );
-    let mut segments = Vec::new();
-    let mut dots = Vec::new();
+    let mut line = Line::default();
     let mut run: Vec<[f64; 2]> = Vec::new();
+    // The last x with a value, and whether any since had none.
+    let (mut last, mut empty) = (None, false);
     let mut i = 0;
     while i < points.len() {
         let x = points[i].0;
         let same = points[i..].iter().take_while(|p| p.0 == x).count();
-        let gap = run
-            .last()
+        let far = last
             .zip(break_after)
-            .is_some_and(|(last, limit)| grid_x(x) - grid_x(last[0]) > limit);
+            .is_some_and(|(last, limit)| grid_x(x) - grid_x(last) > limit);
         let ys = points[i..i + same].iter().filter_map(|p| p.1);
         let values = ys.clone().count();
-        if values != 1 || gap {
-            segments.extend((!run.is_empty()).then(|| std::mem::take(&mut run)));
+        if values != 1 || far {
+            (line.segments).extend((!run.is_empty()).then(|| std::mem::take(&mut run)));
         }
-        let into = if values > 1 { &mut dots } else { &mut run };
+        if values == 0 {
+            empty = true;
+        } else {
+            line.gaps += usize::from(last.is_some() && (empty || far));
+            (last, empty) = (Some(x), false);
+        }
+        let into = if values > 1 { &mut line.dots } else { &mut run };
         into.extend(ys.map(|y| [x, y]));
         i += same;
     }
-    segments.extend((!run.is_empty()).then_some(run));
-    (segments, dots)
+    line.segments.extend((!run.is_empty()).then_some(run));
+    line
 }
 
 /// The largest absolute value, or 0.

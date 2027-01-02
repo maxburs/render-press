@@ -5,10 +5,10 @@ use serde_json::{Map, Value, json};
 
 use crate::charts::Report;
 use crate::charts::common::ChartOptions;
-use crate::plan::report;
-use crate::plan::spans::{End, LISTED_COLORS};
+use crate::plan::report::{self, Names};
+use crate::plan::spans::{End, explain_colors};
 
-use super::{FlamePlan, LISTED, Listed, MAX_ROWS, Nest};
+use super::{FlamePlan, Listed, MAX_ROWS, Nest};
 
 impl FlamePlan {
     /// The levels of spans drawn.
@@ -26,102 +26,33 @@ impl Report for FlamePlan {
         &self.options
     }
 
-    /// The plan without its spans, in plain strings and numbers.
-    fn explain(&self) -> Value {
-        let mut out = Map::new();
-        out.insert("chart".into(), json!("flamechart"));
-        out.insert("rows".into(), json!(self.rows));
-        out.insert("start".into(), json!(self.start));
-        let end = match &self.end {
-            End::Column { column } => column.clone(),
-            End::Duration { column } => format!("{} + {column}", self.start),
-            End::Changes => String::new(),
-        };
-        out.insert("end".into(), json!(end));
-        let name = match (&self.name, &self.nest) {
-            (Some(name), _) => name.clone(),
-            (None, Nest::Ids { id, .. }) => format!("the {id}"),
-            (None, Nest::Path { path, .. }) => format!("the last part of the {path}"),
-        };
-        out.insert("name".into(), json!(name));
-        match &self.nest {
-            Nest::Ids { id, parent } => {
-                out.insert("id".into(), json!(id));
-                out.insert("parent".into(), json!(parent));
-            }
-            Nest::Path { path, split_on } => {
-                out.insert("path".into(), json!(path));
-                let split = split_on.clone().unwrap_or_else(|| "lists".to_owned());
-                out.insert("split_on".into(), json!(split));
-            }
-        }
-        let color = self.color.as_deref().unwrap_or("the span's name");
-        out.insert("color".into(), json!(color));
-        self.times.explain(&self.start, &mut out);
-        report::explain_columns(&mut out, &self.columns);
+    fn columns(&self) -> Value {
+        report::explain_columns(&self.columns)
+    }
+
+    fn rows(&self) -> usize {
+        self.rows
+    }
+
+    fn time_zone(&self) -> Option<String> {
+        let times = self.spans.iter().flat_map(|s| [s.start, s.end]);
+        self.times.zone_name(times)
+    }
+
+    fn left_out(&self) -> Names {
+        self.notes.left_out.clone()
+    }
+
+    fn explain(&self, out: &mut Map<String, Value>) {
         out.insert("spans".into(), json!(self.spans.len()));
-        let added = self.spans.iter().filter(|s| s.added).count();
-        out.insert("added".into(), json!(added));
-        let roots = self.spans.iter().filter(|s| s.parent.is_none()).count();
-        out.insert("roots".into(), json!(roots));
-        let levels = self.levels();
-        out.insert("levels".into(), json!(levels));
-        out.insert("chart_rows".into(), json!(self.chart_rows));
-        let mut parallel: Vec<(Option<usize>, usize)> = Vec::new();
-        for band in &self.bands {
-            match parallel.last_mut() {
-                Some((parent, count)) if *parent == band.parent => *count += 1,
-                _ => parallel.push((band.parent, 1)),
-            }
+        out.insert("levels".into(), json!(self.levels()));
+        if let Nest::Path { split_on, .. } = &self.nest {
+            let split_on = split_on.as_deref().unwrap_or("lists");
+            out.insert("split_on".into(), json!(split_on));
         }
-        let listed: Vec<Value> = parallel
-            .iter()
-            .take(LISTED)
-            .map(|&(parent, bands)| {
-                let span = parent.map_or("(roots)", |p| self.spans[p].name.as_str());
-                json!({"span": span, "bands": bands})
-            })
-            .collect();
-        out.insert("parallel".into(), Value::Array(listed));
-        out.insert(
-            "parallel_not_listed".into(),
-            json!(parallel.len().saturating_sub(LISTED)),
-        );
-        let mut counts = vec![0; self.keys.len()];
-        for k in self.spans.iter().filter_map(|s| s.key) {
-            counts[k] += 1;
-        }
-        let colors: Vec<Value> = self
-            .keys
-            .iter()
-            .zip(counts)
-            .take(LISTED_COLORS)
-            .map(|(key, spans)| {
-                json!({"value": key.value, "meaning": key.meaning.name(), "spans": spans})
-            })
-            .collect();
-        out.insert("colors".into(), Value::Array(colors));
-        out.insert(
-            "colors_not_listed".into(),
-            json!(self.keys.len().saturating_sub(LISTED_COLORS)),
-        );
-        out.insert(
-            "open".into(),
-            json!(self.spans.iter().filter(|s| s.open).count()),
-        );
-        let n = &self.notes;
-        let left_out = [
-            &n.without_start,
-            &n.ending_before_start,
-            &n.without_path,
-            &n.deeper,
-            &n.roots_left_out,
-        ];
-        out.insert(
-            "left_out".into(),
-            json!(n.misfits + left_out.iter().map(|l| l.count).sum::<usize>()),
-        );
-        Value::Object(out)
+        let added = || self.spans.iter().filter(|s| s.added);
+        Names::new(added().count(), added().map(|s| s.name.as_str())).explain("added", out);
+        explain_colors(&self.keys, self.spans.iter().map(|s| s.key), out);
     }
 
     fn summary(&self) -> String {
@@ -150,18 +81,19 @@ impl Report for FlamePlan {
     }
 
     fn info(&self) -> Vec<String> {
-        let mut info: Vec<String> = report::ignored_info(&self.columns, &[])
-            .into_iter()
-            .collect();
         let l = &self.notes.added;
-        if !l.is_empty() {
-            info.push(format!(
+        let added = || {
+            format!(
                 "added {} for paths with no row: {}",
                 l.count("span"),
                 l.names()
-            ));
-        }
-        info
+            )
+        };
+        (!l.is_empty()).then(added).into_iter().collect()
+    }
+
+    fn ignored(&self) -> Option<String> {
+        report::ignored_info(&self.columns, &[])
     }
 
     fn warnings(&self) -> Vec<String> {

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::pick::{Flag, LABELS, MEASURES, Picker, Rule};
-use super::report::{self, ColumnUse};
+use super::report::{self, ColumnUse, Names};
 use super::times::{Calendar, DAY_MS, grid_step};
 use super::types::{Kind, NO_VALUE, TypedColumn, TypedTable, is_empty, label, spelled_flag};
 use super::xy::{Role, repeating_times, telling_apart};
@@ -63,6 +63,8 @@ pub(crate) struct Categories {
     pub(crate) columns: Vec<ColumnUse<Role>>,
     pub(crate) warnings: Vec<String>,
     pub(crate) category_cap: Option<CategoryCap>,
+    /// The measures, series and categories over the limits.
+    pub(crate) left_out: Names,
     pub(crate) summarized: &'static str,
 }
 
@@ -161,11 +163,11 @@ pub(crate) fn plan(
 ) -> Result<Categories, Error> {
     let (cols, rows) = (&table.columns, table.rows);
     let flags = [
-        Flag::new(Role::X, "x", x)
+        Flag::new(Role::X, x)
             .takes(LABELS, "a category")
             .as_written(),
-        Flag::new(Role::Y, "y", y).takes(MEASURES, "a number, percent, duration or file size"),
-        Flag::new(Role::By, "by", by)
+        Flag::new(Role::Y, y).takes(MEASURES, "a number, percent, duration or file size"),
+        Flag::new(Role::By, by)
             .takes(LABELS, "a category")
             .as_written(),
     ];
@@ -470,8 +472,18 @@ pub(crate) fn plan(
             "left out {names}{more} to draw at most {MAX_BARS} bars per category"
         ));
     }
-    let category_cap = if first_rows.len() > cap {
-        let count = first_rows.len() - cap;
+    let position = |r: usize| {
+        (!category_as_written && numeric(cat.kind) && cat.fits()).then(|| cat.values[r].unwrap())
+    };
+    let label_of = |r: usize| match position(r) {
+        Some(position) if dates => calendar.text(position as i64),
+        _ => label(&cat.cells[r]),
+    };
+    let over_cap = first_rows.get(cap..).unwrap_or_default();
+    let left_out = Names::new(left.len(), left.into_iter())
+        .and(over_cap.len(), over_cap.iter().map(|&r| label_of(r)));
+    let category_cap = if !over_cap.is_empty() {
+        let count = over_cap.len();
         let warning_index = warnings.len();
         warnings.push(cap_warning(count, dates));
         Some(CategoryCap {
@@ -485,20 +497,11 @@ pub(crate) fn plan(
         .into_iter()
         .take(cap)
         .enumerate()
-        .map(|(first, r)| {
-            let position = (!category_as_written && numeric(cat.kind) && cat.fits())
-                .then(|| cat.values[r].unwrap());
-            let label = if dates {
-                calendar.text(position.unwrap() as i64)
-            } else {
-                label(&cat.cells[r])
-            };
-            Category {
-                label,
-                position: position.map(|v| if dates { v / 1000.0 } else { v }),
-                first,
-                values: vec![None; bars],
-            }
+        .map(|(first, r)| Category {
+            label: label_of(r),
+            position: position(r).map(|v| if dates { v / 1000.0 } else { v }),
+            first,
+            values: vec![None; bars],
         })
         .collect();
     for (r, (cat, series)) in cat_of.into_iter().zip(series_of).enumerate() {
@@ -543,6 +546,7 @@ pub(crate) fn plan(
         columns,
         warnings,
         category_cap,
+        left_out,
         summarized,
     })
 }

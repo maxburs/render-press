@@ -308,21 +308,21 @@ fn is_zero(n: &usize) -> bool {
     *n == 0
 }
 
-/// The help for an error about columns: each column and its kind, and the
-/// values that don't fit the type `--type` gave.
+/// The help for an error about columns: each column and its kind.
 pub(crate) fn columns_help(cols: &[TypedColumn]) -> String {
     let columns: Vec<String> = cols
         .iter()
         .map(|c| format!("{} ({})", c.name, c.kind.name()))
         .collect();
-    let mut help = format!("columns: {}", columns.join(", "));
-    for c in cols.iter().filter(|c| c.asked) {
-        if let Some(misfits) = &c.caveats.misfits {
-            help.push('\n');
-            help.push_str(&misfits.warning(&c.name, c.kind, false));
-        }
-    }
-    help
+    format!("columns: {}", columns.join(", "))
+}
+
+/// Warnings about the values that don't fit the types `--type` gave.
+pub(crate) fn asked_misfits(cols: &[TypedColumn]) -> Vec<String> {
+    (cols.iter().filter(|c| c.asked))
+        .filter_map(|c| Some((c, c.caveats.misfits.as_ref()?)))
+        .map(|(c, misfits)| misfits.warning(&c.name, c.kind, false))
+        .collect()
 }
 
 /// How a series, lane or state with no value is labeled.
@@ -443,9 +443,8 @@ pub(crate) fn type_table(
     options: &Options,
 ) -> Result<TypedTable, Error> {
     let fail = |(message, help)| Error {
-        chart,
-        message,
         help,
+        ..Error::new(chart, message)
     };
     let context = Context {
         options,

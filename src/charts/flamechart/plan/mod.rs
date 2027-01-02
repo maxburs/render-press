@@ -16,11 +16,11 @@ use crate::charts::common::ChartOptions;
 
 use crate::plan::Error;
 use crate::plan::pick::Picked;
-use crate::plan::report::ColumnUse;
+use crate::plan::report::{ColumnUse, Names};
 use crate::plan::spans::{
     End, Ends, Key, LeftOut, SpanRole, Times, dates_warning, nothing_to_draw, time,
 };
-use crate::plan::types::{self, LeavesOut, TypedTable, columns_help, label};
+use crate::plan::types::{self, LeavesOut, TypedTable, label};
 
 use columns::choose;
 use layout::{color_keys, depths, lay_out};
@@ -32,8 +32,6 @@ use nesting::{break_loops, keep, link_ids, link_paths};
 const MAX_ROWS: usize = 64;
 /// The most names a warning lists.
 const NAMED: usize = 5;
-/// The most spans `--explain` lists as having parallel children.
-const LISTED: usize = 20;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FlamePlan {
@@ -144,6 +142,20 @@ impl crate::plan::report::Role for Role {
         }
     }
 
+    fn flag(&self) -> Option<&'static str> {
+        match self {
+            Role::Start => Some("start"),
+            Role::End => Some("end"),
+            Role::Duration => Some("duration"),
+            Role::Name => Some("name"),
+            Role::Id => Some("id"),
+            Role::Parent => Some("parent"),
+            Role::Path => Some("path"),
+            Role::Color => Some("color"),
+            Role::Ignored(_) => None,
+        }
+    }
+
     fn is_time(&self) -> bool {
         matches!(self, Role::Start | Role::End)
     }
@@ -231,7 +243,7 @@ pub(crate) struct Notes {
     pub(crate) moved_up: Listed,
     #[serde(default, skip_serializing_if = "Listed::is_empty")]
     pub(crate) outside_parent: Listed,
-    /// Paths with no row of their own.
+    /// Spans drawn for paths with no row of their own.
     #[serde(default, skip_serializing_if = "Listed::is_empty")]
     pub(crate) added: Listed,
     /// Left out to fit the rows: spans below the levels drawn, and roots
@@ -240,6 +252,9 @@ pub(crate) struct Notes {
     pub(crate) deeper: Listed,
     #[serde(default, skip_serializing_if = "Listed::is_empty")]
     pub(crate) roots_left_out: Listed,
+    /// All the spans left out, whatever the reason.
+    #[serde(default, skip_serializing_if = "Names::is_empty")]
+    pub(crate) left_out: Names,
     /// The levels there are, when fewer were drawn to fit.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub(crate) levels: usize,
@@ -287,18 +302,15 @@ struct Node {
     parent: Option<usize>,
     /// Has the times and path it needs to be drawn.
     whole: bool,
-    added: bool,
+    /// Its whole path, if it was added for one.
+    added: Option<String>,
 }
 
 pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error> {
     let mut cols = table.columns;
     let roles = choose(&mut cols, flags, &table.zone, &table.places)?;
     let calendar = roles.end.calendar(&mut cols, roles.start, &table.zone);
-    let calendar = calendar.map_err(|message| Error {
-        chart: "flamechart",
-        message,
-        help: Some(columns_help(&cols)),
-    })?;
+    let calendar = calendar.map_err(|message| Error::about(&cols, "flamechart", message))?;
     let text = |i: usize, r: usize| {
         let cell = &cols[i].cells[r];
         (!types::is_empty(cell)).then(|| label(cell))
@@ -330,7 +342,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
                 value,
                 parent: None,
                 whole: true,
-                added: false,
+                added: None,
             }
         })
         .collect();
@@ -389,7 +401,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
 
     let (first, last) = nodes
         .iter()
-        .filter(|n| n.whole && !n.added)
+        .filter(|n| n.whole && n.added.is_none())
         .flat_map(|n| [n.start, n.end])
         .flatten()
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), t| {
@@ -404,7 +416,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
     // the data.
     let mut open = vec![false; nodes.len()];
     for (node, open) in nodes.iter_mut().zip(&mut open) {
-        if node.whole && !node.added && node.end.is_none() {
+        if node.whole && node.added.is_none() && node.end.is_none() {
             node.end = Some(last);
             *open = true;
         }
@@ -453,6 +465,13 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
         }
     }
     let drawn = |v: usize| depth[v] < levels && layout.row[v] < MAX_ROWS;
+    let unreadable = (0..table.rows).filter(|&r| !nodes[r].whole);
+    let no_room = kept.order.iter().copied().filter(|&v| !drawn(v));
+    let left_out: Vec<usize> = unreadable.chain(no_room).collect();
+    notes.left_out = Names::new(
+        left_out.len(),
+        left_out.iter().map(|&v| nodes[v].name.as_str()),
+    );
 
     // Each parent before its children, as laid out.
     let mut order = Vec::new();
@@ -468,6 +487,11 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
     for (i, &v) in order.iter().enumerate() {
         index[v] = i;
     }
+    for (node, _) in nodes.iter().zip(&index).filter(|(_, i)| **i != usize::MAX) {
+        if let Some(path) = &node.added {
+            notes.added.add(path);
+        }
+    }
     let keys_of = color_keys(&order, &nodes, &times, &values, roles.color.is_some());
     let spans: Vec<Span> = order
         .iter()
@@ -479,7 +503,7 @@ pub(crate) fn plan(table: TypedTable, flags: &Flags) -> Result<FlamePlan, Error>
             parent: kept.parent[v].map(|p| index[p]),
             key: keys_of.1[v],
             open: open[v],
-            added: nodes[v].added,
+            added: nodes[v].added.is_some(),
         })
         .collect();
     let chart_rows = spans.iter().map(|s| s.row + 1).max().unwrap_or(0);

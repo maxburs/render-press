@@ -10,6 +10,13 @@ help: columns: day (datetime), pipeline (string), success_rate (number), median_
 === --explain
 exit: 1
 --- stdout
+{
+  "chart": "flamechart",
+  "wrote": [],
+  "warnings": [],
+  "error": "nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline",
+  "help": "columns: day (datetime), pipeline (string), success_rate (number), median_s (duration)"
+}
 --- stderr
 render flamechart: nothing to nest the spans by: no id and parent id columns, and no path; use --id and --parent, or --path, or try render timeline
 help: columns: day (datetime), pipeline (string), success_rate (number), median_s (duration)

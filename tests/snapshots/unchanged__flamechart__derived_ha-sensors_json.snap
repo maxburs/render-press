@@ -10,6 +10,13 @@ help: columns: entity_id (string), state (number), state_class (string), unit_of
 === --explain
 exit: 1
 --- stdout
+{
+  "chart": "flamechart",
+  "wrote": [],
+  "warnings": [],
+  "error": "nothing to draw: no end or duration column; use --end or --duration",
+  "help": "columns: entity_id (string), state (number), state_class (string), unit_of_measurement (string), device_class (string), friendly_name (string), last_changed (datetime), last_updated (datetime)"
+}
 --- stderr
 render flamechart: nothing to draw: no end or duration column; use --end or --duration
 help: columns: entity_id (string), state (number), state_class (string), unit_of_measurement (string), device_class (string), friendly_name (string), last_changed (datetime), last_updated (datetime)

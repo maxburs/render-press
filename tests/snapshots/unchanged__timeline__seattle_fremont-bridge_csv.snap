@@ -10,6 +10,13 @@ help: columns: date (datetime), fremont_bridge (number), fremont_bridge_nb (numb
 === --explain
 exit: 1
 --- stdout
+{
+  "chart": "timeline",
+  "wrote": [],
+  "warnings": [],
+  "error": "nothing to draw: no column of states; use --color, or --end or --duration for intervals",
+  "help": "columns: date (datetime), fremont_bridge (number), fremont_bridge_nb (number), fremont_bridge_sb (number)"
+}
 --- stderr
 render timeline: nothing to draw: no column of states; use --color, or --end or --duration for intervals
 help: columns: date (datetime), fremont_bridge (number), fremont_bridge_nb (number), fremont_bridge_sb (number)

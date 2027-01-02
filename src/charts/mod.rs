@@ -13,34 +13,21 @@ pub mod timeline;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use std::ops::{Deref, DerefMut};
+use serde_json::{Map, Value, json};
 
 use crate::draw::{Style, rules};
 use crate::kit::scene::{Compression, Scene};
 use crate::kit::table::Table;
+use crate::plan::report::Names;
 use crate::plan::types::{self, TypedTable};
 use crate::plan::{Error, Options};
 pub use common::{ChartOptions, Common, LegendPlace};
 
-/// Warnings that depend on drawing a plan at a particular size.
-#[derive(Debug, Default)]
-pub struct DrawWarnings {
-    pub(crate) messages: Vec<String>,
-    pub(crate) categories_left_out: usize,
-}
-
-impl Deref for DrawWarnings {
-    type Target = Vec<String>;
-
-    fn deref(&self) -> &Self::Target {
-        &self.messages
-    }
-}
-
-impl DerefMut for DrawWarnings {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.messages
-    }
+/// A chart drawn in one style.
+pub struct Drawn {
+    pub scene: Scene,
+    /// The plan's warnings, and those about this layout.
+    pub warnings: Vec<String>,
 }
 
 /// A chart, implemented by its flags.
@@ -54,15 +41,8 @@ pub(crate) trait Chart: clap::Args + Default {
     type Plan: Serialize + DeserializeOwned + Report;
 
     fn plan(&self, table: TypedTable) -> Result<Self::Plan, Error>;
-    /// The chart as a scene of shapes.
-    fn draw(plan: &Self::Plan, warnings: &[String], style: &Style) -> Scene;
-    fn draw_with_warnings(
-        plan: &Self::Plan,
-        warnings: &[String],
-        style: &Style,
-    ) -> (Scene, DrawWarnings) {
-        (Self::draw(plan, warnings, style), DrawWarnings::default())
-    }
+    /// The chart as a scene of shapes, with the plan's `warnings` under it.
+    fn draw(plan: &Self::Plan, warnings: Vec<String>, style: &Style) -> Drawn;
 }
 
 /// What a plan says about itself.
@@ -74,15 +54,25 @@ pub(crate) trait Report {
     /// rows or lines left out, spans moved, values lumped together. They're
     /// drawn under the chart and printed on stderr.
     fn warnings(&self) -> Vec<String>;
-    /// Everything else worth knowing, such as the columns ignored, printed
-    /// with `--verbose`.
+    /// Everything else worth knowing but the columns ignored, such as how
+    /// many points are outside the y range.
     fn info(&self) -> Vec<String>;
-    /// The plan without its data, as `--explain` prints it.
-    fn explain(&self) -> serde_json::Value;
+    /// `ignored: a, b`, for `--verbose`.
+    fn ignored(&self) -> Option<String>;
+    /// How the chart uses each column, as `--explain` lists them.
+    fn columns(&self) -> Value;
+    /// The rows in the table.
+    fn rows(&self) -> usize;
+    /// The zone its times are shown in, if it shows any.
+    fn time_zone(&self) -> Option<String>;
+    /// The lines, lanes, spans or categories left out.
+    fn left_out(&self) -> Names;
+    /// Adds what only its kind of chart has to `--explain`'s output.
+    fn explain(&self, out: &mut Map<String, Value>);
     /// The options every chart takes, as given.
     fn options(&self) -> &ChartOptions;
     /// The options given, as `--explain` lists them.
-    fn explain_options(&self) -> serde_json::Map<String, serde_json::Value> {
+    fn explain_options(&self) -> Map<String, Value> {
         self.options().explain()
     }
 }
@@ -161,42 +151,19 @@ macro_rules! charts {
 
             /// The chart as a scene of shapes, in CSS pixels.
             pub fn scene(&self, style: &Style) -> Scene {
-                self.scene_with_warnings(style).0
+                self.draw(style).scene
             }
 
-            /// The scene and warnings that depend on the layout, not the table.
-            pub fn scene_with_warnings(&self, style: &Style) -> (Scene, DrawWarnings) {
+            /// The chart as a scene, with every warning about it.
+            pub fn draw(&self, style: &Style) -> Drawn {
                 let warnings = self.warnings();
                 let drawn = match self {
-                    $(Plan::$chart(plan) => <$flags as Chart>::draw_with_warnings(plan, &warnings, style),)*
+                    $(Plan::$chart(plan) => <$flags as Chart>::draw(plan, warnings, style),)*
                 };
                 if cfg!(debug_assertions) {
-                    rules::check(&drawn.0);
+                    rules::check(&drawn.scene);
                 }
                 drawn
-            }
-
-            /// Plan warnings combined with those caused by this draw's layout.
-            pub fn warnings_for_draw(&self, layout: &DrawWarnings) -> Vec<String> {
-                let plan = self.warnings();
-                match self {
-                    Plan::Barchart(chart) | Plan::Columnchart(chart) => {
-                        chart.warnings_for_draw(&plan, layout)
-                    }
-                    _ => plan
-                        .into_iter()
-                        .chain(layout.messages.iter().cloned())
-                        .collect(),
-                }
-            }
-
-            /// Warnings a saved plan has not already reported.
-            pub fn warnings_for_redraw(&self, layout: &DrawWarnings) -> Vec<String> {
-                let plan = self.warnings();
-                self.warnings_for_draw(layout)
-                    .into_iter()
-                    .filter(|warning| !plan.contains(warning))
-                    .collect()
             }
         }
 
@@ -204,11 +171,8 @@ macro_rules! charts {
         /// finds its columns' types, then picks the chart's columns.
         pub fn plan(table: Table, request: &Request, options: Options) -> Result<Plan, Error> {
             if table.rows == 0 {
-                return Err(Error {
-                    chart: request.chart(),
-                    message: "nothing to draw: the table has no rows".into(),
-                    help: None,
-                });
+                let message = "nothing to draw: the table has no rows";
+                return Err(Error::new(request.chart(), message));
             }
             let spans = match request {
                 $(Request::$chart(_) => <$flags as Chart>::SPANS,)*
@@ -242,7 +206,7 @@ impl Plan {
 
     /// Where the chart differs from the data, or the data doesn't add up:
     /// rows or lines left out, spans moved, values lumped together. They're
-    /// drawn under the chart and printed on stderr.
+    /// drawn under the chart and printed on stderr. Drawing it can add more.
     pub fn warnings(&self) -> Vec<String> {
         self.report().warnings()
     }
@@ -250,20 +214,31 @@ impl Plan {
     /// Everything else worth knowing, such as the columns ignored, printed
     /// with `--verbose`.
     pub fn info(&self) -> Vec<String> {
-        self.report().info()
+        let ignored = self.report().ignored().into_iter();
+        ignored.chain(self.report().info()).collect()
     }
 
-    /// The plan without its data, as `--explain` prints it, with its
-    /// warnings and info.
-    pub fn explain(&self) -> serde_json::Value {
-        let mut out = self.report().explain();
-        let options = self.report().explain_options();
-        if !options.is_empty() {
-            out["options"] = options.into();
+    /// What `--explain` prints: what was drawn and why, without the data,
+    /// with the `warnings` from drawing it and the files it `wrote`.
+    pub fn explain(&self, warnings: &[String], wrote: &[String]) -> Value {
+        let report = self.report();
+        let mut out = Map::new();
+        out.insert("chart".into(), json!(self.chart()));
+        out.insert("wrote".into(), json!(wrote));
+        out.insert("warnings".into(), json!(warnings));
+        out.insert("info".into(), json!(report.info()));
+        out.insert("columns".into(), report.columns());
+        out.insert("rows".into(), json!(report.rows()));
+        if let Some(zone) = report.time_zone() {
+            out.insert("time_zone".into(), json!(zone));
         }
-        out["warnings"] = self.warnings().into();
-        out["info"] = self.info().into();
-        out
+        let options = report.explain_options();
+        if !options.is_empty() {
+            out.insert("options".into(), options.into());
+        }
+        report.left_out().explain("left_out", &mut out);
+        report.explain(&mut out);
+        out.into()
     }
 
     /// The chart as SVG.

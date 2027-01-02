@@ -12,6 +12,13 @@ help: columns: id (number), parent_id (number), type (string), name (string), st
 === --explain
 exit: 1
 --- stdout
+{
+  "chart": "columnchart",
+  "wrote": [],
+  "warnings": [],
+  "error": "the 36 rows look like events: type repeats, and the table has unbinned times or unique IDs (id, started_at, finished_at). Count them first:\n  select type result | uniq --count | flatten\n  jq 'group_by(.type, .result) | map({\"type\": .[0].type, \"result\": .[0].result, count: length})'",
+  "help": "columns: id (number), parent_id (number), type (string), name (string), started_at (datetime), finished_at (datetime), result (string)"
+}
 --- stderr
 render columnchart: the 36 rows look like events: type repeats, and the table has unbinned times or unique IDs (id, started_at, finished_at). Count them first:
   select type result | uniq --count | flatten

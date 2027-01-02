@@ -2,15 +2,16 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::Flags;
-use crate::charts::{ChartOptions, DrawWarnings, Report};
+use super::draw::NoRoom;
+use crate::charts::{ChartOptions, Report};
 use crate::plan::Error;
 use crate::plan::axes::{Axes, ends_in_own_units, ends_in_unit};
 use crate::plan::categories::{self, Category, Direction, Series};
 use crate::plan::names;
-use crate::plan::report::{self, ColumnUse};
+use crate::plan::report::{self, ColumnUse, Names};
 use crate::plan::times::Calendar;
 use crate::plan::types::{Kind, TypedTable};
-use crate::plan::xy::{Measure, Role, axis_groups};
+use crate::plan::xy::{Measure, Role, axis_groups, explain_panels};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BarPlan {
@@ -34,6 +35,9 @@ pub struct BarPlan {
     warnings: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     category_cap: Option<categories::CategoryCap>,
+    /// The measures, series and categories over the limits.
+    #[serde(default, skip_serializing_if = "Names::is_empty")]
+    left_out: Names,
     summarized: String,
 }
 
@@ -89,14 +93,14 @@ pub(super) fn plan(
             .flat_map(move |g| g.values.iter().skip(m).step_by(y_count).copied().flatten())
     };
     if !(0..y_count).any(|m| values(m).next().is_some()) {
+        let message = if axes.y_log {
+            "--y-log leaves nothing to draw: no positive values"
+        } else {
+            "nothing to draw: the selected categories have no measure values"
+        };
         return Err(Error {
-            chart,
-            message: if axes.y_log {
-                "--y-log leaves nothing to draw: no positive values".into()
-            } else {
-                "nothing to draw: the selected categories have no measure values".into()
-            },
-            help: (!warnings.is_empty()).then(|| warnings.join("\n")),
+            warnings,
+            ..Error::new(chart, message)
         });
     }
     let panels = axis_groups(&mut y, &axes, values);
@@ -126,6 +130,7 @@ pub(super) fn plan(
         columns: p.columns,
         warnings,
         category_cap,
+        left_out: p.left_out,
         summarized: p.summarized.to_owned(),
     })
 }
@@ -135,28 +140,21 @@ impl BarPlan {
         self.x_kind == Kind::Datetime
     }
 
-    pub(crate) fn warnings_for_draw(&self, plan: &[String], layout: &DrawWarnings) -> Vec<String> {
-        let mut warnings = plan.to_vec();
+    /// The plan's `warnings`, and those about what a layout had `no_room` for.
+    /// Categories it cut are counted with those the plan left out.
+    pub(super) fn warnings_for_draw(&self, warnings: &[String], no_room: &NoRoom) -> Vec<String> {
+        let mut warnings = warnings.to_vec();
         let planned = self.category_cap.map_or(0, |cap| cap.count);
-        let total = planned + layout.categories_left_out;
-        let layout_cap_warning = (layout.categories_left_out > 0)
-            .then(|| categories::cap_warning(layout.categories_left_out, self.dates()));
-        if let Some(cap) = self.category_cap {
-            if let Some(warning) = warnings.get_mut(cap.warning_index) {
-                *warning = categories::cap_warning(total, self.dates());
-            } else {
-                warnings.push(categories::cap_warning(total, self.dates()));
+        let total = planned + no_room.categories;
+        if total > 0 {
+            let warning = categories::cap_warning(total, self.dates());
+            let cap = self.category_cap;
+            match cap.and_then(|cap| warnings.get_mut(cap.warning_index)) {
+                Some(planned) => *planned = warning,
+                None => warnings.push(warning),
             }
-        } else if layout.categories_left_out > 0 {
-            warnings.push(categories::cap_warning(total, self.dates()));
         }
-        warnings.extend(
-            layout
-                .messages
-                .iter()
-                .filter(|warning| Some(*warning) != layout_cap_warning.as_ref())
-                .cloned(),
-        );
+        warnings.extend_from_slice(&no_room.warnings);
         warnings
     }
 
@@ -231,68 +229,42 @@ impl Report for BarPlan {
     }
 
     fn info(&self) -> Vec<String> {
-        let mut notes = self.clipped();
-        notes.extend(self.axes.hints(&self.y));
-        notes.extend(report::ignored_info(
-            &self.columns,
-            &[categories::OVER_LIMIT],
-        ));
-        notes
+        let mut info = self.clipped();
+        info.extend(self.axes.hints(&self.y));
+        info
     }
 
-    fn explain(&self) -> Value {
-        let mut out = Map::new();
-        out.insert("chart".into(), json!(self.direction.chart()));
-        out.insert("x".into(), json!(self.x));
-        out.insert("x_kind".into(), json!(self.x_kind.name()));
-        out.insert("y".into(), json!(self.y_names(", ")));
-        out.insert("by".into(), json!(self.by.join(", ")));
-        out.insert("rows".into(), json!(self.rows));
-        out.insert("summarized".into(), json!(self.summarized));
-        out.insert(
-            "categories".into(),
-            json!(self.groups.iter().map(|g| &g.label).collect::<Vec<_>>()),
-        );
-        out.insert(
-            "series".into(),
-            json!(
-                self.series
-                    .iter()
-                    .filter(|_| !self.by.is_empty())
-                    .map(|s| &s.label)
-                    .collect::<Vec<_>>()
-            ),
-        );
-        out.insert(
-            "panels".into(),
-            json!(
-                self.panels
-                    .iter()
-                    .map(|p| {
-                        p.iter()
-                            .map(|&m| self.y[m].column.as_str())
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    })
-                    .collect::<Vec<_>>()
-                    .join(" | ")
-            ),
-        );
-        out.insert(
-            "units".into(),
-            json!(
-                self.y
-                    .iter()
-                    .filter_map(|m| Some(format!("{}: {}", m.column, m.unit?.name())))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        );
-        if self.dates() {
-            out.insert("time_zone".into(), json!(self.calendar.zone_name()));
+    fn ignored(&self) -> Option<String> {
+        report::ignored_info(&self.columns, &[categories::OVER_LIMIT])
+    }
+
+    fn columns(&self) -> Value {
+        report::explain_columns(&self.columns)
+    }
+
+    fn rows(&self) -> usize {
+        self.rows
+    }
+
+    fn time_zone(&self) -> Option<String> {
+        let times = self.groups.iter().filter_map(|group| group.position);
+        self.dates().then(|| self.calendar.zone_name(times))?
+    }
+
+    fn left_out(&self) -> Names {
+        self.left_out.clone()
+    }
+
+    fn explain(&self, out: &mut Map<String, Value>) {
+        let categories: Vec<_> = self.groups.iter().map(|group| &group.label).collect();
+        out.insert("categories".into(), json!(categories));
+        if !self.by.is_empty() {
+            let series: Vec<_> = self.series.iter().map(|s| &s.label).collect();
+            out.insert("series".into(), json!(series));
         }
-        report::explain_columns(&mut out, &self.columns);
-        out.into()
+        let panels = explain_panels(&self.panels, &self.y, self.axes.y_log);
+        out.insert("panels".into(), panels);
+        out.insert("summarized".into(), json!(self.summarized));
     }
 
     fn options(&self) -> &ChartOptions {

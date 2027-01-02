@@ -9,5 +9,11 @@ render timeline: expected a list of records, but item 0 is a list
 === --explain
 exit: 1
 --- stdout
+{
+  "chart": "timeline",
+  "wrote": [],
+  "warnings": [],
+  "error": "expected a list of records, but item 0 is a list"
+}
 --- stderr
 render timeline: expected a list of records, but item 0 is a list

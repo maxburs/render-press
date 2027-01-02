@@ -9,5 +9,11 @@ render flamechart: expected a list of records, but item 0 is a list
 === --explain
 exit: 1
 --- stdout
+{
+  "chart": "flamechart",
+  "wrote": [],
+  "warnings": [],
+  "error": "expected a list of records, but item 0 is a list"
+}
 --- stderr
 render flamechart: expected a list of records, but item 0 is a list

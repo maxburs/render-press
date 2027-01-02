@@ -9,5 +9,11 @@ render linechart: expected a list of records, but item 0 is a list
 === --explain
 exit: 1
 --- stdout
+{
+  "chart": "linechart",
+  "wrote": [],
+  "warnings": [],
+  "error": "expected a list of records, but item 0 is a list"
+}
 --- stderr
 render linechart: expected a list of records, but item 0 is a list

@@ -6064,69 +6064,22 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 1479,
-  "drawn_as": "intervals",
-  "start": "opendatetime",
-  "end": "closedatetime",
-  "by": "entityname",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "types": "entitytype: string, entityname: string, entityid: number, opendatetime: datetime, closedatetime: datetime, minutesopen: number, latitude: number, longitude: number",
-  "converted": "entityid, opendatetime, closedatetime, minutesopen, latitude, longitude",
-  "picked": "entityname (text whose values repeat), opendatetime (a datetime named like a start), closedatetime (a datetime named like an end)",
-  "ignored": "entitytype (one value), entityid (not needed), minutesopen (not needed), latitude (not needed), longitude (not needed)",
-  "lanes": [
-    {
-      "lane": "1st Ave South",
-      "rows": 1,
-      "spans": 35,
-      "open": 0
-    },
-    {
-      "lane": "Ballard",
-      "rows": 1,
-      "spans": 343,
-      "open": 0
-    },
-    {
-      "lane": "Fremont",
-      "rows": 1,
-      "spans": 481,
-      "open": 0
-    },
-    {
-      "lane": "Lower Spokane St",
-      "rows": 1,
-      "spans": 145,
-      "open": 0
-    },
-    {
-      "lane": "Montlake",
-      "rows": 1,
-      "spans": 164,
-      "open": 0
-    },
-    {
-      "lane": "South Park",
-      "rows": 1,
-      "spans": 27,
-      "open": 0
-    },
-    {
-      "lane": "University",
-      "rows": 1,
-      "spans": 284,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: entitytype, entityid, minutesopen, latitude, longitude"]
+  "info": [],
+  "columns": [
+    {"name":"entitytype","type":"string","use":{},"unused":"one value"},
+    {"name":"entityname","type":"string","use":{"by":"text whose values repeat"}},
+    {"name":"entityid","type":"number","use":{},"unused":"not needed"},
+    {"name":"opendatetime","type":"datetime","use":{"start":"a datetime named like a start"}},
+    {"name":"closedatetime","type":"datetime","use":{"end":"a datetime named like an end"}},
+    {"name":"minutesopen","type":"number","use":{},"unused":"not needed"},
+    {"name":"latitude","type":"number","use":{},"unused":"not needed"},
+    {"name":"longitude","type":"number","use":{},"unused":"not needed"}
+  ],
+  "rows": 1479,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"1st Ave South","spans":35},{"name":"Ballard","spans":343},{"name":"Fremont","spans":481},{"name":"Lower Spokane St","spans":145},{"name":"Montlake","spans":164},{"name":"South Park","spans":27},{"name":"University","spans":284}]
 }
 --- stderr

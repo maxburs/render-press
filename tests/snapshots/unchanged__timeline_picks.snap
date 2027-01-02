@@ -47,34 +47,17 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "intervals",
-  "start": "started_at",
-  "end": "ended_at",
-  "by": "",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "ended_at: datetime, started_at: datetime",
-  "converted": "ended_at, started_at",
-  "picked": "ended_at (a datetime named like an end), started_at (a datetime named like a start)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 2,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"ended_at","type":"datetime","use":{"end":"a datetime named like an end"}},
+    {"name":"started_at","type":"datetime","use":{"start":"a datetime named like a start"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"spans":2}]
 }
 --- stderr
 
@@ -125,45 +108,19 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "state changes",
-  "start": "ended_at",
-  "end": "the lane's next change",
-  "by": "",
-  "color": "state",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "ended_at: datetime, state: string",
-  "converted": "ended_at",
-  "picked": "ended_at (a datetime named like a time), state (a column named like a state)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 2,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "on",
-      "meaning": "good",
-      "spans": 1
-    },
-    {
-      "value": "off",
-      "meaning": "off",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 1,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"ended_at","type":"datetime","use":{"start":"a datetime named like a time"}},
+    {"name":"state","type":"string","use":{"color":"a column named like a state"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"spans":2,"still_going":1}],
+  "colors": [{"value":"on","meaning":"good","spans":1},{"value":"off","meaning":"off","spans":1}]
 }
 --- stderr
 
@@ -212,34 +169,17 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "intervals",
-  "start": "ended_at",
-  "end": "ended_at + took_ms",
-  "by": "",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "ended_at: datetime, took_ms: duration (ms, from its name)",
-  "converted": "ended_at, took_ms",
-  "picked": "ended_at (a datetime named like a time), took_ms (a duration)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"ended_at","type":"datetime","use":{"start":"a datetime named like a time"}},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{"duration":"a duration"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"spans":2}]
 }
 --- stderr
 
@@ -292,40 +232,19 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 3,
-  "drawn_as": "intervals",
-  "start": "started_at",
-  "end": "ended_at",
-  "by": "task",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M",
-  "types": "started_at: datetime, ended_at: datetime, took_ms: duration (ms, from its name), task: string",
-  "converted": "started_at, ended_at, took_ms",
-  "picked": "started_at (a datetime named like a start), ended_at (a datetime named like an end), task (text whose values repeat)",
-  "ignored": "took_ms (not needed)",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    },
-    {
-      "lane": "b",
-      "rows": 1,
-      "spans": 1,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: took_ms"]
+  "info": [],
+  "columns": [
+    {"name":"started_at","type":"datetime","use":{"start":"a datetime named like a start"}},
+    {"name":"ended_at","type":"datetime","use":{"end":"a datetime named like an end"}},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{},"unused":"not needed"},
+    {"name":"task","type":"string","use":{"by":"text whose values repeat"}}
+  ],
+  "rows": 3,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"a","spans":2},{"name":"b","spans":1}]
 }
 --- stderr
 
@@ -377,34 +296,19 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
+  "wrote": [],
+  "warnings": [],
+  "info": [],
+  "columns": [
+    {"name":"path","type":"string","use":{"by":"text whose values repeat"}},
+    {"name":"took_s","type":"duration (s, from its name)","use":{},"unused":"not needed"},
+    {"name":"end_id","type":"datetime","use":{"end":"a datetime named like an end"}},
+    {"name":"seen","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"end","type":"datetime","use":{},"unused":"another datetime"}
+  ],
   "rows": 2,
   "drawn_as": "intervals",
-  "start": "seen",
-  "end": "end_id",
-  "by": "path",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "types": "path: string, took_s: duration (s, from its name), end_id: datetime, seen: datetime, end: datetime",
-  "converted": "took_s, end_id, seen, end",
-  "picked": "path (text whose values repeat), end_id (a datetime named like an end), seen (a datetime)",
-  "ignored": "took_s (not needed), end (another datetime)",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 2,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
-  "warnings": [],
-  "info": ["ignored: took_s, end"]
+  "lanes": [{"name":"a","spans":2}]
 }
 --- stderr
 
@@ -456,34 +360,19 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
+  "wrote": [],
+  "warnings": [],
+  "info": [],
+  "columns": [
+    {"name":"path","type":"string","use":{"by":"text whose values repeat"}},
+    {"name":"took_s","type":"duration (s, from its name)","use":{},"unused":"not needed"},
+    {"name":"end_id","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"seen","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"end","type":"datetime","use":{"end":"from --end"}}
+  ],
   "rows": 2,
   "drawn_as": "intervals",
-  "start": "end_id",
-  "end": "end",
-  "by": "path",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "types": "path: string, took_s: duration (s, from its name), end_id: datetime, seen: datetime, end: datetime",
-  "converted": "took_s, end_id, seen, end",
-  "picked": "path (text whose values repeat), end_id (a datetime)",
-  "ignored": "took_s (not needed), seen (another datetime)",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 2,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
-  "warnings": [],
-  "info": ["ignored: took_s, seen"]
+  "lanes": [{"name":"a","spans":2}]
 }
 --- stderr
 
@@ -534,34 +423,19 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "intervals",
-  "start": "at",
-  "end": "at + spent",
-  "by": "",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, n: number, spent: duration, took_ms: duration (ms, from its name)",
-  "converted": "at, n, took_ms",
-  "picked": "at (a datetime), spent (a duration)",
-  "ignored": "n (not needed), took_ms (not needed)",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: n, took_ms"]
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"n","type":"number","use":{},"unused":"not needed"},
+    {"name":"spent","type":"duration","use":{"duration":"a duration"}},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{},"unused":"not needed"}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"spans":2}]
 }
 --- stderr
 
@@ -611,34 +485,18 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "intervals",
-  "start": "at",
-  "end": "at + took_ms",
-  "by": "",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, took_ms: duration (ms, from its name), spent: duration",
-  "converted": "at, took_ms",
-  "picked": "at (a datetime), took_ms (a duration)",
-  "ignored": "spent (not needed)",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: spent"]
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{"duration":"a duration"}},
+    {"name":"spent","type":"duration","use":{},"unused":"not needed"}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"spans":2}]
 }
 --- stderr
 
@@ -688,34 +546,18 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "intervals",
-  "start": "at",
-  "end": "at + took_ms",
-  "by": "",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, wait_id: duration, took_ms: duration (ms, from its name)",
-  "converted": "at, took_ms",
-  "picked": "at (a datetime), took_ms (a duration)",
-  "ignored": "wait_id (named like an ID)",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: wait_id"]
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"wait_id","type":"duration","use":{},"unused":"named like an ID"},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{"duration":"a duration"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"spans":2}]
 }
 --- stderr
 
@@ -768,34 +610,21 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "intervals",
-  "start": "at",
-  "end": "at + d_id",
-  "by": "path",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M",
-  "types": "path: string, at: datetime, t: duration, result: filesize, status_s: duration (s, from its name), d_id: duration",
-  "converted": "at, status_s",
-  "picked": "path (text whose values repeat), at (a datetime)",
-  "ignored": "t (not needed), result (not needed), status_s (not needed)",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: t, result, status_s"]
+  "info": [],
+  "columns": [
+    {"name":"path","type":"string","use":{"by":"text whose values repeat"}},
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"t","type":"duration","use":{},"unused":"not needed"},
+    {"name":"result","type":"filesize","use":{},"unused":"not needed"},
+    {"name":"status_s","type":"duration (s, from its name)","use":{},"unused":"not needed"},
+    {"name":"d_id","type":"duration","use":{"duration":"from --duration"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"a","spans":2}]
 }
 --- stderr
 
@@ -848,34 +677,21 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "intervals",
-  "start": "at",
-  "end": "at + status_s",
-  "by": "t",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M",
-  "types": "path: string, at: datetime, t: duration, result: filesize, status_s: duration (s, from its name), d_id: duration",
-  "converted": "at, status_s",
-  "picked": "at (a datetime), status_s (a duration)",
-  "ignored": "path (one value), result (not needed), d_id (named like an ID)",
-  "lanes": [
-    {
-      "lane": "1000000000",
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: path, result, d_id"]
+  "info": [],
+  "columns": [
+    {"name":"path","type":"string","use":{},"unused":"one value"},
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"t","type":"duration","use":{"by":"from --by"}},
+    {"name":"result","type":"filesize","use":{},"unused":"not needed"},
+    {"name":"status_s","type":"duration (s, from its name)","use":{"duration":"a duration"}},
+    {"name":"d_id","type":"duration","use":{},"unused":"named like an ID"}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"1000000000","spans":2}]
 }
 --- stderr
 
@@ -930,40 +746,22 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "intervals",
-  "start": "at",
-  "end": "at + status_s",
-  "by": "path",
-  "color": "t",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M",
-  "types": "path: string, at: datetime, t: duration, result: filesize, status_s: duration (s, from its name), d_id: duration",
-  "converted": "at, status_s",
-  "picked": "path (text whose values repeat), at (a datetime), status_s (a duration)",
-  "ignored": "result (not needed), d_id (named like an ID)",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [
-    {
-      "value": "1000000000",
-      "meaning": "palette",
-      "spans": 2
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: result, d_id"]
+  "info": [],
+  "columns": [
+    {"name":"path","type":"string","use":{"by":"text whose values repeat"}},
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"t","type":"duration","use":{"color":"from --color"}},
+    {"name":"result","type":"filesize","use":{},"unused":"not needed"},
+    {"name":"status_s","type":"duration (s, from its name)","use":{"duration":"a duration"}},
+    {"name":"d_id","type":"duration","use":{},"unused":"named like an ID"}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"a","spans":2}],
+  "colors": [{"value":"1000000000","spans":2}]
 }
 --- stderr
 
@@ -1016,40 +814,19 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 3,
-  "drawn_as": "intervals",
-  "start": "started_at",
-  "end": "started_at + took_ms",
-  "by": "task",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M",
-  "types": "started_at: datetime, ended_at: datetime, took_ms: duration (ms, from its name), task: string",
-  "converted": "started_at, ended_at, took_ms",
-  "picked": "started_at (a datetime named like a start), task (text whose values repeat)",
-  "ignored": "ended_at (another datetime)",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    },
-    {
-      "lane": "b",
-      "rows": 1,
-      "spans": 1,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: ended_at"]
+  "info": [],
+  "columns": [
+    {"name":"started_at","type":"datetime","use":{"start":"a datetime named like a start"}},
+    {"name":"ended_at","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{"duration":"from --duration"}},
+    {"name":"task","type":"string","use":{"by":"text whose values repeat"}}
+  ],
+  "rows": 3,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"a","spans":2},{"name":"b","spans":1}]
 }
 --- stderr
 
@@ -1098,34 +875,17 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "intervals",
-  "start": "at",
-  "end": "due",
-  "by": "",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "due: datetime, at: datetime",
-  "converted": "due, at",
-  "picked": "at (a datetime)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 2,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"due","type":"datetime","use":{"end":"from --end"}},
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"spans":2}]
 }
 --- stderr
 
@@ -1174,34 +934,17 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "intervals",
-  "start": "seen",
-  "end": "ended_at",
-  "by": "",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "ended_at: datetime, seen: datetime",
-  "converted": "ended_at, seen",
-  "picked": "ended_at (a datetime named like an end)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 2,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"ended_at","type":"datetime","use":{"end":"a datetime named like an end"}},
+    {"name":"seen","type":"datetime","use":{"start":"from --start"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"spans":2}]
 }
 --- stderr
 
@@ -1254,40 +997,19 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 3,
-  "drawn_as": "intervals",
-  "start": "ended_at",
-  "end": "ended_at + took_ms",
-  "by": "task",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "started_at: datetime, ended_at: datetime, took_ms: duration (ms, from its name), task: string",
-  "converted": "started_at, ended_at, took_ms",
-  "picked": "took_ms (a duration), task (text whose values repeat)",
-  "ignored": "started_at (another datetime)",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    },
-    {
-      "lane": "b",
-      "rows": 1,
-      "spans": 1,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: started_at"]
+  "info": [],
+  "columns": [
+    {"name":"started_at","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"ended_at","type":"datetime","use":{"start":"from --start"}},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{"duration":"a duration"}},
+    {"name":"task","type":"string","use":{"by":"text whose values repeat"}}
+  ],
+  "rows": 3,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"a","spans":2},{"name":"b","spans":1}]
 }
 --- stderr
 
@@ -1339,45 +1061,20 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "state changes",
-  "start": "last_changed",
-  "end": "the lane's next change",
-  "by": "",
-  "color": "state",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "created_at: datetime, last_changed: datetime, state: string",
-  "converted": "created_at, last_changed",
-  "picked": "last_changed (a datetime named like a change), state (a column named like a state)",
-  "ignored": "created_at (another datetime)",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 2,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "on",
-      "meaning": "good",
-      "spans": 1
-    },
-    {
-      "value": "off",
-      "meaning": "off",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 1,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: created_at"]
+  "info": [],
+  "columns": [
+    {"name":"created_at","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"last_changed","type":"datetime","use":{"start":"a datetime named like a change"}},
+    {"name":"state","type":"string","use":{"color":"a column named like a state"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"spans":2,"still_going":1}],
+  "colors": [{"value":"on","meaning":"good","spans":1},{"value":"off","meaning":"off","spans":1}]
 }
 --- stderr
 
@@ -1429,45 +1126,20 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "state changes",
-  "start": "created",
-  "end": "the lane's next change",
-  "by": "",
-  "color": "state",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "time: datetime, created: datetime, state: string",
-  "converted": "time, created",
-  "picked": "created (a datetime named like a start), state (a column named like a state)",
-  "ignored": "time (another datetime)",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 2,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "on",
-      "meaning": "good",
-      "spans": 1
-    },
-    {
-      "value": "off",
-      "meaning": "off",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 1,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: time"]
+  "info": [],
+  "columns": [
+    {"name":"time","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"created","type":"datetime","use":{"start":"a datetime named like a start"}},
+    {"name":"state","type":"string","use":{"color":"a column named like a state"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"spans":2,"still_going":1}],
+  "colors": [{"value":"on","meaning":"good","spans":1},{"value":"off","meaning":"off","spans":1}]
 }
 --- stderr
 
@@ -1519,45 +1191,20 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "state changes",
-  "start": "time",
-  "end": "the lane's next change",
-  "by": "",
-  "color": "state",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "seen: datetime, time: datetime, state: string",
-  "converted": "seen, time",
-  "picked": "time (a datetime named like a time), state (a column named like a state)",
-  "ignored": "seen (another datetime)",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 2,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "on",
-      "meaning": "good",
-      "spans": 1
-    },
-    {
-      "value": "off",
-      "meaning": "off",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 1,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: seen"]
+  "info": [],
+  "columns": [
+    {"name":"seen","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"time","type":"datetime","use":{"start":"a datetime named like a time"}},
+    {"name":"state","type":"string","use":{"color":"a column named like a state"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"spans":2,"still_going":1}],
+  "colors": [{"value":"on","meaning":"good","spans":1},{"value":"off","meaning":"off","spans":1}]
 }
 --- stderr
 
@@ -1609,45 +1256,20 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "state changes",
-  "start": "seen",
-  "end": "the lane's next change",
-  "by": "",
-  "color": "state",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "seen: datetime, due: datetime, state: string",
-  "converted": "seen, due",
-  "picked": "seen (a datetime), state (a column named like a state)",
-  "ignored": "due (another datetime)",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 2,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "on",
-      "meaning": "good",
-      "spans": 1
-    },
-    {
-      "value": "off",
-      "meaning": "off",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 1,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: due"]
+  "info": [],
+  "columns": [
+    {"name":"seen","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"due","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"state","type":"string","use":{"color":"a column named like a state"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"spans":2,"still_going":1}],
+  "colors": [{"value":"on","meaning":"good","spans":1},{"value":"off","meaning":"off","spans":1}]
 }
 --- stderr
 
@@ -1698,34 +1320,19 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "intervals",
-  "start": "started",
-  "end": "ended",
-  "by": "",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "changed: datetime, time: datetime, started: datetime, ended: datetime",
-  "converted": "changed, time, started, ended",
-  "picked": "started (a datetime named like a start), ended (a datetime named like an end)",
-  "ignored": "changed (another datetime), time (another datetime)",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: changed, time"]
+  "info": [],
+  "columns": [
+    {"name":"changed","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"time","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"started","type":"datetime","use":{"start":"a datetime named like a start"}},
+    {"name":"ended","type":"datetime","use":{"end":"a datetime named like an end"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"spans":2}]
 }
 --- stderr
 
@@ -1775,34 +1382,18 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "intervals",
-  "start": "time",
-  "end": "ended",
-  "by": "",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "seen: datetime, time: datetime, ended: datetime",
-  "converted": "seen, time, ended",
-  "picked": "time (a datetime named like a time), ended (a datetime named like an end)",
-  "ignored": "seen (another datetime)",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: seen"]
+  "info": [],
+  "columns": [
+    {"name":"seen","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"time","type":"datetime","use":{"start":"a datetime named like a time"}},
+    {"name":"ended","type":"datetime","use":{"end":"a datetime named like an end"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"spans":2}]
 }
 --- stderr
 
@@ -1852,34 +1443,18 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "intervals",
-  "start": "changed",
-  "end": "ended",
-  "by": "",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "changed: datetime, seen: datetime, ended: datetime",
-  "converted": "changed, seen, ended",
-  "picked": "changed (a datetime), ended (a datetime named like an end)",
-  "ignored": "seen (another datetime)",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 2,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: seen"]
+  "info": [],
+  "columns": [
+    {"name":"changed","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"seen","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"ended","type":"datetime","use":{"end":"a datetime named like an end"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"spans":2}]
 }
 --- stderr
 
@@ -1931,45 +1506,20 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "state changes",
-  "start": "start",
-  "end": "the lane's next change",
-  "by": "end",
-  "color": "status",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "start: datetime, end: datetime, status: string",
-  "converted": "start, end",
-  "picked": "start (a datetime named like a start), status (a column named like a state)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": "2026-01-01T00:02",
-      "rows": 1,
-      "spans": 2,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "ok",
-      "meaning": "good",
-      "spans": 1
-    },
-    {
-      "value": "failed",
-      "meaning": "bad",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 1,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"start","type":"datetime","use":{"start":"a datetime named like a start"}},
+    {"name":"end","type":"datetime","use":{"by":"from --by"}},
+    {"name":"status","type":"string","use":{"color":"a column named like a state"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"name":"2026-01-01T00:02","spans":2,"still_going":1}],
+  "colors": [{"value":"ok","meaning":"good","spans":1},{"value":"failed","meaning":"bad","spans":1}]
 }
 --- stderr
 
@@ -2022,51 +1572,23 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "state changes",
-  "start": "end",
-  "end": "the lane's next change",
-  "by": "start",
-  "color": "status",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "start: datetime, end: datetime, status: string",
-  "converted": "start, end",
-  "picked": "end (a datetime), status (a column named like a state)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": "2026-01-01T00:00",
-      "rows": 1,
-      "spans": 1,
-      "open": 1
-    },
-    {
-      "lane": "2026-01-01T00:01",
-      "rows": 1,
-      "spans": 1,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "failed",
-      "meaning": "bad",
-      "spans": 1
-    },
-    {
-      "value": "ok",
-      "meaning": "good",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 2,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"start","type":"datetime","use":{"by":"from --by"}},
+    {"name":"end","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"status","type":"string","use":{"color":"a column named like a state"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [
+    {"name":"2026-01-01T00:00","spans":1,"still_going":1},
+    {"name":"2026-01-01T00:01","spans":1,"still_going":1}
+  ],
+  "colors": [{"value":"failed","meaning":"bad","spans":1},{"value":"ok","meaning":"good","spans":1}]
 }
 --- stderr
 
@@ -2118,45 +1640,20 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "state changes",
-  "start": "at",
-  "end": "the lane's next change",
-  "by": "device",
-  "color": "state",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, device: string, state: string",
-  "converted": "at",
-  "picked": "at (a datetime), device (text whose values repeat), state (a column named like a state)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 1,
-      "spans": 2,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "on",
-      "meaning": "good",
-      "spans": 1
-    },
-    {
-      "value": "off",
-      "meaning": "off",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 1,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"device","type":"string","use":{"by":"text whose values repeat"}},
+    {"name":"state","type":"string","use":{"color":"a column named like a state"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"name":"a","spans":2,"still_going":1}],
+  "colors": [{"value":"on","meaning":"good","spans":1},{"value":"off","meaning":"off","spans":1}]
 }
 --- stderr
 
@@ -2210,45 +1707,20 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "intervals",
-  "start": "at",
-  "end": "at + took_ms",
-  "by": "task",
-  "color": "status",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, took_ms: duration (ms, from its name), task: string, status: number",
-  "converted": "at, took_ms, status",
-  "picked": "at (a datetime), took_ms (a duration), task (text whose values repeat), status (a column named like a state)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [
-    {
-      "value": "200",
-      "meaning": "palette",
-      "spans": 1
-    },
-    {
-      "value": "500",
-      "meaning": "palette",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{"duration":"a duration"}},
+    {"name":"task","type":"string","use":{"by":"text whose values repeat"}},
+    {"name":"status","type":"number","use":{"color":"a column named like a state"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"a","spans":2}],
+  "colors": [{"value":"200","spans":1},{"value":"500","spans":1}]
 }
 --- stderr
 
@@ -2300,45 +1772,20 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "state changes",
-  "start": "at",
-  "end": "the lane's next change",
-  "by": "task",
-  "color": "state",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, task: string, state: bool",
-  "converted": "at, state",
-  "picked": "at (a datetime), task (text whose values repeat), state (a column named like a state)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 1,
-      "spans": 2,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "true",
-      "meaning": "palette",
-      "spans": 1
-    },
-    {
-      "value": "false",
-      "meaning": "palette",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 1,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"task","type":"string","use":{"by":"text whose values repeat"}},
+    {"name":"state","type":"bool","use":{"color":"a column named like a state"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"name":"a","spans":2,"still_going":1}],
+  "colors": [{"value":"true","spans":1},{"value":"false","spans":1}]
 }
 --- stderr
 
@@ -2389,34 +1836,19 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "intervals",
-  "start": "at",
-  "end": "at + took_ms",
-  "by": "task",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, took_ms: duration (ms, from its name), task: string, status_id: number",
-  "converted": "at, took_ms, status_id",
-  "picked": "at (a datetime), took_ms (a duration), task (text whose values repeat)",
-  "ignored": "status_id (named like an ID)",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: status_id"]
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{"duration":"a duration"}},
+    {"name":"task","type":"string","use":{"by":"text whose values repeat"}},
+    {"name":"status_id","type":"number","use":{},"unused":"named like an ID"}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"a","spans":2}]
 }
 --- stderr
 
@@ -2471,45 +1903,20 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 3,
-  "drawn_as": "intervals",
-  "start": "at",
-  "end": "at + took_ms",
-  "by": "task",
-  "color": "status_id",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, took_ms: duration (ms, from its name), task: string, status_id: string",
-  "converted": "at, took_ms",
-  "picked": "at (a datetime), took_ms (a duration), task (text whose values repeat), status_id (text that differs within a lane)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 1,
-      "spans": 3,
-      "open": 0
-    }
-  ],
-  "colors": [
-    {
-      "value": "x",
-      "meaning": "palette",
-      "spans": 2
-    },
-    {
-      "value": "y",
-      "meaning": "palette",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{"duration":"a duration"}},
+    {"name":"task","type":"string","use":{"by":"text whose values repeat"}},
+    {"name":"status_id","type":"string","use":{"color":"text that differs within a lane"}}
+  ],
+  "rows": 3,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"a","spans":3}],
+  "colors": [{"value":"x","spans":2},{"value":"y","spans":1}]
 }
 --- stderr
 
@@ -2561,45 +1968,19 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 3,
-  "drawn_as": "state changes",
-  "start": "at",
-  "end": "the lane's next change",
-  "by": "",
-  "color": "mode",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, mode: string",
-  "converted": "at",
-  "picked": "at (a datetime), mode (text that differs within a lane)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 3,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "x",
-      "meaning": "palette",
-      "spans": 2
-    },
-    {
-      "value": "y",
-      "meaning": "palette",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 1,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"mode","type":"string","use":{"color":"text that differs within a lane"}}
+  ],
+  "rows": 3,
+  "time_zone": "none, shown as written",
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"spans":3,"still_going":1}],
+  "colors": [{"value":"x","spans":2},{"value":"y","spans":1}]
 }
 --- stderr
 
@@ -2651,45 +2032,19 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 3,
-  "drawn_as": "state changes",
-  "start": "at",
-  "end": "the lane's next change",
-  "by": "",
-  "color": "up",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, up: bool",
-  "converted": "at, up",
-  "picked": "at (a datetime), up (a bool that differs within a lane)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 3,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "false",
-      "meaning": "palette",
-      "spans": 1
-    },
-    {
-      "value": "true",
-      "meaning": "palette",
-      "spans": 2
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 1,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"up","type":"bool","use":{"color":"a bool that differs within a lane"}}
+  ],
+  "rows": 3,
+  "time_zone": "none, shown as written",
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"spans":3,"still_going":1}],
+  "colors": [{"value":"false","spans":1},{"value":"true","spans":2}]
 }
 --- stderr
 
@@ -2745,51 +2100,20 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 3,
-  "drawn_as": "intervals",
-  "start": "at",
-  "end": "at + took_ms",
-  "by": "task",
-  "color": "up",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, took_ms: duration (ms, from its name), up: bool, task: string",
-  "converted": "at, took_ms, up",
-  "picked": "at (a datetime), took_ms (a duration), up (a bool that differs within a lane), task (text whose values repeat)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    },
-    {
-      "lane": "b",
-      "rows": 1,
-      "spans": 1,
-      "open": 0
-    }
-  ],
-  "colors": [
-    {
-      "value": "true",
-      "meaning": "palette",
-      "spans": 2
-    },
-    {
-      "value": "false",
-      "meaning": "palette",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{"duration":"a duration"}},
+    {"name":"up","type":"bool","use":{"color":"a bool that differs within a lane"}},
+    {"name":"task","type":"string","use":{"by":"text whose values repeat"}}
+  ],
+  "rows": 3,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"a","spans":2},{"name":"b","spans":1}],
+  "colors": [{"value":"true","spans":2},{"value":"false","spans":1}]
 }
 --- stderr
 
@@ -2845,51 +2169,21 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 4,
-  "drawn_as": "state changes",
-  "start": "at",
-  "end": "the lane's next change",
-  "by": "device",
-  "color": "mode",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, up: bool, device: string, mode: string",
-  "converted": "at, up",
-  "picked": "at (a datetime), device (text whose values repeat), mode (text that differs within a lane)",
-  "ignored": "up (not needed)",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 1,
-      "spans": 2,
-      "open": 1
-    },
-    {
-      "lane": "b",
-      "rows": 1,
-      "spans": 1,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "x",
-      "meaning": "palette",
-      "spans": 2
-    },
-    {
-      "value": "y",
-      "meaning": "palette",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 2,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: up"]
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"up","type":"bool","use":{},"unused":"not needed"},
+    {"name":"device","type":"string","use":{"by":"text whose values repeat"}},
+    {"name":"mode","type":"string","use":{"color":"text that differs within a lane"}}
+  ],
+  "rows": 4,
+  "time_zone": "none, shown as written",
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"name":"a","spans":2,"still_going":1},{"name":"b","spans":1,"still_going":1}],
+  "colors": [{"value":"x","spans":2},{"value":"y","spans":1}]
 }
 --- stderr
 
@@ -2945,51 +2239,21 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 4,
-  "drawn_as": "state changes",
-  "start": "at",
-  "end": "the lane's next change",
-  "by": "device",
-  "color": "up",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, device: string, room: string, up: bool",
-  "converted": "at, up",
-  "picked": "at (a datetime), device (text whose values repeat), up (a bool that differs within a lane)",
-  "ignored": "room (not needed)",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 1,
-      "spans": 2,
-      "open": 1
-    },
-    {
-      "lane": "b",
-      "rows": 1,
-      "spans": 2,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "false",
-      "meaning": "palette",
-      "spans": 2
-    },
-    {
-      "value": "true",
-      "meaning": "palette",
-      "spans": 2
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 2,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: room"]
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"device","type":"string","use":{"by":"text whose values repeat"}},
+    {"name":"room","type":"string","use":{},"unused":"not needed"},
+    {"name":"up","type":"bool","use":{"color":"a bool that differs within a lane"}}
+  ],
+  "rows": 4,
+  "time_zone": "none, shown as written",
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"name":"a","spans":2,"still_going":1},{"name":"b","spans":2,"still_going":1}],
+  "colors": [{"value":"false","spans":2},{"value":"true","spans":2}]
 }
 --- stderr
 
@@ -3042,45 +2306,19 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 3,
-  "drawn_as": "state changes",
-  "start": "at",
-  "end": "the lane's next change",
-  "by": "",
-  "color": "device",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "types": "at: datetime, device: string, status_id: string",
-  "converted": "at",
-  "picked": "at (a datetime), device (text that differs within a lane)",
-  "ignored": "status_id (not needed)",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 2,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "a",
-      "meaning": "palette",
-      "spans": 1
-    },
-    {
-      "value": "b",
-      "meaning": "palette",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 1,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: status_id"]
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"device","type":"string","use":{"color":"text that differs within a lane"}},
+    {"name":"status_id","type":"string","use":{},"unused":"not needed"}
+  ],
+  "rows": 3,
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"spans":2,"still_going":1}],
+  "colors": [{"value":"a","spans":1},{"value":"b","spans":1}]
 }
 --- stderr
 
@@ -3134,51 +2372,19 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 3,
-  "drawn_as": "state changes",
-  "start": "at",
-  "end": "the lane's next change",
-  "by": "device",
-  "color": "status_id",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "types": "at: datetime, device: string, status_id: string",
-  "converted": "at",
-  "picked": "at (a datetime), status_id (text that differs within a lane)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 1,
-      "spans": 2,
-      "open": 1
-    },
-    {
-      "lane": "b",
-      "rows": 1,
-      "spans": 1,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "x",
-      "meaning": "palette",
-      "spans": 2
-    },
-    {
-      "value": "y",
-      "meaning": "palette",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 2,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"device","type":"string","use":{"by":"from --by"}},
+    {"name":"status_id","type":"string","use":{"color":"text that differs within a lane"}}
+  ],
+  "rows": 3,
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"name":"a","spans":2,"still_going":1},{"name":"b","spans":1,"still_going":1}],
+  "colors": [{"value":"x","spans":2},{"value":"y","spans":1}]
 }
 --- stderr
 
@@ -3198,6 +2404,13 @@ help: columns: at (datetime), mode (string), up (bool)
 --- render timeline --explain
 exit: 1
 --- stdout
+{
+  "chart": "timeline",
+  "wrote": [],
+  "warnings": [],
+  "error": "nothing to draw: no column of states; use --color, or --end or --duration for intervals",
+  "help": "columns: at (datetime), mode (string), up (bool)"
+}
 --- stderr
 render timeline: nothing to draw: no column of states; use --color, or --end or --duration for intervals
 help: columns: at (datetime), mode (string), up (bool)
@@ -3216,6 +2429,13 @@ help: columns: at (datetime), mode (string), n (number)
 --- render timeline --explain
 exit: 1
 --- stdout
+{
+  "chart": "timeline",
+  "wrote": [],
+  "warnings": [],
+  "error": "nothing to draw: no column of states; use --color, or --end or --duration for intervals",
+  "help": "columns: at (datetime), mode (string), n (number)"
+}
 --- stderr
 render timeline: nothing to draw: no column of states; use --color, or --end or --duration for intervals
 help: columns: at (datetime), mode (string), n (number)
@@ -3269,40 +2489,19 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 3,
-  "drawn_as": "intervals",
-  "start": "started_at",
-  "end": "ended_at",
-  "by": "task",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M",
-  "types": "started_at: datetime, ended_at: datetime, took_ms: duration (ms, from its name), task: string",
-  "converted": "started_at, ended_at, took_ms",
-  "picked": "started_at (a datetime named like a start), ended_at (a datetime named like an end), task (text whose values repeat)",
-  "ignored": "took_ms (not needed)",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    },
-    {
-      "lane": "b",
-      "rows": 1,
-      "spans": 1,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: took_ms"]
+  "info": [],
+  "columns": [
+    {"name":"started_at","type":"datetime","use":{"start":"a datetime named like a start"}},
+    {"name":"ended_at","type":"datetime","use":{"end":"a datetime named like an end"}},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{},"unused":"not needed"},
+    {"name":"task","type":"string","use":{"by":"text whose values repeat"}}
+  ],
+  "rows": 3,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"a","spans":2},{"name":"b","spans":1}]
 }
 --- stderr
 
@@ -3355,40 +2554,19 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 3,
-  "drawn_as": "intervals",
-  "start": "at",
-  "end": "at + took_ms",
-  "by": "task",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, took_ms: duration (ms, from its name), env: string, task: string",
-  "converted": "at, took_ms",
-  "picked": "at (a datetime), took_ms (a duration), task (text whose values repeat)",
-  "ignored": "env (one value)",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    },
-    {
-      "lane": "b",
-      "rows": 1,
-      "spans": 1,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: env"]
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{"duration":"a duration"}},
+    {"name":"env","type":"string","use":{},"unused":"one value"},
+    {"name":"task","type":"string","use":{"by":"text whose values repeat"}}
+  ],
+  "rows": 3,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"a","spans":2},{"name":"b","spans":1}]
 }
 --- stderr
 
@@ -3438,34 +2616,18 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "intervals",
-  "start": "at",
-  "end": "at + took_ms",
-  "by": "env",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, took_ms: duration (ms, from its name), env: string",
-  "converted": "at, took_ms",
-  "picked": "at (a datetime), took_ms (a duration), env (text whose values repeat)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": "prod",
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{"duration":"a duration"}},
+    {"name":"env","type":"string","use":{"by":"text whose values repeat"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"prod","spans":2}]
 }
 --- stderr
 
@@ -3515,34 +2677,18 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "intervals",
-  "start": "at",
-  "end": "at + took_ms",
-  "by": "",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, took_ms: duration (ms, from its name), task: string",
-  "converted": "at, took_ms",
-  "picked": "at (a datetime), took_ms (a duration)",
-  "ignored": "task (unique labels)",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: task"]
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{"duration":"a duration"}},
+    {"name":"task","type":"string","use":{},"unused":"unique labels"}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"spans":2}]
 }
 --- stderr
 
@@ -3597,45 +2743,20 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 3,
-  "drawn_as": "intervals",
-  "start": "at",
-  "end": "at + took_ms",
-  "by": "",
-  "color": "result",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, took_ms: duration (ms, from its name), result: string, status: string",
-  "converted": "at, took_ms",
-  "picked": "at (a datetime), took_ms (a duration), result (a column named like a state)",
-  "ignored": "status (one value)",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 3,
-      "open": 0
-    }
-  ],
-  "colors": [
-    {
-      "value": "x",
-      "meaning": "palette",
-      "spans": 2
-    },
-    {
-      "value": "y",
-      "meaning": "palette",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: status"]
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{"duration":"a duration"}},
+    {"name":"result","type":"string","use":{"color":"a column named like a state"}},
+    {"name":"status","type":"string","use":{},"unused":"one value"}
+  ],
+  "rows": 3,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"spans":3}],
+  "colors": [{"value":"x","spans":2},{"value":"y","spans":1}]
 }
 --- stderr
 
@@ -3690,51 +2811,20 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 4,
-  "drawn_as": "state changes",
-  "start": "at",
-  "end": "the lane's next change",
-  "by": "state",
-  "color": "device",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, device: string, state: string",
-  "converted": "at",
-  "picked": "at (a datetime), device (text that differs within a lane)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": "off",
-      "rows": 1,
-      "spans": 1,
-      "open": 1
-    },
-    {
-      "lane": "on",
-      "rows": 1,
-      "spans": 2,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "a",
-      "meaning": "palette",
-      "spans": 2
-    },
-    {
-      "value": "b",
-      "meaning": "palette",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 2,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"device","type":"string","use":{"color":"text that differs within a lane"}},
+    {"name":"state","type":"string","use":{"by":"from --by"}}
+  ],
+  "rows": 4,
+  "time_zone": "none, shown as written",
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"name":"off","spans":1,"still_going":1},{"name":"on","spans":2,"still_going":1}],
+  "colors": [{"value":"a","spans":2},{"value":"b","spans":1}]
 }
 --- stderr
 
@@ -3786,40 +2876,19 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 2,
-  "drawn_as": "intervals",
-  "start": "at",
-  "end": "at + took_ms",
-  "by": "device, mode",
-  "color": "",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, took_ms: duration (ms, from its name), device: string, mode: string",
-  "converted": "at, took_ms",
-  "picked": "at (a datetime)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": "a · x",
-      "rows": 1,
-      "spans": 1,
-      "open": 0
-    },
-    {
-      "lane": "a · y",
-      "rows": 1,
-      "spans": 1,
-      "open": 0
-    }
-  ],
-  "colors": [],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{"duration":"from --duration"}},
+    {"name":"device","type":"string","use":{"by":"from --by"}},
+    {"name":"mode","type":"string","use":{"by":"from --by"}}
+  ],
+  "rows": 2,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"a · x","spans":1},{"name":"a · y","spans":1}]
 }
 --- stderr
 
@@ -3877,57 +2946,25 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 4,
-  "drawn_as": "state changes",
-  "start": "at",
-  "end": "the lane's next change",
-  "by": "b, a",
-  "color": "d",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "types": "at: datetime, a: string, b: string, c: string, d: string",
-  "converted": "at",
-  "picked": "at (a datetime), d (text that differs within a lane)",
-  "ignored": "c (not needed)",
-  "lanes": [
-    {
-      "lane": "u · x",
-      "rows": 1,
-      "spans": 1,
-      "open": 1
-    },
-    {
-      "lane": "v · x",
-      "rows": 1,
-      "spans": 1,
-      "open": 1
-    },
-    {
-      "lane": "v · y",
-      "rows": 1,
-      "spans": 2,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "p",
-      "meaning": "palette",
-      "spans": 3
-    },
-    {
-      "value": "q",
-      "meaning": "palette",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 3,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: c"]
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"a","type":"string","use":{"by":"from --by"}},
+    {"name":"b","type":"string","use":{"by":"from --by"}},
+    {"name":"c","type":"string","use":{},"unused":"not needed"},
+    {"name":"d","type":"string","use":{"color":"text that differs within a lane"}}
+  ],
+  "rows": 4,
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [
+    {"name":"u · x","spans":1,"still_going":1},
+    {"name":"v · x","spans":1,"still_going":1},
+    {"name":"v · y","spans":2,"still_going":1}
+  ],
+  "colors": [{"value":"p","spans":3},{"value":"q","spans":1}]
 }
 --- stderr
 
@@ -3982,51 +3019,20 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 4,
-  "drawn_as": "state changes",
-  "start": "at",
-  "end": "the lane's next change",
-  "by": "mode",
-  "color": "device",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, device: string, mode: string",
-  "converted": "at",
-  "picked": "at (a datetime), device (text that differs within a lane)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": "x",
-      "rows": 1,
-      "spans": 2,
-      "open": 1
-    },
-    {
-      "lane": "y",
-      "rows": 1,
-      "spans": 1,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "a",
-      "meaning": "palette",
-      "spans": 2
-    },
-    {
-      "value": "b",
-      "meaning": "palette",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 2,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"device","type":"string","use":{"color":"text that differs within a lane"}},
+    {"name":"mode","type":"string","use":{"by":"from --by"}}
+  ],
+  "rows": 4,
+  "time_zone": "none, shown as written",
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"name":"x","spans":2,"still_going":1},{"name":"y","spans":1,"still_going":1}],
+  "colors": [{"value":"a","spans":2},{"value":"b","spans":1}]
 }
 --- stderr
 
@@ -4080,45 +3086,20 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 4,
-  "drawn_as": "state changes",
-  "start": "at",
-  "end": "the lane's next change",
-  "by": "",
-  "color": "device",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, device: string, state: string",
-  "converted": "at",
-  "picked": "at (a datetime)",
-  "ignored": "state (not needed)",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 4,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "a",
-      "meaning": "palette",
-      "spans": 2
-    },
-    {
-      "value": "b",
-      "meaning": "palette",
-      "spans": 2
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 1,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: state"]
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"device","type":"string","use":{"color":"from --color"}},
+    {"name":"state","type":"string","use":{},"unused":"not needed"}
+  ],
+  "rows": 4,
+  "time_zone": "none, shown as written",
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"spans":4,"still_going":1}],
+  "colors": [{"value":"a","spans":2},{"value":"b","spans":2}]
 }
 --- stderr
 
@@ -4173,51 +3154,20 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 4,
-  "drawn_as": "state changes",
-  "start": "at",
-  "end": "the lane's next change",
-  "by": "mode",
-  "color": "device",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, device: string, mode: string",
-  "converted": "at",
-  "picked": "at (a datetime), mode (text whose values repeat)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": "x",
-      "rows": 1,
-      "spans": 2,
-      "open": 1
-    },
-    {
-      "lane": "y",
-      "rows": 1,
-      "spans": 1,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "a",
-      "meaning": "palette",
-      "spans": 2
-    },
-    {
-      "value": "b",
-      "meaning": "palette",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 2,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"device","type":"string","use":{"color":"from --color"}},
+    {"name":"mode","type":"string","use":{"by":"text whose values repeat"}}
+  ],
+  "rows": 4,
+  "time_zone": "none, shown as written",
+  "end": "the lane's next change",
+  "drawn_as": "state changes",
+  "lanes": [{"name":"x","spans":2,"still_going":1},{"name":"y","spans":1,"still_going":1}],
+  "colors": [{"value":"a","spans":2},{"value":"b","spans":1}]
 }
 --- stderr
 
@@ -4272,46 +3222,20 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 3,
-  "drawn_as": "intervals",
-  "start": "started_at",
-  "end": "ended_at",
-  "by": "task",
-  "color": "took_ms",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M",
-  "types": "started_at: datetime, ended_at: datetime, took_ms: duration (ms, from its name), task: string",
-  "converted": "started_at, ended_at, took_ms",
-  "picked": "started_at (a datetime named like a start), task (text whose values repeat)",
-  "ignored": "",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    },
-    {
-      "lane": "b",
-      "rows": 1,
-      "spans": 1,
-      "open": 0
-    }
-  ],
-  "colors": [
-    {
-      "value": "60000",
-      "meaning": "palette",
-      "spans": 3
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"started_at","type":"datetime","use":{"start":"a datetime named like a start"}},
+    {"name":"ended_at","type":"datetime","use":{"end":"from --end"}},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{"color":"from --color"}},
+    {"name":"task","type":"string","use":{"by":"text whose values repeat"}}
+  ],
+  "rows": 3,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"a","spans":2},{"name":"b","spans":1}],
+  "colors": [{"value":"60000","spans":3}]
 }
 --- stderr
 
@@ -4375,51 +3299,29 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 3,
-  "drawn_as": "intervals",
-  "start": "at",
-  "end": "at + took_ms",
-  "by": "task",
-  "color": "mode",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, took_ms: duration (ms, from its name), tags: nested, code: mixed, note: empty, run_id: number, due: datetime, up: bool, host: string, env: string, task: string, mode: string, n: number",
-  "converted": "at, due",
-  "picked": "at (a datetime), took_ms (a duration), task (text whose values repeat), mode (text that differs within a lane)",
-  "ignored": "tags (nested), code (mixed), note (empty), run_id (named like an ID), due (another datetime), up (not needed), host (unique labels), env (one value), n (not needed)",
-  "lanes": [
-    {
-      "lane": "a",
-      "rows": 1,
-      "spans": 2,
-      "open": 0
-    },
-    {
-      "lane": "b",
-      "rows": 1,
-      "spans": 1,
-      "open": 0
-    }
-  ],
-  "colors": [
-    {
-      "value": "x",
-      "meaning": "palette",
-      "spans": 2
-    },
-    {
-      "value": "y",
-      "meaning": "palette",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: tags, code, note, run_id, due, up, host, env, n"]
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"a datetime"}},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{"duration":"a duration"}},
+    {"name":"tags","type":"nested","use":{},"unused":"nested"},
+    {"name":"code","type":"mixed","use":{},"unused":"mixed"},
+    {"name":"note","type":"empty","use":{},"unused":"empty"},
+    {"name":"run_id","type":"number","use":{},"unused":"named like an ID"},
+    {"name":"due","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"up","type":"bool","use":{},"unused":"not needed"},
+    {"name":"host","type":"string","use":{},"unused":"unique labels"},
+    {"name":"env","type":"string","use":{},"unused":"one value"},
+    {"name":"task","type":"string","use":{"by":"text whose values repeat"}},
+    {"name":"mode","type":"string","use":{"color":"text that differs within a lane"}},
+    {"name":"n","type":"number","use":{},"unused":"not needed"}
+  ],
+  "rows": 3,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"a","spans":2},{"name":"b","spans":1}],
+  "colors": [{"value":"x","spans":2},{"value":"y","spans":1}]
 }
 --- stderr
 
@@ -4482,45 +3384,29 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
-  "rows": 3,
-  "drawn_as": "intervals",
-  "start": "at",
-  "end": "at + took_ms",
-  "by": "note",
-  "color": "code",
-  "time_zone": "none, shown as written",
-  "time_labels": "%H:%M:%S",
-  "types": "at: datetime, took_ms: duration (ms, from its name), tags: nested, code: mixed, note: empty, run_id: number, due: datetime, up: bool, host: string, env: string, task: string, mode: string, n: number",
-  "converted": "at, due",
-  "picked": "",
-  "ignored": "tags (nested), run_id (named like an ID), due (another datetime), up (not needed), host (unique labels), env (one value), task (not needed), mode (not needed), n (not needed)",
-  "lanes": [
-    {
-      "lane": "(none)",
-      "rows": 1,
-      "spans": 3,
-      "open": 0
-    }
-  ],
-  "colors": [
-    {
-      "value": "x",
-      "meaning": "palette",
-      "spans": 2
-    },
-    {
-      "value": "1",
-      "meaning": "palette",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 0,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": ["ignored: tags, run_id, due, up, host, env, task, mode, n"]
+  "info": [],
+  "columns": [
+    {"name":"at","type":"datetime","use":{"start":"from --start"}},
+    {"name":"took_ms","type":"duration (ms, from its name)","use":{"duration":"from --duration"}},
+    {"name":"tags","type":"nested","use":{},"unused":"nested"},
+    {"name":"code","type":"mixed","use":{"color":"from --color"}},
+    {"name":"note","type":"empty","use":{"by":"from --by"}},
+    {"name":"run_id","type":"number","use":{},"unused":"named like an ID"},
+    {"name":"due","type":"datetime","use":{},"unused":"another datetime"},
+    {"name":"up","type":"bool","use":{},"unused":"not needed"},
+    {"name":"host","type":"string","use":{},"unused":"unique labels"},
+    {"name":"env","type":"string","use":{},"unused":"one value"},
+    {"name":"task","type":"string","use":{},"unused":"not needed"},
+    {"name":"mode","type":"string","use":{},"unused":"not needed"},
+    {"name":"n","type":"number","use":{},"unused":"not needed"}
+  ],
+  "rows": 3,
+  "time_zone": "none, shown as written",
+  "drawn_as": "intervals",
+  "lanes": [{"name":"(none)","spans":3}],
+  "colors": [{"value":"x","spans":2},{"value":"1","spans":1}]
 }
 --- stderr
 
@@ -4538,6 +3424,13 @@ help: columns: at (datetime), took_ms (duration), tags (nested), code (mixed), n
 --- render timeline --explain --end note
 exit: 1
 --- stdout
+{
+  "chart": "timeline",
+  "wrote": [],
+  "warnings": [],
+  "error": "--end note is an empty column, not a datetime or a duration",
+  "help": "columns: at (datetime), took_ms (duration), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)"
+}
 --- stderr
 render timeline: --end note is an empty column, not a datetime or a duration
 help: columns: at (datetime), took_ms (duration), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)
@@ -4556,6 +3449,13 @@ help: columns: at (datetime), took_ms (duration), tags (nested), code (mixed), n
 --- render timeline --explain --duration code
 exit: 1
 --- stdout
+{
+  "chart": "timeline",
+  "wrote": [],
+  "warnings": [],
+  "error": "--duration code is a mixed column, not a duration",
+  "help": "columns: at (datetime), took_ms (duration), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)"
+}
 --- stderr
 render timeline: --duration code is a mixed column, not a duration
 help: columns: at (datetime), took_ms (duration), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)
@@ -4574,6 +3474,13 @@ help: columns: at (datetime), took_ms (duration), tags (nested), code (mixed), n
 --- render timeline --explain --color tags
 exit: 1
 --- stdout
+{
+  "chart": "timeline",
+  "wrote": [],
+  "warnings": [],
+  "error": "--color tags is a nested column, not a label",
+  "help": "columns: at (datetime), took_ms (duration), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)"
+}
 --- stderr
 render timeline: --color tags is a nested column, not a label
 help: columns: at (datetime), took_ms (duration), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)
@@ -4592,6 +3499,13 @@ help: columns: at (datetime), took_ms (duration), tags (nested), code (mixed), n
 --- render timeline --explain --by task --color task
 exit: 1
 --- stdout
+{
+  "chart": "timeline",
+  "wrote": [],
+  "warnings": [],
+  "error": "'task' is given twice",
+  "help": "columns: at (datetime), took_ms (duration), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)"
+}
 --- stderr
 render timeline: 'task' is given twice
 help: columns: at (datetime), took_ms (duration), tags (nested), code (mixed), note (empty), run_id (number), due (datetime), up (bool), host (string), env (string), task (string), mode (string), n (number)

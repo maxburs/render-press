@@ -94,19 +94,25 @@ whether it shows images, and draws in dark colors if it gets no colors;
 stops it asking. --height sets its height in terminal rows, though timelines
 and flame charts stop short once their bars are as thick as they get.
 Elsewhere, or when stdout isn't a terminal, as in a script or a coding agent,
-it says why on stderr and exits with 1: use --out to write a file, or
---explain to see the columns it picked. It does the same when the terminal
-answers without saying it shows images, as VS Code's does until
+it says why on stderr and exits with 1: use --out to write a file, --explain
+to check its choices, or both. It does the same when the terminal answers
+without saying it shows images, as VS Code's does until
 terminal.integrated.enableImages is on. It warns on stderr and under the
 chart when it leaves data out, such as CSV fields past the header, or when
 the data could mislead, such as times with no offset read as local time, or a
 name such as temp_min, whose min may not be minutes.
 
+--explain prints JSON instead of drawing: the columns it picked and why, what
+the chart shows and leaves out, and its warnings, which then aren't on stderr
+too. With --out, it also writes the file. If it can't make the chart or write
+the file, the error is in the JSON and on stderr, and it exits with 1. Errors in
+the command itself, such as an unknown flag, are only on stderr.
+
 Examples:
   render linechart daily-users.csv
   render linechart --type started=unix,took=ms builds.csv
   render timeline --out runs.png < ci-runs.json
-  render flamechart --explain run-steps.json
+  render flamechart --explain --out steps.png run-steps.json
 --- stderr
 
 === render -h
@@ -176,7 +182,7 @@ Options:
           Draws the x axis on a log scale, leaving out rows with x at or below 0
 
       --explain
-          Print the chosen columns as JSON instead of drawing
+          Print its choices, reasons and warnings as JSON; with --out, also write the file
 
       --out <OUT>
           Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
@@ -268,7 +274,7 @@ Options:
       --y-max <VALUE>       Where the y axis ends, such as 100, 2sec or 10MB; repeat for each kind of measure
       --y-log               Draws the y axis on a log scale, leaving out values at or below 0
       --x-log               Draws the x axis on a log scale, leaving out rows with x at or below 0
-      --explain             Print the chosen columns as JSON instead of drawing
+      --explain             Print its choices, reasons and warnings as JSON; with --out, also write the file
       --out <OUT>           Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
       --theme <THEME>       dark or light [default: the terminal's colors inline, light for --out]
       --height <ROWS>       Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
@@ -315,7 +321,7 @@ Options:
           Where the legend goes: top, the default, or none to leave it out
 
       --explain
-          Print the chosen columns as JSON instead of drawing
+          Print its choices, reasons and warnings as JSON; with --out, also write the file
 
       --out <OUT>
           Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
@@ -390,7 +396,7 @@ Options:
       --title <TEXT>         A title above the chart; one starting with - goes after =, as in --title=-5%
       --x-title <TEXT>       Names the x axis, in place of its column's name; "" leaves it out, and one starting with - goes after =
       --legend <WHERE>       Where the legend goes: top, the default, or none to leave it out
-      --explain              Print the chosen columns as JSON instead of drawing
+      --explain              Print its choices, reasons and warnings as JSON; with --out, also write the file
       --out <OUT>            Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
       --theme <THEME>        dark or light [default: the terminal's colors inline, light for --out]
       --height <ROWS>        Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
@@ -446,7 +452,7 @@ Options:
           Where the legend goes: top, the default, or none to leave it out
 
       --explain
-          Print the chosen columns as JSON instead of drawing
+          Print its choices, reasons and warnings as JSON; with --out, also write the file
 
       --out <OUT>
           Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
@@ -514,7 +520,7 @@ Options:
       --title <TEXT>         A title above the chart; one starting with - goes after =, as in --title=-5%
       --x-title <TEXT>       Names the x axis, in place of its column's name; "" leaves it out, and one starting with - goes after =
       --legend <WHERE>       Where the legend goes: top, the default, or none to leave it out
-      --explain              Print the chosen columns as JSON instead of drawing
+      --explain              Print its choices, reasons and warnings as JSON; with --out, also write the file
       --out <OUT>            Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
       --theme <THEME>        dark or light [default: the terminal's colors inline, light for --out]
       --height <ROWS>        Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
@@ -567,7 +573,7 @@ Options:
           Draws the value axis on a log scale, leaving out values at or below 0
 
       --explain
-          Print the chosen columns as JSON instead of drawing
+          Print its choices, reasons and warnings as JSON; with --out, also write the file
 
       --out <OUT>
           Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
@@ -645,7 +651,7 @@ Options:
       --y-min <VALUE>       Where the value axis starts (e.g. 0, -5, 2sec or 10MB); repeat for each kind
       --y-max <VALUE>       Where the value axis ends (e.g. 100, 2sec or 10MB); repeat for each kind
       --y-log               Draws the value axis on a log scale, leaving out values at or below 0
-      --explain             Print the chosen columns as JSON instead of drawing
+      --explain             Print its choices, reasons and warnings as JSON; with --out, also write the file
       --out <OUT>           Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
       --theme <THEME>       dark or light [default: the terminal's colors inline, light for --out]
       --height <ROWS>       Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]
@@ -698,7 +704,7 @@ Options:
           Draws the value axis on a log scale, leaving out values at or below 0
 
       --explain
-          Print the chosen columns as JSON instead of drawing
+          Print its choices, reasons and warnings as JSON; with --out, also write the file
 
       --out <OUT>
           Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
@@ -776,7 +782,7 @@ Options:
       --y-min <VALUE>       Where the value axis starts (e.g. 0, -5, 2sec or 10MB); repeat for each kind
       --y-max <VALUE>       Where the value axis ends (e.g. 100, 2sec or 10MB); repeat for each kind
       --y-log               Draws the value axis on a log scale, leaving out values at or below 0
-      --explain             Print the chosen columns as JSON instead of drawing
+      --explain             Print its choices, reasons and warnings as JSON; with --out, also write the file
       --out <OUT>           Write a .png, a .svg, or a .md with a .png beside it, instead of drawing
       --theme <THEME>       dark or light [default: the terminal's colors inline, light for --out]
       --height <ROWS>       Height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG [default: what the chart needs, up to the terminal's height inline]

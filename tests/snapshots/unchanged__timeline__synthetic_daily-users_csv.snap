@@ -92,39 +92,21 @@ exit: 0
 --- stdout
 {
   "chart": "timeline",
+  "wrote": [],
+  "warnings": [
+    "left out 266 rows with the same date as another row in their lane, such as 2026-09-01. If release names the lanes, try --by release"
+  ],
+  "info": [],
+  "columns": [
+    {"name":"date","type":"datetime","use":{"start":"a datetime named like a time"}},
+    {"name":"platform","type":"string","use":{"color":"text that differs within a lane"}},
+    {"name":"release","type":"number","use":{},"unused":"not needed"},
+    {"name":"active_users","type":"number","use":{},"unused":"not needed"}
+  ],
   "rows": 355,
-  "drawn_as": "state changes",
-  "start": "date",
   "end": "the lane's next change",
-  "by": "",
-  "color": "platform",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "types": "date: datetime, platform: string, release: number, active_users: number",
-  "converted": "date, release, active_users",
-  "picked": "date (a datetime named like a time), platform (text that differs within a lane)",
-  "ignored": "release (not needed), active_users (not needed)",
-  "lanes": [
-    {
-      "lane": null,
-      "rows": 1,
-      "spans": 1,
-      "open": 1
-    }
-  ],
-  "colors": [
-    {
-      "value": "web",
-      "meaning": "palette",
-      "spans": 1
-    }
-  ],
-  "colors_not_listed": 0,
-  "open": 1,
-  "rows_without_start": 0,
-  "rows_ending_before_start": 0,
-  "left_out": "",
-  "warnings": ["left out 266 rows with the same date as another row in their lane, such as 2026-09-01. If release names the lanes, try --by release"],
-  "info": ["ignored: release, active_users"]
+  "drawn_as": "state changes",
+  "lanes": [{"spans":1,"still_going":1}],
+  "colors": [{"value":"web","spans":1}]
 }
 --- stderr

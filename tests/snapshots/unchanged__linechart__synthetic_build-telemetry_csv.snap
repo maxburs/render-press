@@ -175,8 +175,7 @@ exit: 0
     "y_left_out": [],
     "spacing": {
       "spacing": "regular",
-      "step": 900000.0,
-      "gaps": 0
+      "step": 900000.0
     },
     "steps": false
   }
@@ -187,58 +186,22 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 5,
-  "x": "time",
-  "y": "requests, elapsed, output, cpu, items",
-  "by": "",
-  "x_kind": "datetime",
-  "time_zone": "America/Los_Angeles",
-  "time_labels": "%H:%M",
-  "units": "elapsed: s, output: MB, cpu: %",
-  "types": "time: datetime, requests: number, elapsed: duration, output: filesize, cpu: number (%), items: number",
-  "converted": "time, requests, elapsed, output, cpu, items",
-  "picked": "time (a datetime named like a time), requests (a measure), elapsed (a measure), output (a measure), cpu (a measure), items (a measure)",
-  "ignored": "",
-  "panels": "elapsed | output | items | cpu | requests",
-  "spacing": "every 15 min",
-  "gaps": 0,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "y": "requests",
-      "points": 5,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "elapsed",
-      "points": 5,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "output",
-      "points": 5,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "cpu",
-      "points": 5,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "y": "items",
-      "points": 5,
-      "segments": 1,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"time","type":"datetime","use":{"x":"a datetime named like a time"}},
+    {"name":"requests","type":"number","use":{"y":"a measure"}},
+    {"name":"elapsed","type":"duration","use":{"y":"a measure"}},
+    {"name":"output","type":"filesize","use":{"y":"a measure"}},
+    {"name":"cpu","type":"number (%)","use":{"y":"a measure"}},
+    {"name":"items","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 5,
+  "time_zone": "America/Los_Angeles",
+  "panels": [{"y":["elapsed"],"unit":"s"},{"y":["output"],"unit":"MB"},{"y":["items"]},{"y":["cpu"],"unit":"%"},{"y":["requests"]}],
+  "spacing": "every 15 min",
+  "drawn_as": "lines",
+  "lines": [{"y":"requests","points":5,"gaps":0},{"y":"elapsed","points":5,"gaps":0},{"y":"output","points":5,"gaps":0},{"y":"cpu","points":5,"gaps":0},{"y":"items","points":5,"gaps":0}]
 }
 --- stderr

@@ -6,42 +6,83 @@ expression: "snapshot(&fixture(\"synthetic/ci-runs.json\"))"
   "summary": "start=started_at, end=finished_at, by=pipeline, color=result, 1363 rows",
   "explain": {
     "chart": "timeline",
+    "wrote": [],
+    "warnings": [],
+    "info": [],
+    "columns": [
+      {
+        "name": "run_id",
+        "type": "number",
+        "use": {},
+        "unused": "named like an ID"
+      },
+      {
+        "name": "pipeline",
+        "type": "string",
+        "use": {
+          "by": "text whose values repeat"
+        }
+      },
+      {
+        "name": "branch",
+        "type": "string",
+        "use": {},
+        "unused": "not needed"
+      },
+      {
+        "name": "started_at",
+        "type": "datetime",
+        "use": {
+          "start": "a datetime named like a start"
+        }
+      },
+      {
+        "name": "finished_at",
+        "type": "datetime",
+        "use": {
+          "end": "a datetime named like an end"
+        }
+      },
+      {
+        "name": "duration_s",
+        "type": "duration (s, from its name)",
+        "use": {},
+        "unused": "not needed"
+      },
+      {
+        "name": "result",
+        "type": "string",
+        "use": {
+          "color": "a column named like a state"
+        }
+      },
+      {
+        "name": "trigger",
+        "type": "string",
+        "use": {},
+        "unused": "not needed"
+      }
+    ],
     "rows": 1363,
-    "drawn_as": "intervals",
-    "start": "started_at",
-    "end": "finished_at",
-    "by": "pipeline",
-    "color": "result",
     "time_zone": "UTC",
-    "time_labels": "%b %d",
-    "types": "run_id: number, pipeline: string, branch: string, started_at: datetime, finished_at: datetime, duration_s: duration (s, from its name), result: string, trigger: string",
-    "converted": "started_at, finished_at",
-    "picked": "pipeline (text whose values repeat), started_at (a datetime named like a start), finished_at (a datetime named like an end), result (a column named like a state)",
-    "ignored": "run_id (named like an ID), branch (not needed), duration_s (not needed), trigger (not needed)",
+    "drawn_as": "intervals",
     "lanes": [
       {
-        "lane": "build",
-        "rows": 3,
-        "spans": 503,
-        "open": 0
+        "name": "build",
+        "spans": 503
       },
       {
-        "lane": "deploy",
-        "rows": 2,
+        "name": "deploy",
         "spans": 291,
-        "open": 1
+        "still_going": 1
       },
       {
-        "lane": "nightly",
-        "rows": 1,
-        "spans": 66,
-        "open": 0
+        "name": "nightly",
+        "spans": 66
       },
       {
-        "lane": "test",
-        "rows": 4,
-        "spans": 503,
-        "open": 0
+        "name": "test",
+        "spans": 503
       }
     ],
     "colors": [
@@ -65,15 +106,6 @@ expression: "snapshot(&fixture(\"synthetic/ci-runs.json\"))"
         "meaning": "unknown",
         "spans": 1
       }
-    ],
-    "colors_not_listed": 0,
-    "open": 1,
-    "rows_without_start": 0,
-    "rows_ending_before_start": 0,
-    "left_out": "",
-    "warnings": [],
-    "info": [
-      "ignored: run_id, branch, duration_s, trigger"
     ]
   }
 }

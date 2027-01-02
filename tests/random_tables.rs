@@ -1,8 +1,8 @@
 //! Draws random tables as each kind of chart, half of them with options. The
 //! options come from the program, so new options are tested too. Development
 //! builds check each chart as they draw it, so this checks only the rest: a
-//! saved plan draws the same chart, no chart is slow, and enough tables and
-//! options are drawn.
+//! saved plan draws and explains the same chart, `--explain` lists every
+//! column, no chart is slow, and enough tables and options are drawn.
 //!
 //! By default, the tables are the same on every run, so a failure comes from
 //! the change being tested. To hunt for bugs in a change, set how many to draw,
@@ -352,12 +352,21 @@ fn check(chart: &str, least: u32) {
         let Ok(plan) = charts::plan(table, &request, Options::default()) else {
             return Ok(());
         };
-        let scene = plan.scene(&style);
+        let drawing = plan.draw(&style);
+        let explained = plan.explain(&drawing.warnings, &[]);
         let took = cpu_time() - start;
         prop_assert!(took < SLOW, "took {took:?}");
         let saved = serde_json::to_string(&plan).unwrap();
         let again: Plan = serde_json::from_str(&saved).unwrap();
-        prop_assert_eq!(again.scene(&style), scene);
+        prop_assert_eq!(again.scene(&style), drawing.scene);
+        prop_assert_eq!(&again.explain(&drawing.warnings, &[]), &explained);
+        let columns = explained["columns"].as_array().unwrap();
+        let listed: Vec<_> = columns
+            .iter()
+            .map(|c| c["name"].as_str().unwrap())
+            .collect();
+        let head: Vec<_> = csv.lines().next().unwrap().split(',').collect();
+        prop_assert_eq!(listed, head);
         drawn.set(drawn.get() + 1);
         let used = |name: &String| options.iter().any(|o| o.split('=').next() == Some(name));
         unused.borrow_mut().retain(|name| !used(name));

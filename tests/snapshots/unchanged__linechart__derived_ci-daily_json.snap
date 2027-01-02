@@ -193,7 +193,8 @@ exit: 0
             [1795996800000.0,100.0]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 4
       },
       {
         "series": "test",
@@ -266,7 +267,8 @@ exit: 0
             [1795996800000.0,85.71428571428571]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 4
       },
       {
         "series": "deploy",
@@ -338,15 +340,15 @@ exit: 0
             [1795996800000.0,100.0]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 5
       }
     ],
     "left_out": [],
     "y_left_out": [],
     "spacing": {
       "spacing": "regular",
-      "step": 86400000.0,
-      "gaps": 15
+      "step": 86400000.0
     },
     "steps": false
   }
@@ -357,56 +359,23 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 225,
-  "x": "day",
-  "y": "success_rate",
-  "by": "pipeline",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "day: datetime, pipeline: string, success_rate: number",
-  "converted": "day",
-  "picked": "day (a datetime), pipeline (text that splits the lines), success_rate (a measure)",
-  "ignored": "",
-  "panels": "success_rate",
-  "spacing": "every 1 day",
-  "gaps": 15,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "series": "nightly",
-      "y": "success_rate",
-      "points": 60,
-      "segments": 1,
-      "dots": 0
-    },
-    {
-      "series": "build",
-      "y": "success_rate",
-      "points": 56,
-      "segments": 5,
-      "dots": 0
-    },
-    {
-      "series": "test",
-      "y": "success_rate",
-      "points": 56,
-      "segments": 5,
-      "dots": 0
-    },
-    {
-      "series": "deploy",
-      "y": "success_rate",
-      "points": 53,
-      "segments": 6,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"day","type":"datetime","use":{"x":"a datetime"}},
+    {"name":"pipeline","type":"string","use":{"by":"text that splits the lines"}},
+    {"name":"success_rate","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 225,
+  "panels": [{"y":["success_rate"]}],
+  "spacing": "every 1 day",
+  "drawn_as": "lines",
+  "lines": [
+    {"name":"nightly","y":"success_rate","points":60,"gaps":0},
+    {"name":"build","y":"success_rate","points":56,"gaps":4},
+    {"name":"test","y":"success_rate","points":56,"gaps":4},
+    {"name":"deploy","y":"success_rate","points":53,"gaps":5,"dots":1}
+  ]
 }
 --- stderr

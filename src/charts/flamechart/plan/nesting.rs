@@ -107,7 +107,6 @@ pub(super) fn link_paths(
         }
         let mut parent = (have > 0).then(|| pick(&rows_of[&key(&prefix[..have])], r, nodes));
         for len in have + 1..=prefix.len() {
-            notes.added.add(&shown(&prefix[..len]));
             nodes.push(Node {
                 name: prefix[len - 1].clone(),
                 start: None,
@@ -115,7 +114,7 @@ pub(super) fn link_paths(
                 value: None,
                 parent,
                 whole: true,
-                added: true,
+                added: Some(shown(&prefix[..len])),
             });
             rows_of.insert(key(&prefix[..len]), vec![nodes.len() - 1]);
             parent = Some(nodes.len() - 1);
@@ -203,14 +202,14 @@ pub(super) fn keep(nodes: &mut [Node], notes: &mut Notes) -> Kept {
     for &v in order.iter().rev() {
         let own = nodes[v]
             .start
-            .filter(|_| nodes[v].whole && !nodes[v].added)
+            .filter(|_| nodes[v].whole && nodes[v].added.is_none())
             .map(|s| (s, nodes[v].end.unwrap_or(s)));
         extent[v] = kids[v]
             .iter()
             .filter_map(|&k| extent[k])
             .chain(own)
             .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)));
-        if nodes[v].added {
+        if nodes[v].added.is_some() {
             nodes[v].whole = extent[v].is_some();
             nodes[v].start = extent[v].map(|e| e.0);
             nodes[v].end = extent[v].map(|e| e.1);

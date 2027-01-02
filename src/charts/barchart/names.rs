@@ -226,7 +226,7 @@ fn sequence(names: &[&str]) -> Option<(i128, i128)> {
 
 #[cfg(test)]
 mod tests {
-    use crate::charts::{Plan, Request, barchart, plan};
+    use crate::charts::{Drawn, Plan, Request, barchart, plan};
     use crate::draw::layout::Label;
     use crate::draw::{Height, Style};
     use crate::kit::scene::{Anchor, Scene};
@@ -252,7 +252,7 @@ mod tests {
     fn only_names_that_neighbors_give_away_are_left_out() {
         let shown = |name: &dyn Fn(usize) -> String| {
             let names: Vec<_> = (0..60).map(name).collect();
-            let (scene, warnings) = columns(&names).scene_with_warnings(&Style::saved());
+            let Drawn { scene, warnings } = columns(&names).draw(&Style::saved());
             let labels = named(&scene);
             let left_out = warnings.iter().any(|w| w.contains("labels do not fit"));
             assert_eq!(labels.is_empty(), left_out, "{warnings:?}");
@@ -355,7 +355,7 @@ mod tests {
                     _ => format!("the-platform-that-each-user-of{end}-{name}"),
                 })
                 .collect();
-            let (scene, warnings) = columns(&names).scene_with_warnings(&Style::saved());
+            let Drawn { scene, warnings } = columns(&names).draw(&Style::saved());
             let labels = named(&scene);
             assert_eq!(labels.len(), 5);
             let repeat = warnings
@@ -391,7 +391,7 @@ mod tests {
                         height,
                         ..Style::saved()
                     };
-                    let (scene, warnings) = plan.scene_with_warnings(&style);
+                    let Drawn { scene, warnings } = plan.draw(&style);
                     let labels = named(&scene);
                     let about = format!("{count} of {} at {width}, {height:?}", name(0));
                     let fit = !warnings.iter().any(|w| w.contains("labels do not fit"));

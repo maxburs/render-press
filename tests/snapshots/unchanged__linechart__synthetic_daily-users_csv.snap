@@ -164,7 +164,8 @@ exit: 0
             [1795910400000.0,44.0]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 1
       },
       {
         "series": "desktop",
@@ -264,7 +265,8 @@ exit: 0
             [1795910400000.0,4146.0]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 1
       },
       {
         "series": "mobile",
@@ -364,7 +366,8 @@ exit: 0
             [1795910400000.0,94.0]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 1
       },
       {
         "series": "mobile",
@@ -464,7 +467,8 @@ exit: 0
             [1795910400000.0,10557.0]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 1
       },
       {
         "series": "tablet",
@@ -565,7 +569,8 @@ exit: 0
             [1795910400000.0,94.0]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 2
       },
       {
         "series": "tablet",
@@ -666,7 +671,8 @@ exit: 0
             [1795910400000.0,1642.0]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 2
       },
       {
         "series": "web",
@@ -766,7 +772,8 @@ exit: 0
             [1795910400000.0,324.0]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 1
       },
       {
         "series": "web",
@@ -866,15 +873,15 @@ exit: 0
             [1795910400000.0,11706.0]
           ]
         ],
-        "dots": []
+        "dots": [],
+        "gaps": 1
       }
     ],
     "left_out": [],
     "y_left_out": [],
     "spacing": {
       "spacing": "regular",
-      "step": 86400000.0,
-      "gaps": 5
+      "step": 86400000.0
     },
     "steps": false
   }
@@ -885,84 +892,28 @@ exit: 0
 --- stdout
 {
   "chart": "linechart",
-  "rows": 355,
-  "x": "date",
-  "y": "release, active_users",
-  "by": "platform",
-  "x_kind": "datetime",
-  "time_zone": "none, shown as written",
-  "time_labels": "%b %d",
-  "units": "",
-  "types": "date: datetime, platform: string, release: number, active_users: number",
-  "converted": "date, release, active_users",
-  "picked": "date (a datetime named like a time), platform (text that splits the lines), release (a measure), active_users (a measure)",
-  "ignored": "",
-  "panels": "active_users | release",
-  "spacing": "every 1 day",
-  "gaps": 5,
-  "drawn_as": "lines",
-  "rows_without_x": 0,
-  "lines": [
-    {
-      "series": "desktop",
-      "y": "release",
-      "points": 89,
-      "segments": 2,
-      "dots": 0
-    },
-    {
-      "series": "desktop",
-      "y": "active_users",
-      "points": 89,
-      "segments": 2,
-      "dots": 0
-    },
-    {
-      "series": "mobile",
-      "y": "release",
-      "points": 89,
-      "segments": 2,
-      "dots": 0
-    },
-    {
-      "series": "mobile",
-      "y": "active_users",
-      "points": 89,
-      "segments": 2,
-      "dots": 0
-    },
-    {
-      "series": "tablet",
-      "y": "release",
-      "points": 88,
-      "segments": 3,
-      "dots": 0
-    },
-    {
-      "series": "tablet",
-      "y": "active_users",
-      "points": 88,
-      "segments": 3,
-      "dots": 0
-    },
-    {
-      "series": "web",
-      "y": "release",
-      "points": 89,
-      "segments": 2,
-      "dots": 0
-    },
-    {
-      "series": "web",
-      "y": "active_users",
-      "points": 89,
-      "segments": 2,
-      "dots": 0
-    }
-  ],
-  "left_out": "",
-  "y_left_out": "",
+  "wrote": [],
   "warnings": [],
-  "info": []
+  "info": [],
+  "columns": [
+    {"name":"date","type":"datetime","use":{"x":"a datetime named like a time"}},
+    {"name":"platform","type":"string","use":{"by":"text that splits the lines"}},
+    {"name":"release","type":"number","use":{"y":"a measure"}},
+    {"name":"active_users","type":"number","use":{"y":"a measure"}}
+  ],
+  "rows": 355,
+  "panels": [{"y":["active_users"]},{"y":["release"]}],
+  "spacing": "every 1 day",
+  "drawn_as": "lines",
+  "lines": [
+    {"name":"desktop","y":"release","points":89,"gaps":1},
+    {"name":"desktop","y":"active_users","points":89,"gaps":1},
+    {"name":"mobile","y":"release","points":89,"gaps":1},
+    {"name":"mobile","y":"active_users","points":89,"gaps":1},
+    {"name":"tablet","y":"release","points":88,"gaps":2},
+    {"name":"tablet","y":"active_users","points":88,"gaps":2},
+    {"name":"web","y":"release","points":89,"gaps":1},
+    {"name":"web","y":"active_users","points":89,"gaps":1}
+  ]
 }
 --- stderr

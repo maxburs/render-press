@@ -18,21 +18,21 @@ pub(super) fn choose(
 ) -> Result<Roles, Error> {
     let mut given = spans::time_flags(flags.start, flags.end, flags.duration);
     given.extend([
-        Flag::new(Role::Name, "name", flags.name)
+        Flag::new(Role::Name, flags.name)
             .takes(LABELS, "a label")
             .as_written(),
         // Colors can come from any column, such as the name's.
-        Flag::new(Role::Color, "color", flags.color)
+        Flag::new(Role::Color, flags.color)
             .takes(LABELS, "a label")
             .as_written()
             .shared(),
-        Flag::new(Role::Id, "id", flags.id)
+        Flag::new(Role::Id, flags.id)
             .takes(LABELS, "an id")
             .as_written(),
-        Flag::new(Role::Parent, "parent", flags.parent)
+        Flag::new(Role::Parent, flags.parent)
             .takes(LABELS, "an id")
             .as_written(),
-        Flag::new(Role::Path, "path", flags.path)
+        Flag::new(Role::Path, flags.path)
             .takes(&[Kind::String, Kind::Nested, Kind::Mixed], "a list or text")
             .as_written(),
     ]);

@@ -3,13 +3,16 @@
 //! check that each line or span the plan keeps is actually drawn.
 //! `pictures/mod.rs` says how to view the pictures and accept changed ones.
 
+mod explained;
 mod pictures;
 
 use std::time::{Duration, Instant};
 
+use explained::{explain, panels, used};
 use render_press::charts::linechart::Quantity;
 use render_press::charts::{
-    self, ChartOptions, LegendPlace, Plan, Request, barchart, flamechart, linechart, timeline,
+    self, ChartOptions, Drawn, LegendPlace, Plan, Request, barchart, flamechart, linechart,
+    timeline,
 };
 use render_press::draw::{Height, Style, TerminalColors, Theme};
 use render_press::input;
@@ -225,7 +228,7 @@ fn percentages_use_a_percent_axis_and_range() {
         }),
     );
     for chart in [&bar, &plan] {
-        assert_eq!(chart.explain()["units"], "load: %");
+        assert_eq!(panels(chart), "load: %");
         let scene = chart.scene(&Style::saved());
         assert!(
             scene
@@ -260,10 +263,10 @@ fn text_quantities_can_be_categories_as_written() {
         &Request::Columnchart(barchart::ColumnFlags::default()),
     );
     assert_eq!(
-        plan.explain()["categories"],
+        explain(&plan)["categories"],
         serde_json::json!(["4G", "5G", "6G"])
     );
-    let (_, warnings) = plan.scene_with_warnings(&Style::saved());
+    let warnings = plan.draw(&Style::saved()).warnings;
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_picture("text_quantities_as_categories", &plan, &Style::saved());
 }
@@ -274,8 +277,8 @@ fn repeated_text_quantities_split_categories_into_series() {
         b"region,plan,users\neast,4G,12\neast,5G,15\nwest,4G,18\nwest,5G,21",
         &Request::Barchart(barchart::BarFlags::default()),
     );
-    assert_eq!(plan.explain()["by"], "plan");
-    assert_eq!(plan.explain()["series"], serde_json::json!(["4G", "5G"]));
+    assert_eq!(used(&plan, "by"), "plan");
+    assert_eq!(explain(&plan)["series"], serde_json::json!(["4G", "5G"]));
     assert_picture("text_quantities_as_series", &plan, &Style::saved());
 }
 
@@ -697,7 +700,7 @@ fn column_names_slant_to_fit_and_a_sequence_leaves_some_out() {
             format!("name,runs\n{rows}").as_bytes(),
             &Request::Columnchart(barchart::ColumnFlags::default()),
         );
-        let (_, warnings) = plan.scene_with_warnings(&Style::saved());
+        let warnings = plan.draw(&Style::saved()).warnings;
         assert!(warnings.is_empty(), "{warnings:?}");
         assert_picture(picture, &plan, &Style::saved());
     }
@@ -829,8 +832,11 @@ fn narrow_columns_keep_first_categories_and_are_at_least_two_pixels_wide() {
         width: 240,
         ..Style::saved()
     };
-    let (scene, warnings) = plan.scene_with_warnings(&style);
-    assert!(warnings[0].contains("left out"), "{warnings:?}");
+    let Drawn { scene, warnings } = plan.draw(&style);
+    assert!(
+        warnings[0].starts_with("left out 43 categories"),
+        "{warnings:?}"
+    );
     assert!(
         plan.warnings()
             .iter()
@@ -870,9 +876,9 @@ fn narrow_columns_keep_first_categories_and_are_at_least_two_pixels_wide() {
     assert!(bars.len() >= 70 && bars.len() < 100, "{bars:?}");
     assert!(bars.iter().all(|w| *w >= 2.0), "{bars:?}");
     assert_picture("columns_capped_to_fit", &plan, &style);
-    let (wide, wide_warnings) = plan.scene_with_warnings(&Style::saved());
-    assert!(wide_warnings.is_empty(), "{wide_warnings:?}");
-    let wide_warning = warning_text(&wide);
+    let wide = plan.draw(&Style::saved());
+    assert_eq!(wide.warnings, plan.warnings());
+    let wide_warning = warning_text(&wide.scene);
     assert!(
         wide_warning.contains("left out 40 categories"),
         "{wide_warning}"
@@ -892,7 +898,7 @@ fn months_stay_in_input_order_and_log_bars_skip_nonpositive_values() {
         }),
     );
     assert_eq!(
-        plan.explain()["categories"],
+        explain(&plan)["categories"],
         serde_json::json!(["2026-03", "2026-01", "2026-02"])
     );
     assert!(
@@ -922,6 +928,32 @@ fn subsecond_date_labels_keep_their_time_and_no_title_when_hidden() {
 }
 
 #[test]
+fn only_columns_of_times_have_a_time_zone() {
+    for (x, zone) in [
+        ("2026-03-01", None),
+        ("2026-03-01 10:00", Some("none, shown as written")),
+        ("2026-03-01T10:00Z", Some("UTC")),
+        ("build", None),
+    ] {
+        let plan = plan_request(
+            format!("x,count\n{x},3\n").as_bytes(),
+            &Request::Columnchart(barchart::ColumnFlags {
+                fields: barchart::Flags {
+                    x: Some("x".into()),
+                    ..Default::default()
+                },
+            }),
+        );
+        let explain = explain(&plan);
+        assert_eq!(
+            explain.get("time_zone").and_then(|z| z.as_str()),
+            zone,
+            "{x}"
+        );
+    }
+}
+
+#[test]
 fn width_is_shared_by_the_panels_and_requested_height_includes_warnings() {
     let mut csv = "group,status,runs,took_ms\n".to_owned();
     for i in 0..10 {
@@ -938,7 +970,7 @@ fn width_is_shared_by_the_panels_and_requested_height_includes_warnings() {
         height: Height::Fill(320),
         ..Style::saved()
     };
-    let (scene, warnings) = plan.scene_with_warnings(&style);
+    let Drawn { scene, warnings } = plan.draw(&style);
     assert!(
         warnings.iter().all(|w| !w.contains("left out")),
         "{warnings:?}"
@@ -981,7 +1013,7 @@ fn submillisecond_categories_keep_distinct_labels() {
         }),
     );
     assert_eq!(
-        plan.explain()["categories"],
+        explain(&plan)["categories"],
         serde_json::json!([
             "2026-03-01 00:00:00.0001",
             "2026-03-01 00:00:00.0009",
@@ -1132,8 +1164,13 @@ fn plans_draw_the_same_after_a_round_trip() {
 #[test]
 fn plans_saved_before_the_options_still_draw() {
     for chart in ["linechart", "timeline", "flamechart"] {
-        let saved: Value = serde_json::from_slice(&read(&format!("plans/{chart}.json"))).unwrap();
+        let mut saved: Value =
+            serde_json::from_slice(&read(&format!("plans/{chart}.json"))).unwrap();
         let plan: Plan = serde_json::from_value(saved.clone()).unwrap();
+        // No longer in a plan: `--explain` counts each line's.
+        if let Some(spacing) = saved.get_mut("spacing") {
+            spacing.as_object_mut().unwrap().remove("gaps");
+        }
         assert_eq!(serde_json::to_value(&plan).unwrap(), saved, "{chart}");
         assert!(plan.svg(&Style::saved()).starts_with("<svg"));
     }
@@ -2108,7 +2145,7 @@ fn dots_and_steps_at_the_edge_are_drawn_and_past_it_left_out() {
 2026-01-01T00:20:00Z,5
 ";
     let plan = line_range(csv, None, &[], &[Quantity::Number(10.0)]);
-    assert_eq!(plan.explain()["drawn_as"], "steps");
+    assert_eq!(explain(&plan)["drawn_as"], "steps");
     let lines = polylines(&plan.svg(&Style::saved()));
     assert_eq!(lines.iter().map(Vec::len).collect::<Vec<_>>(), [7, 2]);
     assert_eq!(lines[0][2].1, lines[0][3].1);

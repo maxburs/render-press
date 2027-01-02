@@ -1,6 +1,9 @@
 //! Line chart plans: what `render linechart` picks for each fixture, and the
 //! rules behind it on tiny tables.
 
+mod explained;
+
+use explained::{explain, panels, types, unused};
 use render_press::charts::linechart::Quantity;
 use render_press::charts::{self, ChartOptions, LegendPlace, Plan, Request, linechart};
 use render_press::input;
@@ -36,10 +39,6 @@ fn auto(csv: &str) -> Plan {
     plan_csv(csv, linechart(None, &[], &[])).unwrap()
 }
 
-fn explain(plan: &Plan) -> Value {
-    plan.explain()
-}
-
 /// The plan as the Nushell module sees it, points and all.
 fn full(plan: &Plan) -> Value {
     serde_json::to_value(plan).unwrap()
@@ -48,7 +47,7 @@ fn full(plan: &Plan) -> Value {
 fn snapshot(plan: &Plan) -> Value {
     json!({
         "summary": plan.summary(),
-        "explain": plan.explain(),
+        "explain": explain(plan),
     })
 }
 
@@ -98,6 +97,8 @@ fn plans_round_trip_through_json() {
 fn times_without_an_offset_are_shown_as_written() {
     let naive = auto("time,v\n2026-01-02 10:00:00,1\n2026-01-02 11:00:00.5,2\n");
     assert_eq!(explain(&naive)["time_zone"], "none, shown as written");
+    let dates = auto("day,v\n2026-01-02,1\n2026-01-03,2\n");
+    assert_eq!(explain(&dates).get("time_zone"), None);
     assert_eq!(
         full(&naive)["lines"][0]["segments"][0][0][0],
         1_767_348_000_000.0
@@ -113,7 +114,7 @@ fn times_without_an_offset_are_shown_as_written() {
 
 #[test]
 fn time_labels_follow_the_span() {
-    let format = |csv: &str| explain(&auto(csv))["time_labels"].clone();
+    let format = |csv: &str| full(&auto(csv))["x"]["format"].clone();
     assert_eq!(
         format("t,v\n2026-01-02T10:00,1\n2026-01-02T10:01:30,2\n"),
         "%H:%M:%S"
@@ -139,7 +140,7 @@ fn time_labels_follow_the_span() {
 fn a_word_for_a_missing_value_breaks_the_line() {
     let plan = auto("date,state\n2026-01-01,1\n2026-01-02,unavailable\n2026-01-03,1\n");
     assert_eq!(plan.summary(), "x=date, y=state, 3 rows");
-    assert_eq!(explain(&plan)["lines"][0]["segments"], 2);
+    assert_eq!(explain(&plan)["lines"][0]["gaps"], 1);
 }
 
 #[test]
@@ -192,14 +193,27 @@ fn csv_rows_shorter_than_the_header_are_warned_about() {
 #[test]
 fn only_empty_cells_are_gaps() {
     let plan = auto("date,v\n2026-01-01,1\n2026-01-02,\n2026-01-03,3\n2026-01-04,4\n");
-    assert_eq!(explain(&plan)["types"], "date: datetime, v: number");
-    assert_eq!(explain(&plan)["lines"][0]["segments"], 2);
+    assert_eq!(types(&plan), "date: datetime, v: number");
+    assert_eq!(explain(&plan)["lines"][0]["gaps"], 1);
+
+    // Empty cells before a line starts, or after it ends, don't break it.
+    let plan = auto("date,v\n2026-01-01,\n2026-01-02,2\n2026-01-03,3\n2026-01-04,\n");
+    assert_eq!(explain(&plan)["lines"][0]["gaps"], 0);
+}
+
+#[test]
+fn a_point_between_gaps_is_a_dot() {
+    let plan = auto(
+        "date,v\n2026-01-01,1\n2026-01-02,2\n2026-01-03,\n2026-01-04,4\n2026-01-05,\n2026-01-06,6\n2026-01-07,7\n",
+    );
+    let line = &explain(&plan)["lines"][0];
+    assert_eq!((&line["gaps"], &line["dots"]), (&json!(2), &json!(1)));
 }
 
 #[test]
 fn true_and_false_are_bools_drawn_as_steps() {
     let plan = auto("date,up\n2026-01-01,true\n2026-01-02,FALSE\n2026-01-03,true\n");
-    assert_eq!(explain(&plan)["types"], "date: datetime, up: bool");
+    assert_eq!(types(&plan), "date: datetime, up: bool");
     assert_eq!(explain(&plan)["drawn_as"], "steps");
 }
 
@@ -225,14 +239,14 @@ fn type_detection_can_be_turned_off() {
 fn integers_are_numbers_not_epoch_times() {
     let plan = auto("ts,v\n1767225600,5\n1767225660,7\n1767225720,6\n");
     assert_eq!(plan.summary(), "x=ts, y=v, 3 rows");
-    assert_eq!(explain(&plan)["x_kind"], "number");
+    assert_eq!(types(&plan), "ts: number, v: number");
 }
 
 #[test]
 fn columns_named_like_ids_are_not_plotted() {
     let plan = auto("user_id,date,count\n7,2026-01-01,5\n8,2026-01-02,6\n");
     assert_eq!(plan.summary(), "x=date, y=count, 2 rows");
-    assert_eq!(explain(&plan)["ignored"], "user_id (named like an ID)");
+    assert_eq!(unused(&plan), "user_id (named like an ID)");
 }
 
 #[test]
@@ -248,55 +262,50 @@ fn without_a_datetime_x_is_a_sorted_measure_or_the_row() {
 fn x_can_be_a_duration_or_unix_time_by_its_name() {
     let x = |csv: &str| {
         let plan = auto(csv);
-        let explained = explain(&plan);
-        let kind = explained["x_kind"].as_str().unwrap().to_owned();
-        (plan.summary(), kind, explained["units"].clone())
+        (plan.summary(), types(&plan), explain(&plan)["x"].clone())
     };
     let elapsed = x("elapsed_s,v\n0,1\n600,2\n");
     let summary = "x=elapsed_s, y=v, 2 rows".to_owned();
     assert_eq!(
         elapsed,
-        (summary, "duration".into(), json!("elapsed_s: min"))
+        (
+            summary,
+            "elapsed_s: duration (s, from its name), v: number".into(),
+            json!({"unit": "min"})
+        )
     );
     // A Unix time is a datetime, so it's x even when it isn't first.
     let unix = x("v,ts_ms\n1,1767225600000\n2,1767229200000\n");
     let summary = "x=ts_ms, y=v, 2 rows".to_owned();
-    assert_eq!(unix, (summary, "datetime".into(), json!("")));
+    let types = "v: number, ts_ms: datetime (ms since 1970, from its name)";
+    assert_eq!(unix, (summary, types.into(), json!(null)));
 }
 
 #[test]
 fn a_duration_x_far_from_0_counts_from_the_lowest() {
     let counts = |csv: &str, request: Request| {
-        let explained = explain(&plan_csv(csv, request).unwrap());
+        let plan = plan_csv(csv, request).unwrap();
         (
-            explained["units"].clone(),
-            explained.get("counts_from").cloned(),
+            explain(&plan)["x"].clone(),
+            full(&plan)["x"]["from"].as_f64(),
         )
     };
+    let unit = |unit: &str| json!({"unit": unit});
     let x = || linechart(Some("x_s"), &[], &[]);
     let far = "x_s,v\n8135,1\n8134,2\n8140,3\n";
-    assert_eq!(
-        counts(far, x()),
-        (json!("x_s: s"), Some(json!("2h 15m 34s")))
-    );
+    assert_eq!(counts(far, x()), (unit("s"), Some(8134.0)));
     // Not if the axis reaches most of the way to 0, or has no length.
-    assert_eq!(
-        counts("x_s,v\n100,1\n101,2\n", x()),
-        (json!("x_s: s"), None)
-    );
-    assert_eq!(
-        counts("x_s,v\n7200,1\n7200,2\n", x()),
-        (json!("x_s: h"), None)
-    );
+    assert_eq!(counts("x_s,v\n100,1\n101,2\n", x()), (unit("s"), None));
+    assert_eq!(counts("x_s,v\n7200,1\n7200,2\n", x()), (unit("h"), None));
     // A row with no value isn't drawn.
     let gap = "x_s,v\n0,\n8134,2\n8140,3\n";
-    assert_eq!(counts(gap, x()).1, Some(json!("2h 15m 34s")));
+    assert_eq!(counts(gap, x()).1, Some(8134.0));
     let log = Request::Linechart(linechart::Flags {
         x: Some("x_s".to_owned()),
         x_log: true,
         ..Default::default()
     });
-    assert_eq!(counts(far, log).1, None);
+    assert_eq!(counts(far, log), (json!(null), None));
 }
 
 #[test]
@@ -308,7 +317,7 @@ fn by_skips_columns_that_dont_split_the_lines_further() {
     );
     assert_eq!(plan.summary(), "x=date, y=v, by=host, 4 rows");
     assert_eq!(
-        explain(&plan)["ignored"],
+        unused(&plan),
         "region (doesn't split the lines further), unit (one value)"
     );
 }
@@ -341,7 +350,7 @@ fn at_most_ten_lines_keeping_the_largest() {
     }
     let plan = auto(&csv);
     assert_eq!(explain(&plan)["lines"].as_array().unwrap().len(), 10);
-    assert_eq!(explain(&plan)["left_out"], "h01, h00");
+    assert_eq!(explain(&plan)["left_out"], json!(["h01", "h00"]));
     assert_eq!(plan.warnings(), ["left out 2 lines: h01, h00"]);
 }
 
@@ -351,7 +360,7 @@ fn lines_without_totals_keep_the_first_seen() {
     for host in 0..12 {
         csv += &format!("2026-01-01,h{host:02},-{host}.5\n2026-01-02,h{host:02},1\n");
     }
-    assert_eq!(explain(&auto(&csv))["left_out"], "h10, h11");
+    assert_eq!(explain(&auto(&csv))["left_out"], json!(["h10", "h11"]));
 }
 
 #[test]
@@ -370,9 +379,8 @@ fn missing_days_break_regular_lines() {
     let plan =
         auto("date,v\n2026-01-01,1\n2026-01-02,2\n2026-01-03,3\n2026-01-05,5\n2026-01-06,6\n");
     assert_eq!(explain(&plan)["spacing"], "every 1 day");
-    assert_eq!(explain(&plan)["gaps"], 1);
     assert_eq!(explain(&plan)["drawn_as"], "lines");
-    assert_eq!(explain(&plan)["lines"][0]["segments"], 2);
+    assert_eq!(explain(&plan)["lines"][0]["gaps"], 1);
 }
 
 #[test]
@@ -382,7 +390,7 @@ fn irregular_times_are_drawn_as_unbroken_steps() {
     );
     assert_eq!(explain(&plan)["spacing"], "irregular");
     assert_eq!(explain(&plan)["drawn_as"], "steps");
-    assert_eq!(explain(&plan)["lines"][0]["segments"], 1);
+    assert_eq!(explain(&plan)["lines"][0]["gaps"], 0);
 }
 
 #[test]
@@ -403,8 +411,9 @@ fn points_sharing_an_x_are_dots_not_a_zigzag() {
     let plan =
         auto("date,v\n2026-01-01,1\n2026-01-02,2\n2026-01-02,5\n2026-01-03,3\n2026-01-04,4\n");
     let line = &explain(&plan)["lines"][0];
-    assert_eq!(line["dots"], 2);
-    assert_eq!(line["segments"], 2);
+    // The first point is a dot too, as the line starts after the shared day.
+    assert_eq!(line["dots"], 3);
+    assert_eq!(line["gaps"], 0);
     assert_eq!(line["points"], 5);
     assert_eq!(
         plan.warnings(),
@@ -448,7 +457,8 @@ fn rows_at_one_x_with_one_value_between_them_are_one_point() {
         "date,temp,humidity\n2026-01-01,20,\n2026-01-01,,40\n2026-01-02,21,\n2026-01-02,,41\n",
     );
     for line in explain(&plan)["lines"].as_array().unwrap() {
-        assert_eq!((&line["segments"], &line["dots"]), (&1.into(), &0.into()));
+        assert_eq!((&line["points"], &line["gaps"]), (&json!(2), &json!(0)));
+        assert_eq!(line.get("dots"), None);
     }
     assert!(plan.warnings().is_empty());
 }
@@ -463,14 +473,14 @@ fn a_wide_table_draws_at_most_ten_columns_keeping_the_largest() {
     }
     let plan = auto(&csv);
     assert_eq!(explain(&plan)["lines"].as_array().unwrap().len(), 10);
-    assert_eq!(explain(&plan)["y_left_out"], "node 1, node 12");
+    assert_eq!(explain(&plan)["left_out"], json!(["node 1", "node 12"]));
     assert_eq!(plan.warnings(), ["left out 2 columns: node 1, node 12"]);
     assert!(plan.info().is_empty());
 }
 
 #[test]
 fn measures_more_than_ten_times_apart_get_their_own_panels() {
-    let panels = |csv: &str| explain(&auto(csv))["panels"].clone();
+    let panels = |csv: &str| panels(&auto(csv)).clone();
     assert_eq!(
         panels("date,a,b\n2026-01-01,1,10\n2026-01-02,2,20\n"),
         "a, b"
@@ -488,21 +498,12 @@ fn measures_more_than_ten_times_apart_get_their_own_panels() {
 #[test]
 fn durations_far_apart_get_panels_in_their_own_units() {
     let csv = "date,db_ms,job_s\n2026-01-01,40,90\n2026-01-02,55,110\n";
-    let plan = |y_max: &[Quantity]| {
-        let plan = explain(&plan_csv(csv, ranged(None, &[], y_max)).unwrap());
-        (plan["panels"].clone(), plan["units"].clone())
-    };
-    assert_eq!(
-        plan(&[]),
-        ("job_s | db_ms".into(), "db_ms: ms, job_s: s".into())
-    );
+    let panels = |y_max: &[Quantity]| panels(&plan_csv(csv, ranged(None, &[], y_max)).unwrap());
+    assert_eq!(panels(&[]), "job_s: s | db_ms: ms");
     // The top given for durations is every one's.
-    assert_eq!(
-        plan(&[Quantity::Duration(60e9)]),
-        ("db_ms, job_s".into(), "db_ms: s, job_s: s".into())
-    );
+    assert_eq!(panels(&[Quantity::Duration(60e9)]), "db_ms, job_s: s");
     // A number's isn't.
-    assert_eq!(plan(&[Quantity::Number(60.0)]).0, "job_s | db_ms");
+    assert_eq!(panels(&[Quantity::Number(60.0)]), "job_s: s | db_ms: ms");
 }
 
 #[test]
@@ -517,8 +518,7 @@ fn durations_and_file_sizes_get_units() {
     ]}"#;
     let table = input::read(json.as_bytes()).unwrap();
     let plan = charts::plan(table, &linechart(None, &[], &[]), Options::default()).unwrap();
-    assert_eq!(explain(&plan)["units"], "took: s, size: MB");
-    assert_eq!(explain(&plan)["panels"], "took | size");
+    assert_eq!(panels(&plan), "took: s | size: MB");
 }
 
 #[test]
@@ -554,14 +554,14 @@ fn columns_left_out_by_flags_get_no_note() {
         linechart(None, &["a"], &[]),
     )
     .unwrap();
-    assert_eq!(explain(&plan)["ignored"], "b (not needed), up (not needed)");
+    assert_eq!(unused(&plan), "b (not needed), up (not needed)");
     assert!(plan.info().is_empty());
 }
 
 #[test]
 fn bools_beside_measures_get_a_note() {
     let plan = auto("date,a,up\n2026-01-01,1,true\n2026-01-02,3,false\n");
-    assert_eq!(explain(&plan)["ignored"], "up (a bool beside measures)");
+    assert_eq!(unused(&plan), "up (a bool beside measures)");
     assert_eq!(plan.info(), ["ignored: up"]);
     assert!(plan.warnings().is_empty());
 }
@@ -587,14 +587,14 @@ fn a_daily_series_stays_regular_when_clocks_go_back() {
     let explain = explain(&plan);
     assert_eq!(explain["time_zone"], "America/Los_Angeles");
     assert_eq!(explain["spacing"], "every 1 day");
-    assert_eq!(explain["gaps"], 1);
+    assert_eq!(explain["lines"][0]["gaps"], 1);
     assert_eq!(explain["drawn_as"], "lines");
 }
 
 #[test]
 fn local_midnights_are_labeled_as_dates() {
     let plan = in_los_angeles("day,v\n2026-11-01T00:00:00-07:00,1\n2026-11-02T00:00:00-08:00,2\n");
-    assert_eq!(explain(&plan)["time_labels"], "%b %d");
+    assert_eq!(full(&plan)["x"]["format"], "%b %d");
 }
 
 #[test]
@@ -673,7 +673,7 @@ const LATENCY: &str = r#"{"render-press": "table",
 fn short_durations_are_in_microseconds() {
     let plan = auto(LATENCY);
     insta::assert_json_snapshot!(json!({
-        "explain": plan.explain(),
+        "explain": explain(&plan),
         "points": full(&plan)["lines"][0]["segments"],
     }));
 }
@@ -681,7 +681,7 @@ fn short_durations_are_in_microseconds() {
 #[test]
 fn a_number_y_max_puts_every_number_in_one_panel() {
     let users = "synthetic/daily-users.csv";
-    let panels = |request| explain(&fixture_with(users, request))["panels"].clone();
+    let panels = |request| panels(&fixture_with(users, request)).clone();
     assert_eq!(panels(ranged(None, &[], &[])), "active_users | release");
     let top = ranged(None, &[], &[Quantity::Number(20_000.0)]);
     assert_eq!(panels(top), "release, active_users");
@@ -692,7 +692,7 @@ fn a_number_y_max_puts_every_number_in_one_panel() {
 
 #[test]
 fn a_durations_unit_comes_from_its_axis_range() {
-    let units = |request| explain(&plan_csv(TOOK, request).unwrap())["units"].clone();
+    let units = |request| panels(&plan_csv(TOOK, request).unwrap()).clone();
     assert_eq!(units(ranged(None, &[], &[])), "took: s");
     let short = ranged(None, &[], &[Quantity::Duration(900e6)]);
     assert_eq!(units(short), "took: ms");
@@ -841,9 +841,9 @@ fn a_log_scale_leaves_out_values_at_or_below_0_before_picking_lines() {
         csv.push_str(&format!("1,h{i},{i}\n"));
     }
     let plain = plan_csv(&csv, logs(&["host"], false, false)).unwrap();
-    assert_eq!(explain(&plain)["left_out"], "h10");
+    assert_eq!(explain(&plain)["left_out"], json!(["h10"]));
     let log = plan_csv(&csv, logs(&["host"], true, false)).unwrap();
-    assert_eq!(explain(&log)["left_out"], "neg");
+    assert_eq!(explain(&log)["left_out"], json!(["neg"]));
     // Only the points left out of the lines drawn are counted.
     assert_eq!(log.warnings(), ["left out 1 line: neg"]);
     csv.push_str("2,h10,0\n3,h10,-1\n");
@@ -866,14 +866,14 @@ fn a_log_scale_puts_numbers_in_one_panel_and_keeps_one_with_no_points() {
         ..Default::default()
     });
     let plan = plan_csv(csv, request).unwrap();
-    assert_eq!(explain(&plan)["panels"], "big, small, none | up");
+    assert_eq!(panels(&plan), "big, small, none | up");
     assert_eq!(
         plan.warnings(),
         ["left out 3 points at or below 0, which a log scale can't show: 1 of small, 2 of none"]
     );
-    // Durations stay in nanoseconds, each tick getting its own unit.
+    // Each tick gets its own unit, so the axis has none.
     let plan = plan_csv(TOOK, logs(&[], true, false)).unwrap();
-    assert_eq!(explain(&plan)["units"], "took: ns");
+    assert_eq!(panels(&plan), "took");
 }
 
 #[test]
@@ -970,7 +970,7 @@ fn what_a_log_scale_leaves_out_doesnt_rank_lines() {
     // left, so it'"'"'s the one of 11 measures left out.
     let csv = "x,a,b,c,d,e,f,g,h,i,j,k\n0,100,0,0,0,0,0,0,0,0,0,0\n1,0,1,1,1,1,1,1,1,1,1,1\n";
     let plan = plan_csv(csv, logs(&[], true, true)).unwrap();
-    assert_eq!(explain(&plan)["y_left_out"], "a");
+    assert_eq!(explain(&plan)["left_out"], json!(["a"]));
     // Series with no points left go after those with some, even when
     // they'"'"'re ranked in the order first seen.
     let request = Request::Linechart(linechart::Flags {
@@ -980,7 +980,7 @@ fn what_a_log_scale_leaves_out_doesnt_rank_lines() {
         ..Default::default()
     });
     let plan = plan_csv("g,a,b,c,d,e,f\nA,0,0,0,0,0,0\nB,1.5,1,1,1,1,1\n", request).unwrap();
-    assert_eq!(explain(&plan)["left_out"], "A");
+    assert_eq!(explain(&plan)["left_out"], json!(["A"]));
 }
 
 #[test]
@@ -997,11 +997,11 @@ fn rows_with_no_x_dont_rank_lines() {
     let csv = "x,a,b,c,d,e,f,g,h,i,j,k\n,1,1,1,1,1,1,1,1,1,1,\n1,,,,,,,,,,,1\n";
     for x_log in [false, true] {
         let plan = plan_csv(csv, flags(x_log)).unwrap();
-        assert_eq!(explain(&plan)["y_left_out"], "j", "x_log: {x_log}");
+        assert_eq!(explain(&plan)["left_out"], json!(["j"]), "x_log: {x_log}");
     }
     // A decimal in a row left out doesn't stop the rest adding up, so
     // measures are ranked by total.
     let csv = "x,a,b,c,d,e,f,g,h,i,j,k\n0,0.5,0,0,0,0,0,0,0,0,0,0\n1,1,2,3,4,5,6,7,8,9,10,11\n";
     let plan = plan_csv(csv, flags(true)).unwrap();
-    assert_eq!(explain(&plan)["y_left_out"], "a");
+    assert_eq!(explain(&plan)["left_out"], json!(["a"]));
 }

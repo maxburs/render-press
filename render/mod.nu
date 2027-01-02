@@ -26,7 +26,7 @@ export def "render linechart" [
   --y-max: any          # where the y axis ends: a number, duration, file size or percent, or a list such as [100 2sec '75%']
   --y-log               # draw the y axis on a log scale, leaving out values at or below 0
   --x-log               # draw the x axis on a log scale, leaving out rows with x at or below 0
-  --explain             # return the chosen columns instead of a chart
+  --explain             # return its choices, reasons and warnings; with --out, also write the file
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
   --theme: string       # dark or light (default: the terminal's colors inline, light in files)
   --height: int         # height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG (default: what the chart needs, up to the terminal's height inline)
@@ -52,7 +52,7 @@ export def "render barchart" [
   --y-min: any                       # where the value axis starts, or a list with one end per kind
   --y-max: any                       # where the value axis ends, or a list with one end per kind
   --y-log                            # draw the value axis on a log scale
-  --explain                          # return the chosen columns instead of a chart
+  --explain                          # return its choices, reasons and warnings; with --out, also write the file
   --out: path                        # write a .png, a .svg, or a .md with a .png beside it
   --theme: string                    # dark or light
   --height: int                      # height in terminal rows
@@ -78,7 +78,7 @@ export def "render columnchart" [
   --y-min: any                       # where the value axis starts, or a list with one end per kind
   --y-max: any                       # where the value axis ends, or a list with one end per kind
   --y-log                            # draw the value axis on a log scale
-  --explain                          # return the chosen columns instead of a chart
+  --explain                          # return its choices, reasons and warnings; with --out, also write the file
   --out: path                        # write a .png, a .svg, or a .md with a .png beside it
   --theme: string                    # dark or light
   --height: int                      # height in terminal rows
@@ -103,7 +103,7 @@ export def "render timeline" [
   --title: string       # a title above the chart
   --x-title: string     # names the x axis, in place of its column's name; "" leaves it out
   --legend: string      # where the legend goes: top, or none to leave it out
-  --explain             # return the chosen columns instead of a chart
+  --explain             # return its choices, reasons and warnings; with --out, also write the file
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
   --theme: string       # dark or light (default: the terminal's colors inline, light in files)
   --height: int         # height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG (default: what the chart needs, up to the terminal's height inline)
@@ -132,7 +132,7 @@ export def "render flamechart" [
   --title: string       # a title above the chart
   --x-title: string     # names the x axis, in place of its column's name; "" leaves it out
   --legend: string      # where the legend goes: top, or none to leave it out
-  --explain             # return the chosen columns instead of a chart
+  --explain             # return its choices, reasons and warnings; with --out, also write the file
   --out: path           # write a .png, a .svg, or a .md with a .png beside it
   --theme: string       # dark or light (default: the terminal's colors inline, light in files)
   --height: int         # height in terminal rows; 16 pixels a row in an SVG, 32 in a PNG (default: what the chart needs, up to the terminal's height inline)
@@ -218,15 +218,13 @@ def options [title: any, x_title: any, legend: any, type: any]: nothing -> list<
 }
 
 def chart [name: string, flags: list<string>, o: record]: any -> any {
-  if $o.explain and $o.out != null {
-    error make --unspanned {msg: $"render ($name): --explain can't be used with --out"}
-  }
   let json = $in | as-rows $name | typed-json
   let flags = $flags | append (if $o.detect { [] } else { ['--no-detect-types'] })
-  if $o.explain { return (call-render $name ($flags | append '--explain') $json | from json) }
+  let saved = (flag out $o.out) | append (flag theme $o.theme) | append (flag height $o.height)
+  if $o.explain { return (call-render $name ($flags | append '--explain' | append $saved) $json | from json) }
   if $o.out != null {
     let verbose = if $o.verbose { ['--verbose'] } else { [] }
-    print -n (call-render $name ($flags | append (flag out $o.out) | append (flag theme $o.theme) | append (flag height $o.height) | append $verbose) $json)
+    print -n (call-render $name ($flags | append $saved | append $verbose) $json)
     return
   }
   let made = call-render $name ($flags | append '--plan') $json | from json
@@ -241,7 +239,10 @@ def call-render [name: string, flags: list<string>, input: string]: nothing -> s
   let result = $input | ^render $name ...$flags | complete
   if $result.exit_code != 0 {
     let lines = $result.stderr | str trim | lines
-    let help = $lines | skip 1 | str replace -r '^help: ' '' | str join "\n"
+    # If the chart was drawn but not written, its warnings come first.
+    let warnings = $lines | take while {|line| $line starts-with $"render ($name): warning: " }
+    let lines = $lines | skip ($warnings | length)
+    let help = $lines | skip 1 | str replace -r '^help: ' '' | append $warnings | str join "\n"
     error make --unspanned {msg: ($lines | get -o 0 | default $"render ($name) failed"), help: (if $help == '' { null } else { $help })}
   }
   if $result.stderr != '' { print -e -n $result.stderr }
